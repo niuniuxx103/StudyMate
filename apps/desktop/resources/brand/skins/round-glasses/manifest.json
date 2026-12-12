@@ -1,0 +1,94 @@
+{
+  "source": "apps/desktop/resources/brand/skins/round-glasses/source-key.png",
+  "sha256": "eecc2b8ab12d62365871570ebe5e7d079260d507c5ec4742941b12efcff37ca6",
+  "source_size": [
+    413,
+    451
+  ],
+  "bg": "#00FF00",
+  "master": [
+    1024,
+    1118
+  ],
+  "strengths": {
+    "medium": {
+      "label": "中",
+      "params": {
+        "label": "中",
+        "saturate": 1.2,
+        "vibrance": 0.66,
+        "lift": 0.02,
+        "contrast": 1.04,
+        "inner_shadow": 0.16,
+        "inner_offset": 3.0,
+        "inner_blur": 4.0,
+        "rim": 0,
+        "rim_width": 1.2,
+        "extrude": 1.1,
+        "contact": 0.16,
+        "glow_gain": 0.0,
+        "ambient": 0.07,
+        "vertical": 0.06,
+        "extrude_tint": 0.86
+      },
+      "files": {
+        "transparent_120": "round-glasses-pseudo3d-medium-120.png",
+        "transparent_240": "round-glasses-pseudo3d-medium-240.png",
+        "layers": "layers/medium/"
+      }
+    }
+  },
+  "layers": [
+    "shadow",
+    "glow",
+    "dots",
+    "strokes",
+    "stars",
+    "extrude",
+    "body",
+    "glint"
+  ],
+  "order": [
+    "shadow",
+    "glow",
+    "dots",
+    "strokes",
+    "stars",
+    "extrude",
+    "body",
+    "glint"
+  ],
+  "params": {
+    "solid_threshold": 0.3,
+    "decor_threshold": 1.0,
+    "glow_sigma": 30,
+    "dots_radius": 14,
+    "shrink_px": 1.0,
+    "feather_px": 0.7
+  },
+  "animation": {
+    "breath": {
+      "scale": [
+        1.0,
+        1.006
+      ],
+      "translateY": [
+        0,
+        -0.5
+      ],
+      "duration_ms": 3200,
+      "easing": "ease-in-out",
+      "origin": "50% 78%"
+    },
+    "parallax": {
+      "glow": 0.35,
+      "dots": 0.8,
+      "strokes": 0.8,
+      "stars": 1.0,
+      "body": 0.45,
+      "glint": 1.5,
+      "max_px": 2.4,
+      "smoothing_ms": 140
+    }
+  }
+}

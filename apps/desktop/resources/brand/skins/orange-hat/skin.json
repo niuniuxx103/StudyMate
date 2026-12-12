@@ -1,0 +1,67 @@
+{
+  "id": "orange-hat",
+  "name": "橙帽蛙",
+  "source": "apps/desktop/resources/brand/skins/orange-hat/source.jpg",
+  "sha256": "a29fcc8e1d47ac1b42c0841f135119543c974eeae11721aae43e5108555992db",
+  "sourceSize": [
+    1084,
+    1054
+  ],
+  "masterSize": [
+    1024,
+    996
+  ],
+  "bg": "#FFF7E7",
+  "primary": "#FAE47E",
+  "strength": "medium",
+  "params": {
+    "bg": "#FFF7E7",
+    "solid_threshold": 0.3,
+    "decor_threshold": 1.0,
+    "glow_sigma": 30,
+    "dots_radius": 14,
+    "exclude_rects": [
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.035
+      ]
+    ]
+  },
+  "contentBBox": {
+    "x": 209,
+    "y": 124,
+    "w": 611,
+    "h": 749
+  },
+  "contentBBoxNorm": [
+    0.2041,
+    0.1245,
+    0.8008,
+    0.8765
+  ],
+  "scaleBasis": {
+    "canvas": [
+      360,
+      326
+    ],
+    "contentPx": [
+      175,
+      215
+    ],
+    "fitScale": 0.2871,
+    "collapsedCss": 130,
+    "visualRatio": 0.6595
+  },
+  "layers": [
+    "shadow",
+    "glow",
+    "dots",
+    "strokes",
+    "stars",
+    "extrude",
+    "body",
+    "glint"
+  ]
+}

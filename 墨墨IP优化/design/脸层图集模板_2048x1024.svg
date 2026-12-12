@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1400" viewBox="0 0 1500 1400" font-family="SimHei, Microsoft YaHei, sans-serif">
+  <rect width="1500" height="1400" fill="#F6F7FA"/>
+  <text x="60" y="64" font-size="30" fill="#16202E" font-weight="bold">墨墨 · 2D 脸层图集模板</text>
+  <text x="60" y="96" font-size="16" fill="#5B6A7E">整脸图集 2048 × 1024（P0 原型用） · 8 格 × 512² · 直通 alpha · sRGB · 无 premultiply</text>
+
+  <!-- Panel A -->
+  <g transform="translate(60,130)">
+    <rect x="0" y="0" width="1024" height="512" fill="#FFFFFF" stroke="#9FB0C6" stroke-width="2"/>
+    <g stroke="#C9D2E0" stroke-width="1.5">
+      <line x1="256" y1="0" x2="256" y2="512"/><line x1="512" y1="0" x2="512" y2="512"/>
+      <line x1="768" y1="0" x2="768" y2="512"/><line x1="0" y1="256" x2="1024" y2="256"/>
+    </g>
+    <g font-size="18" fill="#2C3A4E">
+      <text x="20" y="38">平静</text><text x="276" y="38">开心</text><text x="532" y="38">好奇</text><text x="788" y="38">思考</text>
+      <text x="20" y="294">讲解</text><text x="276" y="294">困倦</text><text x="532" y="294">惊讶</text><text x="788" y="294">委屈</text>
+    </g>
+    <g fill="none" stroke="#2F5D8A" stroke-dasharray="6 5" stroke-width="1.3" opacity="0.55">
+      <rect x="16" y="16" width="224" height="224"/><rect x="272" y="16" width="224" height="224"/>
+      <rect x="528" y="16" width="224" height="224"/><rect x="784" y="16" width="224" height="224"/>
+      <rect x="16" y="272" width="224" height="224"/><rect x="272" y="272" width="224" height="224"/>
+      <rect x="528" y="272" width="224" height="224"/><rect x="784" y="272" width="224" height="224"/>
+    </g>
+    <!-- anchors in cell 0 -->
+    <g stroke="#C0504D" stroke-width="1.6">
+      <line x1="122" y1="133" x2="134" y2="133"/><line x1="128" y1="127" x2="128" y2="139"/>
+      <line x1="194" y1="133" x2="206" y2="133"/><line x1="200" y1="127" x2="200" y2="139"/>
+      <line x1="158" y1="168" x2="170" y2="168"/><line x1="164" y1="162" x2="164" y2="174"/>
+    </g>
+    <g font-size="12" fill="#C0504D">
+      <text x="104" y="118">眼 L</text><text x="180" y="118">眼 R</text><text x="176" y="166">嘴</text>
+    </g>
+    <text x="0" y="540" font-size="14" fill="#5B6A7E">整脸图集：8 格各画一张完整脸（双眼 + 嘴），切换 = UV 偏移；制作最快，但眨眼/注视要另加贴片。眼锚 0.352 / 0.565，嘴锚 0.500 / 0.668（贴片局部 UV）。</text>
+  </g>
+
+  <!-- spec card -->
+  <g transform="translate(1120,130)" font-size="15" fill="#33465E">
+    <rect x="0" y="0" width="320" height="512" rx="10" fill="#FFFFFF" stroke="#D6DEE9"/>
+    <text x="20" y="34" font-size="18" fill="#16202E" font-weight="bold">单格规范</text>
+    <text x="20" y="66">格尺寸：512 × 512</text>
+    <text x="20" y="94">安全区：448 × 448</text>
+    <text x="20" y="122">出血/边距：32 px</text>
+    <text x="20" y="150">羽化：8 px（边缘 alpha）</text>
+    <text x="20" y="178">色彩：sRGB，直通 alpha</text>
+    <text x="20" y="206">禁止：premultiply / 白底</text>
+    <text x="20" y="234">眼白尺寸：0.17W × 0.19W</text>
+    <text x="20" y="262">眼距：±0.172W</text>
+    <text x="20" y="290">嘴宽：0.16W @ 0.668H</text>
+    <text x="20" y="318">最小可读：眼白 ≥ 13 px</text>
+    <text x="20" y="346">贴片放大 1.15–1.25×</text>
+    <text x="20" y="374">以覆盖身体浮雕凹坑</text>
+    <text x="20" y="410" fill="#2F5D8A" font-weight="bold">命名</text>
+    <text x="20" y="438">face_512_pingjing.png</text>
+    <text x="20" y="466">face_512_kaixin.png …</text>
+    <text x="20" y="494">导出：PNG-24 + alpha</text>
+  </g>
+
+  <!-- Panel B -->
+  <g transform="translate(60,700)">
+    <text x="0" y="0" font-size="22" fill="#16202E" font-weight="bold">模块化图集（P1 推荐：眨眼 / 注视 / 口型互相解耦）</text>
+    <g transform="translate(0,28)">
+      <rect x="0" y="0" width="512" height="512" fill="#FFFFFF" stroke="#9FB0C6" stroke-width="2"/>
+      <g stroke="#C9D2E0" stroke-width="1.5">
+        <line x1="128" y1="0" x2="128" y2="512"/><line x1="256" y1="0" x2="256" y2="512"/><line x1="384" y1="0" x2="384" y2="512"/>
+        <line x1="0" y1="128" x2="512" y2="128"/><line x1="0" y1="256" x2="512" y2="256"/><line x1="0" y1="384" x2="512" y2="384"/>
+      </g>
+      <g font-size="13" fill="#5B6A7E">
+        <text x="8" y="20">睁</text><text x="136" y="20">半睁</text><text x="264" y="20">闭（弯）</text><text x="392" y="20">睁大</text>
+        <text x="8" y="148">困</text><text x="136" y="148">水</text><text x="264" y="148">眨</text><text x="392" y="148">亮</text>
+        <text x="8" y="276">注视左上</text><text x="136" y="276">注视上</text><text x="264" y="276">注视右上</text><text x="392" y="276">注视左</text>
+        <text x="8" y="404">注视右</text><text x="136" y="404">注视左下</text><text x="264" y="404">注视下</text><text x="392" y="404">注视右下</text>
+      </g>
+      <text x="0" y="548" font-size="15" fill="#33465E">眼图集 1024²（4 × 4 格 256²）</text>
+    </g>
+    <g transform="translate(560,28)">
+      <rect x="0" y="0" width="512" height="512" fill="#FFFFFF" stroke="#9FB0C6" stroke-width="2"/>
+      <g stroke="#C9D2E0" stroke-width="1.5">
+        <line x1="128" y1="0" x2="128" y2="512"/><line x1="256" y1="0" x2="256" y2="512"/><line x1="384" y1="0" x2="384" y2="512"/>
+        <line x1="0" y1="128" x2="512" y2="128"/><line x1="0" y1="256" x2="512" y2="256"/><line x1="0" y1="384" x2="512" y2="384"/>
+      </g>
+      <g font-size="13" fill="#5B6A7E">
+        <text x="8" y="20">微笑</text><text x="136" y="20">大笑</text><text x="264" y="20">O（小）</text><text x="392" y="20">O（大）</text>
+        <text x="8" y="148">说话</text><text x="136" y="148">平</text><text x="264" y="148">波浪</text><text x="392" y="148">下弯</text>
+        <text x="8" y="276">哈欠</text><text x="136" y="276">抿嘴</text><text x="264" y="276">咧嘴</text><text x="392" y="276">咬牙</text>
+        <text x="8" y="404">嘟嘴</text><text x="136" y="404">小圆</text><text x="264" y="404">—</text><text x="392" y="404">—</text>
+      </g>
+      <text x="0" y="548" font-size="15" fill="#33465E">嘴图集 1024²（4 × 4 格 256²）</text>
+    </g>
+  </g>
+
+  <g transform="translate(60,1350)" font-size="13" fill="#7A8AA0">
+    <text x="0" y="0">W = 身体宽度（117px 桌面上约 74–80px）；H = 身体高度。眼/嘴锚点为贴片局部坐标，与身体贴片同一 UV 空间。图集实际像素 = 2048 × 1024（本图按 0.5 缩放显示）。</text>
+  </g>
+</svg>

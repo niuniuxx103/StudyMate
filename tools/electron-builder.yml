@@ -1,0 +1,43 @@
+appId: com.xuewa.companion
+productName: StudyMate
+electronVersion: 32.2.1
+# 用本机已安装的 Electron 二进制，避免打包时重新下载（国内网络更稳）
+electronDist: node_modules/electron/dist
+directories:
+  app: release/stage/app
+  output: release/out
+  buildResources: apps/desktop/resources/brand
+files:
+  - "**/*"
+asar: true
+npmRebuild: false
+compression: normal
+extraResources:
+  # 本地服务（node:sqlite）与它需要的 Node 运行时
+  - from: release/stage/core
+    to: core
+  # core 的原生依赖（sharp/@img）单独映射：electron-builder 会忽略 extraResources 里的 node_modules 目录
+  - from: release/stage/core/node_modules
+    to: core/node_modules
+  - from: release/stage/node
+    to: node
+  # 离线语音识别运行时与模型（约 250MB）：随包分发，避免首次使用下载
+  - from: release/stage/asr
+    to: asr
+win:
+  icon: capture.ico
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: "${productName}-${version}-setup.${ext}"
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: StudyMate
+  uninstallDisplayName: StudyMate
+  installerIcon: capture.ico
+  uninstallerIcon: capture.ico
+  artifactName: "${productName}-${version}-setup.${ext}"

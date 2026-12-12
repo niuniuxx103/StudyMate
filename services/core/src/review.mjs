@@ -1,0 +1,2522 @@
+/**
+ * 复习系统：计划、4 轮串行、打卡/补卡、题目、导图、费曼与清理。
+ * 规则见 docs/复习功能-需求分析与设计.md 的 §0.0（D1–D8）。
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildReviewContext, pickReviewKps, REVIEW_CONTEXT_VERSION } from './review-context.mjs';
+import { tokenize } from './retrieval.mjs';
+
+const DAY_MS = 86400000;
+/** 提示词/上下文版本：参与 review_ai_cache 签名，升级后旧缓存自动失效。 */
+const REVIEW_PROMPT_VERSION = 'review-v2-rag';
+/** 单次出题/线索最多保留多少个知识点，避免把整门课塞进 prompt。 */
+const MAX_QUESTION_KPS = 8;
+const MAX_CLUE_KPS = 8;
+export const ROUND_OFFSETS = [1, 3, 7, 15];
+const ROUND_TASKS = {
+  1: ['inference', 'mindmap', 'feynman'],
+  2: ['mindmap', 'exercise'],
+  3: ['mindmap', 'exercise'],
+  4: ['inference', 'mindmap', 'feynman', 'exercise', 'summary']
+};
+const TASK_LABELS = {
+  inference: '线索推理',
+  mindmap: '思维导图',
+  feynman: '费曼讲解',
+  exercise: '专项练习',
+  summary: '总结复盘'
+};
+/** D8：存量课程只让这三门进入；其他存量笔记课程不进入。 */
+const D8_ALLOWLIST = new Set([19, 38, 45]);
+const MAX_LLM_KPS = 18;
+/**
+ * 线索推理的多轮拆分：
+ * - 知识点越少，轮数越少；2–4 轮，避免一次平铺太多气泡；
+ * - 每轮 4–6 条成立线索 + 2–3 条同课程干扰项，整轮阅读与判断约 3–5 分钟；
+ * - 轮数只由知识点数量决定，暂停重进时按已点对线索反推当前轮次。
+ */
+const CLUE_ROUND_VALID = {
+  2: [4, 5],
+  3: [4, 5, 5],
+  4: [4, 4, 5, 6]
+};
+
+function clueRoundTotal(kpCount) {
+  const n = Number(kpCount) || 0;
+  if (n <= 6) return 2;
+  if (n <= 12) return 3;
+  return 4;
+}
+
+function cluePlan(roundIndex, totalRounds) {
+  const plan = CLUE_ROUND_VALID[Number(totalRounds)] || CLUE_ROUND_VALID[4];
+  const index = Math.max(0, Math.min(plan.length - 1, Number(roundIndex) || 0));
+  return { valid: plan[index], distractors: index === Number(totalRounds) - 1 ? 3 : 2 };
+}
+const WRONG_CLUE_HINTS = [
+  '这条线索还差一点，再回原文里核对一下。',
+  '先别急着下结论，它可能来自别的知识点。',
+  '这条线索有点飘，看看它和本节核心是不是同一件事。',
+  '慢一点，成立与否要看它能不能被本节内容直接支撑。'
+];
+
+export function dateKeyOf(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function addDaysKey(key, delta) {
+  const [y, m, d] = String(key).split('-').map(Number);
+  return dateKeyOf(new Date(y, m - 1, d + delta));
+}
+
+function utcOf(key) {
+  const [y, m, d] = String(key).split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+export function diffDays(from, to) {
+  return Math.round((utcOf(to) - utcOf(from)) / DAY_MS);
+}
+
+export function monthStartKey(key) {
+  return `${String(key).slice(0, 7)}-01`;
+}
+
+function monthEndKey(key) {
+  const [y, m] = String(key).split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return `${String(key).slice(0, 7)}-${String(last).padStart(2, '0')}`;
+}
+
+export function computeStreak(days, today) {
+  const set = new Set(days);
+  const start = monthStartKey(today);
+  let cursor = set.has(today) ? today : addDaysKey(today, -1);
+  let current = 0;
+  while (cursor >= start && set.has(cursor)) {
+    current += 1;
+    cursor = addDaysKey(cursor, -1);
+  }
+  let longest = 0;
+  let run = 0;
+  for (let day = start; day <= today; day = addDaysKey(day, 1)) {
+    if (set.has(day)) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else {
+      run = 0;
+    }
+  }
+  return { current, longest };
+}
+
+function nowSec() {
+  return Math.floor(Date.now() / 1000);
+}
+
+function parseJson(value, fallback) {
+  try {
+    return value == null ? fallback : JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function clean(text, max = 160) {
+  return String(text || '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function normalizeText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\s，。；、：！？,.;:!?（）()"'“”‘’《》<>\[\]{}`~|/\\_-]+/g, '');
+}
+
+function guessKind(course) {
+  const explicit = course?.reviewKind || course?.review_kind;
+  if (explicit === 'memory' || explicit === 'skill') return explicit;
+  const title = String(course?.title || '');
+  return /代码|编程|实战|项目|手写|调试|框架|部署|Python|Java|Spring|前端|后端|数据库|算法实现|开发/i.test(title)
+    ? 'skill'
+    : 'memory';
+}
+
+/** 纯函数：进入条件只看 notes；D8 的存量白名单在 syncEnrollment 里叠加。 */
+export function isReviewEligible({ hasNotesArtifact, activeKpCount = 0 }) {
+  return { eligible: Boolean(hasNotesArtifact), canGenerate: Number(activeKpCount) > 0 };
+}
+
+export function createReview({ store, pack, llm, log = () => {} }) {
+  const db = store.db;
+
+  function tx(fn) {
+    db.exec('BEGIN');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  function settingValue(key, fallback = null) {
+    const row = db.prepare('SELECT value FROM setting WHERE key = ?').get(key);
+    return row ? row.value : fallback;
+  }
+
+  function enrollAfter() {
+    return Number(settingValue('review.enroll_after', 0)) || 0;
+  }
+
+  function llmModel() {
+    return llm?.keyInfo?.().model || 'local';
+  }
+
+  function notesArtifact(courseId) {
+    return (
+      db
+        .prepare(
+          `SELECT path, generated_at FROM artifact
+           WHERE course_id = ? AND kind = 'notes' AND state <> 'failed'
+           ORDER BY generated_at DESC LIMIT 1`
+        )
+        .get(courseId) || null
+    );
+  }
+
+  function activeKpCount(courseId) {
+    return Number(
+      db
+        .prepare("SELECT COUNT(*) AS n FROM knowledge_point WHERE course_id = ? AND state = 'active'")
+        .get(courseId)?.n || 0
+    );
+  }
+
+  function activeKps(courseId) {
+    return db
+      .prepare(
+        `SELECT id, seq, title, summary, points_json, code_text
+         FROM knowledge_point WHERE course_id = ? AND state = 'active'
+         ORDER BY seq ASC`
+      )
+      .all(courseId)
+      .map((row) => ({
+        id: Number(row.id),
+        seq: Number(row.seq || 0),
+        title: clean(row.title, 80),
+        summary: clean(row.summary, 240),
+        points: parseJson(row.points_json, []).map((p) => clean(p, 160)).filter(Boolean),
+        codeText: String(row.code_text || '')
+      }));
+  }
+
+  function courseRow(courseId) {
+    return db.prepare('SELECT * FROM course WHERE id = ? AND deleted_at IS NULL').get(courseId) || null;
+  }
+
+  function activePlan(courseId) {
+    return db.prepare("SELECT * FROM review_plan WHERE course_id = ? AND status = 'active'").get(courseId) || null;
+  }
+
+  function planRounds(planId) {
+    return db.prepare('SELECT * FROM review_round WHERE plan_id = ? ORDER BY round_no ASC').all(planId);
+  }
+
+  function taskRows(roundId) {
+    return db.prepare('SELECT * FROM review_task WHERE round_id = ? ORDER BY id ASC').all(roundId);
+  }
+
+  function mapTask(row) {
+    return {
+      id: Number(row.id),
+      roundId: Number(row.round_id),
+      courseId: Number(row.course_id),
+      kind: row.kind,
+      label: TASK_LABELS[row.kind] || row.kind,
+      dayKey: row.day_key,
+      status: row.status,
+      required: Boolean(row.required),
+      completedAt: row.completed_at == null ? null : Number(row.completed_at),
+      progress: parseJson(row.progress_json, null)
+    };
+  }
+
+  function mapRound(row, tasks = []) {
+    const total = tasks.filter((t) => Number(t.required)).length;
+    const done = tasks.filter((t) => Number(t.required) && t.status === 'done').length;
+    return {
+      id: Number(row.id),
+      planId: Number(row.plan_id),
+      roundNo: Number(row.round_no),
+      offsetDays: Number(row.offset_days),
+      dueDate: row.due_date,
+      status: row.status,
+      score: row.score == null ? null : Number(row.score),
+      startedAt: row.started_at == null ? null : Number(row.started_at),
+      completedAt: row.completed_at == null ? null : Number(row.completed_at),
+      currentTaskId: row.current_task_id == null ? null : Number(row.current_task_id),
+      taskTotal: total,
+      taskDone: done,
+      tasks: tasks.map(mapTask)
+    };
+  }
+
+  function refreshPlan(planId, today) {
+    const rounds = planRounds(planId);
+    let prevDone = true;
+    for (const round of rounds) {
+      if (round.status === 'completed') {
+        prevDone = true;
+        continue;
+      }
+      let next = 'locked';
+      if (prevDone) {
+        if (round.due_date <= today) next = round.status === 'in_progress' ? 'in_progress' : 'available';
+        else next = 'locked';
+      }
+      if (next !== round.status) {
+        db.prepare('UPDATE review_round SET status = ?, updated_at = ? WHERE id = ?').run(next, nowSec(), round.id);
+      }
+      prevDone = false;
+    }
+  }
+
+  function refreshAll(today) {
+    const plans = db.prepare("SELECT id FROM review_plan WHERE status = 'active'").all();
+    for (const plan of plans) refreshPlan(Number(plan.id), today);
+  }
+
+  /** D2/D8：有 notes 的课程进入；存量只认 19/38/45；清空/完成后需新的 notes 才重新进入。 */
+  function syncEnrollment(today) {
+    const cutoff = enrollAfter();
+    const rows = db
+      .prepare(
+        `SELECT c.id, c.title, c.review_kind,
+                (SELECT MAX(a.generated_at) FROM artifact a
+                  WHERE a.course_id = c.id AND a.kind = 'notes' AND a.state <> 'failed') AS notes_at
+         FROM course c
+         WHERE c.deleted_at IS NULL
+           AND EXISTS (SELECT 1 FROM artifact a
+                       WHERE a.course_id = c.id AND a.kind = 'notes' AND a.state <> 'failed')
+           AND NOT EXISTS (SELECT 1 FROM review_plan p
+                           WHERE p.course_id = c.id AND p.status = 'active')`
+      )
+      .all();
+    let created = 0;
+    for (const row of rows) {
+      const courseId = Number(row.id);
+      const notesAt = Number(row.notes_at || 0);
+      const history = db
+        .prepare(
+          `SELECT COUNT(*) AS n,
+                  MAX(COALESCE(cleared_at, completed_at, 0)) AS ended
+           FROM review_plan WHERE course_id = ?`
+        )
+        .get(courseId);
+      const completion = db
+        .prepare('SELECT completed_at FROM review_completion WHERE course_id = ?')
+        .get(courseId);
+      const hasHistory = Number(history?.n || 0) > 0 || Boolean(completion);
+      const historyEnded = Math.max(Number(history?.ended || 0), Number(completion?.completed_at || 0));
+      if (hasHistory) {
+        if (!(notesAt > historyEnded)) continue;
+      } else if (!D8_ALLOWLIST.has(courseId) && !(notesAt >= cutoff)) {
+        continue;
+      }
+      const anchor =
+        !hasHistory && D8_ALLOWLIST.has(courseId)
+          ? today
+          : dateKeyOf(new Date(notesAt * 1000));
+      const generation = Number(
+        db.prepare('SELECT COALESCE(MAX(generation), 0) AS n FROM review_plan WHERE course_id = ?').get(courseId).n || 0
+      ) + 1;
+      const ts = nowSec();
+      const kind = guessKind({ title: row.title, reviewKind: row.review_kind });
+      const firstDue = addDaysKey(anchor, 1);
+      const info = db
+        .prepare(
+          `INSERT INTO review_plan
+             (course_id, generation, status, kind, anchor_date, first_due_date, source,
+              enrolled_at, created_at, updated_at)
+           VALUES (?, ?, 'active', ?, ?, ?, 'notes', ?, ?, ?)`
+        )
+        .run(courseId, generation, kind, anchor, firstDue, ts, ts, ts);
+      const planId = Number(info.lastInsertRowid);
+      const insertRound = db.prepare(
+        `INSERT INTO review_round
+           (plan_id, course_id, round_no, offset_days, due_date, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      ROUND_OFFSETS.forEach((offset, index) => {
+        const due = addDaysKey(anchor, offset);
+        const status = index === 0 && due <= today ? 'available' : 'locked';
+        insertRound.run(planId, courseId, index + 1, offset, due, status, ts, ts);
+      });
+      created += 1;
+      log('review', '课程进入复习计划', { courseId, planId, anchor, firstDue, kind, generation });
+    }
+    return created;
+  }
+
+  function ensureTasks(round) {
+    const kinds = ROUND_TASKS[Number(round.round_no)] || [];
+    const ts = nowSec();
+    const insert = db.prepare(
+      `INSERT OR IGNORE INTO review_task
+         (round_id, course_id, kind, day_key, status, required, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'pending', 1, ?, ?)`
+    );
+    for (const kind of kinds) insert.run(round.id, round.course_id, kind, round.due_date, ts, ts);
+    return taskRows(round.id);
+  }
+
+  function purgeOldCheckins(today) {
+    db.prepare('DELETE FROM review_checkin WHERE day < ?').run(monthStartKey(today));
+  }
+
+  function monthCalendar(today) {
+    const start = monthStartKey(today);
+    const end = monthEndKey(today);
+    const rows = db.prepare('SELECT day, backfilled, source FROM review_checkin WHERE day >= ? AND day <= ?').all(start, end);
+    const map = new Map(rows.map((row) => [row.day, row]));
+    // 复习功能启用前 / 课程进入计划前的日期不算缺卡，避免月初一片红。
+    const firstPlan = db.prepare("SELECT MIN(anchor_date) AS day FROM review_plan WHERE status = 'active'").get();
+    const activeFrom = firstPlan?.day || today;
+    const days = [];
+    for (let day = start; day <= end; day = addDaysKey(day, 1)) {
+      const hit = map.get(day);
+      const beforeStart = day < activeFrom;
+      days.push({
+        day,
+        checked: Boolean(hit),
+        backfilled: Boolean(Number(hit?.backfilled || 0)),
+        source: hit?.source || null,
+        future: day > today,
+        today: day === today,
+        beforeStart,
+        missed: day < today && day >= activeFrom && !hit
+      });
+    }
+    const checkedDays = rows.map((row) => row.day);
+    const streak = computeStreak(checkedDays, today);
+    return {
+      month: today.slice(0, 7),
+      start,
+      end,
+      today,
+      days,
+      activeFrom,
+      checkedCount: rows.length,
+      backfillCount: rows.filter((row) => Number(row.backfilled || 0)).length,
+      streak
+    };
+  }
+
+  /** D4/D7：day_key 当天全部必做任务完成才打卡；同月历史日期补卡。 */
+  function evaluateCheckin(dayKey, today, taskId = null, courseId = null) {
+    if (!dayKey || dayKey < monthStartKey(today)) return null;
+    // 以“已排班的轮次”为准：任务壳可能还没生成，不能因为没任务行就误判完成。
+    const dueRounds = db
+      .prepare(
+        `SELECT r.id, r.round_no FROM review_round r
+         JOIN review_plan p ON p.id = r.plan_id AND p.status = 'active'
+         JOIN course c ON c.id = r.course_id AND c.deleted_at IS NULL
+         WHERE r.due_date = ?
+           AND (
+             r.status IN ('available','in_progress','completed')
+             OR (
+               r.status = 'locked'
+               AND NOT EXISTS (
+                 SELECT 1 FROM review_round prev
+                 WHERE prev.plan_id = r.plan_id AND prev.round_no < r.round_no AND prev.status <> 'completed'
+               )
+             )
+           )
+         ORDER BY r.id`
+      )
+      .all(dayKey);
+    if (!dueRounds.length) return null;
+    for (const round of dueRounds) {
+      const kinds = ROUND_TASKS[Number(round.round_no)] || [];
+      for (const kind of kinds) {
+        const task = db
+          .prepare('SELECT status FROM review_task WHERE round_id = ? AND kind = ?')
+          .get(round.id, kind);
+        if (!task || task.status !== 'done') return null;
+      }
+    }
+    const existing = db.prepare('SELECT * FROM review_checkin WHERE day = ?').get(dayKey);
+    if (existing) return { ...existing, existed: true };
+    const backfilled = dayKey < today ? 1 : 0;
+    db.prepare(
+      `INSERT OR IGNORE INTO review_checkin
+         (day, course_id, task_id, source, backfilled, checked_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(dayKey, courseId, taskId, backfilled ? 'backfill' : 'auto', backfilled, nowSec(), nowSec());
+    return db.prepare('SELECT * FROM review_checkin WHERE day = ?').get(dayKey);
+  }
+
+  function roundScore(roundId) {
+    const row = db
+      .prepare(
+        `SELECT AVG(a.score) AS score FROM review_answer a
+         JOIN review_question q ON q.id = a.question_id
+         JOIN review_task t ON t.id = q.task_id
+         WHERE t.round_id = ?`
+      )
+      .get(roundId);
+    return row?.score == null ? null : Math.round(Number(row.score) * 10) / 10;
+  }
+
+  function finalizePlan(planId, roundId, score, today) {
+    const plan = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(planId);
+    if (!plan) return null;
+    const course = courseRow(plan.course_id);
+    const note = notesArtifact(plan.course_id);
+    const mind = db
+      .prepare('SELECT path FROM review_mindmap WHERE course_id = ? ORDER BY generated_at DESC LIMIT 1')
+      .get(plan.course_id);
+    const ts = nowSec();
+    db.prepare(
+      `INSERT INTO review_completion
+         (course_id, completed_at, rounds, last_score, mindmap_path, note_path, created_at)
+       VALUES (?, ?, 4, ?, ?, ?, ?)
+       ON CONFLICT(course_id) DO UPDATE SET
+         completed_at = excluded.completed_at, rounds = 4, last_score = excluded.last_score,
+         mindmap_path = excluded.mindmap_path, note_path = excluded.note_path, created_at = excluded.created_at`
+    ).run(plan.course_id, ts, score, mind?.path || null, note?.path || null, ts);
+    db.prepare('DELETE FROM review_weak_point WHERE course_id = ?').run(plan.course_id);
+    db.prepare('DELETE FROM review_plan WHERE id = ?').run(planId);
+    log('review', '第 4 轮完成，复习数据已清理', { courseId: plan.course_id, title: course?.title, score });
+    return db.prepare('SELECT * FROM review_completion WHERE course_id = ?').get(plan.course_id);
+  }
+
+  function completeTask(taskId, today, opts = {}) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(taskId);
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.status === 'done') {
+      return { ok: true, replayed: true, task: mapTask(task) };
+    }
+    const ts = nowSec();
+    db.prepare(
+      "UPDATE review_task SET status = 'done', completed_at = ?, updated_at = ?, last_error = NULL WHERE id = ?"
+    ).run(ts, ts, taskId);
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const tasks = taskRows(task.round_id);
+    const required = tasks.filter((row) => Number(row.required));
+    const allDone = required.every((row) => row.status === 'done');
+    let roundCompleted = false;
+    let completion = null;
+    let score = null;
+    if (allDone && round && round.status !== 'completed') {
+      roundCompleted = true;
+      score = roundScore(round.id);
+      db.prepare(
+        "UPDATE review_round SET status = 'completed', completed_at = ?, score = ?, updated_at = ? WHERE id = ?"
+      ).run(ts, score, ts, round.id);
+      // 先结算打卡，再做第 4 轮清理；清理会级联删除任务行。
+      const dayCheckin = evaluateCheckin(round.due_date, today, taskId, task.course_id);
+      if (Number(round.round_no) === 4) {
+        completion = tx(() => finalizePlan(round.plan_id, round.id, score, today));
+      } else {
+        refreshPlan(round.plan_id, today);
+      }
+      const after = db.prepare('SELECT * FROM review_task WHERE id = ?').get(taskId);
+      return {
+        ok: true,
+        task: after ? mapTask(after) : { id: Number(taskId), roundId: Number(round.id), courseId: Number(task.course_id), kind: task.kind, label: TASK_LABELS[task.kind] || task.kind, dayKey: task.day_key, status: 'done', required: true, completedAt: ts, progress: null },
+        roundCompleted,
+        roundNo: Number(round.round_no),
+        score,
+        completion,
+        checkin: dayCheckin
+          ? { day: dayCheckin.day, backfilled: Boolean(Number(dayCheckin.backfilled || 0)), source: dayCheckin.source }
+          : null
+      };
+    }
+    const checkin = evaluateCheckin(round?.due_date, today, taskId, task.course_id);
+    return {
+      ok: true,
+      task: mapTask(db.prepare('SELECT * FROM review_task WHERE id = ?').get(taskId)),
+      roundCompleted,
+      roundNo: round ? Number(round.round_no) : null,
+      score,
+      completion,
+      checkin: checkin
+        ? { day: checkin.day, backfilled: Boolean(Number(checkin.backfilled || 0)), source: checkin.source }
+        : null,
+      ...opts
+    };
+  }
+
+  function sanitizeQuestion(row) {
+    return {
+      id: Number(row.id),
+      seq: Number(row.seq),
+      type: row.type,
+      stem: row.stem,
+      options: parseJson(row.options_json, []),
+      difficulty: row.difficulty || null
+    };
+  }
+
+  function localGrade(row, answer) {
+    const truth = parseJson(row.answer_json, {});
+    const type = row.type;
+    if (type === 'single') {
+      const picked = Number(Array.isArray(answer) ? answer[0] : answer?.index ?? answer);
+      const ok = picked === Number(truth.value);
+      return { isCorrect: ok, score: ok ? 1 : 0 };
+    }
+    if (type === 'multi') {
+      const picked = (Array.isArray(answer) ? answer : answer?.indexes || []).map(Number).sort((a, b) => a - b);
+      const right = (truth.value || []).map(Number).sort((a, b) => a - b);
+      const ok = picked.length === right.length && picked.every((v, i) => v === right[i]);
+      return { isCorrect: ok, score: ok ? 1 : 0 };
+    }
+    const text = normalizeText(typeof answer === 'string' ? answer : answer?.text);
+    const keywords = (truth.keywords || []).map(normalizeText).filter(Boolean);
+    if (keywords.length) {
+      const hit = keywords.filter((word) => text.includes(word)).length;
+      const ratio = hit / keywords.length;
+      return { isCorrect: ratio >= 0.6, score: Math.round(ratio * 100) / 100 };
+    }
+    const target = normalizeText(truth.value);
+    const ok = Boolean(target) && (text === target || text.includes(target) || target.includes(text && text.length >= 4 ? text : '\u0000'));
+    return { isCorrect: ok, score: ok ? 1 : 0 };
+  }
+
+  /**
+   * 作答判定：单选/多选仍用确定性下标比对；填空/简答/代码用 AI 判语义，
+   * 失败或离线时退回关键词规则，保证不阻塞复习。
+   */
+  async function gradeQuestion(row, answer, courseId) {
+    const local = localGrade(row, answer);
+    if (row.type === 'single' || row.type === 'multi') return { ...local, source: 'local' };
+    const student = clean(typeof answer === 'string' ? answer : answer?.text, 1200);
+    if (!student) return { ...local, source: 'local' };
+    if (!llm?.keyInfo?.().ready) return { ...local, source: 'local' };
+    const truth = parseJson(row.answer_json, {});
+    const kpId = Number(row.kp_id);
+    const context = Number.isFinite(kpId) && kpId > 0
+      ? buildReviewContext(store, courseId, { kpIds: [kpId], kpLimit: 1, budgetChars: 650, quotesPerKp: 1, includeAdjacent: false })
+      : null;
+    try {
+      const result = await llm.jsonChat({
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是判分器。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+              '根据参考答案和材料判断学生答案是否表达了同一个意思：同义改写算对；关键词碰巧出现但语义相反、条件被换掉、数量级说反算错；空答案算错；不要求逐字一致。\n' +
+              '不评价表达风格；材料只用于核对术语，不要引入材料外的知识。\n' +
+              'JSON 形状：{"correct":true|false,"score":0到1,"reason":"不超过30字"}'
+          },
+          {
+            role: 'user',
+            content:
+              `题目：${row.stem}\n题型：${row.type}\n参考答案：${truth.value || ''}\n关键词：${(truth.keywords || []).join('、')}\n` +
+              `材料：\n${context?.context || '（无）'}\n学生答案：${student}`
+          }
+        ],
+        maxTokens: 220,
+        temperature: 0.1
+      });
+      recordUsage(courseId, 'chat', result);
+      const parsed = parseJson(result.content, null);
+      if (typeof parsed?.correct === 'boolean') {
+        const score = Number(parsed.score);
+        return {
+          isCorrect: parsed.correct,
+          score: Number.isFinite(score) ? Math.max(0, Math.min(1, score)) : parsed.correct ? 1 : 0,
+          feedback: clean(parsed.reason, 120) || null,
+          source: 'ai',
+          promptTokens: result.usage?.promptTokens ?? null,
+          ms: result.ms ?? null
+        };
+      }
+    } catch (err) {
+      log('review', 'AI 判分失败，退回关键词规则', { questionId: row.id, message: clean(err.message, 120) });
+    }
+    return { ...local, source: 'local' };
+  }
+
+  async function submitAnswer({ questionId, answer, today = dateKeyOf() }) {
+    const question = db.prepare('SELECT * FROM review_question WHERE id = ?').get(Number(questionId));
+    if (!question) return { ok: false, message: '题目不存在' };
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(question.task_id);
+    const graded = await gradeQuestion(question, answer, task?.course_id);
+    log('review', '作答判定', {
+      questionId: question.id,
+      type: question.type,
+      source: graded.source || 'local',
+      isCorrect: graded.isCorrect,
+      score: graded.score,
+      promptTokens: graded.promptTokens ?? null,
+      ms: graded.ms ?? null
+    });
+    const attempt = Number(
+      db.prepare('SELECT COALESCE(MAX(attempt), 0) AS n FROM review_answer WHERE question_id = ?').get(question.id).n || 0
+    ) + 1;
+    db.prepare(
+      `INSERT INTO review_answer (question_id, attempt, answer_json, is_correct, score, feedback, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(question.id, attempt, JSON.stringify(answer ?? null), graded.isCorrect ? 1 : 0, graded.score, graded.feedback || null, nowSec());
+    const total = Number(db.prepare('SELECT COUNT(*) AS n FROM review_question WHERE task_id = ?').get(task.id).n || 0);
+    const answered = Number(
+      db
+        .prepare('SELECT COUNT(DISTINCT question_id) AS n FROM review_answer WHERE question_id IN (SELECT id FROM review_question WHERE task_id = ?)')
+        .get(task.id).n || 0
+    );
+    let completed = null;
+    if (task.status !== 'done' && total > 0 && answered >= total) {
+      completed = completeTask(task.id, today);
+    }
+    return {
+      ok: true,
+      isCorrect: graded.isCorrect,
+      score: graded.score,
+      feedback: graded.feedback || null,
+      explanation: question.explanation || null,
+      answered,
+      total,
+      ...(task.status === 'done' && answered >= total ? { correctAnswer: parseJson(question.answer_json, null) } : {}),
+      completion: completed
+    };
+  }
+
+  function signatureOf(courseId, roundNo, kind) {
+    const kps = db
+      .prepare("SELECT id, updated_at FROM knowledge_point WHERE course_id = ? AND state = 'active' ORDER BY id")
+      .all(courseId);
+    return crypto
+      .createHash('sha256')
+      .update(`${REVIEW_PROMPT_VERSION}|${REVIEW_CONTEXT_VERSION}|${courseId}|${roundNo}|${kind}|${kps.map((kp) => `${kp.id}:${kp.updated_at}`).join(',')}`)
+      .digest('hex')
+      .slice(0, 40);
+  }
+
+  function cachedPayload(planId, roundNo, kind, signature) {
+    const row = db
+      .prepare(
+        'SELECT payload_json, model FROM review_ai_cache WHERE plan_id = ? AND round_no = ? AND task_kind = ? AND signature = ?'
+      )
+      .get(planId, roundNo, kind, signature);
+    return row ? { payload: parseJson(row.payload_json, null), model: row.model } : null;
+  }
+
+  function saveCache(planId, courseId, roundNo, kind, signature, payload, model) {
+    db.prepare(
+      `INSERT OR REPLACE INTO review_ai_cache
+         (course_id, plan_id, round_no, task_kind, signature, payload_json, model, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(courseId, planId, roundNo, kind, signature, JSON.stringify(payload), model, nowSec());
+  }
+
+  function recordUsage(courseId, kind, result) {
+    if (!result) return;
+    try {
+      store.insertUsage({
+        ts: nowSec(),
+        courseId,
+        kind,
+        model: result.model,
+        promptTokens: result.usage?.promptTokens,
+        cachedTokens: result.usage?.cachedTokens,
+        completionTokens: result.usage?.completionTokens,
+        costCny: result.costCny,
+        priceVersion: result.priceVersion,
+        estimated: result.estimated,
+        requestId: result.requestId
+      });
+    } catch (err) {
+      log('review', '用量记录失败（不影响复习）', { message: err.message });
+    }
+  }
+
+  function briefOf(kp) {
+    return {
+      id: kp.id,
+      title: kp.title,
+      summary: kp.summary,
+      points: kp.points.slice(0, 3),
+      code: kp.codeText ? clean(kp.codeText, 240) : undefined
+    };
+  }
+
+  function kpBrief(courseId, list = null, limit = MAX_LLM_KPS) {
+    const source = list || activeKps(courseId);
+    return source.slice(0, limit).map(briefOf);
+  }
+
+  function openWeakTexts(courseId, limit = 6) {
+    return db
+      .prepare(
+        `SELECT text, kp_id AS kpId FROM review_weak_point
+         WHERE course_id = ? AND status = 'open'
+         ORDER BY id DESC LIMIT ?`
+      )
+      .all(courseId, limit)
+      .map((row) => ({ kpId: row.kpId == null ? null : Number(row.kpId), text: clean(row.text, 120) }))
+      .filter((item) => item.text);
+  }
+
+  /** 出题落在材料范围内的客观指标：题目文本的 bigram 有多少能在“知识点+原文”里找到。 */
+  function groundedRatio(text, source) {
+    const q = new Set(tokenize(text));
+    if (!q.size) return 0;
+    const s = new Set(tokenize(source));
+    let hit = 0;
+    for (const token of q) if (s.has(token)) hit += 1;
+    return Math.round((hit / q.size) * 1000) / 1000;
+  }
+
+  function fallbackQuestions(course, roundNo, kind) {
+    const kps = activeKps(course.id);
+    const questions = [];
+    if (!kps.length) return questions;
+    const pool = [];
+    for (const kp of kps) {
+      for (const point of kp.points.length ? kp.points : [kp.summary]) {
+        if (point) pool.push(point);
+      }
+    }
+    const uniq = [...new Set(pool)];
+    if (kind === 'inference') {
+      const limit = roundNo === 4 ? Math.min(10, kps.length) : Math.min(7, kps.length);
+      for (let i = 0; i < limit; i += 1) {
+        const kp = kps[i % kps.length];
+        const correct = kp.points[0] || kp.summary || kp.title;
+        const wrong = uniq.filter((item) => item !== correct).slice(i, i + 3);
+        while (wrong.length < 3) wrong.push(`与本节无关的表述 ${wrong.length + 1}`);
+        const options = [correct, ...wrong.slice(0, 3)];
+        const shift = i % options.length;
+        const rotated = options.slice(shift).concat(options.slice(0, shift));
+        questions.push({
+          kpId: kp.id,
+          type: 'single',
+          stem: `关于「${kp.title}」，下列哪项最符合本节内容？`,
+          options: rotated,
+          answer: { value: rotated.indexOf(correct) },
+          explanation: `本节要点：${clean(correct, 100)}`,
+          difficulty: '基础'
+        });
+      }
+      if (kps.length >= 4) {
+        const kp = kps[0];
+        const right = kp.points.slice(0, 2);
+        const wrong = uniq.filter((item) => !right.includes(item)).slice(0, 2);
+        if (right.length === 2 && wrong.length === 2) {
+          const options = [...right, ...wrong];
+          questions.push({
+            kpId: kp.id,
+            type: 'multi',
+            stem: `以下哪些属于「${kp.title}」的要点？（多选）`,
+            options,
+            answer: { value: [0, 1] },
+            explanation: `正确选项：${right.join('；')}`,
+            difficulty: '基础'
+          });
+        }
+      }
+      return questions;
+    }
+    const limit = roundNo === 4 ? Math.min(6, kps.length) : Math.min(6, Math.max(5, kps.length));
+    for (let i = 0; i < limit; i += 1) {
+      const kp = kps[i % kps.length];
+      const point = kp.points[0] || kp.summary || kp.title;
+      const isCode = Boolean(kp.codeText) && guessKind(course) === 'skill';
+      questions.push({
+        kpId: kp.id,
+        type: isCode ? 'code' : 'short',
+        stem: isCode
+          ? `请写出「${kp.title}」的关键代码步骤或核心实现。`
+          : `请用自己的话复述「${kp.title}」的核心要点。`,
+        options: [],
+        answer: { value: point, keywords: [point] },
+        explanation: `参考：${clean(point, 120)}`,
+        difficulty: i >= limit - 2 ? '提高' : '基础'
+      });
+    }
+    return questions;
+  }
+
+  async function aiQuestions(course, roundNo, kind) {
+    if (!llm?.keyInfo?.().ready) return null;
+    const picked = pickReviewKps(store, course.id, { limit: MAX_QUESTION_KPS });
+    if (!picked.length) return null;
+    const kps = kpBrief(course.id, picked, MAX_QUESTION_KPS);
+    const allowed = new Set(kps.map((kp) => Number(kp.id)));
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: MAX_QUESTION_KPS,
+      budgetChars: 1500,
+      quotesPerKp: 1,
+      includeAdjacent: kind !== 'inference'
+    });
+    const isInference = kind === 'inference';
+    const want = isInference ? (roundNo === 4 ? 9 : 7) : roundNo === 4 ? 5 : 6;
+    const typeRule = isInference
+      ? '2. 只允许 single / multi；每题 4 个选项；干扰项必须是同课程、同知识点的合理错误（概念混淆、条件对调、因果倒置、漏掉限定），禁止“以上都不对”和无关项。\n' +
+        '3. answer.value：单选为选项下标数字，多选为下标数组（2 项）；正确答案必须唯一。\n'
+      : '2. 只允许 fill / short / code；禁止 single / multi，禁止输出 options 字段。\n' +
+        '3. fill 用 ____ 表示空位；short/code 必须给出参考答案 answer.value 与可判分的 answer.keywords，keywords 必须是材料中的术语，不要用“正确”“理解”这类空词。\n';
+    const shape = isInference
+      ? '{"questions":[{"kpId":1,"type":"single|multi","stem":"...","options":["..."],"answer":{"value":0},"explanation":"...","difficulty":"基础|进阶"}]}'
+      : '{"questions":[{"kpId":1,"type":"fill|short|code","stem":"...","answer":{"value":"参考答案","keywords":["术语1","术语2"]},"explanation":"...","difficulty":"基础|进阶"}]}';
+    const system =
+      '你是课程复习出题器。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '题目只能依据【知识点】与【原始材料】出，不得引入材料外的知识或数字；原文是 ASR 转写，可能有同音错字，以知识点摘要/要点为准。\n' +
+      '规则：\n' +
+      '1. 每题 kpId 必须取给定知识点 id；一道题只考一个知识点。\n' +
+      typeRule +
+      '4. explanation 只复述材料依据，不扩写；不要照抄整段原文当题干。\n' +
+      `JSON 形状：${shape}`;
+    const weak = openWeakTexts(course.id);
+    const material = context?.context || '（本课程暂无可用原文，只能依据知识点出题）';
+    const baseUser =
+      `${JSON.stringify({
+        course: course.title,
+        reviewKind: guessKind(course),
+        round: roundNo,
+        task: kind,
+        count: want,
+        allowedTypes: isInference ? ['single', 'multi'] : ['fill', 'short', 'code'],
+        forbiddenTypes: isInference ? ['fill', 'short', 'code'] : ['single', 'multi'],
+        knowledgePoints: kps
+      })}\n\n【原始材料】\n${material}\n\n【历史易错】\n${
+        weak.length ? weak.map((item) => `- ${item.text}`).join('\n') : '（无）'
+      }\n\n只输出 JSON，数量 ${want}。`;
+    const sourceText = `${context?.context || ''}\n${kps
+      .map((kp) => `${kp.title} ${kp.summary} ${(kp.points || []).join(' ')}`)
+      .join('\n')}`;
+    const grounded = [];
+    let returned = 0;
+    let dropped = 0;
+    const valid = [];
+    const seen = new Set();
+    const collect = (content) => {
+      const parsed = parseJson(content, null);
+      const list = Array.isArray(parsed?.questions) ? parsed.questions : [];
+      returned += list.length;
+      for (const item of list) {
+        const type = String(item?.type || '');
+        if (isInference && !['single', 'multi'].includes(type)) {
+          dropped += 1;
+          continue;
+        }
+        if (!isInference && !['fill', 'short', 'code'].includes(type)) {
+          dropped += 1;
+          continue;
+        }
+        const stem = clean(item?.stem, 300);
+        const kpId = Number(item?.kpId);
+        if (!stem || !allowed.has(kpId)) {
+          dropped += 1;
+          continue;
+        }
+        const key = normalizeText(stem);
+        if (seen.has(key)) continue;
+        const options =
+          type === 'single' || type === 'multi' ? (item.options || []).map((o) => clean(o, 120)).filter(Boolean) : [];
+        const answer = item.answer || {};
+        if (type === 'single' || type === 'multi') {
+          if (options.length < 3 || options.length > 5) {
+            dropped += 1;
+            continue;
+          }
+          if (type === 'multi') {
+            if (!Array.isArray(answer.value) || answer.value.length < 2) {
+              dropped += 1;
+              continue;
+            }
+            if (answer.value.some((v) => !Number.isInteger(Number(v)) || Number(v) < 0 || Number(v) >= options.length)) {
+              dropped += 1;
+              continue;
+            }
+            answer.value = [...new Set(answer.value.map(Number))].sort((a, b) => a - b);
+          } else if (!Number.isInteger(Number(answer.value)) || Number(answer.value) < 0 || Number(answer.value) >= options.length) {
+            dropped += 1;
+            continue;
+          } else {
+            answer.value = Number(answer.value);
+          }
+        } else {
+          const keywords = Array.isArray(answer.keywords) ? answer.keywords.map((w) => clean(w, 40)).filter(Boolean) : [];
+          const value = clean(answer.value, 300);
+          if (!value) {
+            dropped += 1;
+            continue;
+          }
+          answer.keywords = keywords.length ? [...new Set(keywords)] : [value];
+          answer.value = value;
+        }
+        seen.add(key);
+        const explanation = clean(item.explanation, 300);
+        const ratio = groundedRatio(`${stem} ${options.join(' ')} ${explanation} ${answer.value}`, sourceText);
+        grounded.push(ratio);
+        valid.push({
+          kpId,
+          type,
+          stem,
+          options,
+          answer,
+          explanation,
+          difficulty: clean(item.difficulty, 20)
+        });
+      }
+    };
+    let used = null;
+    let retried = false;
+    try {
+      used = await llm.jsonChat({
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: baseUser }
+        ],
+        maxTokens: isInference ? 1800 : 1600,
+        temperature: 0.35
+      });
+      recordUsage(course.id, 'pack_gen', used);
+      collect(used.content);
+      if (valid.length < want && (dropped > 0 || returned === 0)) {
+        retried = true;
+        const retry = await llm.jsonChat({
+          messages: [
+            { role: 'system', content: system },
+            {
+              role: 'user',
+              content:
+                `${baseUser}\n\n注意：上一次有 ${dropped} 道题因类型或字段不合规被丢弃。` +
+                (isInference
+                  ? '这次只输出 single/multi，不要 fill/short/code。'
+                  : '这次只输出 fill/short/code，绝对不要 single/multi，也不要输出 options。') +
+                `严格输出 ${want} 道。`
+            }
+          ],
+          maxTokens: isInference ? 1800 : 1600,
+          temperature: 0.3
+        });
+        recordUsage(course.id, 'pack_gen', retry);
+        collect(retry.content);
+      }
+      log('review', 'AI 出题完成', {
+        courseId: course.id,
+        round: roundNo,
+        kind,
+        promptTokens: used.usage?.promptTokens,
+        ms: used.ms,
+        retried,
+        returned,
+        kept: valid.length,
+        dropped,
+        groundedAvg: grounded.length
+          ? Math.round((grounded.reduce((sum, n) => sum + n, 0) / grounded.length) * 1000) / 1000
+          : null,
+        materialChars: context?.chars || 0,
+        quotes: context?.quoteCount || 0
+      });
+      return valid.length >= 2 ? valid.slice(0, want) : null;
+    } catch (err) {
+      log('review', 'AI 出题失败，使用本地模板', { courseId: course.id, message: clean(err.message, 120) });
+      return null;
+    }
+  }
+
+  async function ensureQuestions(task) {
+    const existing = db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
+    if (existing.length) return existing;
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const plan = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
+    const course = courseRow(task.course_id);
+    if (!course) return [];
+    const sig = signatureOf(course.id, round.round_no, task.kind);
+    let payload = cachedPayload(plan.id, round.round_no, task.kind, sig);
+    let model = payload?.model || null;
+    if (!payload?.payload) {
+      const ai = await aiQuestions(course, Number(round.round_no), task.kind);
+      payload = {
+        payload: ai || fallbackQuestions(course, Number(round.round_no), task.kind),
+        model: ai ? llmModel() : 'local'
+      };
+      model = payload.model;
+      saveCache(plan.id, course.id, round.round_no, task.kind, sig, payload.payload, model);
+    }
+    const list = Array.isArray(payload.payload) ? payload.payload : [];
+    const ts = nowSec();
+    list.forEach((item, index) => {
+      db.prepare(
+        `INSERT OR IGNORE INTO review_question
+           (task_id, course_id, kp_id, seq, type, stem, options_json, answer_json, explanation, difficulty, source_model, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        task.id,
+        course.id,
+        item.kpId || null,
+        index + 1,
+        item.type,
+        item.stem,
+        JSON.stringify(item.options || []),
+        JSON.stringify(item.answer || {}),
+        item.explanation || null,
+        item.difficulty || null,
+        model,
+        ts
+      );
+    });
+    return db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
+  }
+
+  function seededOrder(list, seed) {
+    const arr = [...list];
+    let state = seed >>> 0;
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      const j = state % (i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  /** 线索池：优先使用知识点要点，不足时退回标题/摘要；文本去重。 */
+  function cluePool(course) {
+    const pool = [];
+    const seen = new Set();
+    for (const kp of activeKps(course.id)) {
+      const points = kp.points.length ? kp.points : [kp.summary || kp.title];
+      for (const point of points) {
+        const text = clean(point, 120);
+        const key = normalizeText(text);
+        if (!text || seen.has(key)) continue;
+        seen.add(key);
+        pool.push({ kp, point: text });
+      }
+    }
+    return pool;
+  }
+
+  /** 每轮只看本轮的知识点切片，避免 AI 在相邻轮重复造同一条线索。 */
+  function kpsForRound(course, roundIndex, totalRounds) {
+    const all = kpBrief(course.id);
+    if (!all.length) return [];
+    const per = Math.max(2, Math.ceil(all.length / Math.max(1, totalRounds)));
+    const start = Math.min(all.length - 1, (Number(roundIndex) || 0) * per);
+    return all.slice(start, start + per);
+  }
+
+  /** 本地线索：成立线索来自本节要点；干扰线索借用同课程其他知识点，看似相关但归错门。 */
+  function fallbackClues(course, reviewRoundNo, roundIndex, totalRounds, plan, usedTexts) {
+    const pool = cluePool(course);
+    if (!pool.length) return [];
+    // 只取未在前几轮用过的要点；剩余不够时宁可本轮少几条，也不重复同一句话。
+    const fresh = pool.filter((item) => {
+      const candidate = clean(`「${item.kp.title}」的核心在于${item.point}。`, 220);
+      return !usedTexts.has(normalizeText(candidate)) && !usedTexts.has(normalizeText(item.point));
+    });
+    if (!fresh.length) return [];
+    const candidates = seededOrder(
+      fresh,
+      Number(course.id) * 97 + Number(reviewRoundNo) * 31 + Number(roundIndex) * 131
+    );
+    const validItems = candidates.slice(0, plan.valid).map((item, index) => ({
+      kpId: item.kp.id,
+      text: clean(`「${item.kp.title}」的核心在于${item.point}。`, 220),
+      valid: true,
+      reason: `本节要点：${item.point}`,
+      chain: index + 1
+    }));
+    if (!validItems.length) return [];
+    const validTexts = new Set(validItems.map((item) => normalizeText(item.text)));
+    const owners = candidates.slice(0, plan.valid);
+    const distractors = [];
+    for (let i = 0; i < plan.distractors; i += 1) {
+      const owner = owners[i % owners.length];
+      if (!owner) break;
+      const others = candidates.filter((item) => Number(item.kp.id) !== Number(owner.kp.id));
+      const source = others[i % Math.max(1, others.length)];
+      if (!source) continue;
+      const text = clean(`「${owner.kp.title}」主要依靠${source.point}来完成。`, 220);
+      if (validTexts.has(normalizeText(text)) || usedTexts.has(normalizeText(text))) continue;
+      distractors.push({
+        kpId: source.kp.id,
+        text,
+        valid: false,
+        chain: null,
+        reason: `这属于「${source.kp.title}」的要点，不能直接支撑「${owner.kp.title}」。`
+      });
+    }
+    return seededOrder(
+      [...validItems, ...distractors],
+      Number(course.id) * 97 + Number(reviewRoundNo) * 31 + (Number(roundIndex) + 1) * 131
+    );
+  }
+
+  async function aiClues(course, reviewRoundNo, roundIndex, totalRounds, plan, usedTexts = new Set()) {
+    if (!llm?.keyInfo?.().ready) return null;
+    const kps = kpsForRound(course, roundIndex, totalRounds);
+    if (!kps.length) return null;
+    const allowed = new Set(kps.map((kp) => Number(kp.id)));
+    const courseKpIds = new Set(activeKps(course.id).map((kp) => kp.id));
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: MAX_CLUE_KPS,
+      budgetChars: 1500,
+      quotesPerKp: 1,
+      includeAdjacent: true
+    });
+    const system =
+      '你是课程复习的线索推理出题器。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '材料是唯一依据；原文是 ASR 转写，可能有同音错字，以知识点摘要/要点为准。\n' +
+      '规则：\n' +
+      '1. valid=true 的线索必须能被本轮材料直接支持；一条线索只对应一个要点，不同线索不得重复同一句话。\n' +
+      '2. valid=false 的干扰线索必须来自同一门课的合理错误：借用相邻知识点、替换条件、倒置因果、漏掉限定；禁止无中生有或明显荒谬。\n' +
+      '3. 每条线索 18–60 字；reason 必须写出依据的 kpId 或原文关键词，不超过 40 字。\n' +
+      '4. 不要使用【已出现过】的线索或它的改写。\n' +
+      'JSON 形状：{"clues":[{"text":"...","valid":true,"reason":"...","kpId":1,"chain":1}]}';
+    const usedList = [...usedTexts].slice(0, 12);
+    try {
+      const result = await llm.jsonChat({
+        messages: [
+          { role: 'system', content: system },
+          {
+            role: 'user',
+            content:
+              JSON.stringify({
+                course: course.title,
+                round: Number(reviewRoundNo),
+                roundIndex: Number(roundIndex) + 1,
+                totalRounds,
+                validCount: plan.valid,
+                distractorCount: plan.distractors,
+                knowledgePoints: kps
+              }) +
+              `\n\n【本轮原始材料】\n${context?.context || '（暂无原文，只能依据知识点）'}` +
+              `\n\n【已出现过】\n${usedList.length ? usedList.map((t) => `- ${t}`).join('\n') : '（无）'}` +
+              `\n\n成立线索 ${plan.valid} 条，chain 从 1 连续编号；干扰线索 ${plan.distractors} 条，chain 为 null。只输出 JSON。`
+          }
+        ],
+        maxTokens: 1800,
+        temperature: 0.35
+      });
+      recordUsage(course.id, 'pack_gen', result);
+      const parsed = parseJson(result.content, null);
+      const list = Array.isArray(parsed?.clues) ? parsed.clues : [];
+      const valid = [];
+      const invalid = [];
+      const seen = new Set();
+      const grounded = [];
+      let dropped = 0;
+      for (const item of list) {
+        const text = clean(item?.text, 220);
+        const kpId = Number(item?.kpId);
+        if (!text || !courseKpIds.has(kpId)) {
+          dropped += 1;
+          continue;
+        }
+        const key = normalizeText(text);
+        if (seen.has(key) || usedTexts.has(key)) {
+          dropped += 1;
+          continue;
+        }
+        seen.add(key);
+        if (item?.valid === true) {
+          if (!allowed.has(kpId)) {
+            dropped += 1;
+            continue;
+          }
+          const kp = kps.find((k) => Number(k.id) === kpId);
+          grounded.push(groundedRatio(text, `${kp?.title || ''} ${kp?.summary || ''} ${(kp?.points || []).join(' ')} ${context?.context || ''}`));
+          valid.push({
+            kpId,
+            text,
+            valid: true,
+            reason: clean(item.reason, 220) || null,
+            chain: valid.length + 1
+          });
+        } else {
+          invalid.push({
+            kpId,
+            text,
+            valid: false,
+            reason: clean(item.reason, 220) || null,
+            chain: null
+          });
+        }
+      }
+      log('review', 'AI 线索完成', {
+        courseId: course.id,
+        round: reviewRoundNo,
+        roundIndex,
+        promptTokens: result.usage?.promptTokens,
+        ms: result.ms,
+        returned: list.length,
+        valid: valid.length,
+        invalid: invalid.length,
+        dropped,
+        groundedAvg: grounded.length
+          ? Math.round((grounded.reduce((sum, n) => sum + n, 0) / grounded.length) * 1000) / 1000
+          : null,
+        materialChars: context?.chars || 0,
+        quotes: context?.quoteCount || 0
+      });
+      if (valid.length < plan.valid || invalid.length < plan.distractors) return null;
+      const picked = [...valid.slice(0, plan.valid), ...invalid.slice(0, plan.distractors)];
+      return seededOrder(
+        picked,
+        Number(course.id) * 97 + Number(reviewRoundNo) * 31 + (Number(roundIndex) + 1) * 131
+      );
+    } catch (err) {
+      log('review', 'AI 线索生成失败，使用本地线索', { courseId: course.id, message: clean(err.message, 120) });
+      return null;
+    }
+  }
+
+  function clueState(taskId) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    const totalRounds = clueRoundTotal(task ? activeKpCount(task.course_id) : 0);
+    const rows = db
+      .prepare('SELECT * FROM review_clue WHERE task_id = ? ORDER BY round_index ASC, seq ASC')
+      .all(Number(taskId));
+    const solved = new Set(
+      db
+        .prepare('SELECT DISTINCT clue_id FROM review_clue_attempt WHERE task_id = ? AND is_correct = 1')
+        .all(Number(taskId))
+        .map((row) => Number(row.clue_id))
+    );
+    const byRound = new Map();
+    for (const row of rows) {
+      const index = Number(row.round_index || 0);
+      if (!byRound.has(index)) byRound.set(index, []);
+      byRound.get(index).push(row);
+    }
+    const roundRows = (index) => byRound.get(index) || [];
+    const validRows = (index) => roundRows(index).filter((row) => Number(row.is_valid) === 1);
+    const solvedCount = (list) => list.filter((row) => solved.has(Number(row.id))).length;
+
+    // 当前轮 = 第一条还没有把成立线索全部点对的轮次；旧数据没有 round_index，自然落在第一轮。
+    let roundIndex = 0;
+    while (roundIndex < totalRounds) {
+      const valid = validRows(roundIndex);
+      if (!valid.length) break;
+      if (solvedCount(valid) < valid.length) break;
+      roundIndex += 1;
+    }
+    const rounds = Array.from({ length: totalRounds }, (_, index) => {
+      const valid = validRows(index);
+      return {
+        roundIndex: index,
+        validTotal: valid.length || cluePlan(index, totalRounds).valid,
+        validDone: solvedCount(valid)
+      };
+    });
+    const currentRows = roundIndex < totalRounds ? roundRows(roundIndex) : [];
+    const currentValid = currentRows.filter((row) => Number(row.is_valid) === 1);
+    const chainRows = rows
+      .filter((row) => Number(row.is_valid) === 1 && solved.has(Number(row.id)))
+      .sort(
+        (a, b) =>
+          Number(a.round_index || 0) - Number(b.round_index || 0) ||
+          Number(a.chain_index || 9999) - Number(b.chain_index || 9999) ||
+          Number(a.seq) - Number(b.seq)
+      );
+    return {
+      clues: currentRows.map((row) => ({
+        id: Number(row.id),
+        seq: Number(row.seq),
+        roundIndex: Number(row.round_index || 0),
+        text: row.text,
+        kpId: row.kp_id == null ? null : Number(row.kp_id),
+        solved: solved.has(Number(row.id))
+      })),
+      clueTotal: rounds.reduce((sum, item) => sum + item.validTotal, 0),
+      clueSolved: chainRows.length,
+      roundIndex,
+      roundTotal: totalRounds,
+      roundValid: roundIndex < totalRounds ? currentValid.length || cluePlan(roundIndex, totalRounds).valid : 0,
+      roundSolved: solvedCount(currentValid),
+      rounds,
+      chain: chainRows.map((row) => ({
+        id: Number(row.id),
+        text: row.text,
+        roundIndex: Number(row.round_index || 0),
+        chainIndex: row.chain_index == null ? null : Number(row.chain_index),
+        seq: Number(row.seq)
+      }))
+    };
+  }
+
+  /** 只生成当前轮；下一轮在 taskGet 推进时再生成，避免一次生成过多气泡。 */
+  async function ensureClueRound(task, roundIndex) {
+    const index = Math.max(0, Number(roundIndex) || 0);
+    const existing = db
+      .prepare('SELECT id FROM review_clue WHERE task_id = ? AND round_index = ? LIMIT 1')
+      .get(task.id, index);
+    if (existing) return;
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    if (!round) return;
+    const planRow = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
+    if (!planRow) return;
+    const course = courseRow(task.course_id);
+    if (!course) return;
+    const totalRounds = clueRoundTotal(activeKpCount(course.id));
+    const plan = cluePlan(index, totalRounds);
+    const usedValid = Number(
+      db.prepare('SELECT COUNT(*) AS n FROM review_clue WHERE task_id = ? AND is_valid = 1').get(task.id).n || 0
+    );
+    const usedTexts = new Set(
+      db
+        .prepare('SELECT text FROM review_clue WHERE task_id = ?')
+        .all(task.id)
+        .map((row) => normalizeText(row.text))
+    );
+    const sig = signatureOf(course.id, round.round_no, `clue-r${index}`);
+    const cached = cachedPayload(planRow.id, round.round_no, `clue-r${index}`, sig);
+    let list = Array.isArray(cached?.payload) ? cached.payload : null;
+    let model = cached?.model || null;
+    if (!list?.length) {
+      const ai = await aiClues(course, Number(round.round_no), index, totalRounds, plan, usedTexts);
+      const aiValid = ai ? ai.filter((item) => item.valid).length : 0;
+      const aiOk = Boolean(ai && aiValid >= plan.valid && ai.every((item) => !usedTexts.has(normalizeText(item.text))));
+      list = aiOk ? ai : fallbackClues(course, Number(round.round_no), index, totalRounds, plan, usedTexts);
+      model = aiOk ? llmModel() : 'local';
+      if (list?.length) saveCache(planRow.id, course.id, round.round_no, `clue-r${index}`, sig, list, model);
+    }
+    if (!list?.length) return;
+    const validKpIds = new Set(activeKps(course.id).map((kp) => kp.id));
+    const chainMap = new Map();
+    list
+      .filter((item) => item.valid)
+      .sort((a, b) => Number(a.chain || 0) - Number(b.chain || 0))
+      .forEach((item, order) => chainMap.set(item, usedValid + order + 1));
+    const ts = nowSec();
+    list.forEach((item, seqIndex) => {
+      db.prepare(
+        `INSERT OR IGNORE INTO review_clue
+           (task_id, course_id, kp_id, seq, chain_index, text, is_valid, reason, source_model, created_at, round_index)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        task.id,
+        course.id,
+        validKpIds.has(Number(item.kpId)) ? Number(item.kpId) : null,
+        index * 100 + seqIndex + 1,
+        item.valid ? chainMap.get(item) || null : null,
+        clean(item.text, 220),
+        item.valid ? 1 : 0,
+        clean(item.reason, 220) || null,
+        model,
+        ts,
+        index
+      );
+    });
+  }
+
+  function submitClue({ clueId, today = dateKeyOf() }) {
+    const clue = db.prepare('SELECT * FROM review_clue WHERE id = ?').get(Number(clueId));
+    if (!clue) return { ok: false, message: '线索不存在' };
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(clue.task_id);
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.status === 'done') {
+      return { ok: true, isCorrect: true, alreadyDone: true, ...clueState(task.id) };
+    }
+    const solved = db
+      .prepare('SELECT 1 AS hit FROM review_clue_attempt WHERE clue_id = ? AND is_correct = 1 LIMIT 1')
+      .get(clue.id);
+    if (solved) return { ok: true, isCorrect: true, already: true, ...clueState(task.id) };
+    const before = clueState(task.id);
+    const isCorrect = Number(clue.is_valid) === 1;
+    db.prepare(
+      `INSERT INTO review_clue_attempt (clue_id, task_id, choice, is_correct, created_at)
+       VALUES (?, ?, 'valid', ?, ?)`
+    ).run(clue.id, task.id, isCorrect ? 1 : 0, nowSec());
+    let state = clueState(task.id);
+    if (!isCorrect) {
+      const wrong = Number(
+        db
+          .prepare('SELECT COUNT(*) AS n FROM review_clue_attempt WHERE clue_id = ? AND is_correct = 0')
+          .get(clue.id).n || 0
+      );
+      return {
+        ok: true,
+        isCorrect: false,
+        hint: WRONG_CLUE_HINTS[Math.max(0, wrong - 1) % WRONG_CLUE_HINTS.length],
+        ...state
+      };
+    }
+    let completion = null;
+    if (state.roundIndex >= state.roundTotal) {
+      completion = completeTask(task.id, today);
+      state = clueState(task.id);
+    }
+    return {
+      ok: true,
+      isCorrect: true,
+      ...state,
+      roundAdvanced: !completion && state.roundIndex > before.roundIndex,
+      taskCompleted: Boolean(completion),
+      completion,
+      roundCompleted: Boolean(completion?.roundCompleted),
+      checkin: completion?.checkin || null
+    };
+  }
+
+  function mindmapPath(course) {
+    const dir = pack?.status(course.id)?.artifactsDir || null;
+    return dir ? path.join(dir, `复习导图-第${course.roundNo}轮.json`) : null;
+  }
+
+  function clueBranchNodes(roundId) {
+    const clues = db
+      .prepare(
+        `SELECT c.id, c.text, c.chain_index, c.round_index
+         FROM review_clue c
+         JOIN review_task t ON t.id = c.task_id
+         WHERE t.round_id = ? AND c.is_valid = 1
+         ORDER BY c.round_index ASC, c.chain_index ASC, c.seq ASC`
+      )
+      .all(roundId);
+    if (!clues.length) return [];
+    const nodes = [{ id: 'clue-root', label: '线索链', parent: 'root', kind: 'branch', weak: false, order: 1000 }];
+    clues.forEach((clue, index) => {
+      nodes.push({
+        id: `clue-${clue.id}`,
+        label: clean(clue.text, 60),
+        parent: 'clue-root',
+        kind: 'clue',
+        weak: false,
+        order: index
+      });
+    });
+    return nodes;
+  }
+
+  function localMindmap(course, round, weakKps) {
+    const kps = activeKps(course.id).slice(0, 12);
+    const nodes = [{ id: 'root', label: clean(course.title, 60), parent: null, kind: 'root', weak: false }];
+    kps.forEach((kp, index) => {
+      const id = `kp-${kp.id}`;
+      nodes.push({
+        id,
+        label: kp.title,
+        parent: 'root',
+        kind: 'branch',
+        weak: weakKps.has(kp.id),
+        order: index
+      });
+      kp.points.slice(0, 3).forEach((point, pointIndex) => {
+        nodes.push({
+          id: `pt-${kp.id}-${pointIndex}`,
+          label: clean(point, 60),
+          parent: id,
+          kind: 'point',
+          weak: false,
+          order: pointIndex
+        });
+      });
+    });
+    // 线索推理产出的成立线索按 chain_index 落成导图的一支，保证后续复习有据可依。
+    nodes.push(...clueBranchNodes(round.id));
+    const edges = nodes.filter((node) => node.parent).map((node) => ({ from: node.parent, to: node.id }));
+    return {
+      version: 1,
+      courseId: course.id,
+      round: Number(round.round_no),
+      generatedAt: new Date().toISOString(),
+      title: course.title,
+      source: 'local',
+      nodes,
+      edges
+    };
+  }
+
+  /** AI 导图：只允许使用给定知识点与材料；结构不合法时整张退回本地树。 */
+  async function aiMindmap(course, round, weakKps) {
+    if (!llm?.keyInfo?.().ready) return null;
+    if (process.env.CC_REVIEW_MINDMAP_AI !== '1') return null;
+    const picked = pickReviewKps(store, course.id, { limit: 10 });
+    if (!picked.length) return null;
+    const kps = kpBrief(course.id, picked, 10);
+    const allowed = new Set(kps.map((kp) => Number(kp.id)));
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: 10,
+      budgetChars: 1600,
+      quotesPerKp: 1,
+      includeAdjacent: false
+    });
+    const clues = clueBranchNodes(round.id)
+      .filter((node) => node.kind === 'clue')
+      .map((node) => node.label);
+    const weak = [...weakKps].map((id) => {
+      const kp = activeKps(course.id).find((item) => item.id === id);
+      return kp ? `kp:${id} ${kp.title}` : `kp:${id}`;
+    });
+    const system =
+      '你是复习导图生成器。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '结构：root 是课程主题；branch 是知识点（label 用知识点标题）；point 是材料中的要点或原文结论；weak 是易错点。\n' +
+      '只能使用给定 kpId 和材料中的内容，不得发明新知识点、新数字或新材料。\n' +
+      '节点 id 唯一，parent 必须指向已存在的节点；root 的 parent 为 null。weak=true 只能标在给定薄弱知识点或易错点节点上。\n' +
+      '节点总数 8–40：一级 branch 最多 8 个，每个 branch 最多 3 个 point；label 不超过 30 字。\n' +
+      '不要输出 edges，系统会根据 parent 自动生成。\n' +
+      'JSON 形状：{"title":"课程主题","nodes":[{"id":"root","label":"...","parent":null,"kind":"root","weak":false,"order":0}]}';
+    const user = JSON.stringify({ course: course.title, round: Number(round.round_no), knowledgePoints: kps });
+    try {
+      const result = await llm.jsonChat({
+        messages: [
+          { role: 'system', content: system },
+          {
+            role: 'user',
+            content:
+              `${user}\n\n【原始材料】\n${context?.context || '（暂无原文）'}\n\n【薄弱知识点】\n${
+                weak.length ? weak.join('\n') : '（无）'
+              }\n\n【线索链】\n${clues.length ? clues.map((text) => `- ${text}`).join('\n') : '（无）'}\n\n只输出 JSON。`
+          }
+        ],
+        maxTokens: 2200,
+        temperature: 0.3
+      });
+      recordUsage(course.id, 'pack_gen', result);
+      const parsed = parseJson(result.content, null);
+      const rawNodes = Array.isArray(parsed?.nodes) ? parsed.nodes : [];
+      if (rawNodes.length < 4 || rawNodes.length > 80) return null;
+      const nodes = [];
+      const ids = new Set();
+      for (const item of rawNodes) {
+        const id = clean(item?.id, 40);
+        const label = clean(item?.label, 60);
+        if (!id || !label || ids.has(id)) return null;
+        const kind = ['root', 'branch', 'point', 'clue', 'weak'].includes(item?.kind) ? item.kind : 'point';
+        const parent = item?.parent == null ? null : clean(item.parent, 40);
+        nodes.push({
+          id,
+          label,
+          parent,
+          kind,
+          weak: Boolean(item?.weak),
+          order: Number(item?.order) || 0
+        });
+        ids.add(id);
+      }
+      if (nodes.filter((node) => node.parent == null).length !== 1) return null;
+      for (const node of nodes) {
+        if (node.parent && !ids.has(node.parent)) return null;
+        let cursor = node;
+        let guard = 0;
+        while (cursor.parent) {
+          if (guard > nodes.length) return null;
+          cursor = nodes.find((item) => item.id === cursor.parent);
+          if (!cursor) return null;
+          guard += 1;
+        }
+      }
+      for (const node of nodes) {
+        const match = /^kp-(\d+)$/.exec(node.id);
+        if (match && !allowed.has(Number(match[1]))) return null;
+      }
+      const branches = nodes.filter((node) => node.kind === 'branch').length;
+      const points = nodes.filter((node) => node.kind === 'point' || node.kind === 'weak').length;
+      if (branches < 4 || points < 4) return null;
+      for (const node of nodes) {
+        const match = /^kp-(\d+)$/.exec(node.id);
+        if (match && weakKps.has(Number(match[1]))) node.weak = true;
+      }
+      const extraClues = clueBranchNodes(round.id).filter((node) => !ids.has(node.id));
+      nodes.push(...extraClues);
+      const edges = nodes.filter((node) => node.parent).map((node) => ({ from: node.parent, to: node.id }));
+      const depthMap = new Map(nodes.map((node) => [node.id, node]));
+      let depth = 0;
+      for (const node of nodes) {
+        let d = 0;
+        let cursor = node;
+        while (cursor.parent && d < 20) {
+          cursor = depthMap.get(cursor.parent);
+          if (!cursor) break;
+          d += 1;
+        }
+        if (d > depth) depth = d;
+      }
+      const sourceText = `${context?.context || ''}\n${kps
+        .map((kp) => `${kp.title} ${kp.summary} ${(kp.points || []).join(' ')}`)
+        .join('\n')}`;
+      const grounded = nodes.map((node) => groundedRatio(node.label, sourceText));
+      log('review', 'AI 导图完成', {
+        courseId: course.id,
+        round: round.round_no,
+        promptTokens: result.usage?.promptTokens,
+        ms: result.ms,
+        nodes: nodes.length,
+        branches,
+        points,
+        depth,
+        weakMarked: nodes.filter((node) => node.weak).length,
+        groundedAvg: Math.round((grounded.reduce((sum, n) => sum + n, 0) / grounded.length) * 1000) / 1000,
+        materialChars: context?.chars || 0
+      });
+      return {
+        version: 1,
+        courseId: course.id,
+        round: Number(round.round_no),
+        generatedAt: new Date().toISOString(),
+        title: clean(parsed?.title, 60) || course.title,
+        source: 'ai',
+        nodes,
+        edges
+      };
+    } catch (err) {
+      log('review', 'AI 导图失败，使用本地树', { courseId: course.id, message: clean(err.message, 120) });
+      return null;
+    }
+  }
+
+  async function ensureMindmap(task) {
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const course = courseRow(task.course_id);
+    const existing = db.prepare('SELECT * FROM review_mindmap WHERE round_id = ?').get(round.id);
+    if (existing) {
+      let data = null;
+      try {
+        data = JSON.parse(fs.readFileSync(existing.path, 'utf8'));
+      } catch {
+        data = null;
+      }
+      if (data) return { path: existing.path, mindmap: data, cached: true };
+    }
+    const weakKps = new Set(
+      db
+        .prepare("SELECT kp_id FROM review_weak_point WHERE course_id = ? AND status = 'open' AND kp_id IS NOT NULL")
+        .all(course.id)
+        .map((row) => Number(row.kp_id))
+    );
+    let payload = localMindmap(course, round, weakKps);
+    let model = 'local';
+    const ai = await aiMindmap(course, round, weakKps);
+    if (ai) {
+      payload = ai;
+      model = llmModel();
+    }
+    log('review', '导图生成完成', {
+      courseId: course.id,
+      round: round.round_no,
+      source: payload.source || 'local',
+      model,
+      nodes: payload.nodes.length,
+      weak: payload.nodes.filter((node) => node.weak).length
+    });
+    const file = mindmapPath({ id: course.id, roundNo: round.round_no });
+    if (file) {
+      try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(payload, null, 2), 'utf8');
+      } catch (err) {
+        log('review', '导图落盘失败（仅影响资料目录）', { courseId: course.id, message: err.message });
+      }
+    }
+    const sha = crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    const ts = nowSec();
+    if (existing) {
+      db.prepare('UPDATE review_mindmap SET path = ?, sha256 = ?, model = ?, generated_at = ? WHERE id = ?').run(
+        file || existing.path,
+        sha,
+        model,
+        ts,
+        existing.id
+      );
+    } else {
+      const info = db
+        .prepare(
+          `INSERT INTO review_mindmap (course_id, round_id, path, format, sha256, model, generated_at)
+           VALUES (?, ?, ?, 'json', ?, ?, ?)`
+        )
+        .run(course.id, round.id, file || '', sha, model, ts);
+      db.prepare('UPDATE review_round SET mindmap_id = ?, updated_at = ? WHERE id = ?').run(
+        Number(info.lastInsertRowid),
+        ts,
+        round.id
+      );
+    }
+    return { path: file, mindmap: payload, cached: false };
+  }
+
+  const FEYNMAN_GAP_TYPES = new Set(['concept', 'logic', 'condition', 'example']);
+  const FEYNMAN_STRUCTURES = new Set(['what', 'why', 'how', 'pitfall']);
+
+  function feynmanFocus(course, threadId = null) {
+    const kps = activeKps(course.id);
+    if (!kps.length) return null;
+    const weakIds = new Set(
+      db
+        .prepare("SELECT kp_id FROM review_weak_point WHERE course_id = ? AND status = 'open' AND kp_id IS NOT NULL")
+        .all(course.id)
+        .map((row) => Number(row.kp_id))
+    );
+    const weakKps = kps.filter((kp) => weakIds.has(kp.id));
+    const pool = weakKps.length ? [...weakKps, ...kps.filter((kp) => !weakIds.has(kp.id))] : kps;
+    const asked = threadId
+      ? Number(
+          db.prepare("SELECT COUNT(*) AS n FROM chat_message WHERE thread_id = ? AND role = 'assistant'").get(threadId).n || 0
+        )
+      : 0;
+    return pool[asked % pool.length];
+  }
+
+  function feynmanContext(course, focus) {
+    if (!focus) return { context: '', weak: [] };
+    const ctx = buildReviewContext(store, course.id, {
+      kpIds: [focus.id],
+      kpLimit: 1,
+      budgetChars: 800,
+      quotesPerKp: 2,
+      includeAdjacent: true
+    });
+    const weak = openWeakTexts(course.id, 4).filter(
+      (item) => item.kpId === focus.id || (item.kpId == null && item.text.includes(focus.title.slice(0, 4)))
+    );
+    return { context: ctx?.context || '', weak };
+  }
+
+  function feynmanSystem(course, round, focus, material, weak) {
+    const focusLine = focus
+      ? `本轮聚焦：[kp:${focus.id}] ${focus.title}\n摘要：${focus.summary}\n要点：${focus.points.slice(0, 3).join('；')}`
+      : '本轮还没有可用知识点。';
+    const weakLine = weak.length ? `历史易错：${weak.map((item) => item.text).join('；')}` : '历史易错：（无）';
+    return (
+      `你是正在学习「${course.title}」的学生，用户是你的老师。这是第 ${round.round_no} 轮复习。\n` +
+      `${focusLine}\n${weakLine}\n` +
+      '你只扮演学生：用大白话追问 1 个具体疑问，不替老师总结、不讲课、不一次问多个问题。\n' +
+      '优先追问材料里最容易被讲漏的点：概念边界、成立条件、因果链、例子；如果老师已经讲清楚，就追问下一层“为什么”或“什么时候不成立”。\n' +
+      '材料只用于理解课程，不要照读原文；原文是 ASR 转写，可能有同音错字。\n' +
+      '只输出一个 JSON 对象，不要代码块、不要多余文字。字段如下：\n' +
+      '{"reply":"你作为学生接下来说的话（1–2 句，只问一个具体问题）",' +
+      '"gapType":"concept|logic|condition|example",' +
+      '"gap":"对方讲解里最具体的缺口，12–30 字，必须指向这句话里的某个点",' +
+      '"quoted":"触发这个缺口的老师原话短句",' +
+      '"targets":["被追问的知识点或要点"],' +
+      '"hits":["what","why","how","pitfall"]}\n' +
+      'gapType 只能选：concept=概念没定义，logic=因果没接上，condition=漏了条件，example=例子不成立。\n' +
+      'quoted 必须逐字来自老师最近一句话（至少 6 个字），不要编造；targets 只能取给定知识点标题或要点。\n' +
+      'hits 表示老师这句话真正讲到了哪几个结构点：what=是什么，why=为什么，how=怎么用，pitfall=易错点；按语义判断，不要按字数。\n' +
+      `【课程材料】\n${material || '（暂无原文）'}`
+    );
+  }
+
+  function extractJsonObject(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return null;
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) return null;
+    try {
+      return JSON.parse(raw.slice(start, end + 1));
+    } catch {
+      return null;
+    }
+  }
+
+  /** 模型没按 JSON 返回时退化为纯文本；缺口类型仍给出一个可解释的保守值。 */
+  function parseFeynmanReply(content, userText = '') {
+    const parsed = extractJsonObject(content);
+    if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) {
+      const gapType = FEYNMAN_GAP_TYPES.has(String(parsed.gapType)) ? String(parsed.gapType) : 'logic';
+      return {
+        reply: clean(parsed.reply, 500),
+        gapType,
+        gap: clean(parsed.gap, 80),
+        quoted: clean(parsed.quoted, 120),
+        targets: Array.isArray(parsed.targets) ? parsed.targets.map((item) => clean(item, 40)).filter(Boolean).slice(0, 3) : [],
+        hits: Array.isArray(parsed.hits)
+          ? parsed.hits.map((item) => String(item)).filter((item) => FEYNMAN_STRUCTURES.has(item)).slice(0, 4)
+          : []
+      };
+    }
+    const text = String(content || '').trim();
+    const gapType = /定义|是什么|概念|本质|指/.test(userText)
+      ? /条件|前提|如果|当.*时|边界/.test(userText)
+        ? /例子|比如|例如|场景/.test(userText)
+          ? 'example'
+          : 'logic'
+        : 'condition'
+      : 'concept';
+    const gaps = {
+      concept: '概念本身还没有被定义清楚',
+      logic: '前后的因果关系还差一步',
+      condition: '结论成立的条件没有交代',
+      example: '例子还不足以支撑这一步'
+    };
+    return {
+      reply: clean(text, 500),
+      gapType,
+      gap: gaps[gapType],
+      quoted: '',
+      targets: [],
+      hits: []
+    };
+  }
+
+  function fallbackOpening(course, focus = null) {
+    const kp = focus || activeKps(course.id)[0];
+    return kp
+      ? `老师，我从「${kp.title}」开始有点没底：你能用自己的话讲讲它到底解决什么问题吗？`
+      : '老师，这一节我还有点模糊，你能先用自己的话讲一遍核心思路吗？';
+  }
+
+  function threadMessages(threadId) {
+    return store.listChatMessages(threadId, 40);
+  }
+
+  async function ensureFeynman(task) {
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const course = courseRow(task.course_id);
+    if (round.feynman_thread_id) {
+      const thread = store.getThread(round.feynman_thread_id);
+      if (thread) return { thread, messages: threadMessages(thread.id) };
+    }
+    const thread = store.createThread(course.id, `复习费曼 · ${clean(course.title, 30)}`, 'review');
+    db.prepare("UPDATE chat_thread SET kind = 'review_feynman', updated_at = ? WHERE id = ?").run(nowSec(), thread.id);
+    db.prepare('UPDATE review_round SET feynman_thread_id = ?, updated_at = ? WHERE id = ?').run(
+      thread.id,
+      nowSec(),
+      round.id
+    );
+    const focus = feynmanFocus(course);
+    const { context, weak } = feynmanContext(course, focus);
+    let opening = {
+      reply: fallbackOpening(course, focus),
+      gapType: 'concept',
+      gap: '还没听到你对核心概念的定义',
+      quoted: '',
+      targets: [],
+      hits: []
+    };
+    let used = null;
+    if (llm?.keyInfo?.().ready) {
+      try {
+        const result = await llm.jsonChat({
+          messages: [
+            { role: 'system', content: feynmanSystem(course, round, focus, context, weak) },
+            { role: 'user', content: '（开始：请向老师提出第一个问题）' }
+          ],
+          maxTokens: 350,
+          temperature: 0.5
+        });
+        used = result;
+        recordUsage(course.id, 'chat', result);
+        if (result.content?.trim()) opening = parseFeynmanReply(result.content);
+        // 开场时老师还没说话，quoted/targets 必须为空，避免模型编造“老师原话”。
+        opening.quoted = '';
+        opening.targets = [];
+      } catch (err) {
+        log('review', '费曼开场 AI 失败，使用本地提问', { message: clean(err.message, 120) });
+      }
+    }
+    log('review', '费曼开场完成', {
+      courseId: course.id,
+      focusKpId: focus?.id || null,
+      promptTokens: used?.usage?.promptTokens ?? null,
+      ms: used?.ms ?? null,
+      gapType: opening.gapType,
+      quotedPresent: Boolean(opening.quoted)
+    });
+    const message = store.addChatMessage({
+      threadId: thread.id,
+      role: 'assistant',
+      content: opening.reply,
+      model: llmModel(),
+      refs: {
+        gapType: opening.gapType,
+        gap: opening.gap,
+        quoted: opening.quoted,
+        targets: opening.targets,
+        hits: opening.hits,
+        from: 'opening'
+      }
+    });
+    return { thread: store.getThread(thread.id), messages: [message] };
+  }
+
+  async function feynmanMessage({ taskId, message }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    const text = String(message || '').trim();
+    if (!text) return { ok: false, message: '请输入讲解内容' };
+    const state = await ensureFeynman(task);
+    const recentUser = threadMessages(state.thread.id)
+      .filter((msg) => msg.role === 'user')
+      .slice(-1)[0];
+    // 失败重试时同一条讲解不重复入库。
+    const retrySame =
+      recentUser && recentUser.content === text && Date.now() - Number(recentUser.createdAt || 0) < 120000;
+    if (!retrySame) store.addChatMessage({ threadId: state.thread.id, role: 'user', content: text });
+    const course = courseRow(task.course_id);
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const focus = feynmanFocus(course, state.thread.id);
+    const { context, weak } = feynmanContext(course, focus);
+    let reply = null;
+    let used = null;
+    if (llm?.keyInfo?.().ready) {
+      const history = threadMessages(state.thread.id).slice(-10).map((msg) => ({
+        role: msg.role === 'assistant' ? 'assistant' : 'user',
+        content: msg.content
+      }));
+      try {
+        const messages = [
+          { role: 'system', content: feynmanSystem(course, round, focus, context, weak) },
+          ...history
+        ];
+        let result = await llm.chat({ messages, maxTokens: 450, temperature: 0.5 });
+        recordUsage(course.id, 'chat', result);
+        if (!result.content?.trim()) {
+          // 偶发空响应：降低温度重试一次，避免直接落到通用兜底问题。
+          log('review', '费曼追问空响应，重试一次', { courseId: course.id });
+          result = await llm.chat({ messages, maxTokens: 450, temperature: 0.3 });
+          recordUsage(course.id, 'chat', result);
+        }
+        used = result;
+        if (result.content?.trim()) {
+          reply = parseFeynmanReply(result.content, text);
+          if (!extractJsonObject(result.content)) {
+            // 模型偶尔只回一句自然语言：保留这句追问，再用一次小调用补齐 gap 字段。
+            try {
+              const label = await llm.jsonChat({
+                messages: [
+                  {
+                    role: 'system',
+                    content:
+                      '你是复习追问标注器。只输出 JSON：{"reply":"原样保留学生追问","gapType":"concept|logic|condition|example","gap":"12–30字，指出老师这句话的具体缺口","quoted":"老师原话中触发缺口的短句","targets":["知识点或要点"],"hits":["what","why","how","pitfall"]}。\n' +
+                      'quoted 必须逐字出现在老师最近一句话里，找不到就填空字符串；不要改写 reply。'
+                  },
+                  {
+                    role: 'user',
+                    content: JSON.stringify({
+                      teacher: text,
+                      question: reply.reply,
+                      focus: focus ? { id: focus.id, title: focus.title, points: focus.points.slice(0, 3) } : null
+                    })
+                  }
+                ],
+                maxTokens: 320,
+                temperature: 0.1
+              });
+              recordUsage(course.id, 'chat', label);
+              if (extractJsonObject(label.content)) {
+                const merged = parseFeynmanReply(label.content, text);
+                if (merged.reply) reply = merged;
+              }
+            } catch (err) {
+              log('review', '费曼追问标注失败，保留纯文本追问', { message: clean(err.message, 120) });
+            }
+          }
+        }
+      } catch (err) {
+        log('review', '费曼回复 AI 失败', { message: clean(err.message, 120) });
+      }
+    }
+    if (!reply) {
+      const kp = focus || activeKps(course.id)[0];
+      const plain = kp
+        ? `老师，那「${kp.title}」这里呢？如果条件反过来，还成立吗？`
+        : '老师，能再举一个具体例子吗？我想确认自己有没有理解偏。';
+      reply = parseFeynmanReply(plain, text);
+    }
+    log('review', '费曼追问完成', {
+      courseId: course.id,
+      focusKpId: focus?.id || null,
+      promptTokens: used?.usage?.promptTokens ?? null,
+      ms: used?.ms ?? null,
+      gapType: reply.gapType,
+      quotedPresent: Boolean(reply.quoted),
+      quotedInTeacher: reply.quoted ? normalizeText(text).includes(normalizeText(reply.quoted).slice(0, 6)) : false,
+      targets: reply.targets.length,
+      hits: reply.hits.length
+    });
+    const saved = store.addChatMessage({
+      threadId: state.thread.id,
+      role: 'assistant',
+      content: reply.reply,
+      model: llmModel(),
+      refs: {
+        gapType: reply.gapType,
+        gap: reply.gap,
+        quoted: reply.quoted,
+        targets: reply.targets,
+        hits: reply.hits,
+        from: 'followup'
+      }
+    });
+    return { ok: true, message: saved, threadId: state.thread.id, messages: threadMessages(state.thread.id) };
+  }
+
+  async function feynmanFinish({ taskId, today = dateKeyOf() }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    const state = await ensureFeynman(task);
+    const course = courseRow(task.course_id);
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const all = threadMessages(state.thread.id);
+    const userText = all.filter((msg) => msg.role === 'user').map((msg) => msg.content).join('\n');
+    const picked = pickReviewKps(store, course.id, { limit: 8 });
+    const kps = kpBrief(course.id, picked, 8);
+    const allowed = new Set(kps.map((kp) => Number(kp.id)));
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: 8,
+      budgetChars: 1200,
+      quotesPerKp: 1,
+      includeAdjacent: false
+    });
+    const conversation = all.slice(-16).map((msg) => ({
+      role: msg.role,
+      content: clean(msg.content, 500)
+    }));
+    let summary = null;
+    let used = null;
+    if (llm?.keyInfo?.().ready) {
+      try {
+        const result = await llm.jsonChat({
+          messages: [
+            {
+              role: 'system',
+              content:
+                '你是复习助教。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+                '只评价用户（老师）的讲解，不评价 AI 学生的提问；不要把学生的问题当成用户的观点，也不要编造用户没说过的话。\n' +
+                'clear=用户讲清楚的点；stuck=被追问后没答上/答非所问；unclear=表述含糊或条件缺失；weak=需要复习的知识点或要点。\n' +
+                'weak 的 kpId 只能取给定知识点 id；severity 只能选 high|medium|low。没有对应知识点时 kpId 用 null。\n' +
+                'JSON 形状：{"clear":["..."],"stuck":["..."],"unclear":["..."],"weak":[{"kpId":1,"text":"...","severity":"high|medium|low"}]}'
+            },
+            {
+              role: 'user',
+              content:
+                `${JSON.stringify({ course: course.title, knowledgePoints: kps })}\n\n【原始材料】\n${
+                  context?.context || '（暂无原文）'
+                }\n\n【对话】\n${JSON.stringify(conversation)}\n\n只输出 JSON。`
+            }
+          ],
+          maxTokens: 1000,
+          temperature: 0.25
+        });
+        used = result;
+        recordUsage(course.id, 'pack_gen', result);
+        summary = parseJson(result.content, null);
+      } catch (err) {
+        log('review', '费曼总结 AI 失败，使用规则归纳', { message: clean(err.message, 120) });
+      }
+    }
+    if (summary) {
+      summary.clear = Array.isArray(summary.clear) ? summary.clear.map((t) => clean(t, 120)).filter(Boolean) : [];
+      summary.stuck = Array.isArray(summary.stuck) ? summary.stuck.map((t) => clean(t, 120)).filter(Boolean) : [];
+      summary.unclear = Array.isArray(summary.unclear) ? summary.unclear.map((t) => clean(t, 120)).filter(Boolean) : [];
+      summary.weak = Array.isArray(summary.weak)
+        ? summary.weak
+            .map((item) => ({
+              kpId: allowed.has(Number(item?.kpId)) ? Number(item.kpId) : null,
+              text: clean(item?.text, 200),
+              severity: ['high', 'medium', 'low'].includes(String(item?.severity)) ? String(item.severity) : 'medium'
+            }))
+            .filter((item) => item.text)
+        : [];
+      log('review', '费曼总结完成', {
+        courseId: course.id,
+        promptTokens: used?.usage?.promptTokens ?? null,
+        ms: used?.ms ?? null,
+        clear: summary.clear.length,
+        stuck: summary.stuck.length,
+        unclear: summary.unclear.length,
+        weak: summary.weak.length,
+        weakWithKp: summary.weak.filter((item) => item.kpId).length
+      });
+      if (!summary.clear.length && !summary.stuck.length && !summary.unclear.length && !summary.weak.length) summary = null;
+    }
+    if (!summary) {
+      const mentioned = activeKps(course.id).filter((kp) => normalizeText(userText).includes(normalizeText(kp.title)));
+      const missing = activeKps(course.id).filter((kp) => !mentioned.some((item) => item.id === kp.id));
+      summary = {
+        clear: mentioned.map((kp) => kp.title).slice(0, 5),
+        stuck: userText.length < 30 ? ['讲解内容较少，还没有展开'] : [],
+        unclear: [],
+        weak: missing.slice(0, 4).map((kp) => ({ kpId: kp.id, text: `「${kp.title}」还没有讲清楚`, severity: 'medium' }))
+      };
+    }
+    const followed = all
+      .filter((msg) => msg.role === 'assistant' && msg.refs && msg.refs.gap)
+      .map((msg) => ({
+        gapType: msg.refs.gapType || 'logic',
+        gap: clean(msg.refs.gap, 80),
+        quoted: clean(msg.refs.quoted, 120),
+        targets: Array.isArray(msg.refs.targets) ? msg.refs.targets : []
+      }))
+      .filter((item) => item.gap);
+    if (!Array.isArray(summary.weak)) summary.weak = [];
+    const weakTexts = new Set(summary.weak.map((item) => clean(item?.text || '', 200)).filter(Boolean));
+    for (const item of followed) {
+      if (!weakTexts.has(item.gap)) {
+        summary.weak.push({ kpId: null, text: item.gap, severity: 'medium' });
+        weakTexts.add(item.gap);
+      }
+    }
+    const record = {
+      questioned: followed,
+      supplements: all.filter((msg) => msg.role === 'user').slice(1).map((msg) => clean(msg.content, 200)),
+      structures: Array.isArray(summary.hits) ? summary.hits : []
+    };
+    const ts = nowSec();
+    const openExisting = new Set(
+      db
+        .prepare("SELECT text FROM review_weak_point WHERE course_id = ? AND status = 'open'")
+        .all(course.id)
+        .map((row) => row.text)
+    );
+    for (const item of Array.isArray(summary.weak) ? summary.weak : []) {
+      const text = clean(item?.text || '', 200);
+      if (!text || openExisting.has(text)) continue;
+      db.prepare(
+        `INSERT INTO review_weak_point (course_id, plan_id, round_id, kp_id, source, text, status, created_at)
+         VALUES (?, ?, ?, ?, 'feynman', ?, 'open', ?)`
+      ).run(course.id, round.plan_id, round.id, Number(item.kpId) || null, text, ts);
+      openExisting.add(text);
+    }
+    const completion = completeTask(task.id, today);
+    return { ok: true, summary, record, ...completion };
+  }
+
+  function buildSummary(round) {
+    const plan = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
+    const rounds = planRounds(plan.id).map((row) => ({
+      roundNo: Number(row.round_no),
+      status: row.status,
+      score: row.score == null ? null : Number(row.score)
+    }));
+    const weak = db
+      .prepare("SELECT text FROM review_weak_point WHERE course_id = ? AND status = 'open' ORDER BY id DESC LIMIT 8")
+      .all(round.course_id)
+      .map((row) => row.text);
+    return {
+      rounds,
+      weak,
+      text:
+        weak.length > 0
+          ? `四轮复习已完成。仍建议回看：${weak.slice(0, 4).join('；')}。`
+          : '四轮复习已完成，当前没有遗留薄弱点，笔记与导图已保留。'
+    };
+  }
+
+  async function taskGet({ taskId }) {
+    let task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    let round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const course = courseRow(task.course_id);
+    if (!course) return { ok: false, message: '课程不存在' };
+    // 记住当前步骤；暂停后重新进入能直接回到这里。
+    if (round.status !== 'completed' && task.status !== 'done') {
+      const ts = nowSec();
+      if (Number(round.current_task_id) !== Number(task.id)) {
+        db.prepare('UPDATE review_round SET current_task_id = ?, updated_at = ? WHERE id = ?').run(task.id, ts, round.id);
+      }
+      if (task.status === 'pending') {
+        db.prepare("UPDATE review_task SET status = 'in_progress', started_at = COALESCE(started_at, ?), updated_at = ? WHERE id = ?")
+          .run(ts, ts, task.id);
+        task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(task.id);
+      }
+      round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(round.id);
+    }
+    const base = {
+      ok: true,
+      task: mapTask(task),
+      round: mapRound(round, taskRows(round.id)),
+      course: { id: course.id, title: course.title, reviewKind: guessKind(course), kpCount: activeKpCount(course.id) },
+      startedAt: task.started_at == null ? null : Number(task.started_at) * 1000
+    };
+    if (task.kind === 'inference') {
+      let state = clueState(task.id);
+      if (task.status !== 'done' && state.roundIndex < state.roundTotal) {
+        await ensureClueRound(task, state.roundIndex);
+        state = clueState(task.id);
+      }
+      return { ...base, ...state };
+    }
+    if (task.kind === 'mindmap') {
+      const map = await ensureMindmap(task);
+      return { ...base, mindmap: map.mindmap, mindmapPath: map.path };
+    }
+    if (task.kind === 'feynman') {
+      const state = await ensureFeynman(task);
+      const chain = db
+        .prepare(
+          `SELECT c.id, c.text, c.round_index, c.chain_index, c.seq
+           FROM review_clue c
+           JOIN review_task t ON t.id = c.task_id
+           WHERE t.round_id = ? AND t.kind = 'inference' AND c.chain_index IS NOT NULL
+           ORDER BY c.round_index ASC, c.chain_index ASC`
+        )
+        .all(round.id)
+        .map((row) => ({
+          id: Number(row.id),
+          text: clean(row.text, 200),
+          roundIndex: Number(row.round_index || 0),
+          chainIndex: Number(row.chain_index || 0)
+        }));
+      return {
+        ...base,
+        threadId: state.thread.id,
+        messages: state.messages,
+        kps: activeKps(course.id).map((kp) => ({
+          id: kp.id,
+          title: kp.title,
+          summary: kp.summary,
+          points: kp.points
+        })),
+        clues: chain,
+        notesPath: notesArtifact(course.id)?.path || null
+      };
+    }
+    if (task.kind === 'summary') {
+      return { ...base, summary: buildSummary(round) };
+    }
+    const rows = await ensureQuestions(task);
+    const latestRows = db
+      .prepare(
+        `SELECT a.question_id, a.answer_json, a.is_correct
+         FROM review_answer a
+         JOIN (
+           SELECT question_id, MAX(attempt) AS max_attempt
+           FROM review_answer
+           WHERE question_id IN (SELECT id FROM review_question WHERE task_id = ?)
+           GROUP BY question_id
+         ) last ON last.question_id = a.question_id AND last.max_attempt = a.attempt`
+      )
+      .all(task.id);
+    const latest = new Map(latestRows.map((row) => [Number(row.question_id), row]));
+    return {
+      ...base,
+      questions: rows.map((row) => {
+        const hit = latest.get(Number(row.id));
+        return {
+          ...sanitizeQuestion(row),
+          answered: Boolean(hit),
+          lastCorrect: hit ? Boolean(Number(hit.is_correct)) : null,
+          lastAnswer: hit ? parseJson(hit.answer_json, null) : null,
+          explanation: hit ? row.explanation || null : null
+        };
+      }),
+      questionTotal: rows.length,
+      answered: latest.size
+    };
+  }
+
+  function startRound({ courseId, roundId, today = dateKeyOf() }) {
+    let round = null;
+    if (roundId) {
+      round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(Number(roundId));
+    } else if (courseId) {
+      const plan = activePlan(Number(courseId));
+      if (plan) {
+        refreshPlan(plan.id, today);
+        round = db
+          .prepare(
+            `SELECT * FROM review_round WHERE plan_id = ? AND status <> 'completed'
+             ORDER BY round_no ASC LIMIT 1`
+          )
+          .get(plan.id);
+      }
+    }
+    if (!round) return { ok: false, message: '没有可开始的复习轮次' };
+    const courseInfo = () => {
+      const course = courseRow(round.course_id);
+      return { id: course.id, title: course.title, reviewKind: guessKind(course), kpCount: activeKpCount(course.id) };
+    };
+    if (round.status === 'completed') {
+      return { ok: true, completed: true, round: mapRound(round, taskRows(round.id)), course: courseInfo() };
+    }
+    const plan = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
+    if (!plan || plan.status !== 'active') return { ok: false, message: '复习计划已结束' };
+    const prior = db
+      .prepare('SELECT COUNT(*) AS n FROM review_round WHERE plan_id = ? AND round_no < ? AND status <> ?')
+      .get(round.plan_id, round.round_no, 'completed');
+    if (Number(prior?.n || 0) > 0) return { ok: false, message: '前一轮还未完成，暂时不能开始这一轮' };
+    if (round.due_date > today) return { ok: false, message: '这一轮还没到复习日期' };
+    const tasks = ensureTasks(round);
+    if (round.status !== 'in_progress') {
+      db.prepare("UPDATE review_round SET status = 'in_progress', started_at = COALESCE(started_at, ?), updated_at = ? WHERE id = ?")
+        .run(nowSec(), nowSec(), round.id);
+      round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(round.id);
+    }
+    // 恢复上次停留的步骤；若那一步已完成，则顺延到下一个未完成任务。
+    let currentTaskId = round.current_task_id == null ? null : Number(round.current_task_id);
+    const currentRow = currentTaskId
+      ? db.prepare('SELECT * FROM review_task WHERE id = ? AND round_id = ?').get(currentTaskId, round.id)
+      : null;
+    if (!currentRow || currentRow.status === 'done') {
+      currentTaskId = tasks.find((task) => task.status !== 'done')?.id ?? null;
+      if (currentTaskId) {
+        db.prepare('UPDATE review_round SET current_task_id = ?, updated_at = ? WHERE id = ?').run(
+          currentTaskId,
+          nowSec(),
+          round.id
+        );
+        round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(round.id);
+      }
+    }
+    return { ok: true, round: mapRound(round, tasks), currentTaskId, course: courseInfo() };
+  }
+
+  function bootstrap({ today = dateKeyOf() } = {}) {
+    const created = syncEnrollment(today);
+    purgeOldCheckins(today);
+    refreshAll(today);
+    const calendar = monthCalendar(today);
+    const plans = db.prepare("SELECT * FROM review_plan WHERE status = 'active' ORDER BY updated_at DESC").all();
+    const todayPlan = [];
+    const fullPlan = [];
+    for (const plan of plans) {
+      const course = courseRow(plan.course_id);
+      if (!course) continue;
+      const rounds = planRounds(plan.id);
+      const mapped = rounds.map((round) => mapRound(round, taskRows(round.id)));
+      const kpCount = activeKpCount(course.id);
+      fullPlan.push({
+        courseId: Number(course.id),
+        title: course.title,
+        kind: plan.kind,
+        anchorDate: plan.anchor_date,
+        kpCount,
+        canGenerate: kpCount > 0,
+        rounds: mapped
+      });
+      // 今日计划列出所有已到期且前序已完成的轮次，不再只取第一条。
+      for (const round of mapped) {
+        if (round.status === 'completed' || round.status === 'locked') continue;
+        if ((round.status !== 'available' && round.status !== 'in_progress') || round.dueDate > today) continue;
+        todayPlan.push({
+          courseId: Number(course.id),
+          title: course.title,
+          kind: plan.kind,
+          kpCount,
+          canGenerate: kpCount > 0,
+          planId: Number(plan.id),
+          roundId: round.id,
+          roundNo: round.roundNo,
+          dueDate: round.dueDate,
+          overdueDays: Math.max(0, diffDays(round.dueDate, today)),
+          status: round.status,
+          currentTaskId: round.currentTaskId,
+          taskTotal: round.taskTotal,
+          taskDone: round.taskDone,
+          // 整天复习控制在 10–20 分钟：第 1 轮熟悉流程给 18 分钟，其余 12–18 分钟。
+          estimatedMin: Math.min(20, round.roundNo === 1 ? 18 : round.roundNo === 4 ? 18 : 12)
+        });
+      }
+    }
+    todayPlan.sort((a, b) => b.overdueDays - a.overdueDays || a.courseId - b.courseId);
+    const completions = db
+      .prepare(
+        `SELECT rc.*, c.title FROM review_completion rc
+         JOIN course c ON c.id = rc.course_id AND c.deleted_at IS NULL
+         ORDER BY rc.completed_at DESC LIMIT 50`
+      )
+      .all()
+      .map((row) => ({
+        courseId: Number(row.course_id),
+        title: row.title,
+        completedAt: Number(row.completed_at),
+        lastScore: row.last_score == null ? null : Number(row.last_score),
+        mindmapPath: row.mindmap_path || null,
+        notePath: row.note_path || null
+      }));
+    return {
+      ok: true,
+      today,
+      created,
+      calendar,
+      todayPlan,
+      fullPlan,
+      completions,
+      canGenerateAny: todayPlan.some((item) => item.canGenerate)
+    };
+  }
+
+  function clearAll() {
+    const plans = db.prepare("SELECT id, course_id FROM review_plan WHERE status = 'active'").all();
+    if (!plans.length) return { ok: true, cleared: 0 };
+    const ts = nowSec();
+    const cleared = tx(() => {
+      let n = 0;
+      for (const plan of plans) {
+        db.prepare("UPDATE review_plan SET status = 'cleared', cleared_at = ?, updated_at = ? WHERE id = ?").run(
+          ts,
+          ts,
+          plan.id
+        );
+        n += 1;
+      }
+      const marks = plans.map(() => '?').join(',');
+      db.prepare(`DELETE FROM review_round WHERE plan_id IN (${marks})`).run(...plans.map((plan) => plan.id));
+      db.prepare(`DELETE FROM review_ai_cache WHERE plan_id IN (${marks})`).run(...plans.map((plan) => plan.id));
+      return n;
+    });
+    log('review', '清空复习计划', { cleared, keep: ['notes', 'checkin', 'weak_points', 'mindmap_files'] });
+    return { ok: true, cleared };
+  }
+
+  function setKind({ courseId, kind }) {
+    const want = kind === 'skill' ? 'skill' : 'memory';
+    if (!courseRow(Number(courseId))) return { ok: false, message: '课程不存在' };
+    db.prepare('UPDATE course SET review_kind = ? WHERE id = ?').run(want, Number(courseId));
+    db.prepare("UPDATE review_plan SET kind = ?, updated_at = ? WHERE course_id = ? AND status = 'active'").run(
+      want,
+      nowSec(),
+      Number(courseId)
+    );
+    return { ok: true, kind: want };
+  }
+
+  function pause({ taskId }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    const ts = nowSec();
+    db.prepare('UPDATE review_round SET current_task_id = ?, updated_at = ? WHERE id = ?').run(
+      task.id,
+      ts,
+      task.round_id
+    );
+    if (task.status === 'pending') {
+      db.prepare("UPDATE review_task SET status = 'in_progress', started_at = COALESCE(started_at, ?), updated_at = ? WHERE id = ?")
+        .run(ts, ts, task.id);
+    }
+    return { ok: true, taskId: Number(task.id), roundId: Number(task.round_id) };
+  }
+
+  function complete({ taskId, today = dateKeyOf() }) {
+    return completeTask(Number(taskId), today);
+  }
+
+  return {
+    bootstrap,
+    startRound,
+    taskGet,
+    answerSubmit: submitAnswer,
+    clueSubmit: submitClue,
+    pause,
+    taskComplete: complete,
+    feynmanStart: async ({ taskId }) => {
+      const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+      if (!task) return { ok: false, message: '任务不存在' };
+      const state = await ensureFeynman(task);
+      return { ok: true, threadId: state.thread.id, messages: state.messages };
+    },
+    feynmanMessage,
+    feynmanFinish,
+    mindmapGet: async ({ taskId }) => {
+      const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+      if (!task) return { ok: false, message: '任务不存在' };
+      const map = await ensureMindmap(task);
+      return { ok: true, mindmap: map.mindmap, path: map.path };
+    },
+    clearAll,
+    setKind,
+    syncEnrollment
+  };
+}

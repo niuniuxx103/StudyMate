@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "StudyMate 伴学",
+  "version": "0.2.18",
+  "description": "向 StudyMate 桌面端上报 B 站播放状态与课件区域，接收弹幕与字幕拉取指令。",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "24": "icons/icon-24.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "64": "icons/icon-64.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["tabs", "alarms", "scripting", "storage"],
+  "host_permissions": [
+    "*://*.bilibili.com/*",
+    "*://*.hdslb.com/*",
+    "*://*.bilivideo.com/*",
+    "http://127.0.0.1:17890/*",
+    "ws://127.0.0.1:17890/*"
+  ],
+  "background": {
+    "service_worker": "src/background/index.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.bilibili.com/*"],
+      "js": ["src/site/bilibili.js", "src/content/index.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "StudyMate 伴学",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  }
+}

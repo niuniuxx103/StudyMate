@@ -1,0 +1,67 @@
+{
+  "id": "snow-bunny",
+  "name": "垂耳兔",
+  "source": "apps/desktop/resources/brand/skins/snow-bunny/source.jpg",
+  "sha256": "254f97ef077906652eb0db5b5c284e4fd745dda80bbda89edf5627f1e94a0378",
+  "sourceSize": [
+    720,
+    720
+  ],
+  "masterSize": [
+    1024,
+    1024
+  ],
+  "bg": "#FFFEFE",
+  "primary": "#F9F8F7",
+  "strength": "medium",
+  "params": {
+    "bg": "auto",
+    "solid_threshold": 0.3,
+    "decor_threshold": 0.04,
+    "glow_sigma": 30,
+    "dots_radius": 14,
+    "exclude_rects": [
+      [
+        0.0,
+        0.9,
+        1.0,
+        1.0
+      ]
+    ]
+  },
+  "contentBBox": {
+    "x": 45,
+    "y": 158,
+    "w": 909,
+    "h": 719
+  },
+  "contentBBoxNorm": [
+    0.0439,
+    0.1543,
+    0.9316,
+    0.8564
+  ],
+  "scaleBasis": {
+    "canvas": [
+      360,
+      326
+    ],
+    "contentPx": [
+      284,
+      225
+    ],
+    "fitScale": 0.3125,
+    "collapsedCss": 130,
+    "visualRatio": 0.6902
+  },
+  "layers": [
+    "shadow",
+    "glow",
+    "dots",
+    "strokes",
+    "stars",
+    "extrude",
+    "body",
+    "glint"
+  ]
+}

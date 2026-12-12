@@ -1,0 +1,278 @@
+import type { Snapshot } from '../env';
+
+export type P1 = Snapshot['p1'];
+export type P2 = Snapshot['p2'];
+export type PageSnapshot = NonNullable<Snapshot['page']>;
+
+export type StepState = 'done' | 'active' | 'pending' | 'error';
+
+export interface PipelineStep {
+  key: string;
+  label: string;
+  value: string;
+  state: StepState;
+  progress?: number;
+}
+
+const DROP_LABELS: Record<string, string> = {
+  static: '静态画面',
+  duplicate: '重复页',
+  dup: '重复页',
+  blur: '模糊',
+  black: '黑屏',
+  small: '过小',
+  'not-fullbleed': '未满屏',
+  'missing-file': '文件缺失'
+};
+
+export function formatMs(ms?: number | null) {
+  if (ms === null || ms === undefined || Number.isNaN(ms)) return '—';
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatClock(seconds?: number | null) {
+  if (seconds === null || seconds === undefined || seconds <= 0) return '00:00';
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function percent(value?: number | null, digits = 0) {
+  if (value === null || value === undefined || Number.isNaN(value)) return null;
+  return `${(value * 100).toFixed(digits)}%`;
+}
+
+export function consentLabel(state?: string) {
+  if (state === 'allowed') return '已允许';
+  if (state === 'denied') return '已拒绝';
+  if (state === 'muted') return '本次不再询问';
+  if (state === 'pending') return '待确认';
+  return '未知';
+}
+
+export function verdictLabel(verdict?: string) {
+  if (verdict === 'course') return '课程';
+  if (verdict === 'course_weak') return '疑似课程';
+  if (verdict === 'not_course') return '非课程';
+  return verdict || '未知';
+}
+
+export function playerModeLabel(mode?: string | null) {
+  if (mode === 'fullscreen') return '全屏播放';
+  if (mode === 'wide') return '宽屏';
+  if (mode === 'normal') return '普通';
+  return mode || '未知';
+}
+
+export function desktopCaptureLabel(desktop?: Snapshot['capture']['desktop']) {
+  if (!desktop) return '—';
+  const state =
+    desktop.state === 'live'
+      ? '采集中'
+      : desktop.state === 'paused'
+        ? '已暂停'
+        : desktop.state === 'error'
+          ? '异常'
+          : '已停止';
+  return `${desktop.enabled ? '已开启' : '未开启'} · ${state}${desktop.reason ? ` · ${desktop.reason}` : ''}`;
+}
+
+export function desktopShort(desktop?: Snapshot['capture']['desktop']) {
+  if (!desktop) return '—';
+  if (!desktop.enabled) return '未开启';
+  if (desktop.state === 'live') return '采集中';
+  if (desktop.state === 'paused') return '已暂停';
+  if (desktop.state === 'error') return '异常';
+  return '已停止';
+}
+
+export function asrLabel(asr?: Snapshot['capture']['asr']) {
+  if (!asr) return '—';
+  const model = asr.model.state === 'ready' ? '模型就绪' : asr.model.state === 'downloading' ? '模型下载中' : asr.model.state === 'error' ? '模型异常' : '模型未安装';
+  const capture =
+    asr.capture.state === 'recording'
+      ? '录音中'
+      : asr.capture.state === 'starting'
+        ? '启动中'
+        : asr.capture.state === 'stopping'
+          ? '收尾中'
+          : asr.capture.state === 'error'
+            ? '异常'
+            : '待命';
+  return `${asr.enabled ? '已开启' : '未开启'} · ${capture} · ${model}${asr.lastError ? ` · ${asr.lastError}` : ''}`;
+}
+
+export function asrShort(asr?: Snapshot['capture']['asr']) {
+  if (!asr) return '—';
+  if (!asr.enabled) return '未开启';
+  if (asr.capture.state === 'recording') return '转写中';
+  if (asr.capture.state === 'starting') return '启动中';
+  if (asr.capture.state === 'error') return '异常';
+  if (asr.model.state === 'ready') return '待命 · 模型就绪';
+  if (asr.model.state === 'downloading') return '待命 · 下载中';
+  return '待命';
+}
+
+export function automationReason(decision: Snapshot['automationDecision']) {
+  if (!decision) return '—';
+  const reason: Record<string, string> = {
+    auto: '自动',
+    prompt: '待确认',
+    confirming: '确认中',
+    duration: '按后台时长',
+    score: '按匹配度',
+    skipped: '已跳过',
+    manual: '手动'
+  };
+  const hits = decision.hits?.length ? ` · ${decision.hits.join('、')}` : '';
+  const total = decision.totalMs ? ` · ${formatMs(decision.totalMs)}` : '';
+  return `${reason[decision.reason] || decision.reason}${hits}${total}`;
+}
+
+export function courseTitle(p1: P1, page: PageSnapshot | null) {
+  return p1?.course?.title || p1?.scene?.title || page?.title || '未识别到课程';
+}
+
+export function courseOwner(p1: P1, page: PageSnapshot | null) {
+  return p1?.course?.upName || page?.upName || null;
+}
+
+export function courseZone(p1: P1, page: PageSnapshot | null) {
+  return p1?.course?.zone || page?.zone || null;
+}
+
+export function durationOf(p1: P1, page: PageSnapshot | null) {
+  return p1?.course && !page?.duration ? null : page?.duration || null;
+}
+
+export function progressRatio(p1: P1, page: PageSnapshot | null) {
+  const duration = durationOf(p1, page);
+  if (!duration) return null;
+  return Math.max(0, Math.min(1, (page?.currentTime || 0) / duration));
+}
+
+export function elapsedMs(p1: P1) {
+  const started = p1?.session?.startedAt;
+  if (!started) return null;
+  const startedMs = started > 1e12 ? started : started * 1000;
+  return Math.max(0, Date.now() - startedMs);
+}
+
+export function sumDropped(dropped?: Record<string, number>) {
+  if (!dropped) return 0;
+  return Object.values(dropped).reduce((sum, value) => sum + (Number(value) || 0), 0);
+}
+
+export function droppedDetail(dropped?: Record<string, number>) {
+  if (!dropped) return '';
+  return Object.entries(dropped)
+    .filter(([, value]) => Number(value) > 0)
+    .map(([key, value]) => `${DROP_LABELS[key] || key} ${value}`)
+    .join(' · ');
+}
+
+export function subtitleSegments(p1: P1, p2: P2) {
+  return p2?.subtitle?.segments || p1?.capture?.transcripts || 0;
+}
+
+export function subtitleChars(p1: P1, p2: P2) {
+  return p2?.subtitle?.chars || p1?.capture?.chars || 0;
+}
+
+export function knowledgeTotal(p2: P2) {
+  return p2?.pipeline?.total || p2?.kps?.length || 0;
+}
+
+export function knowledgeDone(p2: P2) {
+  return p2?.pipeline?.done || 0;
+}
+
+export function coverageBars(p1: P1, page: PageSnapshot | null) {
+  const ranges = p1?.capture?.coverage || [];
+  if (!ranges.length) return [];
+  const durationMs =
+    (page?.duration || 0) * 1000 || ranges.reduce((max, [, end]) => Math.max(max, end), 1);
+  return ranges
+    .map(([start, end]) => {
+      const left = Math.max(0, Math.min(100, (start / durationMs) * 100));
+      const width = Math.max(0.4, Math.min(100 - left, ((end - start) / durationMs) * 100));
+      return { left, width };
+    })
+    .filter((bar) => Number.isFinite(bar.left) && Number.isFinite(bar.width));
+}
+
+export function pipelineSteps(p1: P1, p2: P2): PipelineStep[] {
+  const scene = p1?.scene;
+  const pageState: StepState = !scene ? 'pending' : scene.candidate ? 'done' : 'error';
+  const pageValue = scene
+    ? `${verdictLabel(scene.verdict)} · 置信度 ${Math.round((scene.confidence || 0) * 100)}%`
+    : '等待页面信号';
+
+  const segments = subtitleSegments(p1, p2);
+  const coverage = percent(p2?.subtitle?.coverageRatio);
+  const subtitleError = p2?.degraded || p1?.subtitle?.error;
+  const subtitleState: StepState = segments > 0 ? 'done' : subtitleError ? 'error' : 'pending';
+  const subtitleValue =
+    segments > 0
+      ? `${segments.toLocaleString()} 段${coverage ? ` · 覆盖 ${coverage}` : ''}`
+      : p2?.degraded
+        ? '无字幕，已降级为转写'
+        : p1?.subtitle?.error
+          ? `字幕失败：${p1.subtitle.error}`
+          : p2?.key?.ready
+            ? '等待字幕'
+            : '未配置密钥';
+
+  const slides = p1?.capture?.slides || 0;
+  const dropped = sumDropped(p1?.capture?.dropped);
+  const slideState: StepState = slides > 0 ? 'done' : 'pending';
+  const slideValue = slides > 0 ? `${slides} 页${dropped > 0 ? ` · 丢弃 ${dropped}` : ''}` : '等待截图';
+
+  const total = knowledgeTotal(p2);
+  const done = knowledgeDone(p2);
+  const pipelineState = p2?.pipeline?.state;
+  const kpState: StepState =
+    pipelineState === 'running'
+      ? 'active'
+      : p2?.pipeline?.error || pipelineState === 'blocked'
+        ? 'error'
+        : total > 0 && done >= total
+          ? 'done'
+          : done > 0
+            ? 'active'
+            : 'pending';
+  const kpValue = total
+    ? `${done} / ${total}${pipelineState === 'running' ? ' · 生成中' : ''}`
+    : p2?.key?.ready
+      ? '未开始'
+      : '未配置密钥';
+
+  return [
+    { key: 'page', label: '页面识别', value: pageValue, state: pageState },
+    { key: 'subtitle', label: '字幕', value: subtitleValue, state: subtitleState },
+    { key: 'slides', label: '课件', value: slideValue, state: slideState },
+    {
+      key: 'kp',
+      label: '知识点',
+      value: kpValue,
+      state: kpState,
+      progress: total ? done / total : undefined
+    }
+  ];
+}
+
+export function sourceLabel(p1: P1, page: PageSnapshot | null) {
+  if (p1?.session?.source === 'manual') return '手动开始';
+  if (p1?.session?.source === 'auto') return '自动开始';
+  if (page?.source === 'desktop') return '桌面客户端';
+  if (page?.source === 'extension') return '浏览器扩展';
+  return '本地采集';
+}

@@ -1,0 +1,60 @@
+{
+  "id": "rain-frog",
+  "name": "雨衣蛙",
+  "source": "apps/desktop/resources/brand/skins/rain-frog/source.jpg",
+  "sha256": "1e8d7afb4459404ac0968ec9c93d24fb5a7adc12589c5ae6f64b40d04834c0c8",
+  "sourceSize": [
+    975,
+    1050
+  ],
+  "masterSize": [
+    1024,
+    1103
+  ],
+  "bg": "#F5FCEC",
+  "primary": "#C3EC73",
+  "strength": "medium",
+  "params": {
+    "bg": "#F5FCEC",
+    "solid_threshold": 0.3,
+    "decor_threshold": 1.0,
+    "glow_sigma": 30,
+    "dots_radius": 14,
+    "exclude_rects": []
+  },
+  "contentBBox": {
+    "x": 112,
+    "y": 146,
+    "w": 761,
+    "h": 824
+  },
+  "contentBBoxNorm": [
+    0.1094,
+    0.1324,
+    0.8525,
+    0.8794
+  ],
+  "scaleBasis": {
+    "canvas": [
+      360,
+      326
+    ],
+    "contentPx": [
+      198,
+      215
+    ],
+    "fitScale": 0.2606,
+    "collapsedCss": 130,
+    "visualRatio": 0.6595
+  },
+  "layers": [
+    "shadow",
+    "glow",
+    "dots",
+    "strokes",
+    "stars",
+    "extrude",
+    "body",
+    "glint"
+  ]
+}

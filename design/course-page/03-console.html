@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>方案 C · 双栏控制台</title>
+<link rel="stylesheet" href="./shared.css" />
+</head>
+<body>
+<div class="shell">
+  <aside class="sidenav">
+    <div class="brand">
+      <img src="../../apps/desktop/resources/brand/frog-256.png" alt="" />
+      <span class="brand-name">墨墨</span>
+    </div>
+    <div class="nav-caption">导航</div>
+    <nav class="nav">
+      <a class="nav-item" href="#"><span class="dot"></span>对话</a>
+      <a class="nav-item" href="#"><span class="dot"></span>资料</a>
+      <a class="nav-item" href="#"><span class="dot"></span>复习</a>
+      <a class="nav-item active" href="#"><span class="dot"></span>课程</a>
+      <a class="nav-item" href="#"><span class="dot"></span>用量</a>
+      <a class="nav-item" href="#"><span class="dot"></span>设置</a>
+      <a class="nav-item" href="#"><span class="dot"></span>特效实验</a>
+    </nav>
+    <div class="nav-foot">
+      <span>v0.6.33</span>
+      <span>本地服务正常</span>
+    </div>
+  </aside>
+
+  <main class="content">
+    <header class="page-head">
+      <div>
+        <h1>课程</h1>
+        <p class="sub">课程库与当前会话 · 42 门课 · 按最近学习排序</p>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn ghost">新建系列</button>
+        <button class="btn ghost">回收站</button>
+      </div>
+    </header>
+
+    <div class="console">
+      <section class="card lib">
+        <div class="lib-head">
+          <h2>课程库</h2>
+          <span>42</span>
+        </div>
+        <div class="search"><span class="glass"></span>搜索课程 / UP 主</div>
+        <div class="chips">
+          <span class="chip on">最近</span>
+          <span class="chip">系列</span>
+          <span class="chip">待复习 3</span>
+        </div>
+        <div class="lib-list">
+          <div class="lib-item on">
+            <div class="lt"></div>
+            <div>
+              <div class="name">最短路径：Dijkstra 与优先队列</div>
+              <div class="m"><span>第 12 讲</span><span>58% · 采集中</span></div>
+            </div>
+          </div>
+          <div class="lib-item">
+            <div class="lt"></div>
+            <div>
+              <div class="name">图的遍历：BFS 与 DFS</div>
+              <div class="m"><span>第 11 讲</span><span>100% · 已生成</span></div>
+            </div>
+          </div>
+          <div class="lib-item">
+            <div class="lt"></div>
+            <div>
+              <div class="name">二叉树与递归</div>
+              <div class="m"><span>第 9 讲</span><span>100% · 已复习</span></div>
+            </div>
+          </div>
+          <div class="lib-item">
+            <div class="lt"></div>
+            <div>
+              <div class="name">操作系统 · 内存管理</div>
+              <div class="m"><span>第 8 讲</span><span>62% · 3 项待复习</span></div>
+            </div>
+          </div>
+          <div class="lib-item">
+            <div class="lt"></div>
+            <div>
+              <div class="name">计算机网络 · TCP 拥塞控制</div>
+              <div class="m"><span>第 3 讲</span><span>27% · 未生成</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="lib-foot">
+          <span>查看全部 42 门课 →</span>
+          <span>回收站 3</span>
+        </div>
+      </section>
+
+      <section class="card detail">
+        <div class="d-head">
+          <div style="min-width:0">
+            <h2 class="d-title serif">最短路径：Dijkstra 与优先队列</h2>
+            <div class="d-sub">数据结构与算法 · 第 12 讲 · 林间算法课 · 1:12:40</div>
+          </div>
+          <div class="d-actions">
+            <button class="btn ghost">结束伴学</button>
+            <button class="btn primary">打开资料</button>
+          </div>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat"><div class="k">进度</div><div class="v mono">58<small>%</small></div></div>
+          <div class="stat"><div class="k">字幕</div><div class="v mono">1,262<small>段</small></div></div>
+          <div class="stat"><div class="k">课件</div><div class="v mono">96<small>页</small></div></div>
+          <div class="stat"><div class="k">知识点</div><div class="v mono">30<small>条</small></div></div>
+        </div>
+
+        <div class="timeline">
+          <div class="tl-head">
+            <h3>本次会话</h3>
+            <span>#218 · auto · 已进行 8 分钟</span>
+          </div>
+          <div class="tl-row"><span class="t mono">12:04:31</span><span class="d"></span><span class="x">采集第 <b>96</b> 页，丢弃静态画面 1 张</span></div>
+          <div class="tl-row"><span class="t mono">12:03:58</span><span class="d"></span><span class="x">字幕入库 <b>1,262</b> 段，覆盖 99.9%</span></div>
+          <div class="tl-row"><span class="t mono">12:02:10</span><span class="d"></span><span class="x">知识点 <b>#30</b> 生成完成</span></div>
+          <div class="tl-row"><span class="t mono">11:58:02</span><span class="d gold"></span><span class="x">会话开始，来源 <b>auto</b></span></div>
+          <div class="tl-row"><span class="t mono">11:57:40</span><span class="d"></span><span class="x">判定为课程，置信度 <b>95%</b></span></div>
+          <div class="tl-row"><span class="t mono">11:57:12</span><span class="d off"></span><span class="x">页面进入课程，扩展上报 page.context</span></div>
+          <div class="tl-row"><span class="t mono">11:56:58</span><span class="d off"></span><span class="x">扩展注入 B 站适配器，开始读取播放状态</span></div>
+          <div class="tl-row"><span class="t mono">11:56:40</span><span class="d off"></span><span class="x">打开课程页面</span></div>
+        </div>
+
+        <div class="products">
+          <div class="prow"><span class="pk">课件 PPT</span><span class="pv">96 页 · 27.2MB</span><span class="ps">已生成</span></div>
+          <div class="prow"><span class="pk">资料包</span><span class="pv">3 个文件 · 43KB</span><span class="ps wait">待生成</span></div>
+        </div>
+
+        <div class="channels">
+          <div class="chan"><span class="dot"></span>本地服务 <b>正常</b></div>
+          <div class="chan"><span class="dot"></span>扩展 <b>1 个</b> v0.2.17</div>
+          <div class="chan"><span class="dot"></span>B 站客户端 <b>1080p</b></div>
+          <div class="chan"><span class="dot gold"></span>语音转写 <b>待命</b></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

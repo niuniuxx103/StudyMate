@@ -1,0 +1,81 @@
+/* 墨墨设计令牌（见技术设计文档 8.5 / 页面与工程结构说明 5.1） */
+
+:root {
+  --cc-primary: #2f9e63;
+  --cc-primary-strong: #278a55;
+  --cc-on-primary: #ffffff;
+  --cc-map-bg: #f7faf8;
+  --cc-map-1: #2f9e63;
+  --cc-map-2: #3b82a0;
+  --cc-map-3: #c08a2e;
+  --cc-map-4: #8a6fb0;
+  --cc-map-5: #b76b6b;
+  --cc-bg-soft: #edf9f0;
+  --cc-frog: #c8e96b;
+  --cc-clue-particle: #fff8e2;
+  --cc-danger: #f4575c;
+  --cc-note: #ffc94d;
+  --cc-text: #1f2328;
+  --cc-text-2: #5b6570;
+  --cc-line: #e3efe7;
+  --cc-line-strong: #cfe3d6;
+  --cc-line-dashed: #cbdcd1;
+  --cc-surface: #ffffff;
+  --cc-surface-soft: #fcfdfb;
+  --cc-surface-sunken: #f7faf8;
+  --cc-surface-pop: #ffffff;
+  --cc-surface-modal: #ffffff;
+  --cc-text-3: #7c8e82;
+  --cc-mask: rgba(31, 35, 40, 0.32);
+  --cc-scrim: rgba(17, 34, 25, 0.38);
+
+  /* 状态色：成功 / 提醒 / 危险 / 拖拽高亮 */
+  --cc-primary-line: #b8ddc8;
+  --cc-primary-soft: #f3fbf6;
+  --cc-primary-mask: rgba(88, 184, 132, 0.14);
+  --cc-focus: rgba(88, 184, 132, 0.55);
+  --cc-badge-bg: #f5f7f8;
+  --cc-warn-soft: #fff8e6;
+  --cc-warn-line: #f5e3b0;
+  --cc-warn-ink: #8a6a12;
+  --cc-warn-strong: #e3ab24;
+  --cc-danger-strong: #b64242;
+  --cc-danger-solid: #b64242;
+  --cc-danger-solid-hover: #9e3535;
+  --cc-on-danger: #ffffff;
+  --cc-danger-soft: #fff3f3;
+  --cc-danger-line: #e7bcbc;
+  --cc-danger-tint: #fbf7f7;
+  --cc-danger-ink: #7d4b4b;
+  --cc-flash: rgba(88, 184, 132, 0.26);
+  --cc-shadow-modal: 0 28px 70px -34px rgba(17, 55, 35, 0.55);
+  --cc-shadow-menu: 0 12px 28px -22px rgba(25, 75, 51, 0.5);
+
+  /* 说话模式三色：静音中性灰 / 文静品牌绿 / 话痨暖橙 */
+  --cc-mode-silent-strong: #4b5563;
+  --cc-mode-silent-soft: #f2f4f5;
+  --cc-mode-silent-line: #cfd6dd;
+  --cc-mode-quiet-strong: #1f7a49;
+  --cc-mode-quiet-soft: #eaf7ef;
+  --cc-mode-quiet-line: #a9dcc0;
+  --cc-mode-talkative-strong: #b45309;
+  --cc-mode-talkative-soft: #fff3e2;
+  --cc-mode-talkative-line: #f0c088;
+
+  --cc-radius-panel: 12px;
+  --cc-radius-control: 8px;
+  --cc-radius-bubble: 16px;
+
+  /* 字体：拉丁用 Segoe UI Variable / Sitka，中文落到思源黑体与思源宋体，标题用衬线 */
+  --cc-font: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Source Han Sans SC",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --cc-font-display: "Sitka Display", "Sitka Text", "Noto Serif SC", "Source Han Serif SC",
+    "Songti SC", "STSong", Georgia, "Times New Roman", serif;
+  --cc-font-mono: "Cascadia Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  --cc-shadow-panel: 0 8px 28px rgba(31, 35, 40, 0.16);
+  --cc-shadow-soft: 0 2px 8px rgba(31, 35, 40, 0.08);
+
+  --cc-motion-micro: 120ms;
+  --cc-motion-panel: 220ms;
+  --cc-motion-page: 320ms;
+}

@@ -1,0 +1,60 @@
+{
+  "id": "round-glasses",
+  "name": "圆镜兔",
+  "source": "apps/desktop/resources/brand/skins/round-glasses/source-key.png",
+  "sha256": "eecc2b8ab12d62365871570ebe5e7d079260d507c5ec4742941b12efcff37ca6",
+  "sourceSize": [
+    413,
+    451
+  ],
+  "masterSize": [
+    1024,
+    1118
+  ],
+  "bg": "#00FF00",
+  "primary": "#F8EEF2",
+  "strength": "medium",
+  "params": {
+    "bg": "#00FF00",
+    "solid_threshold": 0.3,
+    "decor_threshold": 1.0,
+    "glow_sigma": 30,
+    "dots_radius": 14,
+    "exclude_rects": []
+  },
+  "contentBBox": {
+    "x": 46,
+    "y": 208,
+    "w": 890,
+    "h": 829
+  },
+  "contentBBoxNorm": [
+    0.0449,
+    0.186,
+    0.9141,
+    0.9275
+  ],
+  "scaleBasis": {
+    "canvas": [
+      360,
+      326
+    ],
+    "contentPx": [
+      231,
+      215
+    ],
+    "fitScale": 0.2594,
+    "collapsedCss": 130,
+    "visualRatio": 0.6595
+  },
+  "layers": [
+    "shadow",
+    "glow",
+    "dots",
+    "strokes",
+    "stars",
+    "extrude",
+    "body",
+    "glint"
+  ]
+}

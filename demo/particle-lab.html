@@ -1,0 +1,1308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>粒子效果试验场 · 水墨 / 油画</title>
+<style>
+  :root {
+    --ink: #15181a;
+    --paper: #f2ecdf;
+    --gold: #e8c26a;
+    --panel: rgba(16, 20, 22, 0.66);
+    --line: rgba(255, 255, 255, 0.14);
+    --text: #f2f5f2;
+    --muted: rgba(242, 245, 242, 0.58);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #0e1415;
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+
+  .chrome { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  .chrome > * { pointer-events: auto; }
+
+  .brand {
+    position: absolute;
+    left: 28px;
+    top: 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px 12px 14px;
+    border-radius: 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    box-shadow: 0 18px 44px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  .brand .mark {
+    width: 38px; height: 38px; border-radius: 12px;
+    display: grid; place-items: center;
+    background: radial-gradient(circle at 30% 25%, #fff, #d8cbb4 55%, #9b8f7b);
+    color: #171a1b; font-family: "Songti SC", "STSong", "SimSun", serif;
+    font-size: 22px; font-weight: 700;
+    box-shadow: inset 0 1px 0 #fff, 0 6px 16px -8px #000;
+  }
+  .brand h1 { margin: 0; font-size: 14px; letter-spacing: 0.06em; font-weight: 650; }
+  .brand p { margin: 3px 0 0; font-size: 10.5px; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
+
+  .stats {
+    position: absolute; right: 28px; top: 26px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    font-size: 11.5px; letter-spacing: 0.04em; color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .stats b { color: var(--text); font-weight: 650; }
+  .stats .sep { width: 1px; height: 12px; background: var(--line); }
+
+  .dock {
+    position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+    width: min(980px, calc(100vw - 40px));
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 13px 15px;
+    border-radius: 20px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(26px) saturate(1.6);
+    -webkit-backdrop-filter: blur(26px) saturate(1.6);
+    box-shadow: 0 26px 60px -30px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  .dock .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field > span {
+    font-size: 10px; letter-spacing: 0.16em; color: var(--muted); text-transform: uppercase;
+  }
+  .seg {
+    display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+    border-radius: 11px; background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .seg button {
+    appearance: none; border: 0; cursor: pointer;
+    padding: 7px 12px; border-radius: 8px;
+    background: transparent; color: var(--muted);
+    font: inherit; font-size: 12px; letter-spacing: 0.02em;
+    transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+  .seg button[aria-pressed="true"] {
+    background: linear-gradient(180deg, #ffffff, #e9e3d7);
+    color: #14181a; font-weight: 650;
+    box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.7), inset 0 1px 0 #fff;
+  }
+  .seg button:active { transform: scale(0.97); }
+
+  .ghost {
+    appearance: none; cursor: pointer; font: inherit;
+    padding: 8px 13px; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--muted); font-size: 12px;
+    transition: all 160ms ease;
+  }
+  .ghost:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.3); }
+  .ghost[aria-pressed="true"] {
+    color: #101415; background: linear-gradient(180deg, #f6e7b5, #e8c26a);
+    border-color: transparent; font-weight: 650;
+    box-shadow: 0 8px 18px -10px rgba(232, 194, 106, 0.8);
+  }
+
+  .hint { margin-left: auto; font-size: 10.5px; color: rgba(242, 245, 242, 0.42); letter-spacing: 0.03em; }
+  .hint b { color: rgba(242, 245, 242, 0.72); font-weight: 500; }
+
+  .idle {
+    position: absolute; left: 50%; top: 92px; transform: translate(-50%, -6px);
+    padding: 8px 14px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    font-size: 11px; letter-spacing: 0.08em; color: var(--muted);
+    opacity: 0; transition: opacity 240ms ease, transform 240ms ease;
+  }
+  .idle.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+  .cmp-labels { position: absolute; left: 0; right: 0; top: 88px; display: none; justify-content: space-around; }
+  body.compare .cmp-labels { display: flex; }
+  .cmp-labels span {
+    padding: 7px 13px; border-radius: 999px;
+    background: rgba(12, 16, 18, 0.48); border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    font-size: 10.5px; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.7);
+  }
+  .cmp-line {
+    position: absolute; left: 50%; top: 0; bottom: 0; width: 1px;
+    background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.28) 22%, rgba(255, 255, 255, 0.28) 78%, transparent);
+    display: none;
+  }
+  body.compare .cmp-line { display: block; }
+
+  body[data-mode="ink"] .hint, body[data-mode="ink"] .stats, body[data-mode="ink"] .brand { color: var(--text); }
+  body[data-mode="ink"] .mark { color: #7a1f1f; }
+  body[data-mode="oil"] .mark { background: radial-gradient(circle at 30% 25%, #ffe6a8, #d9a441 55%, #8c5b1f); color: #1a1206; }
+
+  @media (max-width: 760px) {
+    .brand { left: 14px; top: 14px; padding: 10px 12px; }
+    .brand h1 { font-size: 12.5px; }
+    .stats { right: 14px; top: 16px; }
+    .dock { bottom: 14px; padding: 10px; gap: 8px; }
+    .hint { display: none; }
+    .seg button { padding: 6px 9px; font-size: 11px; }
+  }
+</style>
+</head>
+<body data-mode="ink">
+<canvas id="view"></canvas>
+<div class="chrome">
+  <header class="brand">
+    <div class="mark">蛙</div>
+    <div>
+      <h1>粒子效果试验场</h1>
+      <p>Ink / Oil · controllable particles</p>
+    </div>
+  </header>
+
+  <div class="stats">
+    <span><b id="fps">60</b> FPS</span>
+    <i class="sep"></i>
+    <span><b id="count">0</b> 粒子</span>
+    <i class="sep"></i>
+    <span id="qualityLabel">高</span>
+  </div>
+
+  <div class="idle" id="idle">空闲冻结 · 移动鼠标唤醒</div>
+  <div class="cmp-labels"><span>环境流场</span><span>鼠标操控</span></div>
+  <div class="cmp-line"></div>
+
+  <div class="dock">
+    <div class="row">
+      <div class="field">
+        <span>风格</span>
+        <div class="seg" data-group="mode">
+          <button data-value="ink" aria-pressed="true">水墨</button>
+          <button data-value="oil" aria-pressed="false">油画</button>
+        </div>
+      </div>
+      <div class="field">
+        <span>画质</span>
+        <div class="seg" data-group="quality">
+          <button data-value="high" aria-pressed="true">高</button>
+          <button data-value="mid" aria-pressed="false">中</button>
+          <button data-value="low" aria-pressed="false">低</button>
+        </div>
+      </div>
+      <button class="ghost" id="cmpBtn" aria-pressed="false">对比鼠标操控</button>
+      <div class="hint"><b>移动</b> 吸引 · <b>按住</b> 凝聚 · <b>点击</b> 爆散</div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <span>场景</span>
+        <div class="seg" data-group="scene">
+          <button data-value="free" aria-pressed="true">自由</button>
+          <button data-value="gather" aria-pressed="false">聚集</button>
+          <button data-value="form" aria-pressed="false">成形</button>
+        </div>
+      </div>
+      <div class="field">
+        <span>形态</span>
+        <div class="seg" data-group="shape">
+          <button data-value="text" aria-pressed="true">文字</button>
+          <button data-value="bird" aria-pressed="false">飞鸟</button>
+          <button data-value="circle" aria-pressed="false">圆</button>
+        </div>
+      </div>
+      <div class="hint" id="sceneHint">环境流场：无人操作时缓慢漂移</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const view = document.getElementById('view');
+  const vctx = view.getContext('2d');
+  const bgCanvas = document.createElement('canvas');
+  const bctx = bgCanvas.getContext('2d');
+  const fxCanvas = document.createElement('canvas');
+  const fctx = fxCanvas.getContext('2d');
+  const softCanvas = document.createElement('canvas');
+  const sctx = softCanvas.getContext('2d');
+
+  // 生成的高质量底图：粒子是“加戏”，画面主体交给底图
+  const ART = { ink: new Image(), oil: new Image() };
+  ART.ink.src = './ink-bg_1.jpg';
+  ART.oil.src = './oil-bg_1.jpg';
+  const colorMaps = { ink: null, oil: null };
+
+  function buildColorMap(img, key) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 36;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, 64, 36);
+    colorMaps[key] = g.getImageData(0, 0, 64, 36).data;
+  }
+
+  ART.ink.onload = () => {
+    buildColorMap(ART.ink, 'ink');
+    if (state.mode === 'ink') paintBackground();
+  };
+  ART.oil.onload = () => {
+    buildColorMap(ART.oil, 'oil');
+    if (state.mode === 'oil') paintBackground();
+  };
+
+  function drawCover(img, zoom = 1) {
+    const s = Math.max(W / img.naturalWidth, H / img.naturalHeight) * zoom;
+    const w = img.naturalWidth * s;
+    const h = img.naturalHeight * s;
+    bctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+  }
+
+  const fpsEl = document.getElementById('fps');
+  const countEl = document.getElementById('count');
+  const qualityEl = document.getElementById('qualityLabel');
+  const idleEl = document.getElementById('idle');
+  const sceneHint = document.getElementById('sceneHint');
+
+  const state = {
+    mode: 'ink',
+    quality: 'high',
+    scene: 'free',
+    shape: 'text',
+    compare: false,
+    idleFreeze: true
+  };
+
+  let W = 0, H = 0, DPR = 1;
+  let fields = [];
+  let running = false;
+  let raf = 0;
+  let last = performance.now();
+  let lastAct = performance.now();
+  let fpsAcc = 0, fpsFrames = 0, fpsValue = 60;
+
+  const pointer = { x: -9999, y: -9999, down: false, inside: false };
+
+  // ---------- 小工具 ----------
+  const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function flow(x, y, t) {
+    return (
+      Math.sin(x * 0.0016 + y * 0.0007 + t * 0.0002) * 1.2 +
+      Math.cos(y * 0.0021 - t * 0.00015) * 0.8
+    );
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255;
+    g /= 255;
+    b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    let h = 0;
+    let s = 0;
+    const d = max - min;
+    if (d) {
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    return { h: h * 360, s: s * 100, l: l * 100 };
+  }
+
+  // ---------- 水墨笔尖精灵 ----------
+  const inkSprite = document.createElement('canvas');
+  inkSprite.width = inkSprite.height = 72;
+  {
+    const c = inkSprite.getContext('2d');
+    const g = c.createRadialGradient(36, 36, 0, 36, 36, 36);
+    g.addColorStop(0, 'rgba(14,16,18,0.92)');
+    g.addColorStop(0.45, 'rgba(14,16,18,0.5)');
+    g.addColorStop(1, 'rgba(14,16,18,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 72, 72);
+  }
+
+  // 软墨团：自由状态下的“墨雾”
+  const inkBlob = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 160;
+    const g = c.getContext('2d');
+    const rnd = mulberry32(99117);
+    for (let i = 0; i < 7; i += 1) {
+      const x = 80 + (rnd() - 0.5) * 30;
+      const y = 80 + (rnd() - 0.5) * 30;
+      const r = 40 + rnd() * 34;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, 'rgba(12,14,16,0.5)');
+      grad.addColorStop(0.55, 'rgba(12,14,16,0.22)');
+      grad.addColorStop(1, 'rgba(12,14,16,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 160, 160);
+    }
+    return c;
+  })();
+
+  // 水墨笔触：从左到右收尖，带飞白
+  const inkBrush = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 96;
+    const g = c.getContext('2d');
+    const rnd = mulberry32(44519);
+    for (let i = 0; i <= 76; i += 1) {
+      const t = i / 76;
+      const x = 10 + t * 236;
+      const y = 48 + Math.sin(t * 11) * 2.2;
+      const r = 30 * (1 - t * 0.82) + 1.5;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, 'rgba(10,12,14,0.9)');
+      grad.addColorStop(0.58, 'rgba(10,12,14,0.42)');
+      grad.addColorStop(1, 'rgba(10,12,14,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.fill();
+    }
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 46; i += 1) {
+      const t = 0.15 + rnd() * 0.8;
+      const x = 10 + t * 236;
+      const y = 48 + (rnd() - 0.5) * 36;
+      g.globalAlpha = 0.15 + rnd() * 0.5;
+      g.beginPath();
+      g.arc(x, y, 1 + rnd() * 5, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    return c;
+  })();
+
+  // 油画笔刷：预生成一组带鬃毛纹理的印章
+  const oilBrushes = (() => {
+    const hues = [168, 158, 46, 22, 196];
+    const out = [];
+    let seed = 77123;
+    for (const hue of hues) {
+      for (let k = 0; k < 3; k += 1) {
+        seed += 17;
+        const rnd = mulberry32(seed);
+        const sat = 28 + rnd() * 20;
+        const lit = 34 + k * 12 + rnd() * 10;
+        const c = document.createElement('canvas');
+        c.width = 192;
+        c.height = 112;
+        const g = c.getContext('2d');
+        g.translate(96, 56);
+        g.beginPath();
+        g.ellipse(0, 0, 86, 40, 0, 0, TAU);
+        g.clip();
+        g.fillStyle = `hsla(${hue},${sat}%,${lit}%,0.5)`;
+        g.fillRect(-96, -56, 192, 112);
+        for (let i = 0; i < 96; i += 1) {
+          const x = (rnd() - 0.5) * 168;
+          const y = (rnd() - 0.5) * 62;
+          const len = 12 + rnd() * 54;
+          const l = clamp(lit + (rnd() - 0.5) * 24, 18, 86);
+          g.strokeStyle = `hsla(${hue + (rnd() - 0.5) * 12},${sat}%,${l}%,${0.22 + rnd() * 0.6})`;
+          g.lineWidth = 0.8 + rnd() * 3.2;
+          g.beginPath();
+          g.moveTo(x, y - len / 2);
+          g.lineTo(x + (rnd() - 0.5) * 5, y + len / 2);
+          g.stroke();
+        }
+        // 顶部高光脊
+        g.strokeStyle = `hsla(${hue},60%,82%,0.35)`;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(-70, -18);
+        g.quadraticCurveTo(0, -30, 72, -12);
+        g.stroke();
+        // 底部暗边
+        g.strokeStyle = `hsla(${hue},${sat}%,18%,0.4)`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(-72, 26);
+        g.quadraticCurveTo(0, 34, 74, 24);
+        g.stroke();
+        out.push({ hue, sprite: c });
+      }
+    }
+    return out;
+  })();
+
+  function oilSpriteFor(hue) {
+    let best = oilBrushes[0];
+    let bestD = 999;
+    for (const item of oilBrushes) {
+      const d = Math.abs(item.hue - hue);
+      if (d < bestD) {
+        bestD = d;
+        best = item;
+      }
+    }
+    return best.sprite;
+  }
+
+  // ---------- 尺寸 ----------
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = clamp(window.devicePixelRatio || 1, 1, 2);
+    for (const canvas of [view, bgCanvas, fxCanvas, softCanvas]) {
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+    }
+    softCanvas.width = Math.round(W * 0.55);
+    softCanvas.height = Math.round(H * 0.55);
+    view.style.width = W + 'px';
+    view.style.height = H + 'px';
+    vctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    paintBackground();
+    rebuildFields();
+    kick();
+  }
+
+  // ---------- 背景：水墨 ----------
+  function paintBackground() {
+    bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    bctx.clearRect(0, 0, W, H);
+    if (state.mode === 'ink') paintInkBg();
+    else paintOilBg();
+  }
+
+  function blobPath(ctx, cx, cy, rx, ry, seed) {
+    ctx.beginPath();
+    const steps = 44;
+    for (let i = 0; i <= steps; i += 1) {
+      const a = (i / steps) * TAU;
+      const k = 1 + 0.16 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 7 + seed * 2.3);
+      const x = cx + Math.cos(a) * rx * k;
+      const y = cy + Math.sin(a) * ry * k;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  function paintInkBg() {
+    if (ART.ink.complete && ART.ink.naturalWidth) {
+      drawCover(ART.ink);
+      const rnd = mulberry32(20260301);
+      for (let i = 0; i < 900; i += 1) {
+        const x = rnd() * W;
+        const y = rnd() * H;
+        const len = 2 + rnd() * 12;
+        bctx.strokeStyle = `rgba(94,82,62,${0.012 + rnd() * 0.02})`;
+        bctx.lineWidth = 0.6 + rnd() * 0.6;
+        bctx.beginPath();
+        bctx.moveTo(x, y);
+        bctx.lineTo(x + len, y + (rnd() - 0.5) * 2);
+        bctx.stroke();
+      }
+      const vg = bctx.createRadialGradient(W * 0.5, H * 0.45, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.max(W, H) * 0.8);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(38,32,24,0.12)');
+      bctx.fillStyle = vg;
+      bctx.fillRect(0, 0, W, H);
+      return;
+    }
+    const g = bctx.createLinearGradient(0, 0, W * 0.4, H);
+    g.addColorStop(0, '#f6f1e6');
+    g.addColorStop(0.55, '#efe8da');
+    g.addColorStop(1, '#e9e1d1');
+    bctx.fillStyle = g;
+    bctx.fillRect(0, 0, W, H);
+
+    const rnd = mulberry32(20260301);
+    // 纸纤维
+    for (let i = 0; i < 2600; i += 1) {
+      const x = rnd() * W;
+      const y = rnd() * H;
+      const len = 2 + rnd() * 16;
+      const a = rnd() * TAU;
+      bctx.strokeStyle = `rgba(94,82,62,${0.018 + rnd() * 0.035})`;
+      bctx.lineWidth = 0.6 + rnd() * 0.7;
+      bctx.beginPath();
+      bctx.moveTo(x, y);
+      bctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+      bctx.stroke();
+    }
+
+    // 远处淡墨
+    bctx.save();
+    bctx.filter = 'blur(34px)';
+    const washes = [
+      [W * 0.18, H * 0.28, W * 0.3, H * 0.24, 0.16],
+      [W * 0.62, H * 0.18, W * 0.28, H * 0.2, 0.11],
+      [W * 0.82, H * 0.46, W * 0.2, H * 0.3, 0.1],
+      [W * 0.36, H * 0.62, W * 0.34, H * 0.22, 0.08],
+      [W * 0.7, H * 0.72, W * 0.26, H * 0.2, 0.09]
+    ];
+    for (let i = 0; i < washes.length; i += 1) {
+      const [cx, cy, rx, ry, a] = washes[i];
+      blobPath(bctx, cx, cy, rx, ry, i * 1.7);
+      const grad = bctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
+      grad.addColorStop(0, `rgba(44,56,54,${a})`);
+      grad.addColorStop(0.55, `rgba(54,66,62,${a * 0.55})`);
+      grad.addColorStop(1, 'rgba(54,66,62,0)');
+      bctx.fillStyle = grad;
+      bctx.fill();
+    }
+    bctx.restore();
+
+    // 远山
+    bctx.save();
+    bctx.filter = 'blur(8px)';
+    bctx.fillStyle = 'rgba(52,63,60,0.2)';
+    bctx.beginPath();
+    bctx.moveTo(0, H * 0.78);
+    for (let x = 0; x <= W; x += W / 9) {
+      bctx.lineTo(x, H * (0.66 + Math.sin(x * 0.006 + 1.2) * 0.05 + Math.sin(x * 0.013) * 0.025));
+    }
+    bctx.lineTo(W, H);
+    bctx.lineTo(0, H);
+    bctx.closePath();
+    bctx.fill();
+    bctx.fillStyle = 'rgba(40,50,48,0.16)';
+    bctx.beginPath();
+    bctx.moveTo(0, H * 0.9);
+    for (let x = 0; x <= W; x += W / 8) {
+      bctx.lineTo(x, H * (0.8 + Math.sin(x * 0.008 + 4) * 0.04));
+    }
+    bctx.lineTo(W, H);
+    bctx.lineTo(0, H);
+    bctx.closePath();
+    bctx.fill();
+    bctx.restore();
+
+    // 水面横向留白
+    bctx.save();
+    for (let i = 0; i < 18; i += 1) {
+      const y = H * 0.72 + i * 7 + rand(-3, 3);
+      bctx.strokeStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.08})`;
+      bctx.lineWidth = 1 + Math.random() * 2;
+      bctx.beginPath();
+      bctx.moveTo(W * rand(0.05, 0.35), y);
+      bctx.lineTo(W * rand(0.55, 0.95), y + rand(-2, 2));
+      bctx.stroke();
+    }
+    bctx.restore();
+
+    // 一轮淡月，给画面留一个安静的落点
+    const moon = bctx.createRadialGradient(W * 0.78, H * 0.22, 0, W * 0.78, H * 0.22, Math.min(W, H) * 0.17);
+    moon.addColorStop(0, 'rgba(255,253,246,0.55)');
+    moon.addColorStop(0.55, 'rgba(255,252,242,0.18)');
+    moon.addColorStop(1, 'rgba(255,252,242,0)');
+    bctx.fillStyle = moon;
+    bctx.fillRect(0, 0, W, H);
+
+    // 几笔静态墨迹：让粒子是“加戏”，而不是全部
+    const stamp = (x0, y0, cx, cy, x1, y1, w0, w1, a) => {
+      const steps = 54;
+      for (let i = 0; i <= steps; i += 1) {
+        const t = i / steps;
+        const it = 1 - t;
+        const x = it * it * x0 + 2 * it * t * cx + t * t * x1;
+        const y = it * it * y0 + 2 * it * t * cy + t * t * y1;
+        const r = (w0 * it + w1 * t) * 0.5;
+        bctx.globalAlpha = a * (0.35 + 0.65 * Math.sin(t * Math.PI));
+        bctx.drawImage(inkSprite, x - r, y - r, r * 2, r * 2);
+      }
+      bctx.globalAlpha = 1;
+    };
+    bctx.save();
+    bctx.globalCompositeOperation = 'multiply';
+    stamp(W * 0.02, H * 0.2, W * 0.34, H * 0.04, W * 0.8, H * 0.33, 82, 7, 0.18);
+    stamp(W * 0.56, H * 0.64, W * 0.82, H * 0.5, W * 0.99, H * 0.74, 48, 3, 0.14);
+    stamp(W * 0.06, H * 0.56, W * 0.2, H * 0.5, W * 0.33, H * 0.74, 96, 12, 0.2);
+    // 左下角几枝细笔
+    for (let i = 0; i < 7; i += 1) {
+      const bx = W * (0.08 + i * 0.018);
+      stamp(bx, H * 0.96, bx + W * 0.02, H * 0.85, bx + W * 0.05, H * 0.74, 7, 1.5, 0.16);
+    }
+    bctx.restore();
+
+    // 红色印章
+    bctx.save();
+    bctx.translate(W - 92, 92);
+    bctx.rotate(-0.06);
+    bctx.fillStyle = 'rgba(150,36,36,0.82)';
+    bctx.beginPath();
+    bctx.roundRect(-30, -30, 60, 60, 8);
+    bctx.fill();
+    bctx.fillStyle = 'rgba(246,240,228,0.92)';
+    bctx.font = '700 30px "Songti SC","STSong","SimSun",serif';
+    bctx.textAlign = 'center';
+    bctx.textBaseline = 'middle';
+    bctx.fillText('墨', 0, 2);
+    bctx.restore();
+
+    // 暗角
+    const vg = bctx.createRadialGradient(W * 0.5, H * 0.45, Math.min(W, H) * 0.3, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(38,32,24,0.16)');
+    bctx.fillStyle = vg;
+    bctx.fillRect(0, 0, W, H);
+  }
+
+  // ---------- 背景：油画 ----------
+  function paintOilBg() {
+    if (ART.oil.complete && ART.oil.naturalWidth) {
+      drawCover(ART.oil, 1.06);
+      const vg = bctx.createRadialGradient(W * 0.5, H * 0.46, Math.min(W, H) * 0.28, W * 0.5, H * 0.5, Math.max(W, H) * 0.8);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(0,8,10,0.32)');
+      bctx.fillStyle = vg;
+      bctx.fillRect(0, 0, W, H);
+      return;
+    }
+    const g = bctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#0b1f22');
+    g.addColorStop(0.52, '#123033');
+    g.addColorStop(1, '#0a1a1d');
+    bctx.fillStyle = g;
+    bctx.fillRect(0, 0, W, H);
+
+    const rnd = mulberry32(778811);
+    const palette = [168, 158, 46, 22, 196];
+
+    // 大色域
+    bctx.save();
+    bctx.filter = 'blur(52px)';
+    const fieldsColor = [
+      [W * 0.2, H * 0.3, W * 0.36, H * 0.3, 'rgba(46,150,132,0.5)'],
+      [W * 0.72, H * 0.24, W * 0.3, H * 0.26, 'rgba(214,164,72,0.34)'],
+      [W * 0.58, H * 0.7, W * 0.3, H * 0.28, 'rgba(196,84,64,0.3)'],
+      [W * 0.12, H * 0.76, W * 0.26, H * 0.24, 'rgba(44,84,124,0.38)'],
+      [W * 0.86, H * 0.62, W * 0.24, H * 0.26, 'rgba(108,196,150,0.24)']
+    ];
+    for (const [cx, cy, rx, ry, color] of fieldsColor) {
+      blobPath(bctx, cx, cy, rx, ry, rnd() * 10);
+      bctx.fillStyle = color;
+      bctx.fill();
+    }
+    bctx.restore();
+
+    // 中心暖光：给画面一个视觉落点
+    const glow = bctx.createRadialGradient(W * 0.56, H * 0.4, 0, W * 0.56, H * 0.4, Math.max(W, H) * 0.5);
+    glow.addColorStop(0, 'rgba(232,194,106,0.16)');
+    glow.addColorStop(0.45, 'rgba(214,164,72,0.05)');
+    glow.addColorStop(1, 'rgba(214,164,72,0)');
+    bctx.fillStyle = glow;
+    bctx.fillRect(0, 0, W, H);
+
+    // 底色上的大方向笔触：只提供极淡的走向，不抢粒子
+    bctx.save();
+    bctx.lineCap = 'round';
+    bctx.filter = 'blur(10px)';
+    for (let i = 0; i < 46; i += 1) {
+      const x = rnd() * W;
+      const y = rnd() * H;
+      const a = -0.5 + (rnd() - 0.5) * 0.35;
+      const len = 220 + rnd() * 420;
+      const nx = Math.cos(a) * len;
+      const ny = Math.sin(a) * len;
+      const hue = palette[(rnd() * palette.length) | 0];
+      bctx.strokeStyle = `hsla(${hue},${28 + rnd() * 16}%,${34 + rnd() * 14}%,${0.02 + rnd() * 0.045})`;
+      bctx.lineWidth = 90 + rnd() * 220;
+      bctx.beginPath();
+      bctx.moveTo(x, y);
+      bctx.lineTo(x + nx, y + ny);
+      bctx.stroke();
+    }
+    bctx.restore();
+
+    // 画布纹理
+    for (let x = 0; x < W; x += 4) {
+      bctx.fillStyle = `rgba(255,255,255,${0.012 + rnd() * 0.012})`;
+      bctx.fillRect(x, 0, 1, H);
+    }
+    for (let y = 0; y < H; y += 4) {
+      bctx.fillStyle = `rgba(0,0,0,${0.02 + rnd() * 0.015})`;
+      bctx.fillRect(0, y, W, 1);
+    }
+
+    // 暗角
+    const vg = bctx.createRadialGradient(W * 0.5, H * 0.46, Math.min(W, H) * 0.22, W * 0.5, H * 0.5, Math.max(W, H) * 0.8);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,8,10,0.55)');
+    bctx.fillStyle = vg;
+    bctx.fillRect(0, 0, W, H);
+  }
+
+  // ---------- 形状采样 ----------
+  function samplePixels(ctx, rect, count) {
+    const w = Math.max(2, Math.round(rect.w));
+    const h = Math.max(2, Math.round(rect.h));
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const pts = [];
+    const step = Math.max(2, Math.round(Math.sqrt((w * h) / Math.max(600, count * 5))));
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        if (data[(y * w + x) * 4 + 3] > 128) pts.push({ x: rect.x + x, y: rect.y + y });
+      }
+    }
+    for (let i = pts.length - 1; i > 0; i -= 1) {
+      const j = (Math.random() * (i + 1)) | 0;
+      [pts[i], pts[j]] = [pts[j], pts[i]];
+    }
+    if (!pts.length) return [{ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }];
+    const out = [];
+    for (let i = 0; i < count; i += 1) {
+      const p = pts[i % pts.length];
+      out.push({ x: p.x + rand(-1.5, 1.5), y: p.y + rand(-1.5, 1.5) });
+    }
+    return out;
+  }
+
+  function sampleShape(kind, count, rect) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(2, Math.round(rect.w));
+    c.height = Math.max(2, Math.round(rect.h));
+    const g = c.getContext('2d');
+    const cx = rect.w / 2;
+    const cy = rect.h / 2;
+    g.fillStyle = '#fff';
+
+    if (kind === 'text') {
+      const text = state.mode === 'ink' ? '墨' : '油';
+      let size = rect.h * 0.56;
+      g.font = `900 ${size}px "Songti SC","STSong","SimSun",serif`;
+      const m = g.measureText(text);
+      if (m.width > rect.w * 0.66) {
+        size *= (rect.w * 0.66) / m.width;
+        g.font = `900 ${size}px "Songti SC","STSong","SimSun",serif`;
+      }
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, cx, cy * 1.04);
+    } else if (kind === 'bird') {
+      const w = rect.w * 0.68;
+      const h = rect.h * 0.52;
+      const x = cx;
+      const y = cy;
+      g.beginPath();
+      g.moveTo(x, y + h * 0.12);
+      g.bezierCurveTo(x - w * 0.1, y - h * 0.05, x - w * 0.26, y - h * 0.16, x - w * 0.46, y - h * 0.42);
+      g.bezierCurveTo(x - w * 0.26, y - h * 0.24, x - w * 0.12, y - h * 0.14, x, y - h * 0.02);
+      g.bezierCurveTo(x + w * 0.12, y - h * 0.14, x + w * 0.26, y - h * 0.24, x + w * 0.46, y - h * 0.42);
+      g.bezierCurveTo(x + w * 0.26, y - h * 0.16, x + w * 0.1, y - h * 0.05, x, y + h * 0.12);
+      g.closePath();
+      g.fill();
+    } else {
+      g.beginPath();
+      g.arc(cx, cy, Math.min(rect.w, rect.h) * 0.29, 0, TAU);
+      g.fill();
+    }
+    return samplePixels(g, rect, count);
+  }
+
+  // ---------- 粒子场 ----------
+  const QUALITY = {
+    ink: { high: 280, mid: 170, low: 90 },
+    oil: { high: 120, mid: 70, low: 40 }
+  };
+
+  function totalCount() {
+    let n = QUALITY[state.mode][state.quality];
+    if (state.compare) n = Math.round(n * 1.15);
+    return n;
+  }
+
+  class Field {
+    constructor(rect, index) {
+      this.rect = rect;
+      this.index = index;
+      this.parts = [];
+      this.targets = [];
+      this.mix = 0;
+      this.spawn(totalCount() / (state.compare ? 2 : 1));
+    }
+
+    spawn(count) {
+      const r = this.rect;
+      this.parts = [];
+      const accept = (x, y) => {
+        const nx = (x - r.x) / Math.max(1, r.w);
+        const ny = (y - r.y) / Math.max(1, r.h);
+        return Math.sin(nx * 4.1 + 1.4) + Math.cos(ny * 3.3 - 0.6) + Math.sin((nx + ny) * 5.2) > -0.35;
+      };
+      for (let i = 0; i < count; i += 1) {
+        let x = 0;
+        let y = 0;
+        for (let t = 0; t < 10; t += 1) {
+          x = r.x + rand(0.02, 0.98) * r.w;
+          y = r.y + rand(0.06, 0.94) * r.h;
+          if (accept(x, y)) break;
+        }
+        const nx = (x - r.x) / Math.max(1, r.w);
+        const ny = (y - r.y) / Math.max(1, r.h);
+        const ink = state.mode === 'ink';
+        let size;
+        let alpha;
+        let len;
+        let curve;
+        let hue = 0;
+        let sat = 40;
+        let lit = 50;
+        if (ink) {
+          size = 1.4 + Math.pow(Math.random(), 2) * 6.2;
+          if (Math.random() < 0.055) size *= 2.2;
+          alpha = 0.07 + Math.random() * 0.32;
+          len = 12 + Math.random() * 62;
+          curve = rand(-0.2, 0.2);
+        } else {
+          const map = colorMaps.oil;
+          if (map) {
+            const px = clamp(Math.floor(nx * 63), 0, 63);
+            const py = clamp(Math.floor(ny * 35), 0, 35);
+            const idx = (py * 64 + px) * 4;
+            const hsl = rgbToHsl(map[idx], map[idx + 1], map[idx + 2]);
+            hue = hsl.h + rand(-9, 9);
+            sat = clamp(hsl.s * 0.9, 20, 58);
+            lit = clamp(hsl.l * 1.02, 28, 70);
+          } else {
+            const t = clamp(nx * 0.78 + ny * 0.42, 0, 1);
+            hue = 160 - t * 118 + rand(-7, 7);
+            sat = rand(26, 46);
+            lit = rand(36, 58);
+          }
+          size = rand(10, 24);
+          alpha = rand(0.3, 0.58);
+          len = rand(8, 22);
+          curve = rand(-0.18, 0.18);
+        }
+        this.parts.push({
+          x,
+          y,
+          px: 0,
+          py: 0,
+          vx: rand(-14, 14),
+          vy: rand(-14, 14),
+          size,
+          alpha,
+          len,
+          curve,
+          hue,
+          sat,
+          lit,
+          sprite: ink ? null : oilSpriteFor(hue),
+          tx: 0,
+          ty: 0,
+          tick: (Math.random() * 3) | 0,
+          ang: 0,
+          phase: rand(0, TAU)
+        });
+      }
+      this.assignTargets();
+    }
+
+    setRect(rect) {
+      this.rect = rect;
+      this.spawn(this.parts.length || totalCount());
+    }
+
+    setCount(count) {
+      this.spawn(count);
+    }
+
+    assignTargets() {
+      const list = this.targets;
+      if (!list.length) return;
+      for (let i = 0; i < this.parts.length; i += 1) {
+        const p = this.parts[i];
+        const t = list[i % list.length];
+        p.tx = t.x + rand(-1.2, 1.2);
+        p.ty = t.y + rand(-1.2, 1.2);
+      }
+    }
+
+    update(dt, time, cursor) {
+      const r = this.rect;
+      this.hover = cursor;
+      const gathering = state.scene !== 'free';
+      this.mix += ((gathering ? 1 : 0) - this.mix) * Math.min(1, dt * 4.2);
+      const ambient = 1 - this.mix;
+
+      for (const p of this.parts) {
+        let ax = 0;
+        let ay = 0;
+
+        const a = flow(p.x, p.y, time);
+        const pull = state.mode === 'ink' ? 16 : 9;
+        ax += Math.cos(a) * pull * ambient + (state.mode === 'ink' ? 4 : 2) * ambient;
+        ay += Math.sin(a) * pull * ambient + (state.mode === 'ink' ? 1.5 : 1) * ambient;
+
+        if (cursor) {
+          const dx = cursor.x - p.x;
+          const dy = cursor.y - p.y;
+          const d = Math.hypot(dx, dy) + 1;
+          const radius = cursor.down ? 360 : 250;
+          if (d < radius) {
+            const f = 1 - d / radius;
+            const strength = (cursor.down ? 620 : 260) * f * (1 - this.mix * 0.9);
+            ax += (dx / d) * strength + (-dy / d) * strength * 0.72;
+            ay += (dy / d) * strength + (dx / d) * strength * 0.72;
+          }
+        }
+
+        if (gathering && this.targets.length) {
+          const dx = p.tx - p.x;
+          const dy = p.ty - p.y;
+          const k = state.scene === 'form' ? 20 : 9;
+          ax += dx * k * this.mix;
+          ay += dy * k * this.mix;
+        }
+
+        p.vx += ax * dt;
+        p.vy += ay * dt;
+        const damping = Math.exp(-(gathering ? 6.5 : state.mode === 'ink' ? 0.9 : 1.4) * dt);
+        p.vx *= damping;
+        p.vy *= damping;
+        const maxSpeed = gathering ? 520 : state.mode === 'ink' ? 62 : 38;
+        const sp = Math.hypot(p.vx, p.vy);
+        if (sp > maxSpeed) {
+          p.vx = (p.vx / sp) * maxSpeed;
+          p.vy = (p.vy / sp) * maxSpeed;
+        }
+        p.px = p.x;
+        p.py = p.y;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        if (p.x < r.x - 24) p.x = r.x + r.w + 16;
+        else if (p.x > r.x + r.w + 24) p.x = r.x - 16;
+        if (p.y < r.y - 24) p.y = r.y + r.h + 16;
+        else if (p.y > r.y + r.h + 24) p.y = r.y - 16;
+
+        const spd = Math.hypot(p.vx, p.vy);
+        p.ang = spd > 4 ? Math.atan2(p.vy, p.vx) : a;
+      }
+    }
+
+    drawInk(ctx) {
+      const gathering = state.scene !== 'free';
+      const cx0 = this.rect.x + this.rect.w / 2;
+      const cy0 = this.rect.y + this.rect.h / 2;
+
+      if (!gathering) {
+        // 自由状态：画面留给底图，只有鼠标附近才浮现墨尘
+        const hover = this.hover;
+        if (!hover) {
+          ctx.globalAlpha = 1;
+          return;
+        }
+        for (const p of this.parts) {
+          const d = Math.hypot(p.x - hover.x, p.y - hover.y);
+          if (d > (hover.down ? 380 : 270)) continue;
+          const s = p.size * 1.9;
+          ctx.globalAlpha = (0.04 + p.alpha * 0.16) * (1 - d / 380);
+          ctx.drawImage(inkSprite, p.x - s, p.y - s, s * 2, s * 2);
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
+
+      for (const p of this.parts) {
+        const ang = p.ang;
+        const w = Math.max(12, p.len * 0.9);
+        const hh = Math.max(9, p.size * 3.2);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.globalAlpha = 0.07 + p.alpha * 0.4;
+        ctx.drawImage(inkBrush, -w / 2, -hh / 2, w, hh);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    drawOil(ctx) {
+      const gathering = state.scene !== 'free';
+      const hover = this.hover;
+      if (!gathering && !hover) return;
+      const cx0 = this.rect.x + this.rect.w / 2;
+      const cy0 = this.rect.y + this.rect.h / 2;
+      for (const p of this.parts) {
+        p.tick = (p.tick + 1) % 2;
+        if (p.tick !== 0) continue;
+        if (!gathering) {
+          const d = Math.hypot(p.x - hover.x, p.y - hover.y);
+          if (d > (hover.down ? 420 : 300)) continue;
+        }
+
+        const sp = Math.hypot(p.vx, p.vy);
+        let ang = sp > 6 ? Math.atan2(p.vy, p.vx) : p.ang;
+        if (gathering) ang = Math.atan2(p.y - cy0, p.x - cx0) + Math.PI / 2;
+        const w = p.size * 3.0;
+        const hh = p.size * 1.35;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.globalAlpha = p.alpha;
+        ctx.drawImage(p.sprite, -w / 2, -hh / 2, w, hh);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // ---------- 重建 ----------
+  function rebuildFields() {
+    const mid = W / 2;
+    const rects = state.compare
+      ? [{ x: 0, y: 0, w: mid, h: H }, { x: mid, y: 0, w: W - mid, h: H }]
+      : [{ x: 0, y: 0, w: W, h: H }];
+    const per = Math.max(160, Math.round(totalCount() / rects.length));
+    fields = rects.map((r, i) => {
+      const f = new Field(r, i);
+      f.setCount(per);
+      return f;
+    });
+    retarget();
+    updateHud();
+  }
+
+  function retarget() {
+    if (!fields.length) return;
+    for (const f of fields) {
+      if (state.scene === 'free') {
+        f.targets = [];
+        f.assignTargets();
+        continue;
+      }
+      const kind = state.scene === 'gather' ? 'circle' : state.shape;
+      const count = Math.max(900, Math.round(f.parts.length * 1.4));
+      f.targets = sampleShape(kind, count, f.rect);
+      f.assignTargets();
+    }
+  }
+
+  function updateHud() {
+    const total = fields.reduce((sum, f) => sum + f.parts.length, 0);
+    countEl.textContent = String(total);
+    qualityEl.textContent = state.quality === 'high' ? '高' : state.quality === 'mid' ? '中' : '低';
+  }
+
+  // ---------- 主循环 ----------
+  function frame(now) {
+    if (!running) return;
+    const dt = Math.min(0.04, Math.max(0.001, (now - last) / 1000));
+    last = now;
+
+    // 拖尾衰减
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.globalCompositeOperation = 'destination-out';
+    fctx.fillStyle = `rgba(0,0,0,${state.mode === 'ink' ? 0.03 : 0.042})`;
+    fctx.fillRect(0, 0, fxCanvas.width, fxCanvas.height);
+    fctx.globalCompositeOperation = 'source-over';
+    fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    for (let i = 0; i < fields.length; i += 1) {
+      const f = fields[i];
+      const cursor =
+        f.index === 0 && state.compare
+          ? null
+          : pointer.inside
+            ? pointer
+            : null;
+      f.update(dt, now, cursor);
+    }
+
+    for (const f of fields) {
+      fctx.save();
+      fctx.beginPath();
+      fctx.rect(f.rect.x, f.rect.y, f.rect.w, f.rect.h);
+      fctx.clip();
+      if (state.mode === 'ink') f.drawInk(fctx);
+      else f.drawOil(fctx);
+      fctx.restore();
+    }
+
+    // 合成
+    vctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    vctx.clearRect(0, 0, W, H);
+    vctx.drawImage(bgCanvas, 0, 0, W, H);
+    if (state.mode === 'ink') {
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.clearRect(0, 0, softCanvas.width, softCanvas.height);
+      sctx.imageSmoothingEnabled = true;
+      sctx.drawImage(fxCanvas, 0, 0, softCanvas.width, softCanvas.height);
+      vctx.globalCompositeOperation = 'multiply';
+      vctx.drawImage(softCanvas, 0, 0, W, H);
+    } else {
+      vctx.globalCompositeOperation = 'source-over';
+      vctx.drawImage(fxCanvas, 0, 0, W, H);
+    }
+    vctx.globalCompositeOperation = 'source-over';
+
+    fpsAcc += dt;
+    fpsFrames += 1;
+    if (fpsAcc >= 0.5) {
+      fpsValue = Math.round(fpsFrames / fpsAcc);
+      fpsEl.textContent = String(clamp(fpsValue, 1, 999));
+      fpsAcc = 0;
+      fpsFrames = 0;
+    }
+
+    if (state.idleFreeze && now - lastAct > 9000) {
+      running = false;
+      idleEl.classList.add('is-on');
+      return;
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function kick() {
+    lastAct = performance.now();
+    idleEl.classList.remove('is-on');
+    if (!running) {
+      running = true;
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  }
+
+  // ---------- 交互 ----------
+  function burst(x, y) {
+    for (const f of fields) {
+      const r = f.rect;
+      if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) continue;
+      for (const p of f.parts) {
+        const dx = p.x - x;
+        const dy = p.y - y;
+        const d = Math.hypot(dx, dy) + 1;
+        if (d < 210) {
+          const fce = (1 - d / 210) * 560;
+          p.vx += (dx / d) * fce;
+          p.vy += (dy / d) * fce;
+        }
+      }
+    }
+    kick();
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.inside = true;
+    kick();
+  });
+  window.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.dock, .brand, .stats')) return;
+    pointer.down = true;
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    burst(e.clientX, e.clientY);
+  });
+  window.addEventListener('pointerup', () => {
+    pointer.down = false;
+    kick();
+  });
+  window.addEventListener('pointerleave', () => {
+    pointer.inside = false;
+    kick();
+  });
+  window.addEventListener('resize', () => {
+    clearTimeout(resize._t);
+    resize._t = setTimeout(resize, 120);
+  });
+
+  // ---------- UI ----------
+  function setSeg(group, value) {
+    document.querySelectorAll(`.seg[data-group="${group}"] button`).forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.value === value));
+    });
+  }
+
+  document.querySelectorAll('.seg').forEach((seg) => {
+    seg.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const group = seg.dataset.group;
+      const value = btn.dataset.value;
+      if (!group || !value) return;
+
+      if (group === 'mode') {
+        state.mode = value;
+        document.body.dataset.mode = value;
+        setSeg('mode', value);
+        paintBackground();
+        // 换风格后粒子尺寸/颜色需要重播
+        rebuildFields();
+      } else if (group === 'quality') {
+        state.quality = value;
+        setSeg('quality', value);
+        rebuildFields();
+      } else if (group === 'scene') {
+        state.scene = value;
+        setSeg('scene', value);
+        sceneHint.textContent =
+          value === 'free'
+            ? '环境流场：无人操作时缓慢漂移'
+            : value === 'gather'
+              ? '聚集：粒子向中心收敛，移动鼠标可扰动'
+              : '成形：粒子聚合成文字/飞鸟/圆';
+        retarget();
+      } else if (group === 'shape') {
+        state.shape = value;
+        setSeg('shape', value);
+        if (state.scene === 'form') retarget();
+      }
+      kick();
+    });
+  });
+
+  document.getElementById('cmpBtn').addEventListener('click', (e) => {
+    state.compare = !state.compare;
+    e.currentTarget.setAttribute('aria-pressed', String(state.compare));
+    document.body.classList.toggle('compare', state.compare);
+    rebuildFields();
+    kick();
+  });
+
+  // ---------- 启动 ----------
+  resize();
+  document.fonts?.ready?.then(() => {
+    retarget();
+    kick();
+  });
+  kick();
+})();
+</script>
+</body>
+</html>

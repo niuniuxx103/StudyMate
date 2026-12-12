@@ -1,0 +1,29 @@
+{
+  "name": "course-companion",
+  "version": "0.6.33",
+  "private": true,
+  "description": "墨墨（伴学）—— 网课智能伴学桌面端与浏览器扩展",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "dev:raw": "node tools/dev.mjs --raw",
+    "dev:core": "node services/core/src/index.mjs",
+    "dev:desktop": "npm run dev -w @cc/desktop",
+    "build": "npm run build -w @cc/desktop",
+    "package:win": "node tools/package.mjs",
+    "package:dir": "node tools/package.mjs --dir",
+    "smoke": "npm run smoke -w @cc/desktop --",
+    "probe": "node tools/ws-probe.mjs",
+    "icon": "node tools/make-capture-icons.mjs",
+    "p1:test": "node tools/p1/run-all.mjs",
+    "test:core": "node --test services/core/test/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron-builder": "^26.18.0",
+    "puppeteer-core": "^23.11.1"
+  }
+}

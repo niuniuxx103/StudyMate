@@ -1,0 +1,1152 @@
+/* 荷塘皮肤：资料 / 课程 / 用量 / 设置，以及对话页的青瓷质感控件。
+   语言：晨光荷塘 + 青瓷釉 + 一道水线；与月夜的深色玻璃 / 暖金刻意区分。 */
+
+.shell.pond-skin {
+  --pond-ink: #20352a;
+  --pond-ink-2: #566e60;
+  --pond-muted: #87998e;
+  --pond-celadon: #2f8f68;
+  --pond-celadon-deep: #24704f;
+  --pond-celadon-soft: rgba(84, 158, 126, 0.12);
+  --pond-line: rgba(44, 96, 72, 0.14);
+  --pond-line-soft: rgba(44, 96, 72, 0.08);
+  --pond-porcelain: #fbfefc;
+  --pond-font-display: "Segoe UI Variable Display", "Segoe UI", "Noto Sans SC", "Source Han Sans SC",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --pond-chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E");
+  --pond-chevron-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 6-6 6 6 6'/%3E%3C/svg%3E");
+  --pond-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --pond-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
+  --pond-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 6v12M6 12h12'/%3E%3C/svg%3E");
+}
+
+/* ---------- 池塘皮肤铺满非对话页 ---------- */
+
+.shell.pond-skin.pond-page {
+  background: #eef7f2;
+  color: var(--pond-ink);
+}
+
+/* 底图：一张失焦的晨塘，压在宣纸色的纱下；固定于窗口，滚动时水面不跟着跑 */
+.shell.pond-skin.pond-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 62% 48% at 16% -4%, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(246, 252, 249, 0.8) 0%, rgba(240, 249, 244, 0.86) 52%, rgba(235, 246, 240, 0.9) 100%),
+    url('../assets/pond/pond-base.webp') center / cover no-repeat,
+    #eef7f2;
+  filter: saturate(0.94);
+}
+
+/* 水光只留很淡的一层，缓慢横移，作为“水”的存在感 */
+.shell.pond-skin.pond-page::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url('../assets/pond/caustics.webp') repeat 0 0 / 640px 640px;
+  opacity: 0.13;
+  mix-blend-mode: soft-light;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  animation: pond-skin-caustics 64s linear infinite;
+}
+
+@keyframes pond-skin-caustics {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 320px 160px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell.pond-skin.pond-page::after {
+    animation: none;
+  }
+}
+
+.shell.pond-skin.pond-page .sidenav {
+  background:
+    radial-gradient(150% 70% at 16% -12%, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 58%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.58) 0%, rgba(244, 252, 247, 0.34) 52%, rgba(228, 245, 236, 0.3) 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset -1px 0 0 rgba(120, 168, 146, 0.2),
+    22px 0 48px -36px rgba(18, 66, 46, 0.42);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+}
+
+.shell.pond-skin.pond-page .sidenav::before {
+  opacity: 0.7;
+}
+
+.shell.pond-skin.pond-page .sidenav::after {
+  opacity: 0.5;
+}
+
+.shell.pond-skin.pond-page .brand-name {
+  font-family: var(--pond-font-display);
+  color: var(--pond-ink);
+  letter-spacing: 0.09em;
+}
+
+.shell.pond-skin.pond-page .nav-caption {
+  color: rgba(48, 86, 68, 0.46);
+}
+
+.shell.pond-skin.pond-page .nav-item {
+  color: var(--pond-ink-2);
+}
+
+.shell.pond-skin.pond-page .nav-item:hover {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .nav-active {
+  color: var(--pond-celadon-deep);
+}
+
+.shell.pond-skin.pond-page .content {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .topbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(247, 252, 249, 0.78));
+  border-bottom: 1px solid rgba(120, 168, 146, 0.22);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(120, 168, 146, 0.12),
+    0 12px 28px -28px rgba(18, 66, 46, 0.5);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(245, 251, 247, 0.8));
+  border-color: rgba(120, 168, 146, 0.26);
+  color: var(--pond-ink-2);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .pill-ok {
+  background: linear-gradient(180deg, rgba(240, 251, 245, 0.96), rgba(228, 246, 236, 0.86));
+  border-color: rgba(86, 160, 128, 0.34);
+  color: var(--pond-celadon-deep);
+}
+
+.shell.pond-skin.pond-page .pill-ok .pill-dot {
+  background: var(--pond-celadon);
+  box-shadow: 0 0 0 3px rgba(47, 143, 104, 0.12);
+}
+
+/* ---------- 页面骨架 ---------- */
+
+.shell.pond-skin.pond-page .page {
+  color: var(--pond-ink);
+  gap: 18px;
+}
+
+/* 签名：页面名下面一道“水线”，起笔处是青瓷色，向右化开 */
+.shell.pond-skin.pond-page .page-head h1 {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  color: var(--pond-ink);
+  font-family: var(--pond-font-display);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  background-image:
+    linear-gradient(90deg, rgba(47, 143, 104, 0.85) 0, rgba(47, 143, 104, 0.85) 26px, rgba(47, 143, 104, 0) 26px),
+    linear-gradient(90deg, rgba(44, 96, 72, 0.24), rgba(44, 96, 72, 0.1) 52%, rgba(44, 96, 72, 0) 100%);
+  background-size: 100% 2px, 100% 1px;
+  background-position: 0 100%, 0 calc(100% - 2px);
+  background-repeat: no-repeat;
+}
+
+.shell.pond-skin.pond-page .muted {
+  color: var(--pond-muted);
+}
+
+/* ---------- 卡片：青瓷面板 ---------- */
+
+.shell.pond-skin.pond-page .page .card {
+  position: relative;
+  background: linear-gradient(162deg, #fefffe 0%, #f8fdfa 54%, #f2faf6 100%);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(120, 168, 146, 0.2),
+    0 22px 48px -36px rgba(20, 70, 48, 0.4),
+    0 1px 2px rgba(20, 70, 48, 0.04);
+  padding: 20px;
+}
+
+.shell.pond-skin.pond-page .page .card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(47, 143, 104, 0) 0%, rgba(47, 143, 104, 0.4) 16%, rgba(47, 143, 104, 0.12) 72%, rgba(47, 143, 104, 0) 100%);
+}
+
+.shell.pond-skin.pond-page .page .card-head h2 {
+  color: var(--pond-ink);
+  font-family: var(--pond-font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- 徽标 ---------- */
+
+.shell.pond-skin.pond-page .page .badge {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(242, 250, 246, 0.84));
+  border-color: rgba(120, 168, 146, 0.24);
+  color: var(--pond-ink-2);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .page .badge-ok {
+  background: linear-gradient(180deg, rgba(241, 252, 246, 0.96), rgba(228, 246, 236, 0.9));
+  border-color: rgba(86, 160, 128, 0.32);
+  color: var(--pond-celadon-deep);
+}
+
+.shell.pond-skin.pond-page .page .badge-idle {
+  background: linear-gradient(180deg, rgba(255, 251, 240, 0.96), rgba(251, 245, 227, 0.9));
+  border-color: rgba(198, 162, 84, 0.28);
+  color: #8a6a1c;
+}
+
+.shell.pond-skin.pond-page .page .badge-off {
+  background: linear-gradient(180deg, rgba(255, 247, 247, 0.96), rgba(252, 238, 238, 0.9));
+  border-color: rgba(202, 120, 120, 0.28);
+  color: #9d3f43;
+}
+
+/* ---------- 键值表 ---------- */
+
+.shell.pond-skin.pond-page .page .kv {
+  gap: 9px 14px;
+}
+
+.shell.pond-skin.pond-page .page .kv dt {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin.pond-page .page .kv dd {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .page .mono {
+  color: #47695a;
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 提示条 ---------- */
+
+.shell.pond-skin.pond-page .page .notice {
+  position: relative;
+  margin-top: 12px;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid rgba(86, 160, 128, 0.22);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(243, 252, 247, 0.96), rgba(233, 248, 240, 0.9));
+  color: var(--pond-celadon-deep);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .page .notice::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(47, 143, 104, 0.7), rgba(47, 143, 104, 0.2));
+}
+
+.shell.pond-skin.pond-page .page .notice-err {
+  border-color: rgba(202, 120, 120, 0.26);
+  background: linear-gradient(180deg, rgba(255, 249, 249, 0.96), rgba(252, 239, 239, 0.9));
+  color: #9d3f43;
+}
+
+.shell.pond-skin.pond-page .page .notice-err::before {
+  background: linear-gradient(180deg, rgba(196, 96, 96, 0.7), rgba(196, 96, 96, 0.2));
+}
+
+/* ---------- 按钮：釉面 + 细微倒角 ---------- */
+
+.shell.pond-skin.pond-page .page .btn {
+  border-radius: 9px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease,
+    transform 120ms ease;
+}
+
+.shell.pond-skin.pond-page .page .btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.shell.pond-skin.pond-page .page .btn:focus-visible {
+  outline: 2px solid rgba(47, 143, 104, 0.6);
+  outline-offset: 2px;
+}
+
+.shell.pond-skin.pond-page .page .btn-ghost {
+  border: 1px solid rgba(120, 168, 146, 0.32);
+  background: linear-gradient(180deg, #ffffff 0%, #f5fbf8 100%);
+  color: var(--pond-ink-2);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(120, 168, 146, 0.12);
+}
+
+.shell.pond-skin.pond-page .page .btn-ghost:hover:not(:disabled) {
+  border-color: rgba(86, 160, 128, 0.5);
+  background: linear-gradient(180deg, #fbfefc 0%, #eef9f3 100%);
+  color: var(--pond-celadon-deep);
+}
+
+.shell.pond-skin.pond-page .page .btn-primary {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, #3aa576 0%, #2e8b62 100%);
+  color: #f7fffb;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 6px 14px -8px rgba(28, 108, 74, 0.6);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+}
+
+.shell.pond-skin.pond-page .page .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #42b07f 0%, #319366 100%);
+}
+
+.shell.pond-skin.pond-page .page .btn:disabled {
+  opacity: 0.46;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+/* ---------- 表单：内凹的青瓷釉面 ---------- */
+
+.shell.pond-skin.pond-page .page input[type='text'],
+.shell.pond-skin.pond-page .page input[type='search'],
+.shell.pond-skin.pond-page .page input:not([type]),
+.shell.pond-skin.pond-page .page textarea,
+.shell.pond-skin.pond-page .page select,
+.shell.pond-skin.pond-page .page .lib-search {
+  border: 1px solid rgba(120, 168, 146, 0.32);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #f2faf6 0%, #fbfefc 100%);
+  color: var(--pond-ink);
+  box-shadow:
+    inset 0 2px 4px rgba(20, 70, 48, 0.06),
+    inset 0 -1px 0 #fff;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+
+.shell.pond-skin.pond-page .page input::placeholder,
+.shell.pond-skin.pond-page .page textarea::placeholder {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin.pond-page .page input[type='text']:focus,
+.shell.pond-skin.pond-page .page input[type='search']:focus,
+.shell.pond-skin.pond-page .page input:not([type]):focus,
+.shell.pond-skin.pond-page .page textarea:focus,
+.shell.pond-skin.pond-page .page select:focus,
+.shell.pond-skin.pond-page .page .lib-search:focus {
+  outline: none;
+  border-color: rgba(70, 150, 116, 0.62);
+  box-shadow:
+    inset 0 2px 4px rgba(20, 70, 48, 0.05),
+    inset 0 -1px 0 #fff,
+    0 0 0 3px rgba(86, 160, 128, 0.14);
+}
+
+/* ---------- 表格：水面分隔 + 悬停泛起一层薄光 ---------- */
+
+.shell.pond-skin.pond-page .page .table {
+  color: var(--pond-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shell.pond-skin.pond-page .page .table th {
+  padding: 10px;
+  color: var(--pond-ink-2);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: linear-gradient(180deg, rgba(234, 247, 240, 0.92), rgba(245, 251, 247, 0.5));
+  box-shadow: inset 0 -1px 0 rgba(120, 168, 146, 0.2);
+  border-bottom: 1px solid rgba(120, 168, 146, 0.26);
+}
+
+.shell.pond-skin.pond-page .page .table td {
+  color: var(--pond-ink);
+  border-bottom: 1px solid rgba(120, 168, 146, 0.14);
+}
+
+.shell.pond-skin.pond-page .page .table tbody tr {
+  transition: background 120ms ease;
+}
+
+.shell.pond-skin.pond-page .page .table tbody tr:hover {
+  background: rgba(86, 160, 128, 0.07);
+}
+
+.shell.pond-skin.pond-page .page .table tbody tr:hover td:first-child {
+  box-shadow: inset 2px 0 0 rgba(47, 143, 104, 0.5);
+}
+
+/* ---------- 列表条目 ---------- */
+
+.shell.pond-skin.pond-page .page .kp-item,
+.shell.pond-skin.pond-page .page .lib-row,
+.shell.pond-skin.pond-page .page .recent-row {
+  border: 1px solid rgba(120, 168, 146, 0.2);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fcfefd 0%, #f6fcf8 100%);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .page .lib-row {
+  padding: 12px;
+}
+
+.shell.pond-skin.pond-page .page .lib-row.is-open {
+  border-color: rgba(86, 160, 128, 0.36);
+  background: linear-gradient(180deg, #fbfefc 0%, #eff9f3 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 10px 24px -24px rgba(20, 70, 48, 0.5);
+}
+
+.shell.pond-skin.pond-page .page .kp-title,
+.shell.pond-skin.pond-page .page .lib-row-title,
+.shell.pond-skin.pond-page .page .recent-title {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .page .kp-meta,
+.shell.pond-skin.pond-page .page .lib-row-sub,
+.shell.pond-skin.pond-page .page .recent-meta,
+.shell.pond-skin.pond-page .page .lib-session-list {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin.pond-page .page .kp-points {
+  color: var(--pond-ink-2);
+}
+
+.shell.pond-skin.pond-page .page .lib-detail {
+  border-top: 1px solid rgba(120, 168, 146, 0.18);
+}
+
+.shell.pond-skin.pond-page .page .lib-dot {
+  background: linear-gradient(180deg, #ffffff, #f4fbf7);
+  border-color: rgba(120, 168, 146, 0.24);
+  color: var(--pond-ink-2);
+}
+
+.shell.pond-skin.pond-page .page .lib-dot.is-off::before {
+  border-color: rgba(120, 168, 146, 0.44);
+}
+
+.shell.pond-skin.pond-page .page .lib-table th {
+  color: var(--pond-ink-2);
+  border-bottom-color: rgba(120, 168, 146, 0.24);
+}
+
+.shell.pond-skin.pond-page .page .lib-table td {
+  border-bottom-color: rgba(120, 168, 146, 0.1);
+}
+
+.shell.pond-skin.pond-page .page .lib-table tr.is-missing td {
+  background: rgba(214, 128, 128, 0.05);
+}
+
+.shell.pond-skin.pond-page .page .lib-badge-missing {
+  border-color: rgba(202, 120, 120, 0.3);
+  background: rgba(252, 238, 238, 0.8);
+  color: #9d3f43;
+}
+
+.shell.pond-skin.pond-page .page .lib-unregistered {
+  border-top-color: rgba(120, 168, 146, 0.18);
+}
+
+.shell.pond-skin.pond-page .page .lib-unregistered-list li {
+  border: 1px dashed rgba(202, 120, 120, 0.34);
+  background: linear-gradient(180deg, #fffdfd 0%, #fdf7f7 100%);
+}
+
+.shell.pond-skin.pond-page .page .lib-dir {
+  color: #557366;
+  font-family: var(--cc-font-mono);
+}
+
+.shell.pond-skin.pond-page .page .lib-filter .is-active {
+  background: linear-gradient(180deg, #f3fbf7, #e9f7f0);
+  color: var(--pond-celadon-deep);
+}
+
+/* ---------- 分段控件：内嵌凹槽 + 釉面滑块 ---------- */
+
+.shell.pond-skin.pond-page .page .seg,
+.shell.pond-skin.pond-page .page .skin-seg {
+  padding: 3px;
+  border: 1px solid rgba(120, 168, 146, 0.26);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f1f9f5 0%, #fbfefc 100%);
+  box-shadow: inset 0 1px 3px rgba(20, 70, 48, 0.06);
+  overflow: hidden;
+}
+
+.shell.pond-skin.pond-page .page .seg button,
+.shell.pond-skin.pond-page .page .skin-seg button {
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pond-ink-2);
+  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.shell.pond-skin.pond-page .page .seg button + button,
+.shell.pond-skin.pond-page .page .skin-seg button + button {
+  border-left: none;
+}
+
+.shell.pond-skin.pond-page .page .seg button.is-active,
+.shell.pond-skin.pond-page .page .skin-seg button.is-on {
+  background: linear-gradient(180deg, #ffffff 0%, #eaf8f1 100%);
+  color: var(--pond-celadon-deep);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(86, 160, 128, 0.22),
+    0 3px 8px -6px rgba(20, 70, 48, 0.5);
+}
+
+.shell.pond-skin.pond-page .page .skin-seg button.is-on.mode-silent {
+  background: linear-gradient(180deg, #ffffff, #f1f4f3);
+  color: #4b5a53;
+  box-shadow: inset 0 0 0 1px rgba(140, 158, 148, 0.26), inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .page .skin-seg button.is-on.mode-quiet {
+  background: linear-gradient(180deg, #ffffff, #eaf8f1);
+  color: var(--pond-celadon-deep);
+  box-shadow: inset 0 0 0 1px rgba(86, 160, 128, 0.28), inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .page .skin-seg button.is-on.mode-talkative {
+  background: linear-gradient(180deg, #fffdf8, #fdf3e2);
+  color: #9a5a12;
+  box-shadow: inset 0 0 0 1px rgba(206, 160, 88, 0.3), inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .page .seg button:focus-visible,
+.shell.pond-skin.pond-page .page .skin-seg button:focus-visible {
+  outline: 2px solid rgba(47, 143, 104, 0.55);
+  outline-offset: -2px;
+}
+
+/* ---------- 设置页 ---------- */
+
+.shell.pond-skin.pond-page .page .skin-card {
+  border: 1px solid rgba(120, 168, 146, 0.22);
+  border-radius: 13px;
+  background: linear-gradient(180deg, #fcfefd 0%, #f4fbf7 100%);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin.pond-page .page .skin-card:hover:not(:disabled) {
+  border-color: rgba(86, 160, 128, 0.44);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 12px 26px -22px rgba(20, 70, 48, 0.55);
+}
+
+.shell.pond-skin.pond-page .page .skin-card.is-active {
+  border-color: rgba(86, 160, 128, 0.5);
+  background: linear-gradient(180deg, #fbfefc 0%, #eaf8f1 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 2px rgba(86, 160, 128, 0.14);
+}
+
+.shell.pond-skin.pond-page .page .skin-thumb {
+  border: 1px solid rgba(120, 168, 146, 0.14);
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #f5fbf8 0%, #eaf6ef 100%);
+}
+
+.shell.pond-skin.pond-page .page .skin-name {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .page .skin-check {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin.pond-page .page .skin-card.is-active .skin-check {
+  color: var(--pond-celadon-deep);
+}
+
+.shell.pond-skin.pond-page .page .skin-style {
+  border-top: 1px solid rgba(120, 168, 146, 0.18);
+}
+
+.shell.pond-skin.pond-page .page .bubble-target button {
+  border: 1px solid rgba(120, 168, 146, 0.28);
+  background: linear-gradient(180deg, #ffffff, #f2faf6);
+  color: var(--pond-ink-2);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(120, 168, 146, 0.1);
+}
+
+.shell.pond-skin.pond-page .page .bubble-target button:hover {
+  border-color: rgba(86, 160, 128, 0.46);
+  color: var(--pond-celadon-deep);
+}
+
+.shell.pond-skin.pond-page .page .bubble-target strong {
+  color: var(--pond-celadon-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 学习成果 ---------- */
+
+.shell.pond-skin.pond-page .page .achievement-kp:hover {
+  background: rgba(86, 160, 128, 0.07);
+}
+
+.shell.pond-skin.pond-page .page .achievement-kp-time {
+  color: var(--pond-celadon);
+  font-variant-numeric: tabular-nums;
+}
+
+.shell.pond-skin.pond-page .page .achievement-kp-title {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .page .achievement-kp-summary {
+  color: var(--pond-ink-2);
+}
+
+.shell.pond-skin.pond-page .page .achievement-kp-meta {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin.pond-page .page .product-row,
+.shell.pond-skin.pond-page .page .product-files {
+  border-color: rgba(120, 168, 146, 0.16);
+}
+
+.shell.pond-skin.pond-page .page .product-title {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin.pond-page .page .product-meta {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin.pond-page .page .product-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e9f4ee, #f5fbf8);
+  box-shadow: inset 0 1px 2px rgba(20, 70, 48, 0.08);
+  overflow: hidden;
+}
+
+.shell.pond-skin.pond-page .page .product-bar span {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2f8f68, #6fc39b);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+/* ---------- 空状态 ---------- */
+
+.shell.pond-skin.pond-page .page .empty h2 {
+  color: var(--pond-ink);
+  font-family: var(--pond-font-display);
+}
+
+.shell.pond-skin.pond-page .page .empty p {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin.pond-page .page .empty-frog {
+  box-shadow:
+    0 16px 32px -22px rgba(20, 70, 48, 0.5),
+    0 0 0 1px rgba(120, 168, 146, 0.2),
+    0 0 0 6px rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- 滚动条：青瓷细边 ---------- */
+
+html:has(.shell.pond-skin.pond-page),
+body:has(.shell.pond-skin.pond-page),
+.shell.pond-skin.pond-page,
+.shell.pond-skin.pond-page .content,
+.shell.pond-skin.pond-page .sidenav,
+.shell.pond-skin.pond-page .nav-float,
+.shell.pond-skin.pond-page .page * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(86, 160, 128, 0.38) transparent;
+}
+
+html:has(.shell.pond-skin.pond-page)::-webkit-scrollbar,
+body:has(.shell.pond-skin.pond-page)::-webkit-scrollbar,
+.shell.pond-skin.pond-page::-webkit-scrollbar,
+.shell.pond-skin.pond-page .content::-webkit-scrollbar,
+.shell.pond-skin.pond-page .sidenav::-webkit-scrollbar,
+.shell.pond-skin.pond-page .nav-float::-webkit-scrollbar,
+.shell.pond-skin.pond-page .page *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html:has(.shell.pond-skin.pond-page)::-webkit-scrollbar-track,
+body:has(.shell.pond-skin.pond-page)::-webkit-scrollbar-track,
+.shell.pond-skin.pond-page::-webkit-scrollbar-track,
+.shell.pond-skin.pond-page .content::-webkit-scrollbar-track,
+.shell.pond-skin.pond-page .sidenav::-webkit-scrollbar-track,
+.shell.pond-skin.pond-page .nav-float::-webkit-scrollbar-track,
+.shell.pond-skin.pond-page .page *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html:has(.shell.pond-skin.pond-page)::-webkit-scrollbar-thumb,
+body:has(.shell.pond-skin.pond-page)::-webkit-scrollbar-thumb,
+.shell.pond-skin.pond-page::-webkit-scrollbar-thumb,
+.shell.pond-skin.pond-page .content::-webkit-scrollbar-thumb,
+.shell.pond-skin.pond-page .sidenav::-webkit-scrollbar-thumb,
+.shell.pond-skin.pond-page .nav-float::-webkit-scrollbar-thumb,
+.shell.pond-skin.pond-page .page *::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(86, 160, 128, 0.3);
+  background-clip: content-box;
+}
+
+html:has(.shell.pond-skin.pond-page)::-webkit-scrollbar-thumb:hover,
+body:has(.shell.pond-skin.pond-page)::-webkit-scrollbar-thumb:hover,
+.shell.pond-skin.pond-page::-webkit-scrollbar-thumb:hover,
+.shell.pond-skin.pond-page .content::-webkit-scrollbar-thumb:hover,
+.shell.pond-skin.pond-page .sidenav::-webkit-scrollbar-thumb:hover,
+.shell.pond-skin.pond-page .nav-float::-webkit-scrollbar-thumb:hover,
+.shell.pond-skin.pond-page .page *::-webkit-scrollbar-thumb:hover {
+  background: rgba(86, 160, 128, 0.46);
+  background-clip: content-box;
+}
+
+/* ---------- 弹窗 / 浮层 ---------- */
+
+.shell.pond-skin.pond-page dialog,
+.shell.pond-skin.pond-page .modal,
+body:has(.shell.pond-skin.pond-page) dialog,
+body:has(.shell.pond-skin.pond-page) .modal {
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  border-radius: 16px;
+  background: linear-gradient(162deg, #fefffe 0%, #f6fcf9 58%, #eff9f3 100%);
+  color: var(--pond-ink);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 32px 72px -40px rgba(16, 60, 42, 0.55);
+}
+
+.shell.pond-skin.pond-page dialog::backdrop,
+.shell.pond-skin.pond-page .modal-backdrop {
+  background: rgba(18, 48, 36, 0.32);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+body:has(.shell.pond-skin) .cc-name-tip {
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fefffe, #f5fbf8);
+  color: var(--pond-ink);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 18px 36px -24px rgba(16, 60, 42, 0.5);
+}
+
+.shell.pond-skin.pond-page .page ::selection {
+  background: rgba(110, 190, 158, 0.3);
+}
+
+/* ---------- 图标：一套 16px 线性图标 ---------- */
+
+.shell.pond-skin .sidenav .nav-dot {
+  width: 17px;
+  height: 17px;
+  border-radius: 0;
+  background: currentColor;
+  opacity: 0.5;
+  transform: none;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  transition: opacity 140ms ease;
+}
+
+.shell.pond-skin .sidenav nav .nav-item:nth-child(1) .nav-dot {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.7A2.7 2.7 0 0 1 6.7 4h10.6A2.7 2.7 0 0 1 20 6.7v6.6a2.7 2.7 0 0 1-2.7 2.7H10l-4.3 4v-4H6.7A2.7 2.7 0 0 1 4 13.3Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.7A2.7 2.7 0 0 1 6.7 4h10.6A2.7 2.7 0 0 1 20 6.7v6.6a2.7 2.7 0 0 1-2.7 2.7H10l-4.3 4v-4H6.7A2.7 2.7 0 0 1 4 13.3Z'/%3E%3C/svg%3E");
+}
+
+.shell.pond-skin .sidenav nav .nav-item:nth-child(2) .nav-dot {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.6C10.4 5.1 8.2 4.5 5 4.5v14c3.2 0 5.4.6 7 2.1 1.6-1.5 3.8-2.1 7-2.1v-14c-3.2 0-5.4.6-7 2.1Z'/%3E%3Cpath d='M12 6.6v14'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.6C10.4 5.1 8.2 4.5 5 4.5v14c3.2 0 5.4.6 7 2.1 1.6-1.5 3.8-2.1 7-2.1v-14c-3.2 0-5.4.6-7 2.1Z'/%3E%3Cpath d='M12 6.6v14'/%3E%3C/svg%3E");
+}
+
+.shell.pond-skin .sidenav nav .nav-item:nth-child(3) .nav-dot {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2.6'/%3E%3Cpath d='m10 9.5 5 2.5-5 2.5Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2.6'/%3E%3Cpath d='m10 9.5 5 2.5-5 2.5Z'/%3E%3C/svg%3E");
+}
+
+.shell.pond-skin .sidenav nav .nav-item:nth-child(4) .nav-dot {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V4M4 20h16'/%3E%3Cpath d='M8 16v-4M12 16V8M16 16v-6'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V4M4 20h16'/%3E%3Cpath d='M8 16v-4M12 16V8M16 16v-6'/%3E%3C/svg%3E");
+}
+
+.shell.pond-skin .sidenav nav .nav-item:nth-child(5) .nav-dot {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3.2'/%3E%3Cpath d='M12 3.4v2.2M12 18.4v2.2M3.4 12h2.2M18.4 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3.2'/%3E%3Cpath d='M12 3.4v2.2M12 18.4v2.2M3.4 12h2.2M18.4 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18'/%3E%3C/svg%3E");
+}
+
+.shell.pond-skin .sidenav nav .nav-item:nth-child(6) .nav-dot {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-5 8.4A2 2 0 0 0 6.7 21h10.6a2 2 0 0 0 1.7-3.6L14 9V3'/%3E%3Cpath d='M7.4 15h9.2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-5 8.4A2 2 0 0 0 6.7 21h10.6a2 2 0 0 0 1.7-3.6L14 9V3'/%3E%3Cpath d='M7.4 15h9.2'/%3E%3C/svg%3E");
+}
+
+.shell.pond-skin .sidenav .nav-item:hover .nav-dot,
+.shell.pond-skin .sidenav .nav-active .nav-dot {
+  opacity: 0.95;
+  transform: none;
+}
+
+/* 文本箭头换成同一套线性图标 */
+.shell.pond-skin .nav-collapse,
+.shell.pond-skin .nav-handle {
+  position: relative;
+  font-size: 0;
+  color: var(--pond-ink-2);
+}
+
+.shell.pond-skin .nav-collapse::before,
+.shell.pond-skin .nav-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  -webkit-mask: var(--pond-chevron-left) center / contain no-repeat;
+  mask: var(--pond-chevron-left) center / contain no-repeat;
+}
+
+.shell.pond-skin .nav-handle::before {
+  -webkit-mask-image: var(--pond-chevron-right);
+  mask-image: var(--pond-chevron-right);
+}
+
+.shell.pond-skin .lib-caret {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  font-size: 0;
+  color: var(--pond-ink-2);
+  background: currentColor;
+  -webkit-mask: var(--pond-chevron-right) center / contain no-repeat;
+  mask: var(--pond-chevron-right) center / contain no-repeat;
+}
+
+.shell.pond-skin .lib-row.is-open .lib-caret {
+  -webkit-mask-image: var(--pond-chevron-down);
+  mask-image: var(--pond-chevron-down);
+}
+
+.shell.pond-skin .bubble-target button {
+  position: relative;
+  font-size: 0;
+}
+
+.shell.pond-skin .bubble-target button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  -webkit-mask: var(--pond-minus) center / contain no-repeat;
+  mask: var(--pond-minus) center / contain no-repeat;
+}
+
+.shell.pond-skin .bubble-target button:last-of-type::before {
+  -webkit-mask-image: var(--pond-plus);
+  mask-image: var(--pond-plus);
+}
+
+/* ---------- 对话页：输入框、按钮栏、图标 ---------- */
+
+.shell.pond-skin .chat-shell:not(.is-moon) .side-new,
+.shell.pond-skin .chat-shell:not(.is-moon) .side-icon {
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(240, 250, 245, 0.7) 100%);
+  color: var(--pond-celadon-deep);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(120, 168, 146, 0.16),
+    0 6px 16px -12px rgba(20, 70, 48, 0.4);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .side-new:hover,
+.shell.pond-skin .chat-shell:not(.is-moon) .side-icon:hover {
+  border-color: rgba(86, 160, 128, 0.46);
+  background: linear-gradient(180deg, #ffffff 0%, #eef9f3 100%);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .side-search {
+  border: 1px solid rgba(120, 168, 146, 0.28);
+  background: linear-gradient(180deg, #f2faf6 0%, #fbfefc 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(20, 70, 48, 0.05),
+    inset 0 -1px 0 #fff;
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .side-search:focus-within {
+  border-color: rgba(70, 150, 116, 0.58);
+  box-shadow:
+    inset 0 2px 4px rgba(20, 70, 48, 0.04),
+    0 0 0 3px rgba(86, 160, 128, 0.12);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .side-search input {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .side-search input::placeholder {
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .ctx-capsule {
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(240, 250, 245, 0.64));
+  color: var(--pond-celadon-deep);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .ctx-dot {
+  background: var(--pond-celadon);
+  box-shadow: 0 0 0 3px rgba(47, 143, 104, 0.12);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer {
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  background: linear-gradient(162deg, rgba(255, 255, 255, 0.8) 0%, rgba(243, 251, 247, 0.62) 58%, rgba(232, 247, 239, 0.56) 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(120, 168, 146, 0.2),
+    0 18px 40px -26px rgba(20, 70, 48, 0.34),
+    0 1px 2px rgba(20, 70, 48, 0.04);
+  backdrop-filter: blur(22px) saturate(1.35) brightness(1.02);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35) brightness(1.02);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(47, 143, 104, 0) 0%, rgba(47, 143, 104, 0.44) 24%, rgba(47, 143, 104, 0.14) 76%, rgba(47, 143, 104, 0) 100%);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer:focus-within {
+  border-color: rgba(120, 186, 156, 0.8);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 rgba(120, 168, 146, 0.22),
+    0 16px 36px -24px rgba(20, 70, 48, 0.32),
+    0 0 0 3px rgba(86, 160, 128, 0.12);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer textarea {
+  color: var(--pond-ink);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer textarea::placeholder {
+  color: var(--pond-muted);
+}
+
+/* 按钮栏：一条刻线把输入区和操作区分开，像瓷器上的接胎痕 */
+.shell.pond-skin .chat-shell:not(.is-moon) .composer-bar {
+  position: relative;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(120, 168, 146, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .tool-btn {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #5d7367;
+  font-weight: 500;
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease,
+    transform 120ms ease;
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .tool-btn:hover:not(:disabled) {
+  border-color: rgba(120, 168, 146, 0.28);
+  background: linear-gradient(180deg, #fbfefc 0%, #eef9f3 100%);
+  color: var(--pond-celadon-deep);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 10px -8px rgba(20, 70, 48, 0.4);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .tool-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer-meta-toggle {
+  border: 1px solid transparent;
+  color: var(--pond-muted);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer-meta-toggle:hover {
+  border-color: rgba(120, 168, 146, 0.24);
+  background: linear-gradient(180deg, #fbfefc, #eef9f3);
+  color: var(--pond-celadon-deep);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .composer-meta-toggle.is-on {
+  border-color: rgba(120, 168, 146, 0.3);
+  background: linear-gradient(180deg, #f5fcf8, #e8f7f0);
+  color: var(--pond-celadon-deep);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .btn-send {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #3aa576 0%, #2e8b62 100%);
+  color: #f7fffb;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 6px 14px -8px rgba(28, 108, 74, 0.6);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+  transition: background 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .btn-send:hover:not(:disabled) {
+  background: linear-gradient(180deg, #42b07f 0%, #319366 100%);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .btn-send:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 3px 8px -6px rgba(28, 108, 74, 0.5);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .btn-stop {
+  border: 1px solid rgba(190, 124, 124, 0.34);
+  background: linear-gradient(180deg, #fffdfd, #fdf0f0);
+  color: #a84246;
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .btn-stop:hover {
+  border-color: rgba(190, 110, 110, 0.5);
+  background: linear-gradient(180deg, #fffafa, #fbe8e8);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .chat-top {
+  border-bottom: 1px solid rgba(120, 168, 146, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 10px 26px -26px rgba(20, 70, 48, 0.5);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .chat-side {
+  border-right: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset -1px 0 0 rgba(120, 168, 146, 0.2),
+    18px 0 40px -32px rgba(20, 70, 48, 0.36);
+}
+
+.shell.pond-skin .chat-shell:not(.is-moon) .chat-title {
+  font-family: var(--pond-font-display);
+  letter-spacing: 0.01em;
+}
+
+/* 打卡印记：晨塘石绿深印，缺卡是赭石空环 */
+.shell.pond-skin.pond-page .page .review-calendar,
+.shell.pond-skin .review-seal-toast {
+  --cal-seal: #174e34;
+  --cal-seal-ink: #f7faf8;
+  --cal-seal-rim: #c6a15a;
+  --cal-seal-glow: rgba(23, 78, 52, 0.28);
+  --cal-miss: #8c5a45;
+  --cal-miss-bg: #f6efe8;
+  --cal-miss-ring: rgba(140, 90, 69, 0.5);
+  --cal-today: #1f6b45;
+  --cal-bridge: rgba(23, 78, 52, 0.42);
+  --cal-idle: #87998e;
+  --cal-board: #cfe3d6;
+  --cal-wash: rgba(255, 252, 244, 0.62);
+  --cal-wash-2: rgba(198, 161, 90, 0.22);
+  --cal-well: rgba(255, 252, 246, 0.38);
+  --cal-well-line: rgba(31, 90, 62, 0.14);
+  --cal-grain: rgba(23, 78, 52, 0.05);
+  --cal-hover: rgba(255, 252, 246, 0.78);
+  --cal-edge: rgba(31, 90, 62, 0.18);
+  --cal-edge-light: rgba(255, 255, 255, 0.8);
+}
+
+.shell.pond-skin.pond-page .page .review-calendar {
+  background:
+    radial-gradient(120% 80% at 8% -10%, var(--cal-wash), transparent 46%),
+    radial-gradient(90% 70% at 100% 110%, var(--cal-wash-2), transparent 42%),
+    linear-gradient(165deg, color-mix(in srgb, var(--cal-board) 86%, white), var(--cal-board));
+  border-color: var(--cal-edge);
+  box-shadow:
+    inset 0 1px 0 var(--cal-edge-light),
+    0 18px 36px -28px rgba(20, 50, 36, 0.45);
+}

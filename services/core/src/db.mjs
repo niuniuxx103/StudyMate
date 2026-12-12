@@ -1,0 +1,733 @@
+/**
+ * SQLite 打开与迁移。
+ * 表结构以《技术设计文档》12.4 为准；这里只做本机单写者（cc-core）。
+ * 迁移以 PRAGMA user_version 记录，重复执行安全。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export const SCHEMA_VERSION = 13;
+
+const BASE_SCHEMA = `
+-- 元信息
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- 课程（指纹为续传与去重的总键）
+CREATE TABLE IF NOT EXISTS course (
+  id              INTEGER PRIMARY KEY,
+  fingerprint     TEXT NOT NULL UNIQUE,
+  platform        TEXT NOT NULL CHECK (platform IN ('bilibili','bilibili_desktop')),
+  title           TEXT NOT NULL,
+  up_name         TEXT,
+  zone            TEXT,
+  url             TEXT NOT NULL,
+  cover_path      TEXT,
+  total_duration_ms INTEGER,
+  auto_policy     TEXT NOT NULL DEFAULT 'ask'
+                  CHECK (auto_policy IN ('ask','never','always')),
+  suppress_until  INTEGER,
+  scene_confidence REAL,
+  scene_reason    TEXT,
+  rev             INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL,
+  last_seen_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_course_last_seen ON course(last_seen_at DESC);
+
+-- 采集会话
+CREATE TABLE IF NOT EXISTS session (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  tab_id       INTEGER,
+  started_at   INTEGER NOT NULL,
+  ended_at     INTEGER,
+  mode         TEXT NOT NULL CHECK (mode IN ('subtitle','asr','mixed','text_only')),
+  slide_enabled INTEGER NOT NULL DEFAULT 0,
+  end_reason   TEXT,
+  stats_json   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_session_course ON session(course_id, started_at DESC);
+
+-- 带时间戳文字稿（视频时间轴）
+CREATE TABLE IF NOT EXISTS transcript_segment (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  session_id  INTEGER REFERENCES session(id) ON DELETE SET NULL,
+  start_ms    INTEGER NOT NULL,
+  end_ms      INTEGER NOT NULL,
+  text        TEXT NOT NULL,
+  source      TEXT NOT NULL CHECK (source IN ('official_sub','ai_sub','asr','manual_note')),
+  lang        TEXT,
+  confidence  REAL,
+  block_key   TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  discontinuity INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (course_id, block_key, content_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_tr_course_time ON transcript_segment(course_id, start_ms);
+CREATE INDEX IF NOT EXISTS idx_tr_course_block ON transcript_segment(course_id, block_key);
+
+-- 课件页（一页 = 一个稳定画面）
+CREATE TABLE IF NOT EXISTS slide (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  page_no      INTEGER NOT NULL,
+  first_ms     INTEGER NOT NULL,
+  last_ms      INTEGER NOT NULL,
+  seen_count   INTEGER NOT NULL DEFAULT 1,
+  phash        TEXT NOT NULL,
+  image_path   TEXT NOT NULL,
+  width        INTEGER,
+  height       INTEGER,
+  ocr_text     TEXT,
+  ocr_conf     REAL,
+  is_code      INTEGER NOT NULL DEFAULT 0,
+  quality_note TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (course_id, page_no)
+);
+CREATE INDEX IF NOT EXISTS idx_slide_course_time ON slide(course_id, first_ms);
+
+-- 知识点
+CREATE TABLE IF NOT EXISTS knowledge_point (
+  id            INTEGER PRIMARY KEY,
+  course_id     INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  seq           INTEGER NOT NULL,
+  title         TEXT NOT NULL,
+  summary       TEXT,
+  points_json   TEXT NOT NULL,
+  start_ms      INTEGER NOT NULL,
+  end_ms        INTEGER NOT NULL,
+  slide_id      INTEGER REFERENCES slide(id) ON DELETE SET NULL,
+  related_kp_id INTEGER REFERENCES knowledge_point(id) ON DELETE SET NULL,
+  code_text     TEXT,
+  tags_json     TEXT,
+  origin        TEXT NOT NULL DEFAULT 'auto' CHECK (origin IN ('auto','manual')),
+  state         TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active','superseded','deleted')),
+  content_hash  TEXT NOT NULL,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_kp_hash ON knowledge_point(course_id, content_hash);
+CREATE INDEX IF NOT EXISTS idx_kp_course_seq ON knowledge_point(course_id, seq);
+CREATE INDEX IF NOT EXISTS idx_kp_course_time ON knowledge_point(course_id, start_ms);
+
+-- 知识点时间跨度（一条知识点可对应多段）
+CREATE TABLE IF NOT EXISTS kp_span (
+  id         INTEGER PRIMARY KEY,
+  kp_id      INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  start_ms   INTEGER NOT NULL,
+  end_ms     INTEGER NOT NULL,
+  ord        INTEGER NOT NULL,
+  source     TEXT NOT NULL DEFAULT 'cut' CHECK (source IN ('cut','revisit','merge')),
+  created_at INTEGER NOT NULL,
+  UNIQUE (kp_id, ord)
+);
+CREATE INDEX IF NOT EXISTS idx_span_kp ON kp_span(kp_id, ord);
+CREATE INDEX IF NOT EXISTS idx_span_time ON kp_span(start_ms, end_ms);
+
+-- 知识点引用的原始句
+CREATE TABLE IF NOT EXISTS kp_citation (
+  kp_id       INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  segment_id  INTEGER NOT NULL REFERENCES transcript_segment(id) ON DELETE CASCADE,
+  PRIMARY KEY (kp_id, segment_id)
+);
+
+-- 采集块登记（音频块 / 字幕块 / 帧）
+CREATE TABLE IF NOT EXISTS ingest_block (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  session_id   INTEGER REFERENCES session(id) ON DELETE SET NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('audio','subtitle','frame')),
+  block_key    TEXT NOT NULL,
+  content_hash TEXT,
+  state        TEXT NOT NULL DEFAULT 'pending'
+               CHECK (state IN ('pending','fetched','transcribed','hashed','kept','dropped','failed')),
+  detail       TEXT,
+  updated_at   INTEGER NOT NULL,
+  UNIQUE (course_id, kind, block_key)
+);
+CREATE INDEX IF NOT EXISTS idx_block_state ON ingest_block(course_id, state);
+
+-- 去重登记（知识点 / 课件图 / 代码片段）
+CREATE TABLE IF NOT EXISTS dedupe_entry (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('kp','slide','code','subtitle')),
+  hash        TEXT NOT NULL,
+  ref_id      INTEGER,
+  first_seen_at INTEGER NOT NULL,
+  UNIQUE (course_id, kind, hash)
+);
+
+-- 任务与任务项（断点续传核心）
+CREATE TABLE IF NOT EXISTS job (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  type         TEXT NOT NULL CHECK (type IN ('ingest','transcribe','slides','segment','artifacts')),
+  state        TEXT NOT NULL DEFAULT 'queued'
+               CHECK (state IN ('queued','running','paused','merging','generating','done','failed','canceled')),
+  progress     REAL NOT NULL DEFAULT 0,
+  checkpoint_json TEXT,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  last_error   TEXT,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_job_course_state ON job(course_id, state);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_job_active ON job(course_id, type)
+  WHERE state IN ('queued','running','paused','merging','generating');
+
+CREATE TABLE IF NOT EXISTS job_item (
+  id        INTEGER PRIMARY KEY,
+  job_id    INTEGER NOT NULL REFERENCES job(id) ON DELETE CASCADE,
+  item_key  TEXT NOT NULL,
+  state     TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new','doing','done','skipped','failed')),
+  attempts  INTEGER NOT NULL DEFAULT 0,
+  error     TEXT,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (job_id, item_key)
+);
+
+-- 产物
+CREATE TABLE IF NOT EXISTS artifact (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('notes','study_plan','review_plan','slides_pdf','code','summary')),
+  path        TEXT NOT NULL,
+  base_rev    INTEGER NOT NULL,
+  bytes       INTEGER,
+  sha256      TEXT,
+  generated_at INTEGER NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','stale','failed')),
+  UNIQUE (course_id, kind, base_rev)
+);
+
+-- 对话
+CREATE TABLE IF NOT EXISTS chat_thread (
+  id         INTEGER PRIMARY KEY,
+  course_id  INTEGER REFERENCES course(id) ON DELETE SET NULL,
+  title      TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_message (
+  id           INTEGER PRIMARY KEY,
+  thread_id    INTEGER NOT NULL REFERENCES chat_thread(id) ON DELETE CASCADE,
+  role         TEXT NOT NULL CHECK (role IN ('system','user','assistant')),
+  content      TEXT NOT NULL,
+  anchor_ms    INTEGER,
+  refs_json    TEXT,
+  model        TEXT,
+  tokens_in    INTEGER,
+  tokens_out   INTEGER,
+  request_id   TEXT UNIQUE,
+  created_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_msg_thread ON chat_message(thread_id, id);
+
+-- 用量（只追加，不修改）
+CREATE TABLE IF NOT EXISTS usage_event (
+  id                INTEGER PRIMARY KEY,
+  ts                INTEGER NOT NULL,
+  course_id         INTEGER REFERENCES course(id) ON DELETE SET NULL,
+  session_id        INTEGER,
+  kind              TEXT NOT NULL CHECK (kind IN ('chat','kp_gen','pack_gen','scene_judge','embedding')),
+  model             TEXT NOT NULL,
+  prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+  cached_tokens     INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_cny          REAL,
+  price_version     TEXT,
+  estimated         INTEGER NOT NULL DEFAULT 0,
+  request_id        TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage_event(ts);
+CREATE INDEX IF NOT EXISTS idx_usage_course_ts ON usage_event(course_id, ts);
+
+-- 场景判定缓存
+CREATE TABLE IF NOT EXISTS scene_cache (
+  fingerprint  TEXT PRIMARY KEY,
+  is_course    INTEGER NOT NULL,
+  confidence   REAL NOT NULL,
+  reason       TEXT,
+  model        TEXT,
+  decided_at   INTEGER NOT NULL
+);
+
+-- 设置
+CREATE TABLE IF NOT EXISTS setting (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`;
+
+// P3 组卷产物是 PPTX，不是 PDF；SQLite 不支持改 CHECK，只能重建表
+const ARTIFACT_V2 = `
+CREATE TABLE artifact_v2 (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('notes','study_plan','review_plan','slides_pdf','slides_pptx','code','summary')),
+  path        TEXT NOT NULL,
+  base_rev    INTEGER NOT NULL,
+  bytes       INTEGER,
+  sha256      TEXT,
+  generated_at INTEGER NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','stale','failed')),
+  UNIQUE (course_id, kind, base_rev)
+);
+INSERT INTO artifact_v2 SELECT * FROM artifact;
+DROP TABLE artifact;
+ALTER TABLE artifact_v2 RENAME TO artifact;
+`;
+
+const CHAT_V3 = `
+-- 独立聊天客户端：通用会话、上下文开关、图片与耗时
+ALTER TABLE chat_thread ADD COLUMN context_off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_message ADD COLUMN images_json TEXT;
+ALTER TABLE chat_message ADD COLUMN latency_ms INTEGER;
+
+CREATE TABLE IF NOT EXISTS chat_image (
+  id         INTEGER PRIMARY KEY,
+  path       TEXT NOT NULL,
+  name       TEXT,
+  mime       TEXT,
+  bytes      INTEGER,
+  ocr_text   TEXT,
+  ocr_chars  INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_image_created ON chat_image(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_thread_updated ON chat_thread(updated_at DESC);
+`;
+
+const RAG_V4 = `
+-- 本地 RAG：字幕/知识点分块 + bigram 倒排索引（FTS5）+ 索引状态
+CREATE TABLE IF NOT EXISTS doc_chunk (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  source       TEXT NOT NULL CHECK (source IN ('transcript','kp')),
+  ref_id       INTEGER,
+  start_ms     INTEGER,
+  end_ms       INTEGER,
+  kp_id        INTEGER,
+  kp_title     TEXT,
+  text         TEXT NOT NULL,
+  tokens       TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  created_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chunk_course ON doc_chunk(course_id, source);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_chunk_course_hash ON doc_chunk(course_id, content_hash);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS doc_chunk_fts USING fts5(
+  tokens,
+  content='doc_chunk',
+  content_rowid='id',
+  tokenize='unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS doc_chunk_ai AFTER INSERT ON doc_chunk BEGIN
+  INSERT INTO doc_chunk_fts(rowid, tokens) VALUES (new.id, new.tokens);
+END;
+CREATE TRIGGER IF NOT EXISTS doc_chunk_ad AFTER DELETE ON doc_chunk BEGIN
+  INSERT INTO doc_chunk_fts(doc_chunk_fts, rowid, tokens) VALUES ('delete', old.id, old.tokens);
+END;
+CREATE TRIGGER IF NOT EXISTS doc_chunk_au AFTER UPDATE ON doc_chunk BEGIN
+  INSERT INTO doc_chunk_fts(doc_chunk_fts, rowid, tokens) VALUES ('delete', old.id, old.tokens);
+  INSERT INTO doc_chunk_fts(rowid, tokens) VALUES (new.id, new.tokens);
+END;
+
+CREATE TABLE IF NOT EXISTS index_state (
+  course_id  INTEGER PRIMARY KEY REFERENCES course(id) ON DELETE CASCADE,
+  signature  TEXT NOT NULL,
+  chunks     INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+
+ALTER TABLE chat_message ADD COLUMN prompt_version TEXT;
+`;
+
+/** 手动开启伴学：课程与会话都要能区分 auto / manual */
+const MANUAL_V5 = `
+ALTER TABLE course ADD COLUMN source TEXT NOT NULL DEFAULT 'auto';
+ALTER TABLE session ADD COLUMN source TEXT NOT NULL DEFAULT 'auto';
+`;
+
+/**
+ * 0.4.9 换页判定：课件页与板书帧分表。
+ * - slide 增加稳定页键 / 页类型 / 标题指纹 / 墨迹分，用于回看复用与“最完整一帧”替换；
+ * - board_frame 单独存板书/代码片段，笔记配图从这里取，不再混进 PPT。
+ */
+const PAGE_SIGNAL_V6 = `
+ALTER TABLE slide ADD COLUMN page_type TEXT NOT NULL DEFAULT 'slide';
+ALTER TABLE slide ADD COLUMN page_key TEXT;
+ALTER TABLE slide ADD COLUMN title_text TEXT;
+ALTER TABLE slide ADD COLUMN ink_score REAL;
+CREATE INDEX IF NOT EXISTS idx_slide_course_key ON slide(course_id, page_key);
+
+CREATE TABLE IF NOT EXISTS board_frame (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  segment_no  INTEGER NOT NULL,
+  first_ms    INTEGER NOT NULL,
+  last_ms     INTEGER NOT NULL,
+  image_path  TEXT NOT NULL,
+  width       INTEGER,
+  height      INTEGER,
+  ink_score   REAL,
+  ocr_text    TEXT,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  UNIQUE (course_id, segment_no)
+);
+CREATE INDEX IF NOT EXISTS idx_board_course_time ON board_frame(course_id, first_ms);
+`;
+
+/**
+ * 0.5.0 悬浮笔记与浮窗对话留档：
+ * - knowledge_point 补笔记类型/置顶/来源，仍复用同一张表，资料包与检索口径不变；
+ * - chat_thread 记来源，工作台用角标 + 筛选区分浮窗会话。
+ */
+const NOTES_V7 = `
+ALTER TABLE knowledge_point ADD COLUMN note_kind TEXT NOT NULL DEFAULT 'key';
+ALTER TABLE knowledge_point ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE knowledge_point ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE knowledge_point ADD COLUMN source_ref INTEGER;
+ALTER TABLE knowledge_point ADD COLUMN source_label TEXT;
+CREATE INDEX IF NOT EXISTS idx_kp_course_manual ON knowledge_point(course_id, origin, state);
+
+ALTER TABLE chat_thread ADD COLUMN source TEXT NOT NULL DEFAULT 'workbench';
+CREATE INDEX IF NOT EXISTS idx_thread_source ON chat_thread(source, updated_at DESC);
+`;
+
+/**
+ * 0.6.14 课程系列：
+ * - series 只做手动归组，不自动把任何存量课程写进系列；
+ * - course.series_id 为空表示未归组；
+ * - series_order / sort_order 用整数步长排序，拖拽时只更新受影响行。
+ */
+const SERIES_V8 = `
+CREATE TABLE series (
+  id          INTEGER PRIMARY KEY,
+  title       TEXT NOT NULL,
+  kind        TEXT NOT NULL DEFAULT 'topic' CHECK (kind IN ('up','topic')),
+  origin      TEXT NOT NULL DEFAULT 'manual' CHECK (origin IN ('manual','up_suggested','title_suggested')),
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX idx_series_order ON series(sort_order, id);
+
+ALTER TABLE course ADD COLUMN series_id INTEGER REFERENCES series(id) ON DELETE SET NULL;
+ALTER TABLE course ADD COLUMN series_order INTEGER;
+CREATE INDEX idx_course_series ON course(series_id, series_order);
+`;
+
+/**
+ * 0.6.15 采集合集字段：
+ * - season_id / season_title / pages_json 只由采集端明确提供时写入；
+ * - 存量课程不回填，抓不到就保持 NULL，不用标题猜测。
+ */
+const SEASON_V9 = `
+ALTER TABLE course ADD COLUMN season_id TEXT;
+ALTER TABLE course ADD COLUMN season_title TEXT;
+ALTER TABLE course ADD COLUMN pages_json TEXT;
+CREATE INDEX idx_course_season ON course(season_id);
+`;
+
+/**
+ * 0.6.16 课程软删除：
+ * - 回收站只加元数据，不动文件和派生数据；
+ * - series_id / series_order 保留，恢复后回到原系列和顺序；
+ * - deleted_batch 用来把同一显示的多个采集版本作为一批恢复/彻底删除。
+ */
+const COURSE_TRASH_V10 = `
+ALTER TABLE course ADD COLUMN deleted_at INTEGER;
+ALTER TABLE course ADD COLUMN deleted_reason TEXT;
+ALTER TABLE course ADD COLUMN purge_after INTEGER;
+ALTER TABLE course ADD COLUMN deleted_batch TEXT;
+CREATE INDEX idx_course_deleted ON course(deleted_at);
+CREATE INDEX idx_course_deleted_batch ON course(deleted_batch);
+CREATE INDEX idx_course_series_active ON course(series_id, series_order) WHERE deleted_at IS NULL;
+`;
+
+/**
+ * 0.6.18 复习：
+ * - 只新增表/字段，不动存量课程与产物；
+ * - review_plan 一课程一份 active 计划，4 轮串行；
+ * - review_checkin 按天一条，backfilled=1 表示同月补卡；
+ * - review_completion 在 4 轮清理后保留“已复习”标记，笔记不受影响。
+ */
+const REVIEW_V11 = `
+ALTER TABLE course ADD COLUMN review_kind TEXT;
+ALTER TABLE chat_thread ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal';
+
+CREATE TABLE review_plan (
+  id             INTEGER PRIMARY KEY,
+  course_id      INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  generation     INTEGER NOT NULL DEFAULT 1,
+  status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','cleared','completed')),
+  kind           TEXT NOT NULL DEFAULT 'memory' CHECK (kind IN ('memory','skill')),
+  anchor_date    TEXT NOT NULL,
+  first_due_date TEXT NOT NULL,
+  source         TEXT NOT NULL DEFAULT 'notes',
+  enrolled_at    INTEGER NOT NULL,
+  cleared_at     INTEGER,
+  completed_at   INTEGER,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  UNIQUE (course_id, generation)
+);
+CREATE UNIQUE INDEX uq_review_plan_active ON review_plan(course_id) WHERE status = 'active';
+CREATE INDEX idx_review_plan_status ON review_plan(status, updated_at DESC);
+
+CREATE TABLE review_round (
+  id                INTEGER PRIMARY KEY,
+  plan_id           INTEGER NOT NULL REFERENCES review_plan(id) ON DELETE CASCADE,
+  course_id         INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  round_no          INTEGER NOT NULL CHECK (round_no BETWEEN 1 AND 4),
+  offset_days       INTEGER NOT NULL,
+  due_date          TEXT NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'locked'
+                    CHECK (status IN ('locked','available','in_progress','completed')),
+  started_at        INTEGER,
+  completed_at      INTEGER,
+  score             REAL,
+  summary_json      TEXT,
+  feynman_thread_id INTEGER REFERENCES chat_thread(id) ON DELETE SET NULL,
+  mindmap_id        INTEGER,
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL,
+  UNIQUE (plan_id, round_no)
+);
+CREATE INDEX idx_review_round_due ON review_round(due_date, status);
+CREATE INDEX idx_review_round_course ON review_round(course_id);
+
+CREATE TABLE review_task (
+  id            INTEGER PRIMARY KEY,
+  round_id      INTEGER NOT NULL REFERENCES review_round(id) ON DELETE CASCADE,
+  course_id     INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL CHECK (kind IN ('inference','mindmap','feynman','exercise','summary')),
+  day_key       TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','in_progress','done','skipped')),
+  required      INTEGER NOT NULL DEFAULT 1,
+  progress_json TEXT,
+  started_at    INTEGER,
+  completed_at  INTEGER,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  last_error    TEXT,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (round_id, kind)
+);
+CREATE INDEX idx_review_task_day ON review_task(day_key, status);
+CREATE INDEX idx_review_task_course ON review_task(course_id, status);
+
+CREATE TABLE review_question (
+  id           INTEGER PRIMARY KEY,
+  task_id      INTEGER NOT NULL REFERENCES review_task(id) ON DELETE CASCADE,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kp_id        INTEGER REFERENCES knowledge_point(id) ON DELETE SET NULL,
+  seq          INTEGER NOT NULL,
+  type         TEXT NOT NULL CHECK (type IN ('single','multi','fill','short','code')),
+  stem         TEXT NOT NULL,
+  options_json TEXT,
+  answer_json  TEXT NOT NULL,
+  explanation  TEXT,
+  difficulty   TEXT,
+  source_model TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (task_id, seq)
+);
+CREATE INDEX idx_review_q_task ON review_question(task_id, seq);
+
+CREATE TABLE review_answer (
+  id          INTEGER PRIMARY KEY,
+  question_id INTEGER NOT NULL REFERENCES review_question(id) ON DELETE CASCADE,
+  attempt     INTEGER NOT NULL DEFAULT 1,
+  answer_json TEXT NOT NULL,
+  is_correct  INTEGER,
+  score       REAL,
+  feedback    TEXT,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (question_id, attempt)
+);
+
+CREATE TABLE review_checkin (
+  id         INTEGER PRIMARY KEY,
+  day        TEXT NOT NULL,
+  course_id  INTEGER REFERENCES course(id) ON DELETE SET NULL,
+  task_id    INTEGER REFERENCES review_task(id) ON DELETE SET NULL,
+  source     TEXT NOT NULL DEFAULT 'auto',
+  backfilled INTEGER NOT NULL DEFAULT 0,
+  checked_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (day)
+);
+CREATE INDEX idx_review_checkin_day ON review_checkin(day);
+
+CREATE TABLE review_weak_point (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  plan_id     INTEGER REFERENCES review_plan(id) ON DELETE SET NULL,
+  round_id    INTEGER REFERENCES review_round(id) ON DELETE SET NULL,
+  kp_id       INTEGER REFERENCES knowledge_point(id) ON DELETE SET NULL,
+  source      TEXT NOT NULL,
+  text        TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  created_at  INTEGER NOT NULL,
+  resolved_at INTEGER
+);
+CREATE INDEX idx_review_weak_course ON review_weak_point(course_id, status);
+
+CREATE TABLE review_mindmap (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  round_id     INTEGER NOT NULL REFERENCES review_round(id) ON DELETE CASCADE,
+  path         TEXT NOT NULL,
+  format       TEXT NOT NULL DEFAULT 'json',
+  sha256       TEXT,
+  model        TEXT,
+  generated_at INTEGER NOT NULL,
+  UNIQUE (round_id)
+);
+
+CREATE TABLE review_ai_cache (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  plan_id      INTEGER NOT NULL REFERENCES review_plan(id) ON DELETE CASCADE,
+  round_no     INTEGER NOT NULL,
+  task_kind    TEXT NOT NULL,
+  signature    TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  model        TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (plan_id, round_no, task_kind, signature)
+);
+
+CREATE TABLE review_completion (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  completed_at INTEGER NOT NULL,
+  rounds       INTEGER NOT NULL DEFAULT 4,
+  last_score   REAL,
+  mindmap_path TEXT,
+  note_path    TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (course_id)
+);
+
+INSERT OR IGNORE INTO setting (key, value, updated_at)
+VALUES ('review.enroll_after', CAST(strftime('%s','now') AS TEXT), CAST(strftime('%s','now') AS INTEGER));
+`;
+
+/**
+ * 0.6.19 复习暂停与线索推理：
+ * - review_round.current_task_id 记住退出时停在哪一步，重新进入直接续上；
+ * - review_clue 把思路链拆成一条条线索，chain_index 表示成立线索的先后，供导图承接；
+ * - review_clue_attempt 记录判断尝试，只用于恢复与复盘，不暴露给作答接口。
+ */
+const REVIEW_CLUE_V12 = `
+ALTER TABLE review_round ADD COLUMN current_task_id INTEGER;
+
+UPDATE review_round SET current_task_id = (
+  SELECT t.id FROM review_task t
+  WHERE t.round_id = review_round.id AND t.status <> 'done'
+  ORDER BY t.id ASC LIMIT 1
+) WHERE status = 'in_progress';
+
+CREATE TABLE review_clue (
+  id           INTEGER PRIMARY KEY,
+  task_id      INTEGER NOT NULL REFERENCES review_task(id) ON DELETE CASCADE,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kp_id        INTEGER REFERENCES knowledge_point(id) ON DELETE SET NULL,
+  seq          INTEGER NOT NULL,
+  chain_index  INTEGER,
+  text         TEXT NOT NULL,
+  is_valid     INTEGER NOT NULL,
+  reason       TEXT,
+  source_model TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (task_id, seq)
+);
+CREATE INDEX idx_review_clue_task ON review_clue(task_id, seq);
+
+CREATE TABLE review_clue_attempt (
+  id          INTEGER PRIMARY KEY,
+  clue_id     INTEGER NOT NULL REFERENCES review_clue(id) ON DELETE CASCADE,
+  task_id     INTEGER NOT NULL REFERENCES review_task(id) ON DELETE CASCADE,
+  choice      TEXT NOT NULL CHECK (choice IN ('valid','invalid')),
+  is_correct  INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX idx_review_clue_attempt_task ON review_clue_attempt(task_id, clue_id);
+`;
+
+/**
+ * 0.6.22 多轮线索推理：
+ * - round_index 把同一任务的线索拆成若干轮，旧数据默认 0，直接当作第一轮继续；
+ * - 每轮独立生成成立项与同课程干扰项，点完本轮成立项才推进到下一轮；
+ * - 旧进度不动：已点对的线索仍由 review_clue_attempt 恢复。
+ */
+const REVIEW_CLUE_V13 = `
+ALTER TABLE review_clue ADD COLUMN round_index INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_review_clue_task_round ON review_clue(task_id, round_index, seq);
+`;
+
+const MIGRATIONS = [
+  { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
+  { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
+  { version: 3, name: 'chat-client', sql: CHAT_V3 },
+  { version: 4, name: 'rag-index', sql: RAG_V4 },
+  { version: 5, name: 'manual-session', sql: MANUAL_V5 },
+  { version: 6, name: 'page-signals-board', sql: PAGE_SIGNAL_V6 },
+  { version: 7, name: 'float-notes-chat-source', sql: NOTES_V7 },
+  { version: 8, name: 'course-series', sql: SERIES_V8 },
+  { version: 9, name: 'course-season-fields', sql: SEASON_V9 },
+  { version: 10, name: 'course-trash', sql: COURSE_TRASH_V10 },
+  { version: 11, name: 'review-system', sql: REVIEW_V11 },
+  { version: 12, name: 'review-clue-pause', sql: REVIEW_CLUE_V12 },
+  { version: 13, name: 'review-clue-rounds', sql: REVIEW_CLUE_V13 }
+];
+
+export function migrate(db, log = () => {}) {
+  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  const applied = [];
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= current) continue;
+    db.exec('BEGIN');
+    try {
+      db.exec(migration.sql);
+      db.exec(`PRAGMA user_version = ${migration.version}`);
+      db.exec('COMMIT');
+      applied.push(migration.name);
+      log('db', `迁移完成 ${migration.name}`);
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  return { from: current, to: Number(db.prepare('PRAGMA user_version').get().user_version || 0), applied };
+}
+
+export function openDatabase({ file, log = () => {} } = {}) {
+  if (!file) throw new Error('openDatabase: 需要数据库文件路径');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA page_size = 4096;
+  `);
+  const result = migrate(db, log);
+  return { db, file, migration: result };
+}

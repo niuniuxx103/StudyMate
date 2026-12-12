@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudyMate</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+      }
+      body {
+        background: transparent;
+        color: #e7e3d7;
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        cursor: default;
+      }
+
+      /*
+       * 默认完全透明：窗口里只有墨珠、粒子、文字本身。
+       * #plate 仅用于录制“有底盘”对照组，产品运行不会出现。
+       * #backing 是可选兜底：无边界的径向压暗，默认 opacity 0。
+       */
+      #plate {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        opacity: 0;
+        pointer-events: none;
+        background: radial-gradient(1200px 700px at 50% 34%, #0e1b1a 0%, #05080b 64%);
+      }
+      body.mode-plate #plate {
+        opacity: 1;
+      }
+      #backing {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        opacity: 0;
+        pointer-events: none;
+        filter: blur(28px);
+        background: radial-gradient(
+          circle at 50% 48%,
+          rgba(3, 8, 10, 0.08) 0%,
+          rgba(3, 8, 10, 0.056) 30%,
+          rgba(3, 8, 10, 0.028) 56%,
+          rgba(3, 8, 10, 0.008) 76%,
+          rgba(3, 8, 10, 0) 94%
+        );
+      }
+
+      /* 项目图标：粒子聚拢后才显形；降低动效 / 无 WebGL 时直接给出完成态 */
+      .splash-stage {
+        --form: 0;
+        --open: 0;
+        --exit: 0;
+        position: absolute;
+        left: 50%;
+        top: 46%;
+        z-index: 4;
+        width: min(30vh, 280px);
+        aspect-ratio: 1;
+        transform: translate(-50%, -50%) translateY(calc((1 - var(--form)) * 14px))
+          scale(calc(0.94 + var(--form) * 0.06));
+        opacity: calc(var(--form) * (1 - var(--exit)));
+        filter: blur(calc((1 - var(--form)) * 8px));
+        pointer-events: none;
+      }
+      .splash-stage img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        user-select: none;
+        -webkit-user-drag: none;
+        filter: drop-shadow(0 18px 28px rgba(16, 24, 40, 0.28));
+      }
+      .splash-stage::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 22%;
+        background: linear-gradient(
+          108deg,
+          transparent 30%,
+          rgba(255, 255, 255, 0.0) 42%,
+          rgba(255, 255, 255, 0.55) 50%,
+          rgba(255, 255, 255, 0.0) 58%,
+          transparent 72%
+        );
+        mix-blend-mode: screen;
+        transform: translateX(calc((var(--form) - 0.45) * 80%));
+        opacity: calc(var(--form) * (1 - var(--form)) * 2.2);
+        pointer-events: none;
+      }
+      body.mode-poster .splash-stage {
+        --form: 1;
+        --open: 1;
+        --exit: 0;
+        opacity: 1;
+        filter: none;
+        transform: translate(-50%, -50%);
+      }
+      body.poster-out .splash-stage {
+        opacity: 0 !important;
+        transition: opacity 0.18s ease;
+      }
+
+      #splash {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        width: 100%;
+        height: 100%;
+        display: block;
+        opacity: 0;
+        transition: opacity 0.12s ease;
+        pointer-events: none;
+        background: transparent;
+      }
+      body.gl-ready #splash {
+        opacity: 1;
+      }
+
+      .splash-mark {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 66.5%;
+        z-index: 4;
+        text-align: center;
+        opacity: 0;
+        will-change: opacity;
+        pointer-events: none;
+      }
+      .splash-mark .name {
+        font-family: "Optima", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+        font-size: 17px;
+        letter-spacing: 0.42em;
+        text-indent: 0.42em;
+        color: #f2ead6;
+        text-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.85),
+          0 0 14px rgba(0, 0, 0, 0.55),
+          0 0 18px rgba(233, 216, 166, 0.25);
+      }
+      .splash-mark .sub {
+        margin-top: 7px;
+        font-size: 10px;
+        letter-spacing: 0.32em;
+        text-indent: 0.32em;
+        color: rgba(242, 234, 214, 0.82);
+        text-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.9),
+          0 0 10px rgba(0, 0, 0, 0.55);
+      }
+      body.mode-poster .splash-mark {
+        opacity: 1 !important;
+      }
+      body.poster-out .splash-mark {
+        opacity: 0 !important;
+        transition: opacity 0.18s ease;
+      }
+
+      .slow-hint {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 13%;
+        z-index: 5;
+        text-align: center;
+        font-size: 10.5px;
+        letter-spacing: 0.18em;
+        color: rgba(242, 234, 214, 0.66);
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+        opacity: 0;
+        transition: opacity 0.25s ease;
+        pointer-events: none;
+      }
+      .slow-hint.is-on {
+        opacity: 1;
+      }
+      .slow-hint::after {
+        content: "";
+        display: block;
+        width: 88px;
+        height: 1px;
+        margin: 9px auto 0;
+        background: linear-gradient(90deg, transparent, rgba(233, 216, 166, 0.55), transparent);
+        animation: hint-breathe 1.8s ease-in-out infinite;
+      }
+      @keyframes hint-breathe {
+        0%,
+        100% {
+          opacity: 0.25;
+          transform: scaleX(0.65);
+        }
+        50% {
+          opacity: 0.8;
+          transform: scaleX(1);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="plate" aria-hidden="true"></div>
+    <div id="backing" aria-hidden="true"></div>
+    <div id="splashStage" class="splash-stage" aria-hidden="true">
+      <img id="splashIcon" alt="" />
+    </div>
+    <canvas id="splash"></canvas>
+    <div id="splashMark" class="splash-mark">
+      <div class="name">StudyMate</div>
+      <div class="sub">把网课收进一页笔记</div>
+    </div>
+    <div id="slowHint" class="slow-hint">正在准备界面</div>
+    <script type="module" src="/src/splash.ts"></script>
+  </body>
+</html>

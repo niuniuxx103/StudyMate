@@ -1,0 +1,110 @@
+/** 墨墨（伴学）协议类型：与 src/index.js 保持一一对应。 */
+
+export declare const PROTOCOL_VERSION: number;
+export declare const WS_PORT: number;
+export declare const WS_PATH: string;
+export declare const WS_URL: string;
+export declare const PAIRING_CODE: string;
+
+export declare const ROLES: {
+  readonly DESKTOP: 'desktop';
+  readonly EXTENSION: 'extension';
+};
+
+export type Role = 'desktop' | 'extension';
+
+export declare const METHODS: {
+  readonly CORE_HEALTH: 'core.health';
+  readonly APP_HELLO: 'app.hello';
+  readonly APP_PING: 'app.ping';
+  readonly PAGE_CONTEXT: 'page.context';
+  readonly PAGE_TICK: 'page.tick';
+  readonly PAGE_ACK: 'page.ack';
+  readonly OVERLAY_COMMAND: 'ui.overlay.command';
+  readonly SCENE_JUDGE: 'scene.judge';
+  readonly SCENE_CONSENT: 'scene.consent';
+  readonly SESSION_START_MANUAL: 'session.startManual';
+  readonly SESSION_END: 'session.end';
+  readonly CAPTURE_CHECK: 'capture.check';
+  readonly SLIDE_REPORT: 'slide.report';
+  readonly SUBTITLE_REPORT: 'subtitle.report';
+  readonly SUBTITLE_PULL: 'page.subtitle.pull';
+  readonly P1_STATUS: 'p1.status';
+  readonly DB_HEALTH: 'db.health';
+};
+
+export declare const EVENTS: {
+  readonly PAGE_STATE: 'evt.page.state';
+  readonly CONNECTION: 'evt.connection';
+  readonly COMMAND_ACK: 'evt.command.ack';
+  readonly SCENE_STATE: 'evt.scene.state';
+  readonly CAPTURE_STATE: 'evt.capture.state';
+  readonly P1_STATE: 'evt.p1.state';
+};
+
+export declare const CONSENT_ACTIONS: {
+  readonly ALLOW: 'allow';
+  readonly DENY: 'deny';
+  readonly MUTE: 'mute';
+};
+
+export declare const CONSENT_STATES: {
+  readonly UNKNOWN: 'unknown';
+  readonly ALLOWED: 'allowed';
+  readonly DENIED: 'denied';
+  readonly SUPPRESSED: 'suppressed';
+};
+
+export type ConsentAction = 'allow' | 'deny' | 'mute';
+export type ConsentState = 'unknown' | 'allowed' | 'denied' | 'suppressed';
+
+export declare const COMMANDS: {
+  readonly DANMAKU_SET: 'danmaku.set';
+};
+
+export interface Envelope<T = unknown> {
+  v: number;
+  id: string | null;
+  type: 'req' | 'res' | 'evt';
+  method?: string;
+  params?: T;
+  result?: unknown;
+  error?: { code: string; message: string; retryable?: boolean; detail?: string };
+  ts: number;
+}
+
+/** 扩展上报的页面状态（page.context / page.tick 的 params） */
+export interface PageState {
+  tabId?: number;
+  url: string;
+  title: string;
+  playing: boolean;
+  currentTime: number;
+  duration?: number;
+  videoRect?: { x: number; y: number; width: number; height: number } | null;
+  viewport?: { width: number; height: number } | null;
+  screen?: { x: number; y: number; dpr: number } | null;
+  fullscreen?: boolean;
+  playerMode?: 'fullscreen' | 'webscreen' | 'wide' | 'normal' | null;
+  zone?: string | null;
+  upName?: string | null;
+  subtitleTracks?: { count: number; languages: string[]; active: number } | null;
+  hasDanmaku?: boolean;
+  hasVideo?: boolean;
+  updatedAt?: number;
+}
+
+export interface ConnectionInfo {
+  desktop: number;
+  extension: number;
+  coreReady: boolean;
+}
+
+export declare function makeRequest(method: string, params?: unknown, id?: string): Envelope;
+export declare function makeEvent(method: string, params?: unknown): Envelope;
+export declare function makeResponse(id: string | null, result?: unknown, error?: unknown): Envelope;
+export declare function makeError(code: string, message: string, retryable?: boolean): {
+  code: string;
+  message: string;
+  retryable: boolean;
+};

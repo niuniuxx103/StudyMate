@@ -1,0 +1,1529 @@
+﻿/* 月夜油画背景：单画布合成 + 深色玻璃界面 */
+
+.chat-main:has(> .moon-layer) > .chat-top,
+.chat-main:has(> .moon-layer) > .chat-scroll,
+.chat-main:has(> .moon-layer) > .composer-wrap,
+.chat-main:has(> .moon-layer) > .chat-switch-notice {
+  position: relative;
+  z-index: 1;
+}
+
+.moon-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  opacity: 1;
+  transition: opacity 420ms ease;
+}
+
+.moon-layer.has-messages {
+  /* 有正文时略微退后，但仍保留夜色与月光 */
+  opacity: 0.94;
+}
+
+.moon-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.moon-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* WebGL 不可用时的静态降级：压暗底图 + 月晕薄纱 */
+.moon-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(150px 150px at 51% 12.5%, rgba(255, 244, 214, 0.5), rgba(255, 236, 196, 0.15) 58%, transparent 78%),
+    radial-gradient(520px 460px at 51% 12.5%, rgba(255, 226, 172, 0.2), transparent 72%),
+    radial-gradient(1100px 880px at 51% 12.5%, rgba(120, 180, 200, 0.15), transparent 78%),
+    linear-gradient(180deg, rgba(5, 14, 24, 0.7), rgba(6, 20, 26, 0.8));
+  transition: opacity 300ms ease;
+}
+
+.moon-layer.is-fallback .moon-veil {
+  opacity: 1;
+}
+
+.moon-layer.is-fallback .moon-base {
+  filter: brightness(0.32) saturate(0.55);
+}
+
+.moon-layer.is-fallback .moon-canvas {
+  display: none;
+}
+
+/* ---------- 深色玻璃 ---------- */
+
+/* 主导航在月夜主题下同样退到深色玻璃，避免浅绿与夜色割裂 */
+.shell:has(.chat-shell.is-moon) {
+  background: #071318;
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav {
+  background:
+    linear-gradient(155deg, rgba(18, 36, 44, 0.72) 0%, rgba(10, 24, 30, 0.6) 52%, rgba(7, 18, 24, 0.6) 100%);
+  border-right: 1px solid rgba(150, 200, 210, 0.12);
+  box-shadow: inset 0 1px 0 rgba(190, 230, 240, 0.06);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav::before {
+  opacity: 0.16;
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav::after {
+  opacity: 0.12;
+}
+
+.shell:has(.chat-shell.is-moon) .brand-name {
+  color: #e6f0f4;
+}
+
+.shell:has(.chat-shell.is-moon) .nav-item {
+  color: #9fb3bd;
+}
+
+.shell:has(.chat-shell.is-moon) .nav-item:hover {
+  background: rgba(40, 80, 76, 0.35);
+  border-color: rgba(150, 200, 210, 0.16);
+  color: #e6f0f4;
+  box-shadow: none;
+}
+
+.shell:has(.chat-shell.is-moon) .nav-active {
+  background: linear-gradient(150deg, rgba(64, 120, 110, 0.4), rgba(24, 52, 54, 0.5));
+  border-color: rgba(150, 200, 210, 0.2);
+  color: #c8f0dc;
+  box-shadow: inset 0 1px 0 rgba(200, 240, 230, 0.1);
+}
+
+.shell:has(.chat-shell.is-moon) .nav-collapse,
+.shell:has(.chat-shell.is-moon) .nav-handle {
+  background: rgba(12, 28, 36, 0.62);
+  border-color: rgba(150, 200, 210, 0.16);
+  color: #9fb3bd;
+}
+
+.shell:has(.chat-shell.is-moon) .nav-float {
+  background: rgba(9, 22, 28, 0.92);
+  border-right: 1px solid rgba(150, 200, 210, 0.12);
+}
+
+.chat-shell.is-moon {
+  /* 月夜专属：暖金强调 + 衬线标题 + 更细腻的无衬线正文 */
+  --moon-gold: #e7c98f;
+  --moon-gold-dim: rgba(231, 201, 143, 0.32);
+  --moon-ink: #061218;
+  --moon-font-display: "Sitka Display", "Sitka Text", "Noto Serif SC", "Source Han Serif SC",
+    "Songti SC", "STSong", Georgia, "Times New Roman", serif;
+  --moon-font-body: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Source Han Sans SC",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --moon-font-mono: "Cascadia Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  --moon-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  color: #dbe7ec;
+  font-family: var(--moon-font-body);
+  background:
+    radial-gradient(900px 560px at 18% -12%, rgba(74, 128, 128, 0.28), transparent 62%),
+    radial-gradient(760px 520px at 86% 4%, rgba(64, 108, 120, 0.22), transparent 60%),
+    linear-gradient(180deg, #0b1822 0%, #0a1a20 52%, #071318 100%);
+}
+
+.chat-shell.is-moon .chat-side {
+  background:
+    linear-gradient(165deg, rgba(24, 46, 56, 0.7) 0%, rgba(13, 31, 40, 0.58) 46%, rgba(9, 22, 29, 0.54) 100%);
+  backdrop-filter: blur(28px) saturate(1.2) brightness(0.9);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2) brightness(0.9);
+  border-right: 1px solid rgba(160, 210, 220, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(200, 235, 245, 0.09),
+    inset -1px 0 0 rgba(231, 201, 143, 0.06),
+    18px 0 44px -30px rgba(0, 0, 0, 0.72);
+}
+
+.chat-shell.is-moon .chat-side::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--moon-grain);
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+}
+
+.chat-shell.is-moon .chat-top {
+  background:
+    linear-gradient(150deg, rgba(22, 42, 52, 0.7), rgba(11, 26, 34, 0.5));
+  backdrop-filter: blur(26px) saturate(1.18) brightness(0.9);
+  -webkit-backdrop-filter: blur(26px) saturate(1.18) brightness(0.9);
+  border-bottom: 1px solid rgba(160, 210, 220, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(200, 235, 245, 0.08),
+    0 12px 34px -26px rgba(0, 0, 0, 0.8);
+}
+
+/* 顶部条底缘的一线暖金，作为整页的精致分割 */
+.chat-shell.is-moon .chat-top::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 4%, rgba(231, 201, 143, 0.34) 42%, rgba(231, 201, 143, 0.34) 58%, transparent 96%);
+}
+
+.chat-shell.is-moon .chat-top::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--moon-grain);
+  opacity: 0.045;
+  mix-blend-mode: overlay;
+}
+
+.chat-shell.is-moon .chat-title {
+  color: #e8f1f5;
+}
+
+/* 显影后底图会变亮，正文需要一点暗描边保证可读 */
+.chat-shell.is-moon .chat-empty h2,
+.chat-shell.is-moon .chat-empty > p,
+.chat-shell.is-moon .msg-md,
+.chat-shell.is-moon .msg-user-text,
+.chat-shell.is-moon .chat-title,
+.chat-shell.is-moon .chat-sub {
+  text-shadow: 0 1px 2px rgba(3, 10, 14, 0.55), 0 0 18px rgba(3, 10, 14, 0.32);
+}
+
+.chat-shell.is-moon .chat-sub {
+  color: #93a9b3;
+}
+
+.chat-shell.is-moon .chat-sub-course {
+  color: #86d3ab;
+}
+
+.chat-shell.is-moon .chat-switch-notice {
+  background: rgba(20, 44, 48, 0.66);
+  border-bottom-color: rgba(120, 180, 170, 0.18);
+  color: #9ad9b6;
+}
+
+.chat-shell.is-moon .side-new,
+.chat-shell.is-moon .side-icon,
+.chat-shell.is-moon .side-collapse,
+.chat-shell.is-moon .side-search,
+.chat-shell.is-moon .side-scope button,
+.chat-shell.is-moon .composer-meta-toggle {
+  color: #c5d6dd;
+}
+
+.chat-shell.is-moon .side-new {
+  background: rgba(58, 120, 100, 0.26);
+  border-color: rgba(130, 200, 175, 0.24);
+}
+
+.chat-shell.is-moon .side-search {
+  background: rgba(10, 26, 34, 0.55);
+  border-color: rgba(150, 200, 210, 0.14);
+}
+
+.chat-shell.is-moon .side-search input {
+  color: #e2edf1;
+}
+
+.chat-shell.is-moon .side-search input::placeholder {
+  color: #7e939e;
+}
+
+.chat-shell.is-moon .side-collapse,
+.chat-shell.is-moon .side-icon {
+  background: rgba(12, 28, 36, 0.5);
+  border-color: rgba(150, 200, 210, 0.16);
+}
+
+.chat-shell.is-moon .side-scope {
+  background: rgba(10, 26, 34, 0.45);
+  border-color: rgba(150, 200, 210, 0.12);
+}
+
+.chat-shell.is-moon .side-scope button {
+  background: rgba(10, 26, 34, 0.5);
+  color: #93a9b3;
+}
+
+.chat-shell.is-moon .side-scope button.is-on {
+  background: rgba(64, 128, 108, 0.3);
+  color: #c8f0dc;
+}
+
+.chat-shell.is-moon .side-group-label {
+  color: #7e939e;
+}
+
+.chat-shell.is-moon .thread-title {
+  color: #cfdde3;
+}
+
+.chat-shell.is-moon .thread-item:hover,
+.chat-shell.is-moon .thread-item.is-active {
+  background: rgba(64, 128, 118, 0.2);
+}
+
+.chat-shell.is-moon .thread-item.is-active .thread-title {
+  color: #ffffff;
+}
+
+.chat-shell.is-moon .thread-actions button {
+  color: #93a9b3;
+}
+
+.chat-shell.is-moon .thread-actions button:hover {
+  color: #c8f0dc;
+  background: rgba(64, 128, 108, 0.28);
+}
+
+.chat-shell.is-moon .rail-thread.is-active {
+  background: rgba(64, 128, 118, 0.24);
+}
+
+.chat-shell.is-moon .side-empty,
+.chat-shell.is-moon .side-foot,
+.chat-shell.is-moon .side-search-clear {
+  color: #7e939e;
+}
+
+.chat-shell.is-moon .side-handle {
+  background: rgba(12, 28, 36, 0.6);
+  border-color: rgba(150, 200, 210, 0.2);
+  color: #9fb6bf;
+}
+
+/* 正文 */
+
+.chat-shell.is-moon .chat-empty {
+  position: relative;
+  /* 空态整体落在画面中部：图标与文字不再顶到月亮，也不挡月光 */
+  margin: 0;
+  padding: 0 0 4vh;
+}
+
+/* 只有空态时让会话区撑满滚动视口，图标 + 两行字垂直居中 */
+.chat-shell.is-moon .chat-scroll:has(> .chat-thread > .chat-empty) .chat-thread {
+  min-height: 100%;
+  justify-content: center;
+}
+
+/* 空态文字压在油画上：极柔的椭圆暗晕托底，显影后浅色字也读得清，边界完全化开 */
+.chat-shell.is-moon .chat-empty::before {
+  content: '';
+  position: absolute;
+  inset: -170px -220px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side at 50% 50%,
+    rgba(4, 13, 17, 0.46) 0%,
+    rgba(4, 13, 17, 0.3) 46%,
+    rgba(4, 13, 17, 0.1) 68%,
+    rgba(4, 13, 17, 0) 80%
+  );
+}
+
+.chat-shell.is-moon .chat-empty h2 {
+  color: #e8f1f5;
+}
+
+.chat-shell.is-moon .chat-empty > p {
+  color: #9fb3bd;
+}
+
+.chat-shell.is-moon .chat-loading {
+  color: #93a9b3;
+}
+
+.chat-shell.is-moon .msg-user-text {
+  background: rgba(56, 104, 92, 0.36);
+  border: 1px solid rgba(130, 200, 175, 0.16);
+  color: #eaf4f7;
+}
+
+.chat-shell.is-moon .msg-md,
+.chat-shell.is-moon .msg-live .msg-md {
+  color: #d8e5ea;
+}
+
+.chat-shell.is-moon .msg-foot,
+.chat-shell.is-moon .msg-meta {
+  color: #7e939e;
+}
+
+.chat-shell.is-moon .msg-sources {
+  background: rgba(12, 28, 36, 0.5);
+  border-color: rgba(150, 200, 210, 0.12);
+}
+
+.chat-shell.is-moon .source-chip {
+  background: rgba(16, 36, 44, 0.6);
+  color: #b9d3c9;
+}
+
+.chat-shell.is-moon .source-chip:hover {
+  background: rgba(26, 52, 60, 0.78);
+}
+
+.chat-shell.is-moon .source-kind,
+.chat-shell.is-moon .source-title,
+.chat-shell.is-moon .source-time,
+.chat-shell.is-moon .source-more,
+.chat-shell.is-moon .msg-sources-label {
+  color: #8fb3ac;
+}
+
+.chat-shell.is-moon .msg-actions button {
+  background: rgba(16, 36, 44, 0.6);
+  color: #a7bdc5;
+}
+
+.chat-shell.is-moon .msg-actions button:hover {
+  background: rgba(26, 52, 60, 0.8);
+  color: #c8f0dc;
+}
+
+.chat-shell.is-moon .md-heading {
+  color: #eaf3f6;
+}
+
+.chat-shell.is-moon .md-quote {
+  background: rgba(20, 44, 48, 0.5);
+  border-left-color: rgba(130, 200, 175, 0.4);
+  color: #b6cbd2;
+}
+
+.chat-shell.is-moon .md-inline-code {
+  background: rgba(28, 56, 54, 0.72);
+  color: #a9e3c4;
+}
+
+.chat-shell.is-moon .md a {
+  color: #8fd9b3;
+}
+
+.chat-shell.is-moon .code-block {
+  background: rgba(7, 20, 27, 0.82);
+  border-color: rgba(150, 200, 210, 0.14);
+}
+
+.chat-shell.is-moon .code-head {
+  background: rgba(12, 30, 38, 0.9);
+  border-bottom-color: rgba(150, 200, 210, 0.12);
+}
+
+.chat-shell.is-moon .code-lang,
+.chat-shell.is-moon .code-copy {
+  color: #8fb3ac;
+}
+
+.chat-shell.is-moon .code-body {
+  color: #d7e6ea;
+}
+
+.chat-shell.is-moon .md-table th {
+  background: rgba(20, 44, 48, 0.7);
+  color: #cfe2e6;
+}
+
+.chat-shell.is-moon .md-table th,
+.chat-shell.is-moon .md-table td {
+  border-color: rgba(150, 200, 210, 0.14);
+}
+
+.chat-shell.is-moon .md-hr {
+  border-color: rgba(150, 200, 210, 0.16);
+}
+
+/* 输入区 */
+
+.chat-shell.is-moon .composer {
+  position: relative;
+  border-radius: 24px;
+  border: 1px solid rgba(178, 214, 220, 0.13);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.016) 44%, rgba(255, 255, 255, 0) 66%),
+    radial-gradient(130% 80% at 50% 120%, rgba(255, 226, 178, 0.1), rgba(255, 226, 178, 0) 58%),
+    linear-gradient(158deg, rgba(23, 40, 44, 0.68), rgba(9, 22, 26, 0.6) 72%);
+  backdrop-filter: blur(26px) saturate(1.2) brightness(0.9);
+  -webkit-backdrop-filter: blur(26px) saturate(1.2) brightness(0.9);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.22),
+    0 14px 34px -16px rgba(0, 0, 0, 0.7),
+    0 40px 80px -40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(208, 238, 244, 0.1),
+    inset 0 -28px 36px -30px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.38s cubic-bezier(0.22, 0.61, 0.36, 1), border-color 0.38s ease;
+}
+
+/* 液态金属细边：一圈极淡的色散，聚焦时亮起 */
+.chat-shell.is-moon .composer::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from 212deg at 50% 38%,
+    rgba(122, 190, 255, 0.75),
+    rgba(255, 247, 224, 0.95) 16%,
+    rgba(255, 176, 104, 0.7) 30%,
+    rgba(118, 238, 196, 0.5) 50%,
+    rgba(150, 182, 255, 0.6) 68%,
+    rgba(255, 240, 205, 0.9) 84%,
+    rgba(122, 190, 255, 0.75)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 0.42s ease;
+}
+
+.chat-shell.is-moon .composer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--moon-grain);
+  opacity: 0.04;
+  mix-blend-mode: overlay;
+}
+
+.chat-shell.is-moon .composer:focus-within {
+  border-color: rgba(231, 201, 143, 0.26);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.22),
+    0 18px 40px -18px rgba(0, 0, 0, 0.8),
+    0 46px 90px -44px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -32px 44px -32px rgba(255, 226, 178, 0.3);
+}
+
+.chat-shell.is-moon .composer:focus-within::before {
+  opacity: 0.95;
+}
+
+.chat-shell.is-moon .composer textarea {
+  color: #e6f0f4;
+}
+
+.chat-shell.is-moon .composer textarea::placeholder {
+  color: #7e939e;
+}
+
+.chat-shell.is-moon .composer-hint,
+.chat-shell.is-moon .composer-foot,
+.chat-shell.is-moon .tool-btn {
+  color: #8fa5af;
+}
+
+.chat-shell.is-moon .tool-btn:hover {
+  color: #f2e7ce;
+  background: rgba(26, 42, 38, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 0 1px rgba(255, 240, 210, 0.08);
+}
+
+.chat-shell.is-moon .composer-meta-toggle {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 62%),
+    rgba(10, 18, 16, 0.52);
+  color: #cfe0d8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.chat-shell.is-moon .composer-meta-toggle:hover {
+  border-color: rgba(255, 240, 210, 0.22);
+  color: #fff3d8;
+}
+
+.chat-shell.is-moon .composer-meta-toggle.is-on {
+  color: #ffe9c2;
+  border-color: rgba(231, 201, 143, 0.34);
+  background:
+    linear-gradient(180deg, rgba(255, 240, 205, 0.13), rgba(255, 240, 205, 0) 62%),
+    rgba(24, 24, 16, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(231, 201, 143, 0.1),
+    0 6px 14px -10px rgba(231, 201, 143, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.chat-shell.is-moon .composer-meta-toggle:hover,
+.chat-shell.is-moon .composer-meta-toggle.is-on {
+  color: #a9e3c4;
+  background: rgba(40, 80, 76, 0.4);
+  border-color: rgba(130, 200, 175, 0.2);
+}
+
+.chat-shell.is-moon .ctx-capsule {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 58%),
+    rgba(12, 26, 30, 0.56);
+  border-style: solid;
+  border-color: rgba(170, 210, 216, 0.14);
+  color: #b6cbd2;
+  box-shadow:
+    0 6px 16px -12px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.chat-shell.is-moon .ctx-capsule.is-none {
+  color: #8fa5af;
+  border-color: rgba(170, 210, 216, 0.16);
+}
+
+.chat-shell.is-moon .dialog-block {
+  background: rgba(52, 42, 22, 0.72);
+  color: #e8cf9a;
+  border-color: rgba(220, 180, 110, 0.22);
+}
+
+.chat-shell.is-moon .coverage-note {
+  background: rgba(20, 40, 52, 0.52);
+  border: 1px solid rgba(150, 205, 225, 0.14);
+  color: #9db4bd;
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+}
+
+.chat-shell.is-moon .chat-error {
+  background: rgba(66, 24, 28, 0.72);
+  color: #f2b3b6;
+}
+
+/* ---------- 月夜排版：衬线标题 + 更细腻的正文 ---------- */
+
+.chat-shell.is-moon .chat-empty h2 {
+  margin: 0 0 12px;
+  font-family: var(--moon-font-display);
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  color: #f4f8fa;
+  text-shadow: 0 2px 4px rgba(2, 8, 12, 0.7), 0 0 26px rgba(2, 8, 12, 0.45);
+}
+
+.chat-shell.is-moon .chat-empty > p {
+  max-width: 540px;
+  margin-bottom: 0;
+  font-size: 13.8px;
+  line-height: 1.92;
+  letter-spacing: 0.014em;
+  color: #bccdd4;
+}
+
+.chat-shell.is-moon .md-h1,
+.chat-shell.is-moon .md-h2 {
+  font-family: var(--moon-font-display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.chat-shell.is-moon .chat-title {
+  font-family: var(--moon-font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.045em;
+}
+
+.chat-shell.is-moon .chat-sub {
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+.chat-shell.is-moon .msg-md,
+.chat-shell.is-moon .msg-live .msg-md {
+  font-size: 14.8px;
+  line-height: 1.88;
+  letter-spacing: 0.012em;
+  color: #dbe8ed;
+  text-shadow: 0 1px 3px rgba(2, 8, 12, 0.68), 0 0 22px rgba(2, 8, 12, 0.4);
+}
+
+.chat-shell.is-moon .msg-user-text {
+  font-size: 14.2px;
+  line-height: 1.74;
+  letter-spacing: 0.012em;
+  background:
+    linear-gradient(155deg, rgba(66, 116, 102, 0.46), rgba(36, 72, 66, 0.4));
+  border-color: rgba(170, 215, 195, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 245, 228, 0.12),
+    0 12px 26px -18px rgba(0, 0, 0, 0.8);
+}
+
+.chat-shell.is-moon .msg-time,
+.chat-shell.is-moon .msg-meta,
+.chat-shell.is-moon .source-time {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.chat-shell.is-moon .chat-loading {
+  letter-spacing: 0.06em;
+}
+
+/* 会话栏滚动条与激活项：一条暖金细线作为选中标记 */
+.chat-shell.is-moon .thread-item.is-active {
+  background: linear-gradient(100deg, rgba(231, 201, 143, 0.14), rgba(64, 128, 118, 0.2));
+  box-shadow: inset 0 0 0 1px rgba(231, 201, 143, 0.16);
+}
+
+.chat-shell.is-moon .thread-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, transparent, rgba(231, 201, 143, 0.9), transparent);
+}
+
+.chat-shell.is-moon .thread-item.is-active .thread-title {
+  color: #f4f8fa;
+}
+
+/* 月光金作为整页唯一的强强调色 */
+.chat-shell.is-moon .empty-mark {
+  width: 66px;
+  height: 66px;
+  border-radius: 22px;
+  background: linear-gradient(150deg, #f3dcac, #d5b478 55%, #b08e52);
+  color: #221a07;
+  box-shadow:
+    0 16px 34px -12px rgba(231, 201, 143, 0.5),
+    0 0 0 1px rgba(255, 244, 214, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* 轨道符号：外圈缓慢巡行，内圈点阵静止，像一枚小小的月相仪 */
+.chat-shell.is-moon .empty-glyph {
+  display: block;
+  width: 36px;
+  height: 36px;
+  overflow: visible;
+}
+
+.chat-shell.is-moon .empty-glyph .glyph-orbit {
+  transform-box: view-box;
+  transform-origin: 24px 24px;
+  animation: moon-glyph-orbit 26s linear infinite;
+}
+
+@keyframes moon-glyph-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-shell.is-moon .empty-glyph .glyph-orbit {
+    animation: none;
+  }
+}
+
+.chat-shell.is-moon .msg-avatar {
+  background: linear-gradient(145deg, rgba(238, 216, 168, 0.96), rgba(176, 146, 92, 0.94));
+  color: #211908;
+  box-shadow: 0 6px 16px -8px rgba(231, 201, 143, 0.55);
+}
+
+/* 发送键：月夜金属胶囊，带一圈极淡色散与扫光 */
+.chat-shell.is-moon .btn-send {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 46%, rgba(255, 255, 255, 0) 66%),
+    radial-gradient(130% 150% at 50% 130%, rgba(231, 201, 143, 0.2), rgba(231, 201, 143, 0) 62%),
+    rgba(10, 17, 15, 0.6);
+  color: #f4efe2;
+  box-shadow:
+    0 8px 18px -10px rgba(0, 0, 0, 0.85),
+    0 2px 6px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -12px 20px -16px rgba(255, 220, 160, 0.25);
+  transition: box-shadow 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+
+.chat-shell.is-moon .btn-send::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from 200deg at 50% 40%,
+    rgba(122, 190, 255, 0.8),
+    rgba(255, 247, 224, 0.95) 22%,
+    rgba(255, 176, 104, 0.75) 40%,
+    rgba(118, 238, 196, 0.55) 58%,
+    rgba(255, 240, 205, 0.9) 78%,
+    rgba(122, 190, 255, 0.8)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.chat-shell.is-moon .btn-send::after {
+  content: '';
+  position: absolute;
+  top: -70%;
+  bottom: -70%;
+  left: -40%;
+  width: 60%;
+  background: linear-gradient(105deg, transparent 18%, rgba(255, 246, 222, 0.24) 50%, transparent 82%);
+  transform: translateX(-140%) rotate(9deg);
+  transition: transform 0.62s cubic-bezier(0.22, 0.61, 0.36, 1);
+  pointer-events: none;
+}
+
+.chat-shell.is-moon .btn-send:hover:not(:disabled) {
+  color: #fffaf0;
+  border-color: rgba(255, 240, 205, 0.34);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.03) 46%, rgba(255, 255, 255, 0) 66%),
+    radial-gradient(130% 150% at 50% 130%, rgba(231, 201, 143, 0.26), rgba(231, 201, 143, 0) 62%),
+    rgba(12, 20, 17, 0.66);
+  box-shadow:
+    0 10px 24px -12px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(255, 240, 210, 0.08),
+    0 12px 30px -14px rgba(231, 201, 143, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -16px 26px -18px rgba(255, 220, 160, 0.4);
+}
+
+.chat-shell.is-moon .btn-send:hover:not(:disabled)::before {
+  opacity: 1;
+}
+
+.chat-shell.is-moon .btn-send:hover:not(:disabled)::after {
+  transform: translateX(260%) rotate(9deg);
+}
+
+.chat-shell.is-moon .btn-send:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.chat-shell.is-moon .btn-send:disabled {
+  opacity: 0.4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.chat-shell.is-moon .btn-stop {
+  border-color: rgba(230, 160, 150, 0.32);
+  background: rgba(66, 28, 32, 0.6);
+  color: #f0bdbc;
+}
+
+.chat-shell.is-moon .btn-stop:hover {
+  background: rgba(84, 34, 38, 0.76);
+}
+
+.chat-shell.is-moon .md-inline-code,
+.chat-shell.is-moon .code-body,
+.chat-shell.is-moon .code-lang {
+  font-family: var(--moon-font-mono);
+}
+
+.chat-shell.is-moon .code-lang {
+  color: rgba(231, 201, 143, 0.82);
+  letter-spacing: 0.14em;
+}
+
+.chat-shell.is-moon .code-block {
+  box-shadow: inset 0 1px 0 rgba(200, 235, 245, 0.06);
+}
+
+.chat-shell.is-moon .composer-foot,
+.chat-shell.is-moon .composer-hint {
+  letter-spacing: 0.03em;
+}
+
+/* 正文区不再压暗：底部渐变会在滚动区边界留下一条突兀的横线 */
+.chat-shell.is-moon .chat-scroll {
+  background: none;
+}
+
+/* 导航在月夜下也换用同一套字体 */
+.shell:has(.chat-shell.is-moon) .sidenav {
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", sans-serif;
+}
+
+.shell:has(.chat-shell.is-moon) .brand-name {
+  font-family: "Sitka Display", "Sitka Text", "Noto Serif SC", "Source Han Serif SC",
+    "Songti SC", "STSong", Georgia, serif;
+  letter-spacing: 0.07em;
+}
+
+.shell:has(.chat-shell.is-moon) .nav-item {
+  letter-spacing: 0.02em;
+}
+
+/* 导航质感升级：月夜主题下的同款材质 */
+.shell:has(.chat-shell.is-moon) .nav-caption {
+  color: rgba(186, 216, 226, 0.5);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .brand {
+  border-bottom-color: rgba(150, 200, 210, 0.16);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .brand-frog {
+  box-shadow:
+    0 0 0 1px rgba(190, 236, 246, 0.22),
+    0 4px 12px -8px rgba(0, 0, 0, 0.8);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-item:hover {
+  background: rgba(54, 96, 92, 0.4);
+  border-color: rgba(150, 200, 210, 0.2);
+  box-shadow: inset 0 1px 0 rgba(200, 240, 236, 0.08);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-active {
+  background: linear-gradient(180deg, rgba(80, 140, 128, 0.46), rgba(26, 58, 60, 0.62));
+  border-color: rgba(164, 218, 208, 0.3);
+  color: #d8f6e8;
+  box-shadow:
+    inset 0 1px 0 rgba(220, 255, 245, 0.16),
+    0 10px 20px -16px rgba(0, 0, 0, 0.85);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-collapse {
+  background: rgba(12, 28, 36, 0.66);
+}
+
+/* 导航 3.0 月夜：冷白边缘光、青灰玻璃、冷色外发光 */
+.shell:has(.chat-shell.is-moon) .sidenav {
+  background:
+    radial-gradient(150% 70% at 16% -12%, rgba(120, 190, 205, 0.1), rgba(6, 16, 20, 0) 60%),
+    linear-gradient(155deg, rgba(18, 36, 44, 0.74) 0%, rgba(10, 24, 30, 0.62) 52%, rgba(7, 18, 24, 0.64) 100%);
+  border-right-color: rgba(150, 200, 210, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 244, 250, 0.12),
+    inset 1px 0 0 rgba(160, 210, 220, 0.1),
+    20px 0 48px -34px rgba(0, 0, 0, 0.85);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-item {
+  color: #9fb3bd;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-item::before {
+  background: linear-gradient(148deg, rgba(210, 246, 252, 0.55), rgba(180, 222, 232, 0.1) 34%, rgba(160, 210, 220, 0.04) 60%, rgba(196, 240, 246, 0.26));
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-item:hover {
+  background: none;
+  color: #e6f0f4;
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-item::after {
+  background:
+    radial-gradient(120px 70px at var(--mx, 50%) var(--my, -30%), rgba(180, 235, 245, 0.28), rgba(180, 235, 245, 0) 72%),
+    linear-gradient(180deg, rgba(200, 240, 250, 0.12), rgba(200, 240, 250, 0) 46%);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-active {
+  color: #d8f6e8;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.shell:has(.chat-shell.is-moon) .sidenav .nav-active::after {
+  background:
+    radial-gradient(120px 60px at var(--mx, 50%) var(--my, -20%), rgba(190, 245, 240, 0.34), rgba(190, 245, 240, 0) 70%),
+    linear-gradient(180deg, rgba(220, 255, 250, 0.26), rgba(220, 255, 250, 0) 40%),
+    linear-gradient(148deg, rgba(88, 148, 136, 0.5), rgba(34, 74, 72, 0.6) 46%, rgba(18, 44, 46, 0.7));
+  box-shadow:
+    inset 0 1px 0 rgba(214, 255, 246, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 10px 26px -18px rgba(0, 0, 0, 0.9),
+    0 0 22px -8px rgba(150, 225, 230, 0.35);
+}
+
+/* 非空对话：插画退场后压到更稳的深底，让象牙白纸页浮起来 */
+.chat-shell.is-moon.has-thread {
+  background:
+    radial-gradient(760px 480px at 16% -10%, rgba(64, 116, 118, 0.22), transparent 62%),
+    radial-gradient(680px 460px at 88% 2%, rgba(48, 88, 102, 0.2), transparent 60%),
+    linear-gradient(180deg, #091820 0%, #08161c 54%, #061116 100%);
+}
+
+/* ---------- 月夜皮肤：资料 / 课程 / 用量 / 设置 ---------- */
+
+.shell.moon-skin {
+  --moon-gold: #e7c98f;
+  --moon-gold-dim: rgba(231, 201, 143, 0.3);
+  --moon-font-display: "Sitka Display", "Sitka Text", "Noto Serif SC", "Source Han Serif SC",
+    "Songti SC", "STSong", Georgia, "Times New Roman", serif;
+  --moon-font-body: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Source Han Sans SC",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --moon-font-mono: "Cascadia Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  background: #071318;
+  color: #dbe7ec;
+  font-family: var(--moon-font-body);
+}
+
+/*
+ * 页面级语义令牌：资料 / 课程库 / 回收站 / 设置只消费 --cc-* 变量。
+ * 组件样式不再在月夜里逐类写死第二套颜色。
+ */
+.shell.moon-skin .page {
+  --cc-surface: rgba(12, 28, 36, 0.62);
+  --cc-surface-soft: rgba(24, 46, 56, 0.62);
+  --cc-surface-sunken: rgba(7, 18, 24, 0.34);
+  --cc-surface-pop: rgba(10, 24, 30, 0.96);
+  --cc-surface-modal: rgba(10, 24, 30, 0.96);
+  --cc-text: #e6f0f4;
+  --cc-text-2: #a7bdc5;
+  --cc-text-3: #8fa5af;
+  --cc-line: rgba(150, 200, 210, 0.14);
+  --cc-line-strong: rgba(160, 228, 205, 0.26);
+  --cc-line-dashed: rgba(150, 200, 210, 0.26);
+  --cc-bg-soft: rgba(64, 128, 108, 0.24);
+  --cc-primary: #4aa883;
+  --cc-primary-strong: #9ad9b6;
+  --cc-clue-particle: #eaf5ff;
+  --cc-on-primary: #061713;
+  --cc-map-bg: #071318;
+  --cc-map-1: #6cc4a1;
+  --cc-map-2: #6fb3c9;
+  --cc-map-3: #d8b06a;
+  --cc-map-4: #b49ad6;
+  --cc-map-5: #d99a9a;
+  --cc-primary-line: rgba(130, 200, 175, 0.32);
+  --cc-primary-soft: rgba(26, 58, 60, 0.5);
+  --cc-primary-mask: rgba(88, 184, 132, 0.24);
+  --cc-focus: rgba(143, 217, 179, 0.6);
+  --cc-badge-bg: rgba(12, 28, 36, 0.62);
+  --cc-warn-soft: rgba(52, 42, 22, 0.6);
+  --cc-warn-line: rgba(220, 180, 110, 0.24);
+  --cc-warn-ink: #e8cf9a;
+  --cc-warn-strong: #e8cf9a;
+  --cc-danger: #f2b3b6;
+  --cc-danger-strong: #f2b3b6;
+  --cc-danger-solid: #8f3a42;
+  --cc-danger-solid-hover: #a3454e;
+  --cc-on-danger: #ffecec;
+  --cc-danger-soft: rgba(66, 24, 28, 0.55);
+  --cc-danger-line: rgba(220, 130, 130, 0.32);
+  --cc-danger-tint: rgba(66, 24, 28, 0.38);
+  --cc-danger-ink: #f2b3b6;
+  --cc-flash: rgba(88, 184, 132, 0.34);
+  --cc-scrim: rgba(2, 8, 12, 0.62);
+  --cc-shadow-modal: 0 30px 70px -40px rgba(0, 0, 0, 0.9);
+  --cc-shadow-menu: 0 18px 40px -32px rgba(0, 0, 0, 0.85);
+}
+
+/* 主区域：与对话页同一套夜色渐变 */
+.shell.moon-skin .main {
+  background:
+    radial-gradient(920px 560px at 18% -12%, rgba(74, 128, 128, 0.24), transparent 62%),
+    radial-gradient(760px 520px at 86% 4%, rgba(64, 108, 120, 0.2), transparent 60%),
+    linear-gradient(180deg, #0b1822 0%, #0a1a20 52%, #071318 100%);
+  color: #dbe7ec;
+}
+
+.shell.moon-skin .content {
+  color: #dbe7ec;
+}
+
+/* 导航：与对话页一致的青灰玻璃 */
+.shell.moon-skin .sidenav {
+  background:
+    radial-gradient(150% 70% at 16% -12%, rgba(120, 190, 205, 0.1), rgba(6, 16, 20, 0) 60%),
+    linear-gradient(155deg, rgba(18, 36, 44, 0.74) 0%, rgba(10, 24, 30, 0.62) 52%, rgba(7, 18, 24, 0.64) 100%);
+  border-right-color: rgba(150, 200, 210, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 244, 250, 0.12),
+    inset 1px 0 0 rgba(160, 210, 220, 0.1),
+    20px 0 48px -34px rgba(0, 0, 0, 0.85);
+}
+
+.shell.moon-skin .sidenav::before {
+  opacity: 0.16;
+}
+
+.shell.moon-skin .sidenav::after {
+  opacity: 0.12;
+}
+
+.shell.moon-skin .brand {
+  border-bottom-color: rgba(150, 200, 210, 0.16);
+  box-shadow: none;
+}
+
+.shell.moon-skin .brand-name {
+  color: #e6f0f4;
+  font-family: var(--moon-font-display);
+  letter-spacing: 0.07em;
+}
+
+.shell.moon-skin .nav-caption {
+  color: rgba(186, 216, 226, 0.5);
+}
+
+.shell.moon-skin .nav-item {
+  color: #9fb3bd;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.shell.moon-skin .nav-item:hover {
+  color: #e6f0f4;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.shell.moon-skin .nav-active {
+  color: #d8f6e8;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.shell.moon-skin .nav-active::after {
+  opacity: 1;
+  background:
+    radial-gradient(120px 60px at var(--mx, 50%) var(--my, -20%), rgba(190, 245, 240, 0.34), rgba(190, 245, 240, 0) 70%),
+    linear-gradient(180deg, rgba(220, 255, 250, 0.26), rgba(220, 255, 250, 0) 40%),
+    linear-gradient(148deg, rgba(88, 148, 136, 0.5), rgba(34, 74, 72, 0.6) 46%, rgba(18, 44, 46, 0.7));
+  box-shadow:
+    inset 0 1px 0 rgba(214, 255, 246, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 10px 26px -18px rgba(0, 0, 0, 0.9),
+    0 0 22px -8px rgba(150, 225, 230, 0.35);
+}
+
+.shell.moon-skin .nav-collapse,
+.shell.moon-skin .nav-handle {
+  background: rgba(12, 28, 36, 0.66);
+  border-color: rgba(150, 200, 210, 0.16);
+  color: #9fb3bd;
+  box-shadow: none;
+}
+
+.shell.moon-skin .nav-handle:hover,
+.shell.moon-skin .nav-collapse:hover {
+  background: rgba(22, 44, 52, 0.82);
+  color: #e6f0f4;
+}
+
+.shell.moon-skin .nav-float {
+  background: rgba(9, 22, 28, 0.94);
+  border-right: 1px solid rgba(150, 200, 210, 0.12);
+}
+
+/* 设置页顶栏 */
+.shell.moon-skin .topbar {
+  background: linear-gradient(150deg, rgba(22, 42, 52, 0.7), rgba(11, 26, 34, 0.5));
+  border-bottom-color: rgba(160, 210, 220, 0.13);
+  color: #e8f1f5;
+}
+
+.shell.moon-skin .pill {
+  background: rgba(12, 28, 36, 0.6);
+  border-color: rgba(150, 200, 210, 0.14);
+  color: #9fb3bd;
+}
+
+.shell.moon-skin .pill-ok {
+  background: rgba(20, 48, 44, 0.66);
+  border-color: rgba(120, 190, 165, 0.24);
+  color: #9ad9b6;
+}
+
+.shell.moon-skin .topbar .btn-ghost {
+  background: rgba(14, 32, 40, 0.62);
+  border-color: rgba(150, 200, 210, 0.16);
+  color: #c5d6dd;
+}
+
+.shell.moon-skin .topbar .btn-ghost:hover {
+  background: rgba(30, 58, 62, 0.72);
+  border-color: rgba(170, 220, 215, 0.24);
+  color: #eaf4f7;
+}
+
+/* 页面骨架 */
+.shell.moon-skin .page {
+  color: #dbe7ec;
+}
+
+.shell.moon-skin .page-head h1 {
+  color: #eaf3f6;
+  font-family: var(--moon-font-display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px rgba(2, 8, 12, 0.6);
+}
+
+.shell.moon-skin .muted {
+  color: #93a9b3;
+}
+
+/* 卡片：深色玻璃 + 顶部一条极淡的边缘光 */
+.shell.moon-skin .page .card {
+  background:
+    linear-gradient(160deg, rgba(24, 46, 56, 0.62) 0%, rgba(13, 31, 40, 0.52) 52%, rgba(9, 22, 29, 0.5) 100%);
+  border-color: rgba(150, 200, 210, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(200, 235, 245, 0.08),
+    0 18px 40px -32px rgba(0, 0, 0, 0.8);
+}
+
+.shell.moon-skin .page .card-head h2 {
+  color: #e8f1f5;
+  font-family: var(--moon-font-display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+/* 徽标 / 提示条 / 幽灵按钮的配色已由 --cc-* 令牌统一接管 */
+
+/* 键值表 */
+.shell.moon-skin .page .kv dt {
+  color: #8fa5af;
+}
+
+.shell.moon-skin .page .kv dd {
+  color: #d8e5ea;
+}
+
+.shell.moon-skin .page .mono {
+  color: #a9c3cb;
+}
+
+/* 提示条 / 幽灵按钮：配色走 --cc-* 令牌 */
+
+/* 按钮 */
+.shell.moon-skin .page .btn-primary {
+  background: linear-gradient(180deg, #4aa883, #2f7d5c);
+  color: #f2fbf6;
+  box-shadow:
+    inset 0 1px 0 rgba(220, 255, 240, 0.24),
+    0 10px 24px -16px rgba(60, 160, 120, 0.6);
+}
+
+.shell.moon-skin .page .btn-primary:hover {
+  background: linear-gradient(180deg, #55b78f, #358a66);
+}
+
+.shell.moon-skin .page .btn:disabled {
+  opacity: 0.55;
+}
+
+/* 表单控件 */
+.shell.moon-skin .page input,
+.shell.moon-skin .page textarea,
+.shell.moon-skin .page select {
+  background: rgba(10, 26, 34, 0.56);
+  border-color: rgba(150, 200, 210, 0.16);
+  color: #e2edf1;
+}
+
+.shell.moon-skin .page input::placeholder,
+.shell.moon-skin .page textarea::placeholder {
+  color: #7e939e;
+}
+
+.shell.moon-skin .page input:focus,
+.shell.moon-skin .page textarea:focus,
+.shell.moon-skin .page select:focus {
+  outline-color: rgba(143, 217, 179, 0.6);
+}
+
+/* 表格 */
+.shell.moon-skin .page .table {
+  color: #d8e5ea;
+}
+
+.shell.moon-skin .page .table th {
+  color: #9fb3bd;
+  border-bottom-color: rgba(150, 200, 210, 0.16);
+}
+
+.shell.moon-skin .page .table td {
+  border-bottom-color: rgba(150, 200, 210, 0.1);
+}
+
+.shell.moon-skin .page .table tbody tr:hover {
+  background: rgba(64, 128, 118, 0.16);
+}
+
+/* 知识点列表 */
+.shell.moon-skin .page .kp-item {
+  background: rgba(12, 28, 36, 0.52);
+  border-color: rgba(150, 200, 210, 0.12);
+}
+
+.shell.moon-skin .page .kp-title {
+  color: #e6f0f4;
+}
+
+.shell.moon-skin .page .kp-meta {
+  color: #93a9b3;
+}
+
+.shell.moon-skin .page .kp-points {
+  color: #c8d7dc;
+}
+
+/* 课程库 / 最近视频 / 回收站的配色统一由 --cc-* 令牌驱动 */
+
+/* 分段控件：基础配色走 --cc-* 令牌，仅保留设置页说话模式的特有色 */
+.shell.moon-skin .page .skin-seg button.is-on {
+  background: rgba(64, 128, 108, 0.34);
+  color: #c8f0dc;
+}
+
+.shell.moon-skin .page .skin-seg button.is-on.mode-silent {
+  background: rgba(120, 140, 152, 0.24);
+  color: #cfd8de;
+  box-shadow: inset 0 0 0 1px rgba(180, 205, 215, 0.24);
+}
+
+.shell.moon-skin .page .skin-seg button.is-on.mode-quiet {
+  background: rgba(64, 128, 108, 0.34);
+  color: #c8f0dc;
+  box-shadow: inset 0 0 0 1px rgba(130, 200, 175, 0.24);
+}
+
+.shell.moon-skin .page .skin-seg button.is-on.mode-talkative {
+  background: rgba(132, 82, 28, 0.36);
+  color: #f0c088;
+  box-shadow: inset 0 0 0 1px rgba(240, 192, 136, 0.26);
+}
+
+/* 设置页 */
+.shell.moon-skin .page .skin-card {
+  background: rgba(12, 28, 36, 0.52);
+  border-color: rgba(150, 200, 210, 0.13);
+}
+
+.shell.moon-skin .page .skin-card:hover:not(:disabled) {
+  border-color: rgba(170, 220, 215, 0.32);
+  box-shadow: 0 14px 30px -24px rgba(0, 0, 0, 0.85);
+}
+
+.shell.moon-skin .page .skin-card.is-active {
+  background: rgba(26, 58, 60, 0.5);
+  border-color: rgba(160, 228, 205, 0.4);
+  box-shadow: 0 0 0 2px rgba(120, 200, 170, 0.14);
+}
+
+.shell.moon-skin .page .skin-thumb {
+  background: linear-gradient(180deg, rgba(20, 42, 50, 0.7), rgba(10, 24, 30, 0.8));
+}
+
+.shell.moon-skin .page .skin-name {
+  color: #e6f0f4;
+}
+
+.shell.moon-skin .page .skin-check {
+  color: #93a9b3;
+}
+
+.shell.moon-skin .page .skin-card.is-active .skin-check {
+  color: #9ad9b6;
+}
+
+.shell.moon-skin .page .skin-style {
+  border-top-color: rgba(150, 200, 210, 0.12);
+}
+
+.shell.moon-skin .page .bubble-target button {
+  background: rgba(16, 36, 44, 0.66);
+  border-color: rgba(150, 200, 210, 0.16);
+  color: #c5d6dd;
+}
+
+.shell.moon-skin .page .bubble-target strong {
+  color: #e7c98f;
+}
+
+/* 学习成果 / 最近知识点 */
+.shell.moon-skin .page .achievement-kp:hover {
+  background: rgba(64, 128, 118, 0.16);
+}
+
+.shell.moon-skin .page .achievement-kp-time {
+  color: #8fd9b3;
+}
+
+.shell.moon-skin .page .achievement-kp-title {
+  color: #e6f0f4;
+}
+
+.shell.moon-skin .page .achievement-kp-summary {
+  color: #a9bfc7;
+}
+
+.shell.moon-skin .page .achievement-kp-meta {
+  color: #7e939e;
+}
+
+/* 学习产出进度 */
+.shell.moon-skin .page .product-bar {
+  background: rgba(10, 26, 34, 0.7);
+}
+
+.shell.moon-skin .page .product-bar span {
+  background: linear-gradient(90deg, #4aa883, #8fd9b3);
+}
+
+.shell.moon-skin .page .product-row,
+.shell.moon-skin .page .product-files {
+  border-color: rgba(150, 200, 210, 0.12);
+}
+
+.shell.moon-skin .page .product-title {
+  color: #e6f0f4;
+}
+
+.shell.moon-skin .page .product-meta {
+  color: #93a9b3;
+}
+
+/* 空状态 */
+.shell.moon-skin .page .empty h2 {
+  color: #eaf3f6;
+  font-family: var(--moon-font-display);
+}
+
+.shell.moon-skin .page .empty p {
+  color: #93a9b3;
+}
+
+.shell.moon-skin .page .empty-frog {
+  box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(190, 236, 246, 0.16);
+}
+
+/* 滚动条：与深色玻璃同色系 */
+.shell.moon-skin .content::-webkit-scrollbar,
+.shell.moon-skin .sidenav::-webkit-scrollbar,
+.shell.moon-skin .nav-float::-webkit-scrollbar,
+.shell.moon-skin .page *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.shell.moon-skin .content::-webkit-scrollbar-track,
+.shell.moon-skin .sidenav::-webkit-scrollbar-track,
+.shell.moon-skin .nav-float::-webkit-scrollbar-track,
+.shell.moon-skin .page *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.shell.moon-skin .content::-webkit-scrollbar-thumb,
+.shell.moon-skin .sidenav::-webkit-scrollbar-thumb,
+.shell.moon-skin .nav-float::-webkit-scrollbar-thumb,
+.shell.moon-skin .page *::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(150, 200, 210, 0.24);
+  background-clip: content-box;
+}
+
+.shell.moon-skin .content::-webkit-scrollbar-thumb:hover,
+.shell.moon-skin .sidenav::-webkit-scrollbar-thumb:hover,
+.shell.moon-skin .nav-float::-webkit-scrollbar-thumb:hover,
+.shell.moon-skin .page *::-webkit-scrollbar-thumb:hover {
+  background: rgba(150, 200, 210, 0.38);
+  background-clip: content-box;
+}
+
+/* 弹窗（原生 dialog）；自绘 .modal 的配色由 --cc-* 令牌驱动 */
+.shell.moon-skin dialog {
+  background: rgba(10, 24, 30, 0.96);
+  border: 1px solid rgba(150, 200, 210, 0.16);
+  color: #dbe7ec;
+  box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.9);
+}
+
+.shell.moon-skin dialog::backdrop {
+  background: rgba(2, 8, 12, 0.62);
+}
+
+.shell.moon-skin .page ::selection {
+  background: rgba(130, 200, 175, 0.32);
+}
+
+/* 打卡印记：夜色石绿，缺环用暖陶，金边与月夜金一致 */
+.shell.moon-skin .page .review-calendar,
+.shell.moon-skin .review-seal-toast {
+  --cal-seal: #14624a;
+  --cal-seal-ink: #f4faf6;
+  --cal-seal-rim: #e7c98f;
+  --cal-seal-glow: rgba(231, 201, 143, 0.28);
+  --cal-miss: #e4c4b4;
+  --cal-miss-bg: rgba(180, 120, 96, 0.16);
+  --cal-miss-ring: rgba(228, 196, 180, 0.55);
+  --cal-today: #9ad9b6;
+  --cal-bridge: rgba(154, 217, 182, 0.45);
+  --cal-idle: #8fa5af;
+  --cal-board: #0c1e24;
+  --cal-wash: rgba(154, 217, 182, 0.16);
+  --cal-wash-2: rgba(231, 201, 143, 0.14);
+  --cal-well: rgba(6, 16, 20, 0.42);
+  --cal-well-line: rgba(150, 200, 210, 0.14);
+  --cal-grain: rgba(232, 241, 245, 0.04);
+  --cal-hover: rgba(154, 217, 182, 0.16);
+  --cal-edge: rgba(150, 200, 210, 0.18);
+  --cal-edge-light: rgba(200, 235, 245, 0.12);
+}
+
+.shell.moon-skin .page .review-calendar {
+  background:
+    radial-gradient(120% 80% at 8% -10%, var(--cal-wash), transparent 46%),
+    radial-gradient(90% 70% at 100% 110%, var(--cal-wash-2), transparent 42%),
+    linear-gradient(165deg, color-mix(in srgb, var(--cal-board) 78%, #163038), var(--cal-board));
+  border-color: var(--cal-edge);
+  box-shadow:
+    inset 0 1px 0 var(--cal-edge-light),
+    0 18px 40px -32px rgba(0, 0, 0, 0.8);
+}
+
+
+

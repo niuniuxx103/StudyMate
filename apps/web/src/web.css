@@ -1,0 +1,450 @@
+/**
+ * Web 版新增的少量样式：
+ * 1) 墨墨玻璃台（桌面端它住在独立置顶窗里，浏览器用右下角常驻台承载同一个 GLB）；
+ * 2) 矮窗口下复习执行器的线索舞台保底高度：气泡是绝对定位的，舞台被压到 300px 以下时
+ *    排布算法会放弃布局导致“有数据但看不见”，这里恢复原设计的“宁可整页滚动”；
+ * 3) 设置页顶部状态栏与对话侧栏底部状态行描述的是 Electron 侧的本地服务/扩展连接，
+ *    Web 版没有这两个进程，留着只会显示错误状态，因此只隐藏这两处，不动页面其它内容。
+ * 4) 桌面端窗口有最小尺寸（Electron 由 BrowserWindow 兜底），浏览器没有；
+ *    窗口拖到 1024×576 时桌面端的空状态会和输入框叠在一起，这里给小窗口一个最小画布，
+ *    改为整页滚动，等价于桌面端“不会破版”。
+ */
+body {
+  min-width: 1120px;
+}
+
+.shell {
+  min-height: 680px;
+}
+
+.topbar,
+.shell .side-foot {
+  display: none !important;
+}
+
+/**
+ * 基本（深色激光）主题下，AI 回复卡片被 basic-skin 改成深色玻璃，
+ * 但 chat.css 里「米色纸页」的正文颜色选择器更具体，正文仍是深墨色 → 深底深字。
+ * 这里按深色玻璃补齐正文配色（只作用于基本主题的回复卡片）。
+ */
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-md,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-heading,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-h1,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-h2,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-h3 {
+  color: #e9e6de;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md strong {
+  color: #fbf6ea;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md a {
+  color: #9ad9bd;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-quote {
+  color: #d3d0c8;
+  border-left-color: #6b6f76;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-hr {
+  border-top-color: #3a3f47;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-inline-code {
+  background: #2b2f36;
+  border-color: #43484f;
+  color: #ecd9b4;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-table th,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-table td {
+  border-color: #3a3f47;
+  color: #e0ddd6;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-chip {
+  border-color: #43484f;
+  background: rgba(255, 255, 255, 0.05);
+  color: #dedbd3;
+}
+
+.review-runner-body.is-clue-stage .review-clue-stage {
+  min-height: 560px;
+}
+
+/**
+ * 输入区「字幕覆盖」状态条。
+ * 桌面端这条提示在问答卡之外按通栏宽度铺开，浏览器里横贯整屏、压在卡片上沿，
+ * 窄窗口下还会和输入区抢空间。Web 版把它收进问答卡内部作为第一行紧凑状态
+ * （课程名 + 覆盖区间 + 关闭），由 composer-status.ts 组装；这里只管样式与单行约束。
+ */
+.composer-wrap .coverage-note {
+  display: none !important;
+}
+
+.web-coverage-chip {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  flex: 0 0 auto;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 3px 0 9px;
+  border: 1px solid rgba(199, 226, 211, 0.9);
+  border-radius: 8px;
+  background: rgba(241, 249, 244, 0.72);
+  color: #5d6b7a;
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.web-coverage-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #7cab92;
+}
+
+.web-coverage-course {
+  flex: 0 1 auto;
+  min-width: 4em;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #3f5b4c;
+}
+
+.web-coverage-range {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #6a7887;
+}
+
+.web-coverage-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #8d9aa7;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.web-coverage-close:hover {
+  background: rgba(47, 158, 99, 0.12);
+  color: #2f7d59;
+}
+
+.shell.basic-skin .web-coverage-chip {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.055);
+  color: #b6b3aa;
+}
+
+.shell.basic-skin .web-coverage-dot {
+  background: #d6a743;
+}
+
+.shell.basic-skin .web-coverage-course {
+  color: #e2ded4;
+}
+
+.shell.basic-skin .web-coverage-range {
+  color: #a9a69e;
+}
+
+.shell.basic-skin .web-coverage-close {
+  color: #8d8a83;
+}
+
+.shell.basic-skin .web-coverage-close:hover {
+  background: rgba(214, 167, 67, 0.16);
+  color: #f0d9a2;
+}
+
+.momo-dock {
+  position: fixed;
+  right: 18px;
+  /* 抬到输入框与字幕条上方，避免压住对话页的发送按钮 */
+  bottom: 176px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.momo-dock-stage {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  border: 1px solid rgba(216, 178, 106, 0.38);
+  background:
+    radial-gradient(120% 120% at 30% 18%, rgba(255, 241, 210, 0.16) 0%, rgba(255, 241, 210, 0) 55%),
+    radial-gradient(85% 85% at 70% 92%, rgba(216, 178, 106, 0.18) 0%, rgba(11, 15, 20, 0) 70%),
+    linear-gradient(160deg, rgba(24, 27, 33, 0.92) 0%, rgba(10, 13, 18, 0.94) 100%);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 244, 220, 0.16),
+    inset 0 -18px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  transition:
+    transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+
+.momo-dock-stage:hover {
+  transform: translateY(-3px);
+  border-color: rgba(233, 201, 138, 0.68);
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.48),
+    0 0 0 4px rgba(216, 178, 106, 0.08),
+    inset 0 1px 0 rgba(255, 246, 226, 0.22);
+}
+
+.momo-dock-stage:active {
+  transform: translateY(-1px) scale(0.985);
+}
+
+.momo-dock.is-pond .momo-dock-stage {
+  border-color: rgba(150, 214, 178, 0.42);
+  background:
+    radial-gradient(120% 120% at 30% 18%, rgba(228, 255, 238, 0.2) 0%, rgba(228, 255, 238, 0) 55%),
+    radial-gradient(85% 85% at 70% 92%, rgba(120, 196, 158, 0.2) 0%, rgba(6, 22, 16, 0) 70%),
+    linear-gradient(160deg, rgba(18, 34, 27, 0.92) 0%, rgba(6, 18, 14, 0.94) 100%);
+}
+
+.momo-dock.is-pond .momo-dock-stage:hover {
+  border-color: rgba(178, 236, 204, 0.66);
+}
+
+.momo-dock-canvas {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+/* GLB 解码完成前先摆官方图标，避免首帧只剩一块空玻璃 */
+.momo-dock-fallback {
+  position: absolute;
+  inset: 30px;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  opacity: 0.24;
+  filter: saturate(0.85);
+  transition: opacity 420ms ease;
+  pointer-events: none;
+}
+
+.momo-dock.is-ready .momo-dock-fallback {
+  opacity: 0;
+}
+
+.momo-dock-canvas .moling-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+/**
+ * 经典形象：和桌面端同一套皮肤资源（flat 贴纸 / 伪 3D 分层）。
+ * 分层顺序与桌面端一致：阴影 → 光晕 → 浮点 → 笔触 → 星星 → 挤出体 → 本体 → 高光。
+ */
+.momo-dock-classic {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.momo-dock-classic-flat {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.momo-dock-p3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.momo-dock-p3d .p3d-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.momo-dock-p3d .p3d-extrude {
+  transform: translateY(3px) scale(0.97);
+  opacity: 0.92;
+}
+
+.momo-dock-p3d .p3d-glint {
+  mix-blend-mode: screen;
+  animation: dock-p3d-glint 4.4s ease-in-out infinite;
+}
+
+.momo-dock-p3d .p3d-dots {
+  animation: dock-p3d-float 6.5s ease-in-out infinite;
+}
+
+.momo-dock-p3d .p3d-stars {
+  animation: dock-p3d-float 8.5s ease-in-out infinite reverse;
+}
+
+.momo-dock-p3d .p3d-breathe {
+  position: absolute;
+  inset: 0;
+  animation: dock-p3d-breathe 3.8s ease-in-out infinite;
+}
+
+@keyframes dock-p3d-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3%) scale(1.02);
+  }
+}
+
+@keyframes dock-p3d-glint {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes dock-p3d-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .momo-dock-p3d .p3d-layer,
+  .momo-dock-p3d .p3d-breathe {
+    animation: none;
+  }
+}
+
+.momo-dock-hint {
+  pointer-events: none;
+  max-width: 232px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 178, 106, 0.3);
+  background: linear-gradient(160deg, rgba(24, 27, 33, 0.94), rgba(10, 13, 18, 0.96));
+  color: #f0e3c8;
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+  animation: momo-hint-in 180ms ease-out;
+}
+
+.momo-dock.is-pond .momo-dock-hint {
+  border-color: rgba(150, 214, 178, 0.34);
+  color: #e8f7ec;
+  background: linear-gradient(160deg, rgba(18, 34, 27, 0.94), rgba(6, 18, 14, 0.96));
+}
+
+@keyframes momo-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 1080px) {
+  .momo-dock {
+    right: 10px;
+    bottom: 150px;
+    transform: scale(0.78);
+    transform-origin: bottom right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .momo-dock-stage {
+    transition: none;
+  }
+}
+
+/**
+ * 小窗口兜底：桌面端有最小窗口尺寸，浏览器没有。
+ * 窄屏收起对话侧栏、矮屏隐藏空状态插画（否则它会和输入框叠在一起），
+ * 保证在 700×400 这类窗口里仍是一屏可用的对话界面。
+ */
+@media (max-width: 900px) {
+  body {
+    min-width: 0;
+  }
+
+  .shell {
+    min-height: 0;
+  }
+
+  .shell .chat-side {
+    display: none;
+  }
+
+  /* 窄窗口问答卡更高：桌宠台再抬一点，别压在卡片右上角 */
+  .momo-dock {
+    bottom: 186px;
+    transform: scale(0.7);
+  }
+}
+
+@media (max-height: 620px) {
+  body {
+    min-height: 0;
+  }
+
+  .shell {
+    min-height: 0;
+  }
+
+  .shell .chat-empty {
+    display: none;
+  }
+}

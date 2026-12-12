@@ -1,0 +1,747 @@
+/* 设置页：顶部分类 + 单列设置行。只作用在 .settings-page，不改其他页面。 */
+
+.settings-page {
+  --stg-surface: var(--cc-surface);
+  --stg-surface-2: var(--cc-surface-soft);
+  --stg-line: var(--cc-line);
+  --stg-primary: var(--cc-primary);
+  --stg-primary-strong: var(--cc-primary-strong);
+  --stg-primary-soft: var(--cc-primary-soft);
+  --stg-primary-line: var(--cc-primary-line);
+  --stg-on-primary: var(--cc-on-primary);
+  --stg-text: var(--cc-text);
+  --stg-text-2: var(--cc-text-2);
+  --stg-muted: var(--cc-text-3);
+  --stg-shadow: var(--cc-shadow-soft);
+
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  color: var(--stg-text);
+}
+
+.shell.basic-skin .settings-page,
+.shell.moon-skin .settings-page {
+  --stg-shadow: var(--cc-shadow-panel);
+}
+
+.shell.pond-skin.pond-page .settings-page {
+  --stg-surface: #fefffe;
+  --stg-surface-2: #f2faf6;
+  --stg-line: rgba(44, 96, 72, 0.14);
+  --stg-primary: var(--pond-celadon);
+  --stg-primary-strong: var(--pond-celadon-deep);
+  --stg-primary-soft: #eaf7ef;
+  --stg-primary-line: rgba(47, 143, 104, 0.34);
+  --stg-on-primary: #fff;
+  --stg-text: var(--pond-ink);
+  --stg-text-2: var(--pond-ink-2);
+  --stg-muted: #87998e;
+  --stg-shadow: 0 20px 44px -38px rgba(20, 70, 48, 0.45);
+}
+
+/* 荷塘皮肤的 .page 间距是 18px；设置页仍按 10px 的紧凑节奏排 */
+.shell.pond-skin.pond-page .page.settings-page {
+  gap: 10px;
+}
+
+.settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 43px;
+}
+
+.settings-head h1 {
+  margin: 0 0 3px;
+  color: var(--stg-text);
+  font-family: var(--cc-font-display);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+.settings-head p {
+  margin: 0;
+  color: var(--stg-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings-autosave {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--stg-primary-strong);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.settings-autosave::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--stg-primary);
+  box-shadow: 0 0 0 3px var(--stg-primary-soft);
+}
+
+/* ---------- 顶部分类 ---------- */
+
+.settings-tabs {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  border-bottom: 1px solid var(--stg-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tab {
+  position: relative;
+  flex: 0 0 auto;
+  height: 33px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--stg-text-2);
+  font-family: var(--cc-font);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color var(--cc-motion-micro), background var(--cc-motion-micro);
+}
+
+.settings-tab:hover {
+  color: var(--stg-primary-strong);
+  background: var(--stg-primary-soft);
+}
+
+.settings-tab.is-active {
+  color: var(--stg-primary-strong);
+  font-weight: 600;
+}
+
+.settings-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--stg-primary);
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: -2px;
+}
+
+/* ---------- 面板 ---------- */
+
+.settings-panel {
+  position: relative;
+  border: 1px solid var(--stg-line);
+  border-radius: 16px;
+  background: linear-gradient(162deg, var(--stg-surface) 0%, var(--stg-surface-2) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    var(--stg-shadow);
+  overflow: hidden;
+}
+
+.settings-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--stg-primary-line) 18%,
+    var(--stg-primary-line) 52%,
+    transparent
+  );
+}
+
+.settings-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px 10px;
+}
+
+.settings-panel-head h2 {
+  margin: 0;
+  color: var(--stg-text);
+  font-family: var(--cc-font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+}
+
+.settings-panel-head p {
+  margin: 3px 0 0;
+  color: var(--stg-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.settings-panel-badge {
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
+.settings-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--stg-line);
+  border-radius: 999px;
+  background: var(--stg-surface-2);
+  color: var(--stg-text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.settings-badge-ok {
+  border-color: var(--stg-primary-line);
+  background: var(--stg-primary-soft);
+  color: var(--stg-primary-strong);
+}
+
+.settings-badge-off {
+  border-color: var(--cc-danger-line);
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger-strong);
+}
+
+.settings-badge-idle {
+  border-color: var(--stg-line);
+  background: var(--stg-surface-2);
+  color: var(--stg-muted);
+}
+
+/* ---------- 设置行 ---------- */
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  min-height: 46px;
+  padding: 6px 18px;
+  border-top: 1px dashed var(--stg-line);
+}
+
+.settings-label {
+  min-width: 0;
+}
+
+.settings-label b {
+  display: block;
+  color: var(--stg-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+}
+
+.settings-label p {
+  margin: 2px 0 0;
+  color: var(--stg-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.settings-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* ---------- 分段按钮 ---------- */
+
+.settings-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--stg-line);
+  border-radius: 9px;
+  background: var(--stg-surface-2);
+}
+
+.settings-seg button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--stg-text-2);
+  font-family: var(--cc-font);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--cc-motion-micro), color var(--cc-motion-micro);
+}
+
+.settings-seg button:hover:not(:disabled):not(.is-on) {
+  background: var(--stg-primary-soft);
+  color: var(--stg-primary-strong);
+}
+
+.settings-seg button.is-on {
+  background: var(--stg-primary);
+  color: var(--stg-on-primary);
+  box-shadow: 0 3px 8px -5px var(--stg-primary-strong);
+}
+
+.settings-seg button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.settings-seg button:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: -1px;
+}
+
+/* ---------- 步进器 ---------- */
+
+.settings-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border: 1px solid var(--stg-line);
+  border-radius: 9px;
+  background: var(--stg-surface-2);
+  overflow: hidden;
+}
+
+.settings-stepper button {
+  width: 30px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--stg-text-2);
+  font-family: var(--cc-font);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-stepper button:hover {
+  background: var(--stg-primary-soft);
+  color: var(--stg-primary-strong);
+}
+
+.settings-stepper button + button {
+  border-left: 1px solid var(--stg-line);
+}
+
+.settings-stepper b {
+  min-width: 35px;
+  text-align: center;
+  color: var(--stg-text);
+  font-family: var(--cc-font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---------- 皮肤 ---------- */
+
+.settings-block {
+  padding: 10px 18px 8px;
+  border-top: 1px dashed var(--stg-line);
+}
+
+.settings-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+}
+
+.settings-block-head b {
+  color: var(--stg-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.settings-block-head span {
+  color: var(--stg-muted);
+  font-size: 10.5px;
+}
+
+.settings-skin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.settings-skin-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 58px;
+  padding: 5px;
+  border: 1px solid var(--stg-line);
+  border-radius: 9px;
+  background: var(--stg-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--cc-motion-micro), background var(--cc-motion-micro), box-shadow var(--cc-motion-micro);
+}
+
+.settings-skin-card:hover:not(:disabled) {
+  border-color: var(--stg-primary-line);
+  background: var(--stg-primary-soft);
+}
+
+.settings-skin-card.is-active {
+  border-color: var(--stg-primary);
+  background: var(--stg-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--stg-primary-line);
+}
+
+.settings-skin-card:disabled {
+  cursor: progress;
+}
+
+.settings-skin-card:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: -2px;
+}
+
+.settings-skin-thumb {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 46px;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 28%, var(--stg-surface) 0%, var(--stg-surface-2) 100%);
+  overflow: hidden;
+}
+
+.settings-skin-thumb img {
+  max-width: 42px;
+  max-height: 42px;
+  object-fit: contain;
+}
+
+.settings-skin-meta {
+  min-width: 0;
+}
+
+.settings-skin-meta b {
+  display: block;
+  overflow: hidden;
+  color: var(--stg-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-skin-meta span {
+  display: block;
+  margin-top: 1px;
+  color: var(--stg-muted);
+  font-size: 10px;
+}
+
+.settings-skin-card.is-active .settings-skin-meta span {
+  color: var(--stg-primary-strong);
+}
+
+/* ---------- 状态与说明 ---------- */
+
+.settings-kv {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 18px 14px;
+  border-top: 1px dashed var(--stg-line);
+}
+
+.settings-kv dt {
+  color: var(--stg-muted);
+  font-size: 11px;
+}
+
+.settings-kv dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--stg-text-2);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-mono {
+  font-family: var(--cc-font-mono);
+  font-size: 11px !important;
+}
+
+.settings-path {
+  display: inline-block;
+  max-width: min(440px, 42vw);
+  overflow: hidden;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--stg-surface-2);
+  color: var(--stg-text-2);
+  font-family: var(--cc-font-mono);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-note {
+  margin: 0;
+  padding: 0 18px 12px;
+  color: var(--stg-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.settings-details {
+  margin: 0 18px 16px;
+  padding: 9px 11px;
+  border: 1px solid var(--stg-line);
+  border-radius: 8px;
+  background: var(--stg-surface-2);
+  color: var(--stg-text-2);
+  font-size: 11px;
+}
+
+.settings-details summary {
+  color: var(--stg-text-2);
+  cursor: pointer;
+}
+
+.settings-details p {
+  margin: 7px 0;
+  color: var(--stg-muted);
+  line-height: 1.55;
+}
+
+.settings-details code {
+  display: block;
+  overflow-x: auto;
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: var(--stg-surface);
+  color: var(--stg-text);
+  font-family: var(--cc-font-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+/* ---------- 模型密钥 ---------- */
+
+.settings-keybox {
+  padding: 12px 18px 0;
+  border-top: 1px dashed var(--stg-line);
+}
+
+.settings-keybox-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-keybox-title {
+  color: var(--stg-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.settings-keybox-desc {
+  margin: 6px 0 10px;
+  color: var(--stg-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.settings-keybox-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--stg-line);
+  border-radius: 8px;
+  background: var(--stg-surface-2);
+  color: var(--stg-text);
+  font-family: var(--cc-font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  transition: border-color var(--cc-motion-micro), background var(--cc-motion-micro);
+}
+
+.settings-input::placeholder {
+  color: var(--stg-muted);
+  letter-spacing: 0;
+}
+
+.settings-input:focus {
+  border-color: var(--stg-primary);
+  background: var(--stg-surface);
+  outline: none;
+}
+
+.settings-btn {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--stg-line);
+  border-radius: 8px;
+  background: var(--stg-surface-2);
+  color: var(--stg-text-2);
+  font-family: var(--cc-font);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--cc-motion-micro), color var(--cc-motion-micro), border-color var(--cc-motion-micro);
+}
+
+.settings-btn:hover:not(:disabled) {
+  border-color: var(--stg-primary);
+  color: var(--stg-primary-strong);
+}
+
+.settings-btn.is-primary {
+  border-color: transparent;
+  background: var(--stg-primary);
+  color: var(--stg-on-primary);
+}
+
+.settings-btn.is-primary:hover:not(:disabled) {
+  color: var(--stg-on-primary);
+  filter: brightness(1.06);
+}
+
+.settings-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settings-btn:focus-visible,
+.settings-input:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: -1px;
+}
+
+.settings-keybox-msg {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.settings-keybox-msg.is-ok {
+  color: var(--stg-ok, #4caf7d);
+}
+
+.settings-keybox-msg.is-warn {
+  color: var(--stg-warn, #e0a45e);
+}
+
+/* ---------- 危险操作 ---------- */
+
+.settings-danger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-danger > span {
+  color: var(--stg-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.settings-danger-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--cc-danger-line);
+  border-radius: 8px;
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger-strong);
+  font-family: var(--cc-font);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.settings-danger-btn:hover {
+  border-color: var(--cc-danger-strong);
+  color: var(--cc-danger-strong);
+}
+
+.settings-danger-btn:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: 1px;
+}
+
+/* ---------- 关于 ---------- */
+
+.settings-about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 18px 14px;
+  border-top: 1px dashed var(--stg-line);
+}
+
+.settings-about img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.settings-about b {
+  display: block;
+  color: var(--stg-text);
+  font-family: var(--cc-font-display);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.settings-about span {
+  display: block;
+  margin-top: 1px;
+  color: var(--stg-muted);
+  font-size: 11px;
+}

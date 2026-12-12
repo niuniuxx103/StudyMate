@@ -1,0 +1,67 @@
+{
+  "id": "lilac-glasses",
+  "name": "紫框蛙",
+  "source": "apps/desktop/resources/brand/skins/lilac-glasses/source.jpg",
+  "sha256": "6a416d126bdf7ac45688735e110f353e4fad72eebcf3e4a9ea4fb0549a4b9f11",
+  "sourceSize": [
+    2048,
+    2048
+  ],
+  "masterSize": [
+    1024,
+    1024
+  ],
+  "bg": "#EFF0FF",
+  "primary": "#E8F489",
+  "strength": "medium",
+  "params": {
+    "bg": "auto",
+    "solid_threshold": 0.3,
+    "decor_threshold": 0.04,
+    "glow_sigma": 30,
+    "dots_radius": 14,
+    "exclude_rects": [
+      [
+        0,
+        0.912,
+        1,
+        1
+      ]
+    ]
+  },
+  "contentBBox": {
+    "x": 149,
+    "y": 125,
+    "w": 779,
+    "h": 753
+  },
+  "contentBBoxNorm": [
+    0.1455,
+    0.1221,
+    0.9062,
+    0.8574
+  ],
+  "scaleBasis": {
+    "canvas": [
+      360,
+      326
+    ],
+    "contentPx": [
+      222,
+      215
+    ],
+    "fitScale": 0.2852,
+    "collapsedCss": 130,
+    "visualRatio": 0.6595
+  },
+  "layers": [
+    "shadow",
+    "glow",
+    "dots",
+    "strokes",
+    "stars",
+    "extrude",
+    "body",
+    "glint"
+  ]
+}

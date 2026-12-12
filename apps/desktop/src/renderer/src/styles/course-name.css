@@ -1,0 +1,37 @@
+.cc-name {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.cc-name.is-cut {
+  cursor: help;
+}
+
+.cc-name-tip {
+  position: fixed;
+  z-index: 12000;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(23, 31, 26, 0.94);
+  color: #f2f7f4;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.cc-name-tip.is-above {
+  transform: translateY(-100%);
+}

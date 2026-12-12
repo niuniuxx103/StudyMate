@@ -1,0 +1,67 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# 打包产物（体积大，只走 GitHub Releases）
+release/
+*.exe
+*.msi
+*.blockmap
+*.7z
+apps/extension.zip
+
+# 本地验证现场：含真实课程库快照、录屏帧、临时工程
+work/
+2026-11-21/
+apps/desktop/work/
+tools/auto-exp/out/
+
+# 本地课程库 / 用户数据（永不入库）
+**/CourseCompanion/
+**/data/cc.db
+**/data/cc.db-*
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+llm.json
+*userData*/
+*user-data-dir*/
+
+# 密钥与凭据
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+secrets.json
+
+# 日志
+*.log
+logs/
+npm-debug.log*
+debug.log
+
+# 原始批量截图（README 只用 docs/assets 下的精选图）
+apps/web/screenshots/
+.screenshots/
+
+# 编辑器 / 系统
+.vscode/*
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 工具生成的临时目录
+.trae/
+.trae-html-share-packages/
+.cursor/

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="630" viewBox="0 0 200 210">
+<title>墨墨 · 建议形象（3D 身体 + 2D 脸层）</title>
+<desc>用于后续美术与程序实现的矢量参考，不是最终 3D 资产。</desc>
+
+<g transform="translate(100 190) rotate(0) scale(1 1) translate(-100 -190) translate(0 0)">
+  
+<defs>
+  <linearGradient id="inkmomo" x1="0.15" y1="0.05" x2="0.8" y2="1">
+    <stop offset="0" stop-color="#25344a"/><stop offset="0.3" stop-color="#121b27"/>
+    <stop offset="0.72" stop-color="#080c12"/><stop offset="1" stop-color="#04070b"/>
+  </linearGradient>
+  <radialGradient id="rimmomo" cx="0.34" cy="0.20" r="0.78">
+    <stop offset="0" stop-color="#b7cbe6" stop-opacity="0.40"/>
+    <stop offset="0.42" stop-color="#5f7ea8" stop-opacity="0.08"/>
+    <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="eyemomo" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe5f2"/>
+  </linearGradient>
+  <linearGradient id="mouthmomo" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d6e6"/>
+  </linearGradient>
+  <radialGradient id="blushmomo" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#ff9a7a" stop-opacity="0.34"/>
+    <stop offset="1" stop-color="#ff9a7a" stop-opacity="0"/>
+  </radialGradient>
+  <filter id="blurmomo" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="3.2"/>
+  </filter>
+  <filter id="blur2momo" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="1.6"/>
+  </filter>
+  <clipPath id="eyeclipmomo"><rect x="55" y="106" width="90" height="34" rx="8"/></clipPath>
+  <clipPath id="eyeclipLmomo"><rect x="55" y="104.5" width="90" height="36"/></clipPath>
+</defs>
+  <ellipse cx="100" cy="196" rx="48" ry="6.5" fill="#0a0f18" opacity="0.13" filter="url(#blurmomo)"/>
+  <g transform="rotate(0 56 164)"><path d="M54 170 C42 168 34 157 38 148 C42 140 52 144 53 154 C54 162 57 167 61 170 Z" fill="url(#inkmomo)"/></g><g transform="rotate(0 148 154)"><path d="M148 160 C161 158 171 147 168 137 C165 128 155 132 153 142 C151 151 148 157 144 160 Z" fill="url(#inkmomo)"/></g>
+  <path d="M100 188 C72 188 52 171 48 147 C44 121 54 99 70 81 C82 67 94 55 104 43 C110 36 116 29 124 23 C132 17 143 19 145 27 C147 35 139 39 134 35 C131 33 133 28 138 28 C133 35 128 45 126 55 C123 69 128 81 136 93 C146 109 152 127 150 147 C148 169 128 188 100 188 Z" fill="url(#inkmomo)"/>
+  <path d="M100 188 C72 188 52 171 48 147 C44 121 54 99 70 81 C82 67 94 55 104 43 C110 36 116 29 124 23 C132 17 143 19 145 27 C147 35 139 39 134 35 C131 33 133 28 138 28 C133 35 128 45 126 55 C123 69 128 81 136 93 C146 109 152 127 150 147 C148 169 128 188 100 188 Z" fill="url(#rimmomo)"/>
+  <path d="M82 84 C70 100 63 122 65 144" stroke="#9fb6d6" stroke-width="5" opacity="0.10" fill="none" stroke-linecap="round" filter="url(#blur2momo)"/>
+  <path d="M88 62 C82 70 78 79 76 87" stroke="#ffffff" stroke-width="2.4" opacity="0.16" fill="none" stroke-linecap="round"/>
+  <ellipse cx="66" cy="128" rx="11" ry="7" fill="url(#blushmomo)"/><ellipse cx="134" cy="128" rx="11" ry="7" fill="url(#blushmomo)"/>
+  
+  <ellipse cx="77" cy="109" rx="13.5" ry="15.5" fill="url(#eyemomo)"/>
+  <ellipse cx="77" cy="111" rx="7.544" ry="9.02" fill="#0a1119"/>
+  <circle cx="73.6" cy="106.8" r="3.1" fill="#ffffff"/>
+  <circle cx="80.6" cy="116.2" r="1.5" fill="#9fc4ee" opacity="0.9"/>
+  <ellipse cx="123" cy="109" rx="13.5" ry="15.5" fill="url(#eyemomo)"/>
+  <ellipse cx="123" cy="111" rx="7.544" ry="9.02" fill="#0a1119"/>
+  <circle cx="119.6" cy="106.8" r="3.1" fill="#ffffff"/>
+  <circle cx="126.6" cy="116.2" r="1.5" fill="#9fc4ee" opacity="0.9"/>
+  <path d="M87 131 Q100 143 113 131 Q111 147 100 148 Q89 147 87 131 Z" fill="url(#mouthmomo)"/>
+  <path d="M87.5 131 Q100 139 112.5 131 Q100 135 87.5 131 Z" fill="#1b2634" opacity="0.5"/>
+  
+</g>
+</svg>

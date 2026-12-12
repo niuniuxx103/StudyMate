@@ -1,0 +1,4 @@
+edcc05dce144add0bd56f12f041b59ca204ff28dc08fbc1b7848eeb6d1a3a113  frog-source.jpg
+size: 82292 bytes
+dimensions: 2048x1856
+note: 墨墨唯一形象来源。仅允许等比缩放与四角圆角裁切（裁掉的只是同一片薄荷绿底色）。

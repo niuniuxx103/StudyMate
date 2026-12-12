@@ -54,6 +54,10 @@ debug.log
 apps/web/screenshots/
 .screenshots/
 
+# 设计稿迭代留档：仓库只保留 docs/assets 下的精选图，其余 mockup 与渲染原图在本地
+# （原 design/course-page、design/settings-page 已移至 work/design-archive/design）
+design/
+
 # 编辑器 / 系统
 .vscode/*
 .idea/

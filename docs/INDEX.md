@@ -44,6 +44,26 @@
 | [对话静场背景-切换方案](对话静场背景-切换方案.md) | 静场背景切换 |
 | [pet-speech-modes-spec](pet-speech-modes-spec.md) · [tasks](pet-speech-modes-tasks.md) | 墨墨说话模式（文静 / 话痨等）规格 |
 
+## 设计过程留档
+
+课程页与设置页各做过三轮 mockup（HTML 可交互稿 + 渲染图，共 28 个文件 / 12.4 MB），原稿留在本地 `work/design-archive/design`，仓库只保留四张能看出决策变化的：
+
+**课程页 · 控制台式初版**——把采集链路拆成四个环节，每环独立状态，对应"自动识别但可解释"的设计取向。
+
+![课程页控制台初版](assets/design-course-cockpit.png)
+
+**课程页 · 落地实现后的运行态**——真实运行截图，与初版的差异就是"设计稿到实现"的损耗清单。
+
+![课程页运行态](assets/design-course-running.png)
+
+**设置页 · 分栏方案**——外观 / 桌宠 / 启动 / 服务 / 数据 / 关于，避免竖排长页。
+
+![设置页分栏](assets/design-settings-tabs.png)
+
+**设置页 · 皮肤与说话模式**——六套皮肤、伪 3D 与扁平贴纸、静音 / 文静 / 话痨三档。
+
+![设置页皮肤](assets/design-settings-skins.png)
+
 ## 验收与质量
 
 | 文档 | 内容 |

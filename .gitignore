@@ -54,9 +54,12 @@ debug.log
 apps/web/screenshots/
 .screenshots/
 
-# 设计稿迭代留档：仓库只保留 docs/assets 下的精选图，其余 mockup 与渲染原图在本地
-# （原 design/course-page、design/settings-page 已移至 work/design-archive/design）
-design/
+# 已移出仓库的本地留档：IP 建模工程、图库原图、特效实验页、皮肤调试层与渲染核对图
+# （原件在本地 work/archive-repo/，需要时从那儿取，别再提交进仓库）
+墨墨IP优化/
+图片素材/
+demo/
+**/_debug/
 
 # 编辑器 / 系统
 .vscode/*

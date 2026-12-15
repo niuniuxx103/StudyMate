@@ -72,3 +72,7 @@ desktop.ini
 .trae/
 .trae-html-share-packages/
 .cursor/
+
+# 宣传片：录屏派生帧与成片不进入仓库
+film/assets/ev/
+film/*.mp4

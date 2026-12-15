@@ -12,5 +12,6 @@
   "dependencies": {
     "gsap": "^3.13.0",
     "puppeteer-core": "^23.11.1"
-  }
+  },
+  "type": "module"
 }

@@ -1,42 +1,40 @@
 # 同砚 · StudyMate 主站（静态页）
 
-一个纯静态页面：`index.html` + `assets/`，没有构建步骤，没有后端，也不发请求。
-解压后双击 `index.html` 就能打开；丢到任何静态托管（GitHub Pages / Netlify / Vercel / 对象存储 / 学校服务器）都能跑。
+纯静态页面：`index.html` + `styles/`（4 个 CSS）+ `assets/`（`site.js`、`mark.svg`），没有后端，也不请求任何第三方资源。
+所有画面、图表、海报都是 CSS/SVG/Canvas 画的，目录里不含截图。
 
 ## 部署
 
-```bash
-# 任意静态服务器，把整个目录当根目录即可
-python -m http.server 8080
-# 或
-npx serve .
-```
+整站随 `npm run build -w @cc/web` 一起产出：Vite 先出 `dist/app/`（工作台），再由 `tools/bundle-site.mjs` 把本目录复制到 `dist/` 根。
+不要单独把这个目录丢到托管上——首页的「在线预览」指向 `./app/`，需要工作台产物同域。
 
-放到 GitHub Pages：把本目录内容推到 `gh-pages` 分支（或 `docs/` 目录）即可，`.` 里不能有 `index.html` 之外的入口依赖。
+```bash
+npm run build -w @cc/web
+cd apps/web/dist && python3 -m http.server 8080
+```
 
 ## 内容结构
 
 | 区块 | 锚点 | 说明 |
 | --- | --- | --- |
-| 首屏 | `#top` | 主张 + 三个下载/入口按钮 + 三组数字 |
-| 怎么用 | `#how` | 一次点击、三次交接（悬浮窗实拍） |
-| 识别链路 | `#pipe` | 字幕 → 官方接口 → 本地 ASR 三级降级 |
-| 检索 | `#rag` | FTS5 + 播放位置加权，答案带时间码 |
-| 复习 | `#review` | D+1 / 3 / 7 / 15 四轮 |
-| 工作台 | `#desk` | 能力清单 + 设计令牌 |
-| 边界 | `#limits` | 五条已知限制 |
-| 下载 | `#download` | 三件产物直链 + SHA256 + 运行要求 + 校验命令 |
-| 实拍 | `#shots` | 三张实机截图 + 一张「没放上来的」 |
-| 四张图 | `#posters` | 四张 2:3 海报（无水印） |
-| 开源 | `#oss` | 仓库卡片 + 六个入口 |
-| 常见问题 | `#faq` | 六个问答 |
+| 首屏 | `#top` | WebGL 墨流 + CSS 3D 课件/知识点/纸页 |
+| 问题 | `#problem` | 滚动叙事：一维的流 → 打上坐标 |
+| 工作台 | `#workbench` | 四个切面共用一个时间点，可拖时间轴 |
+| 三处不同 | `#difference` | 可回溯、图片保真、有状态的复习 |
+| 五步流程 | `#pipeline` | 抓帧 → 字幕 → 知识点 → 组卷 → 复习 |
+| 成果物 | `#artifacts` | 米纸区：知识点、课件、笔记、四轮计划 |
+| 四轮复习 | `#review` | D+1 / 3 / 7 / 15 |
+| 边界 | `#limits` | 只做什么、明确不做什么、已知限制 |
+| 数据与隐私 | `#privacy` | 留在本机 / 会离开本机的 / 可以拒绝 |
+| 下载 | `#download` | 三件产物直链 + SHA256 + 校验命令 + 运行要求 |
+| 开始 | `#start` | 在线预览与下载入口 |
 
-## 需要联网的两处
+## 需要联网的地方
 
-1. 字体：`miaoda.feishu.cn/fonts/css2` 拉 Noto Serif SC / Noto Sans SC。断网时按字体栈回落到系统思源宋体 / 宋体，排版不塌。
-2. 页面里的 GitHub 链接与 Release 下载地址指向 `github.com/niuniuxx103/StudyMate`，点击时才发请求，本页自身不请求任何第三方接口。
+1. 页面自身不请求任何外部资源，字体按系统栈回落到思源宋体 / 宋体 / 雅黑。
+2. 「下载」与「GitHub」按钮指向 `github.com/niuniuxx103/StudyMate`，点击时才发请求。
 
 ## 关于数据
 
-页面里所有截图来自 0.6.42 实机，课程名是公开的 B 站课程标题；不含课程库、密钥、日志或个人路径。
-`assets/` 里没有用户数据，只有界面截图与海报。
+页面里的课程名、时间码、知识点都是示意内容，不含课程库、密钥、日志或个人路径。
+`assets/` 里没有用户数据，只有交互脚本与站点图标。

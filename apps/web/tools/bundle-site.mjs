@@ -31,4 +31,4 @@ const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((sum,
   return sum + (entry.isDirectory() ? count(full) : 1);
 }, 0);
 
-console.log(`dist 就绪：${count(dist)} 个文件（官网 1 个入口 + 工作台 ${count(path.join(dist, 'app'))}）`);
+console.log(`dist 就绪：${count(dist)} 个文件（官网 ${count(dist) - count(path.join(dist, 'app'))} 个 + 工作台 ${count(path.join(dist, 'app'))}）`);

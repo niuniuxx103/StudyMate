@@ -33,6 +33,8 @@ import { clip, sampleReady, stripBilibili, type SampleData } from './sample';
 import { notify, persist, state, subscribe } from './store';
 
 const APP_VERSION = '0.6.43';
+/** Web 版没有可配置的模型密钥，对话与知识点都由随包样本知识库应答。 */
+const WEB_LLM_MODEL = 'StudyMate 内置知识库';
 const nowSec = () => Math.round(Date.now() / 1000);
 
 let sample: SampleData | null = null;
@@ -221,7 +223,7 @@ function p2View(data: SampleData) {
   const courseId = currentCourseId(data);
   const kps = noteRows(data, courseId);
   return {
-    key: { ready: true, origin: 'builtin', model: 'StudyMate 内置知识库' },
+    key: { ready: true, origin: 'builtin', model: WEB_LLM_MODEL },
     courseId,
     selectedCourseId: courseId,
     selectedAt: Date.now(),
@@ -666,6 +668,30 @@ const api = {
   async p2Status() {
     const data = await ready();
     return p2View(data) as never;
+  },
+  /**
+   * 设置页「服务」一栏会同步调 llmState()（没有 .catch 兜底，缺方法会整树卸载成白屏）。
+   * Web 版没有主进程、也没有本机密钥文件：对话与知识点由随包样本知识库应答，
+   * 这里如实回答「没有落盘的密钥」，写操作一律拒绝并说明原因。
+   */
+  async llmState() {
+    return {
+      saved: false,
+      masked: '',
+      updatedAt: null,
+      file: 'Web 版不读写本机密钥文件',
+      envOverride: false,
+      model: WEB_LLM_MODEL
+    };
+  },
+  async llmSetKey() {
+    return { ok: false, error: 'Web 版不保存密钥，对话由随包样本知识库应答' };
+  },
+  async llmTest() {
+    return { ok: true, message: 'Web 版使用随包样本知识库，无需密钥' };
+  },
+  async llmClearKey() {
+    return { ok: true, state: await api.llmState() };
   },
   async kpRebuild() {
     return { ok: true, reused: true, message: 'Web 版使用随包导出的知识点' };
@@ -1188,6 +1214,7 @@ const api = {
   async petExpand(expanded: boolean) {
     return { side: state.pet.side, offsetX: expanded ? 0 : 0, offsetY: 0 };
   },
+  petReveal() {},
   petDragStart() {},
   petDragMove() {},
   petDragEnd() {},

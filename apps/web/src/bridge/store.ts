@@ -1,9 +1,11 @@
 /**
- * 浏览器侧持久化状态。
+ * 浏览器侧演示状态。
  *
- * 桌面端把数据写在 SQLite / userData；Web 版把「用户产生的东西」写到 localStorage：
- * 主题与动态效果、会话栏、当前课程、复习进度（任务/线索/答题/费曼/打卡）、对话、手写笔记。
- * 刷新后按这里恢复，不依赖后端。
+ * 桌面端把数据写在 SQLite / userData；Web 版是纯演示、没有后端：
+ * - 写操作只落在当前标签页的 sessionStorage，刷新能续上，关掉标签页即回到 sample.json；
+ * - 不使用 localStorage，避免读到任何「上次访问」的进度；
+ * - 读不到 / 为空 / 解析失败一律回落到初始样本，不白屏、不报错；
+ * - 配额不足或存储被禁用时降级为纯内存，演示流程不中断。
  */
 
 export type ChatSidebarMode = 'expanded' | 'rail' | 'hidden';
@@ -166,7 +168,7 @@ export interface WebState {
   seeded: boolean;
 }
 
-const KEY = 'studymate.web.state.v3';
+const KEY = 'studymate.web.demo.session.v1';
 
 export function createEmptyState(): WebState {
   return {
@@ -225,29 +227,32 @@ function normalize(raw: unknown): WebState {
   };
 }
 
-export const state: WebState = (() => {
+/** 读：不可用 / 为空 / 解析失败都当作「没有本地进度」，交给 sample.json 重新播种。 */
+function readStored(): unknown {
   try {
-    return normalize(JSON.parse(localStorage.getItem(KEY) || 'null'));
+    const raw = window.sessionStorage.getItem(KEY);
+    return raw ? JSON.parse(raw) : null;
   } catch {
-    return createEmptyState();
+    return null;
   }
-})();
+}
+
+export const state: WebState = normalize(readStored());
+
+/** 写入失败（配额满 / 存储被禁用）时降级为纯内存，后续不再尝试写盘。 */
+let memoryOnly = false;
 
 let saveTimer = 0;
 export function persist(immediate = false) {
+  if (memoryOnly) return;
   if (saveTimer) window.clearTimeout(saveTimer);
   const write = () => {
     saveTimer = 0;
+    if (memoryOnly) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      window.sessionStorage.setItem(KEY, JSON.stringify(state));
     } catch {
-      /* 配额满时丢弃最旧的图片，保证设置与进度不丢 */
-      state.images = {};
-      try {
-        localStorage.setItem(KEY, JSON.stringify(state));
-      } catch {
-        /* 仍然失败则放弃本次写入 */
-      }
+      memoryOnly = true;
     }
   };
   if (immediate) write();

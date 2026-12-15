@@ -3,8 +3,8 @@
  *
  * 桌面端 window.cc 由 preload 通过 IPC 转发到 Electron 主进程；Web 版没有主进程，
  * 这里用同一套方法签名在浏览器里实现：
- * - 数据：sample.json（从桌面端 cc.db 只读导出）
- * - 持久化：localStorage（主题、进度、对话、笔记、图片）
+ * - 数据：sample.demo.json（自撰的虚构样本，不含真实学习记录）
+ * - 持久化：sessionStorage（主题、进度、对话、笔记、图片；关掉标签页即回到初始样本）
  * - 事件：onState 推送与主进程同形状的 Snapshot
  * 唯一性约束：签名/字段保持与 apps/desktop/src/renderer/src/env.d.ts 一致，
  * 渲染层组件一行不改就能跑。
@@ -504,7 +504,7 @@ async function loadImage(dataUrl: string) {
   );
 }
 
-/** 缩到 480px 以内再存，避免 localStorage 被大图撑爆。 */
+/** 缩到 480px 以内再存，避免 sessionStorage 被大图撑爆。 */
 async function shrinkImage(dataUrl: string) {
   const loaded = await loadImage(dataUrl);
   if (!loaded) return dataUrl;

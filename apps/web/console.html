@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>同砚 · 桌宠与悬浮窗演示台</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="viewport">
+        <div id="stage">
+          <div class="bg-base"></div>
+          <div class="glow glow-mint"></div>
+          <div class="glow glow-cyan"></div>
+          <div class="grain"></div>
+          <div class="vignette"></div>
+          <div id="ground"></div>
+          <div id="pet-slot"><div id="pet-stage"></div></div>
+          <div id="bubble-host"></div>
+          <div id="win-host"></div>
+          <canvas id="fx"></canvas>
+        </div>
+      </div>
+      <aside id="console"></aside>
+    </div>
+    <script type="module" src="/src/console/main.ts"></script>
+  </body>
+</html>

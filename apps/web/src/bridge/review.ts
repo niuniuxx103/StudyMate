@@ -2,7 +2,7 @@
  * 复习流程的浏览器实现。
  *
  * 契约与 services/core/src/review.mjs 的 IPC 返回保持一致（字段名照抄），
- * 只是把 SQLite 换成 sample.json + localStorage：
+ * 只是把 SQLite 换成 sample.json + sessionStorage：
  * - 计划/轮次/任务/线索/题目/导图来自真实库导出；
  * - 进度（任务状态、点对线索、作答判定、费曼对话、打卡）写进 WebState.review。
  */

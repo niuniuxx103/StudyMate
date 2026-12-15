@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>同砚 StudyMate 海报 · 设计说明</title>
+<style>
+  :root{
+    --ink:#050B09;--mint:#7BE3B4;--cyan:#63D2E8;--paper:#F2E6D2;
+    --serif:"Noto Serif CJK SC","Source Han Serif SC",serif;
+    --sans:"Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+    --mono:"Noto Sans Mono","DejaVu Sans Mono",monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--ink);color:var(--paper);font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(900px 600px at 80% 0%,rgba(123,227,180,.10),transparent 60%),
+      radial-gradient(700px 500px at 0% 100%,rgba(242,230,210,.04),transparent 60%);
+    background-attachment:fixed;}
+  .wrap{max-width:1120px;margin:0 auto;padding:88px 48px 120px;}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;
+    border-bottom:1px solid rgba(242,230,210,.14);padding-bottom:32px;}
+  .eyebrow{font-family:var(--mono);font-size:13px;letter-spacing:.32em;color:rgba(123,227,180,.7);}
+  h1{font-family:var(--serif);font-size:62px;font-weight:700;margin:16px 0 0;line-height:1.15;letter-spacing:.01em;}
+  .top .meta{font-family:var(--mono);font-size:13px;line-height:2;color:rgba(242,230,210,.42);text-align:right;white-space:nowrap;}
+  h2{font-family:var(--serif);font-size:30px;font-weight:700;margin:64px 0 18px;
+    display:flex;align-items:baseline;gap:14px;}
+  h2 span{font-family:var(--mono);font-size:13px;font-weight:400;letter-spacing:.2em;color:rgba(123,227,180,.6);}
+  p{font-size:19px;line-height:1.95;color:rgba(242,230,210,.76);margin:0 0 16px;letter-spacing:.01em;}
+  b{font-weight:400;color:#F8F0E2;}
+  .lead{font-size:22px;line-height:1.85;color:rgba(242,230,210,.90);}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:22px;margin-top:8px;}
+  .card{border:1px solid rgba(123,227,180,.16);border-radius:12px;padding:22px 24px;
+    background:linear-gradient(158deg,rgba(17,33,27,.7),rgba(8,15,13,.7));}
+  .card h3{margin:0 0 10px;font-size:18px;font-weight:400;letter-spacing:.08em;color:var(--mint);}
+  .card p{font-size:16.5px;line-height:1.85;margin:0;color:rgba(242,230,210,.68);}
+  .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px;}
+  .sw{border:1px solid rgba(242,230,210,.12);border-radius:10px;overflow:hidden;}
+  .sw .chip{height:96px;}
+  .sw .txt{padding:12px 14px;font-size:14px;line-height:1.7;color:rgba(242,230,210,.66);}
+  .sw .txt b{display:block;font-family:var(--mono);font-size:13px;color:rgba(242,230,210,.88);letter-spacing:.06em;}
+  ul{margin:0;padding:0;list-style:none;}
+  li{position:relative;padding-left:20px;font-size:17.5px;line-height:1.95;color:rgba(242,230,210,.74);margin-bottom:6px;}
+  li::before{content:"";position:absolute;left:0;top:14px;width:6px;height:6px;border-radius:50%;
+    background:rgba(123,227,180,.7);}
+  code{font-family:var(--mono);font-size:14px;color:var(--mint);background:rgba(123,227,180,.09);
+    padding:2px 7px;border-radius:4px;}
+  .note{border-left:2px solid rgba(123,227,180,.45);padding:6px 0 6px 22px;margin:22px 0;
+    font-size:17px;line-height:1.9;color:rgba(242,230,210,.66);}
+  .files{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px;}
+  .file{border:1px solid rgba(242,230,210,.12);border-radius:10px;padding:16px 18px;font-size:15.5px;
+    color:rgba(242,230,210,.7);line-height:1.8;}
+  .file b{font-family:var(--mono);font-size:13.5px;color:var(--mint);display:block;margin-bottom:4px;letter-spacing:.02em;}
+  footer{margin-top:72px;padding-top:26px;border-top:1px solid rgba(242,230,210,.12);
+    font-family:var(--mono);font-size:12.5px;letter-spacing:.16em;color:rgba(242,230,210,.3);
+    display:flex;justify-content:space-between;}
+  @media (max-width:820px){
+    .wrap{padding:56px 24px 80px;}
+    h1{font-size:40px;} .grid,.swatches,.files{grid-template-columns:1fr;}
+    .top{flex-direction:column;align-items:flex-start;} .top .meta{text-align:left;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div>
+      <div class="eyebrow">POSTER DESIGN NOTES / 2026</div>
+      <h1>看过的课，都算数。</h1>
+      <p class="lead" style="margin-top:18px;max-width:640px;">同砚 StudyMate 横版宣传海报 · 设计说明与制作记录</p>
+    </div>
+    <div class="meta">
+      主交付 2560×1440 / 1920×1080<br />
+      四色：墨绿 · 薄荷 · 冷青 · 米纸<br />
+      源文件：HTML + CSS + SVG
+    </div>
+  </div>
+
+  <h2><span>01</span>概念</h2>
+  <p>网课最容易被浪费的，不是没看完，而是看完就没了。<b>「看过的课，都算数」</b>要说的不是鸡汤，而是一个可验证的事实：这节课被拆成了帧、字幕、知识点和四轮复习，而且每一条都能点回原片的那一秒。</p>
+  <p>所以画面不用「科技感」去许诺未来，而是把一节课<b>摊开成一条可以倒回去的时间线</b>：顶部是一条带时间码的抓帧带（12:40 → 20:11 → 43:05 …），其中一帧被点亮；右侧三块悬浮界面分别接住它——工作台里 20:11 那条知识点、96 页整页原图的 PPTX、D+1/3/7/15 的四轮复习。桌宠从板缝里探出来提问，气泡回答的第一行就是「已定位 20:11」。</p>
+  <div class="note">一句话概念：<b>不是「AI 帮你学」，是「你学过的每一秒，都留了门牌号」。</b>帧是原料，时间码是门牌号，复习是把门再敲四次。</div>
+
+  <h2><span>02</span>构图</h2>
+  <p>2560×1440 画布，视觉重心压在左下，视线路径是「帧带 → 标题 → 面板 → 桌宠」的一条斜线，避免居中卡片式的模板感。</p>
+  <ul>
+    <li><b>左侧 0–1040px：</b>巨型主标题两行，字号 194px，行高 1.0；标题右缘几乎顶到工作台面板左缘，形成「字压在画面上」的挤压感，而不是两张图并排。</li>
+    <li><b>顶部 206–420px：</b>抓帧带横贯整幅画面并伸到面板背后，透视轻微后仰，越往右越暗；被点亮的一帧（20:11）与工作台第一条知识点同码，靠重复完成「同一节课」的指认。</li>
+    <li><b>右侧 1096–2552px：</b>三块不同尺寸的面板错位叠放（工作台 1304×552、复习 596×336、PPTX 448×336），统一 4.6° 的轻微转向与长投影，像悬浮在同一块暗屏前。</li>
+    <li><b>中部缝隙：</b>复习面板与 PPTX 面板之间留出 380px 的空隙给桌宠和气泡，让角色「站在桌面上」，而不是贴在图上的装饰。</li>
+    <li><b>留白：</b>标题上方约 240px、右下约 260px、左下落款区，三处留白把信息压成三团，远看先读到标题，再读到 UI。</li>
+  </ul>
+  <p>四角有 34px 的极淡裁切角标、左侧一条竖向时间刻度：都是 1px 级别的细节，只在正常观看距离下被「感觉到」，不参与抢读。</p>
+
+  <h2><span>03</span>字体</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>标题 / 品牌中文</h3>
+      <p>思源宋体（Noto Serif CJK SC）Bold。宋体的横细竖粗在大字号下有刀刻般的对比，比黑体更有「课本 / 讲义」的气质；194px 下单字约 194px 宽，两行正好撑满左栏。</p>
+    </div>
+    <div class="card">
+      <h3>正文 / 界面</h3>
+      <p>思源黑体（Noto Sans CJK SC）。用于产品说明、面板内的标题与列表：屏幕界面的语言应该是无衬线，和宋体标题形成「纸 vs 屏」的对照。</p>
+    </div>
+    <div class="card">
+      <h3>时间码 / 数字</h3>
+      <p>Noto Sans Mono。所有 20:11、1:12:18、1,262 这类数字统一等宽，让「时间」在画面里有独立的字体身份，也保证多行数字对齐。</p>
+    </div>
+    <div class="card">
+      <h3>字号阶</h3>
+      <p>194（主标题）/ 48–44（面板主标题）/ 33（卡片标题）/ 21–19（列表与说明）/ 17–14（辅助信息）。阶差保持在 1.4 倍以上，缩到 1920 或手机预览仍分得清层级。</p>
+    </div>
+  </div>
+
+  <h2><span>04</span>色彩</h2>
+  <p>严格只用品牌四色，靠明度与透明度做层次，不引入第五种色相。</p>
+  <div class="swatches">
+    <div class="sw"><div class="chip" style="background:#050B09"></div><div class="txt"><b>#050B09 墨绿</b>底色与面板，占画面约 88%</div></div>
+    <div class="sw"><div class="chip" style="background:#7BE3B4"></div><div class="txt"><b>#7BE3B4 薄荷</b>时间码、状态点、强调线，约 7%</div></div>
+    <div class="sw"><div class="chip" style="background:#63D2E8"></div><div class="txt"><b>#63D2E8 冷青</b>第二强调：D+7、PPTX、赛事标记，约 2%</div></div>
+    <div class="sw"><div class="chip" style="background:#F2E6D2"></div><div class="txt"><b>#F2E6D2 米纸</b>标题与正文，约 3%</div></div>
+  </div>
+  <p style="margin-top:20px;">冷青只给「正在进行」的状态（D+7 今天、课件文件、赛事点），薄荷给「已经成立」的事实（时间码、打卡完成、进度）。两种强调色分工，画面才不是一片荧光绿。光线上做了冷暖对撞：左下一团极淡的米纸暖光托住标题，右侧一团薄荷冷光托住界面，中间是墨绿的暗部。</p>
+
+  <h2><span>05</span>产品信息与素材来源</h2>
+  <ul>
+    <li><b>界面内容取自仓库里的真实产品截图与代码：</b>课程《操作系统 第三章 内存管理（上）》、王道计算机教育、已学 1:12:18 / 2:00:00、字幕 1,262 段、课件 96 页、知识点 30 个，均来自 <code>docs/assets/design-course-running.png</code> 与 <code>CourseHero.tsx</code>；采集链路「页面识别 → 字幕 → 课件 → 知识点」来自 <code>PipelineStrip</code>。</li>
+    <li><b>四轮复习的 D+1 / D+3 / D+7 / D+15</b> 与「今日导图 / 费曼 / 练习」来自 <code>review.tsx</code> 的任务类型；PPTX「整页原图、按首次出现时间排序」与产物名 <code>课件合集.pptx</code> 来自 <code>deck.mjs</code> 与产品文档。</li>
+    <li><b>桌宠</b>按品牌蛙形象（绿色身体、红框眼镜）用 SVG 重绘，没有直接贴位图，保证在 2560 下边缘仍然干净。</li>
+    <li><b>背景全部原创：</b>CSS 径向渐变 + 一层 SVG <code>feTurbulence</code> 颗粒 + 裁切角标，没有使用任何图库照片、山景或现成模板；参考图只借了「横版、标题压画面、悬浮 UI」的气质，没有复刻其构图与元素。</li>
+  </ul>
+  <div class="note">说明：海报中的界面是按真实布局与真实数据<b>等比重建</b>的示意界面（渲染层用 HTML/CSS 画），不是直接截屏，因此不存在窗口边框、系统栏与清晰度损失；所有文案与数字对得上产品。</div>
+
+  <h2><span>06</span>文案口径</h2>
+  <ul>
+    <li>「Windows 单机版，适配哔哩哔哩桌面客户端」——只承诺 Windows + B 站客户端。</li>
+    <li>「课程数据、笔记与复习记录只存本机 SQLite」「图片只在本机做 OCR」。</li>
+    <li>「提问与检索的文字内容会发往 DeepSeek」——不写「完全离线」。</li>
+    <li>「不下载视频，不代替你答题」——主动划清边界。</li>
+    <li>全篇不出现「全平台」「准确率」「自动答题」等表述。</li>
+  </ul>
+
+  <h2><span>07</span>交付物与自查</h2>
+  <div class="files">
+    <div class="file"><b>同砚StudyMate-海报-2560x1440.png</b>主交付，比赛提交用</div>
+    <div class="file"><b>同砚StudyMate-海报-1920x1080.png</b>Lanczos 缩放，投影 / 网页用</div>
+    <div class="file"><b>同砚StudyMate-海报源文件.html</b>可编辑源文件，文字直接改，颜色改 <code>:root</code></div>
+    <div class="file"><b>同砚StudyMate-备选构图-*.png / 备选构图-单行标题.html</b>备选方向小样</div>
+  </div>
+  <ul style="margin-top:22px;">
+    <li>把 PNG 缩到 320px 宽：应仍能读出「看过的课，都算数。」与右侧三块界面的大意。</li>
+    <li>放大到 100%：标题笔画无锯齿、面板边框 1px 均匀、时间码等宽对齐。</li>
+    <li>浏览器打开源文件，把窗口缩到 1280 宽：画面应等比缩放、不裁切、不出现滚动条。</li>
+    <li>改任意一句文案：面板高度由内容撑开，若加入超过 3 条知识点，需要同步调 <code>.pa</code> 的 <code>height</code>。</li>
+  </ul>
+
+  <h2><span>08</span>备选构图</h2>
+  <p>备选方向把三层横过来叠：<b>UI 窗口（上）/ 抓帧带（中，压在窗口下沿上）/ 单行大标题（下）</b>。标题拉成一行 232px，横贯 2000px，冲击力更强、更像电影片名；代价是左侧留给桌宠与气泡，信息密度更依赖右侧窗口。两版共用同一套字体、色彩与文案，可直接对比选用。</p>
+
+  <footer>
+    <span>同砚 STUDYMATE · POSTER v1</span>
+    <span>2560×1440 / 1920×1080</span>
+  </footer>
+</div>
+</body>
+</html>

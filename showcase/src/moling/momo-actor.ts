@@ -1,0 +1,1456 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { ActorView, MolingActor } from './actor';
+import type { MolingExpression } from './types';
+import type { MolingPalette } from './theme';
+
+import glbUrl from '../assets/momo/MoMo_v2_2mat_sub_mc.glb?url';
+import face3Url from '../assets/momo/face3_nomouth.png';
+import face4Url from '../assets/momo/face4_nomouth.png';
+import face5Url from '../assets/momo/face5_nomouth.png';
+import face6Url from '../assets/momo/face6_nomouth.png';
+import face7Url from '../assets/momo/face7_nomouth.png';
+import face8Url from '../assets/momo/face8_nomouth.png';
+import face9Url from '../assets/momo/face9_nomouth.png';
+import mouthAtlasUrl from '../assets/momo/mouth_atlas.png';
+import faceSpecJson from '../assets/momo/face_v2.json';
+import mouthInfoJson from '../assets/momo/mouth.json';
+
+/** 与产品球场同尺度：1 世界单位 = 117 CSS px。GLB 自身高 1.0，正好铺满 117px。 */
+const BALL_PX = 117;
+
+const CFG = {
+  EYE_SEP: 0.335,
+  EYE_MID: new THREE.Vector2(-0.015, 0.505),
+  FACE_OFF: 0.0035,
+  MOUTH_OFF: 0.0008
+};
+
+interface FaceSpec {
+  srcNoMouth: string;
+  w: number;
+  h: number;
+  sepNorm: number;
+  midNorm: [number, number];
+  mouthCenter: [number, number];
+  eyesAlpha?: number[][];
+  eyesInk?: number[][];
+  eyesNorm?: number[][];
+}
+
+const FACE_SPEC = faceSpecJson as unknown as Record<string, FaceSpec>;
+const MOUTH_INFO = mouthInfoJson as unknown as { quadFacePx: number };
+const FACE_URL: Record<string, string> = {
+  '3': face3Url,
+  '4': face4Url,
+  '5': face5Url,
+  '6': face6Url,
+  '7': face7Url,
+  '8': face8Url,
+  '9': face9Url
+};
+/** 脸层可选键（3/4/5 为原始三张，6 弯眼笑 / 7 困倦半闭 / 8 星星眼 / 9 弯眼笑+腮红） */
+const FACE_KEYS = ['3', '4', '5', '6', '7', '8', '9'];
+
+const NOISE_GLSL = /* glsl */ `
+float hash31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vnoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                 mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                 mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm3(vec3 p){ return vnoise(p) * 0.65 + vnoise(p * 2.03 + 11.3) * 0.35; }
+vec3 hash33(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+float starLayer(vec3 p, float sc, float r){
+  vec3 q = p * sc; vec3 c = floor(q); vec3 f = fract(q); vec3 h = hash33(c);
+  vec3 d = f - (0.18 + 0.64 * h);
+  float rad = r * (0.30 + 0.70 * h.z);
+  float m = 1.0 - smoothstep(rad, rad + 0.055, length(d));
+  return m * step(0.56, h.y);
+}
+float starField(vec3 p){
+  return max(starLayer(p, 31.0, 0.080), starLayer(p + vec3(5.3, 9.1, 3.7), 55.0, 0.065));
+}
+`;
+
+interface MomoUniforms {
+  [key: string]: THREE.IUniform;
+  uDuo: THREE.IUniform<number>;
+  uBodyDuo: THREE.IUniform<number>;
+  uEyeHi: THREE.IUniform<number>;
+  uGold: THREE.IUniform<THREE.Color>;
+  uGoldLo: THREE.IUniform<number>;
+  uGoldHi: THREE.IUniform<number>;
+  uGoldEmit: THREE.IUniform<number>;
+  uRing: THREE.IUniform<number>;
+  uHandV2: THREE.IUniform<number>;
+  uHandV3: THREE.IUniform<number>;
+  uHandFix: THREE.IUniform<number>;
+  uBlue: THREE.IUniform<THREE.Color>;
+  uBlueDark: THREE.IUniform<THREE.Color>;
+  uBlueLight: THREE.IUniform<THREE.Color>;
+  uBlueRim: THREE.IUniform<THREE.Color>;
+  uBlueY0: THREE.IUniform<number>;
+  uBlueY1: THREE.IUniform<number>;
+  uBlueGlow: THREE.IUniform<number>;
+  uHandCol: THREE.IUniform<THREE.Color>;
+  uHandSeam: THREE.IUniform<THREE.Color>;
+  uHandEdge: THREE.IUniform<THREE.Color>;
+  lidL: THREE.IUniform<number>;
+  lidR: THREE.IUniform<number>;
+  uTint: THREE.IUniform<THREE.Vector3>;
+  uSkin: THREE.IUniform<THREE.Color>;
+  uEyeGlow: THREE.IUniform<number>;
+  uGrain: THREE.IUniform<number>;
+  uGrainTex: THREE.IUniform<THREE.Texture>;
+  uGrainScale: THREE.IUniform<number>;
+}
+
+function makeGrainTexture() {
+  const data = new Uint8Array([128, 128, 128, 255]);
+  const tex = new THREE.DataTexture(data, 1, 1);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeUniforms(): MomoUniforms {
+  return {
+    uTop: { value: new THREE.Color('#334b4f') },
+    uBot: { value: new THREE.Color('#0a1214') },
+    uRimColor: { value: new THREE.Color('#8fd3dd') },
+    uRimStrength: { value: 0.55 },
+    uWetColor: { value: new THREE.Color('#d6f3f8') },
+    uWet: { value: 0.55 },
+    uNoiseAmp: { value: 0.2 },
+    uNoiseFreq: { value: 1.7 },
+    uYMin: { value: 0 },
+    uYMax: { value: 1 },
+    uStarColor: { value: new THREE.Color('#ffd9a0') },
+    uStar: { value: 1 },
+    uGlowColor: { value: new THREE.Color('#2f7ad0') },
+    uGlow: { value: 1 },
+    uGrain: { value: 0 },
+    uGrainTex: { value: makeGrainTexture() },
+    uGrainScale: { value: 3.4 },
+    uTrans: { value: 1 },
+    uSSS: { value: 0.14 },
+    uDuo: { value: 1 },
+    uBodyDuo: { value: 1 },
+    uEyeHi: { value: 0 },
+    uGold: { value: new THREE.Color('#FFD801') },
+    uGoldLo: { value: 0.2 },
+    uGoldHi: { value: 0.6 },
+    uGoldGlow: { value: 0.16 },
+    uGoldEmit: { value: 0.95 },
+    uRing: { value: 0 },
+    uHandV2: { value: 0 },
+    uHandV3: { value: 0 },
+    uHandFix: { value: 0 },
+    uBlue: { value: new THREE.Color('#2E6F94') },
+    uBlueDark: { value: new THREE.Color('#123A52') },
+    uBlueLight: { value: new THREE.Color('#57A0C4') },
+    uBlueRim: { value: new THREE.Color('#B9E4EE') },
+    uBlueY0: { value: 0.455 },
+    uBlueY1: { value: 0.545 },
+    uBlueGlow: { value: 0.2 },
+    uHandCol: { value: new THREE.Color('#57A0C4') },
+    uHandSeam: { value: new THREE.Color('#07080A') },
+    uHandEdge: { value: new THREE.Color('#FFE8CF') },
+    uTone: { value: 2.2 },
+    lidL: { value: 0 },
+    lidR: { value: 0 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uSkin: { value: new THREE.Color('#243a3d') },
+    uEyeGlow: { value: 0.16 }
+  };
+}
+
+function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.3,
+    metalness: 0,
+    clearcoat: 0,
+    specularIntensity: 0.26,
+    envMapIntensity: 1.0,
+    transparent: true,
+    depthWrite: true
+  });
+  const handPrim = { value: isHand ? 1 : 0 };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, MU);
+    sh.uniforms.uHandPrim = handPrim;
+    mat.userData.shader = sh;
+    sh.vertexShader =
+      'attribute vec3 color;\nvarying vec3 vObjPos; varying float vSeam; varying float vShadow;\n' +
+      sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n  vObjPos = transformed;\n  vSeam = color.r;\n  vShadow = color.g;'
+      );
+    sh.fragmentShader =
+      'varying vec3 vObjPos; varying float vSeam; varying float vShadow;\n' +
+      'uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uRimColor; uniform float uRimStrength;\n' +
+      'uniform vec3 uWetColor; uniform float uWet; uniform float uNoiseAmp; uniform float uNoiseFreq;\n' +
+      'uniform float uYMin; uniform float uYMax;\n' +
+      'uniform vec3 uStarColor; uniform float uStar; uniform vec3 uGlowColor; uniform float uGlow;\n' +
+      'uniform sampler2D uGrainTex; uniform float uGrain; uniform float uGrainScale;\n' +
+      'uniform float uTrans; uniform float uSSS;\n' +
+      'uniform float uDuo; uniform float uBodyDuo; uniform float uEyeHi; uniform vec3 uGold;\n' +
+      'uniform vec3 uBlue; uniform vec3 uBlueDark; uniform vec3 uBlueLight; uniform vec3 uBlueRim;\n' +
+      'uniform float uBlueY0; uniform float uBlueY1; uniform float uBlueGlow; uniform float uHandPrim;\n' +
+      'uniform vec3 uHandCol; uniform vec3 uHandSeam; uniform vec3 uHandEdge; uniform float uTone; uniform float uHandV2; uniform float uHandV3; uniform float uHandFix;\n' +
+      NOISE_GLSL +
+      sh.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          /* glsl */ `
+        #include <map_fragment>
+        float inkH = clamp((vObjPos.y - uYMin) / max(0.0001, uYMax - uYMin), 0.0, 1.0);
+        float inkN = fbm3(vObjPos * uNoiseFreq + vec3(0.0, 1.7, 0.0));
+        vec3 inkCol = mix(uBot, uTop, smoothstep(0.0, 0.66, inkH));
+        inkCol *= 1.0 + (inkN - 0.5) * uNoiseAmp;
+        inkCol *= mix(0.60, 1.0, smoothstep(0.0, 0.34, inkH));
+        float glowM = smoothstep(0.62, 0.04, inkH);
+        glowM *= 0.62 + 0.38 * smoothstep(-0.35, 0.55, vObjPos.x);
+        inkCol += uGlowColor * glowM * uGlow * 0.55;
+        float tipM = smoothstep(0.60, 0.90, inkH);
+        float fib = fbm3(vec3(vObjPos.x * 26.0, vObjPos.y * 4.2, vObjPos.z * 26.0));
+        inkCol *= 1.0 + (fib - 0.5) * 0.55 * tipM;
+        if (uGrain > 0.001) {
+          float gm = texture2D(uGrainTex, vObjPos.xy * uGrainScale + 0.5).r;
+          float gv = gm - 0.5;
+          inkCol *= mix(1.0, 0.55 + 0.90 * gm, uGrain);
+          inkCol += vec3(0.10, 0.085, 0.055) * gv * uGrain;
+        }
+        float blueMask = 0.0;
+        float seam = 1.0 - smoothstep(0.10, 1.0, vSeam);
+        if (uBodyDuo > 0.5) {
+          blueMask = 1.0 - smoothstep(uBlueY0, uBlueY1, inkH);
+          blueMask *= 1.0 - uHandPrim;
+          float tBlue = clamp((uBlueY0 - inkH) / max(0.0001, uBlueY0), 0.0, 1.0);
+          vec3 blueCol = mix(uBlueDark, uBlue, smoothstep(0.0, 0.22, tBlue));
+          blueCol = mix(blueCol, uBlueLight, smoothstep(0.62, 1.0, tBlue));
+          blueCol *= 1.0 + (inkN - 0.5) * uNoiseAmp * 0.80;
+          inkCol = mix(inkCol, blueCol, blueMask);
+          // one dark seam, on the body side of the material boundary only
+          inkCol = mix(inkCol, uHandSeam, seam * 0.75);
+        }
+        if (uHandPrim > 0.5) {
+          vec3 hv = normalize(vNormal);
+          vec3 handCol = mix(inkCol, uHandCol, 0.72);
+          handCol *= 1.0 + (inkN - 0.5) * 0.09;
+          float dome = smoothstep(-0.20, 0.70, hv.y * 0.72 + hv.z * 0.36);
+          if (uHandV3 > 0.5) {
+            // 手部 v3：按视角深度压剪影暗边，再按朝上程度提亮内侧面。
+            float keyH = clamp(dot(hv, normalize(vec3(-0.55, 0.75, 0.55))), 0.0, 1.0);
+            float ndvH = clamp(abs(hv.z), 0.0, 1.0);
+            float contour = smoothstep(0.50, 0.12, ndvH);
+            float ao = mix(0.78, 1.0, smoothstep(0.02, 0.52, vSeam));
+            vec3 deep = mix(uHandCol, uHandSeam, 0.40);
+            vec3 lit = mix(uHandCol, vec3(1.0), 0.42);
+            // 手部几何在整模归一化高度 0.265–0.432 之间，用实际高度做上下分色，不靠法线猜。
+            float hy = smoothstep(0.265, 0.435, vObjPos.y);
+            handCol = mix(deep, uHandCol, smoothstep(0.10, 0.55, hy));
+            handCol = mix(handCol, lit, smoothstep(0.62, 0.95, hy) * 0.55);
+            handCol = mix(handCol, deep * 0.80, contour * 0.80);
+            handCol *= (0.94 + 0.10 * keyH) * ao;
+            handCol *= mix(1.0, uTone, 0.45);
+          } else if (uHandV2 > 0.5) {
+            // 手部 v2：身体墨色打底 + 左上主光 + 接缝接触阴影；不再整块恒定蓝。
+            float keyH = clamp(dot(hv, normalize(vec3(-0.55, 0.75, 0.55))), 0.0, 1.0);
+            float fillH = clamp(dot(hv, normalize(vec3(0.65, -0.20, 0.30))), 0.0, 1.0);
+            float ao = mix(0.82, 1.0, smoothstep(0.04, 0.58, vSeam));
+            handCol *= (0.74 + 0.42 * keyH + 0.12 * fillH) * ao;
+            if (uHandFix > 0.5) {
+              // 右手内上缘是一层很薄的翻边，完全靠几何修会牵动整只手。
+              // 这里把靠近身体的内上缘压进接触阴影，让薄边在 117px 和 4× 都读成手根，而不是一片鳍。
+              float inner = 1.0 - smoothstep(0.240, 0.360, abs(vObjPos.x));
+              float high = smoothstep(0.350, 0.432, vObjPos.y);
+              float fin = inner * high;
+              float side = smoothstep(-0.02, 0.06, vObjPos.x);
+              handCol = mix(handCol, uHandSeam * 0.42, clamp(fin * 1.00 * side + inner * 0.24 * side, 0.0, 1.0));
+            }
+          } else {
+            handCol *= 0.55 + 0.85 * dome;
+          }
+          inkCol = handCol;
+        }
+        // 产品后期走 ACES，暗部会被压暗；按参考 demo 的直接输出做线性补偿
+        if (uHandPrim < 0.5) inkCol *= uTone;
+        diffuseColor.rgb = inkCol;
+      `
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          /* glsl */ `
+        #include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (inkN - 0.5) * 0.10, 0.08, 0.60);
+      `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `
+        #include <emissivemap_fragment>
+        {
+          vec3 Nv = normalize(vNormal);
+          vec3 Vv = normalize(vViewPosition);
+          float ndv = abs(dot(Nv, Vv));
+          float sil = 1.0 - ndv;
+          float dir = smoothstep(-0.45, 0.85, -Nv.x * 0.78 + Nv.y * 0.58);
+          float rimWide = smoothstep(0.45, 0.96, sil);
+          float rimHot = smoothstep(0.80, 0.985, sil);
+          vec3 rimCol = mix(uRimColor, uBlueRim, blueMask * 0.85);
+          totalEmissiveRadiance += rimCol * (rimWide * 0.32 + rimHot * 1.85) * uRimStrength * (0.18 + 0.82 * dir);
+          float sss = smoothstep(0.64, 0.985, sil);
+          vec3 sssCol = mix(vec3(0.32, 0.60, 0.95), vec3(1.0, 0.92, 0.80), smoothstep(0.22, 0.86, inkH));
+          totalEmissiveRadiance += sssCol * sss * uSSS * (0.40 + 0.60 * dir);
+          float star = starField(vObjPos + vec3(3.1, 1.7, 0.0));
+          float starMask = smoothstep(0.30, 0.62, inkH) * (1.0 - smoothstep(0.78, 0.97, inkH));
+          starMask *= 0.30 + 0.70 * smoothstep(-0.6, 0.55, -vObjPos.x * 0.7 + inkH * 0.9);
+          totalEmissiveRadiance += uStarColor * star * starMask * uStar * 1.1;
+          float band = exp(-pow((vObjPos.y - 0.72 + 0.52 * vObjPos.x) / 0.030, 2.0));
+          float wet = band * pow(1.0 - ndv, 1.6) * uWet;
+          totalEmissiveRadiance += uWetColor * wet * 0.042;
+          if (uHandPrim > 0.5 && uHandV3 > 0.5) {
+            vec3 hvH = normalize(vNormal);
+            float keyH = clamp(dot(hvH, normalize(vec3(-0.55, 0.75, 0.55))), 0.0, 1.0);
+            float rimH = smoothstep(0.78, 0.985, 1.0 - abs(dot(hvH, normalize(vViewPosition))));
+            totalEmissiveRadiance += mix(uHandCol, uBlueRim, 0.15) * (0.035 + 0.02 * keyH);
+            totalEmissiveRadiance += uBlueRim * rimH * 0.06;
+            totalEmissiveRadiance += vec3(1.0, 0.96, 0.86) * pow(keyH, 8.0) * 0.07;
+          } else if (uHandPrim > 0.5 && uHandV2 > 0.5) {
+            vec3 hvH = normalize(vNormal);
+            float keyH = clamp(dot(hvH, normalize(vec3(-0.55, 0.75, 0.55))), 0.0, 1.0);
+            float rimH = smoothstep(0.62, 0.96, 1.0 - abs(dot(hvH, normalize(vViewPosition))));
+            float seamBand = 1.0 - smoothstep(0.00, 0.55, vSeam);
+            float upSide = smoothstep(0.02, 0.55, hvH.y);
+            float fixMask = 1.0;
+            if (uHandFix > 0.5) {
+              float inner = 1.0 - smoothstep(0.240, 0.360, abs(vObjPos.x));
+              float high = smoothstep(0.350, 0.432, vObjPos.y);
+              fixMask = 1.0 - inner * high * 0.96;
+            }
+            totalEmissiveRadiance += mix(uHandCol, uBlueRim, 0.40) * (0.28 + 0.10 * keyH) * fixMask;
+            totalEmissiveRadiance += uBlueRim * rimH * 0.46 * fixMask;
+            totalEmissiveRadiance += uHandEdge * seamBand * upSide * 0.16 * fixMask;
+          }
+          if (uBodyDuo > 0.5) {
+            float tB = clamp((uBlueY0 - inkH) / max(0.0001, uBlueY0), 0.0, 1.0);
+            totalEmissiveRadiance += uBlue * blueMask * (0.45 + 0.55 * tB) * uBlueGlow;
+            if (uHandPrim > 0.5 && uHandV2 < 0.5) {
+              vec3 hvH = normalize(vNormal);
+              float domeH = smoothstep(-0.20, 0.70, hvH.y * 0.72 + hvH.z * 0.36);
+              totalEmissiveRadiance += uHandCol * (0.34 + 0.12 * domeH);
+              // warm edge only on the upper side of the same seam, not closed
+              float seamBand = 1.0 - smoothstep(0.00, 0.55, vSeam);
+              float upSide = smoothstep(0.02, 0.55, hvH.y);
+              totalEmissiveRadiance += uHandEdge * seamBand * upSide * 0.55;
+            }
+          }
+        }
+      `
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          /* glsl */ `
+        {
+          vec3 NvA = normalize(vNormal);
+          vec3 VvA = normalize(vViewPosition);
+          float silA = 1.0 - abs(dot(NvA, VvA));
+          float edgeT = smoothstep(0.90, 0.998, silA);
+          float edgeFade = mix(0.70, 0.92, max(uHandV2, uHandV3) * uHandPrim);
+          gl_FragColor.a *= mix(1.0, edgeFade, edgeT * uTrans);
+        }
+        #include <dithering_fragment>
+      `
+        );
+  };
+  mat.customProgramCacheKey = () => 'momo-body-v6';
+  return mat;
+}
+
+function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    map: tex,
+    transparent: true,
+    alphaTest: 0.02,
+    roughness: 0.5,
+    metalness: 0,
+    specularIntensity: 0.18,
+    color: 0xffffff,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    envMapIntensity: 0.55,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+  });
+  const ea = spec.eyesAlpha || spec.eyesInk || spec.eyesNorm || [[0, 0, 1, 1]];
+  const eyeUV = (b: number[]) =>
+    new THREE.Vector4(
+      (b[0] + b[2]) / 2,
+      1 - (b[1] + b[3]) / 2,
+      Math.max(1e-4, (b[2] - b[0]) / 2) * 1.06,
+      Math.max(1e-4, (b[3] - b[1]) / 2) * 1.06
+    );
+  const u = {
+    uBlinkL: MU.lidL,
+    uBlinkR: MU.lidR,
+    uTint: MU.uTint,
+    uSkin: MU.uSkin,
+    uLash: { value: new THREE.Color(0x080b0f) },
+    uEyeL: { value: eyeUV(ea[0]) },
+    uEyeR: { value: eyeUV(ea[1] || ea[0]) },
+    uEyeGlow: MU.uEyeGlow,
+    uGrain: MU.uGrain,
+    uGrainTex: MU.uGrainTex,
+    uGrainScale: MU.uGrainScale,
+    uDuo: MU.uDuo,
+    uGold: MU.uGold,
+    uGoldLo: MU.uGoldLo,
+    uGoldHi: MU.uGoldHi,
+    uGoldGlow: MU.uGoldGlow,
+    uGoldEmit: MU.uGoldEmit,
+    uRing: MU.uRing
+  };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    mat.userData.shader = sh;
+    sh.vertexShader =
+      'varying vec2 vLidUv;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLidUv = uv;');
+    sh.fragmentShader =
+      /* glsl */ `varying vec2 vLidUv;
+      uniform float uBlinkL; uniform float uBlinkR;
+      uniform vec3 uTint; uniform vec3 uSkin; uniform vec3 uLash;
+      uniform vec4 uEyeL; uniform vec4 uEyeR;
+      uniform float uEyeGlow; uniform float uGrain; uniform sampler2D uGrainTex; uniform float uGrainScale;
+      uniform float uDuo; uniform vec3 uGold;
+      uniform float uGoldLo; uniform float uGoldHi; uniform float uGoldGlow; uniform float uGoldEmit;
+      uniform float uRing;
+      uniform float uEyeHi;
+    ` +
+      sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+      {
+        vec4 texel = texture2D(map, vMapUv);
+        float lum = max(max(texel.r, texel.g), texel.b);
+        float lidClose = smoothstep(0.20, 0.90, max(uBlinkL, uBlinkR));
+        vec3 inkCol = texel.rgb * uTint;
+        if (uDuo > 0.5) {
+          // 金脸模式：不再把整块亮部染成一坨金，而是按"墨瞳 / 金虹膜 / 白高光"三层分开，
+          // 眼睛才有结构——中心是深墨瞳孔，外面一圈饱和金虹膜（保留手绘排线明暗），最亮处是高光。
+          vec2 dLg = (vLidUv - uEyeL.xy) / uEyeL.zw;
+          vec2 dRg = (vLidUv - uEyeR.xy) / uEyeR.zw;
+          float rLg = length(dLg);
+          float rRg = length(dRg);
+          float eyeMaskG = max(1.0 - smoothstep(0.90, 1.06, rLg), 1.0 - smoothstep(0.90, 1.06, rRg));
+          float rg = min(rLg, rRg);
+          float lidG = 1.0 - lidClose;
+          float gm = smoothstep(uGoldLo, uGoldHi, lum);
+          texel.rgb = mix(inkCol, uGold * 0.05, gm);
+          // 金虹膜环
+          float irisG = smoothstep(0.28, 0.46, rg) * (1.0 - smoothstep(0.84, 1.00, rg)) * eyeMaskG * lidG;
+          vec3 irisGold = mix(uGold * 0.40, uGold, smoothstep(0.24, 0.90, lum));
+          texel.rgb = mix(texel.rgb, irisGold, irisG * 0.92);
+          totalEmissiveRadiance += uGold * irisG * (0.10 + 0.16 * gm) * uGoldEmit;
+          // 虹膜外缘压一道暗边：眼球才有"边缘收进去"的体积感，不然是一片金圆盘
+          float irisEdge = smoothstep(0.86, 0.99, rg) * (1.0 - smoothstep(1.00, 1.08, rg)) * eyeMaskG * lidG;
+          texel.rgb = mix(texel.rgb, vec3(0.06, 0.05, 0.03), irisEdge * 0.55);
+          // 墨瞳：中心压深，保留一点点环境反光
+          float pupilG = (1.0 - smoothstep(0.24, 0.44, rg)) * eyeMaskG * lidG;
+          float coreG = 1.0 - smoothstep(0.55, 0.95, lum);
+          texel.rgb = mix(texel.rgb, vec3(0.035, 0.045, 0.052), pupilG * coreG * 0.75);
+          // 高光核心
+          float hiG = smoothstep(0.86, 0.985, lum) * eyeMaskG * lidG;
+          texel.rgb = mix(texel.rgb, vec3(1.0, 0.975, 0.92), hiG * 0.85);
+          totalEmissiveRadiance += vec3(1.0, 0.96, 0.86) * hiG * 0.10;
+        } else {
+          texel.rgb = mix(inkCol, texel.rgb, smoothstep(0.45, 0.80, lum));
+        }
+        if (uRing > 0.5) {
+          // 暖金眼白 + 金色虹膜：眼白保留贴图明暗，叠一层低饱和香槟金；虹膜单独染金。
+          vec2 dLr = (vLidUv - uEyeL.xy) / uEyeL.zw;
+          vec2 dRr = (vLidUv - uEyeR.xy) / uEyeR.zw;
+          float eyeMask = max(
+            1.0 - smoothstep(0.88, 1.04, length(dLr)),
+            1.0 - smoothstep(0.88, 1.04, length(dRr))
+          );
+          float sclera = smoothstep(0.55, 0.92, lum) * (1.0 - lidClose) * eyeMask;
+          texel.rgb = mix(texel.rgb, vec3(1.0, 0.88, 0.62), sclera * 0.42);
+          totalEmissiveRadiance += vec3(1.0, 0.82, 0.50) * sclera * 0.09;
+          // 恢复贴图里的白色高光核心，避免被香槟金一起染暖。
+          float hiCore = smoothstep(0.90, 0.985, lum) * eyeMask * (1.0 - lidClose) * uEyeHi;
+          texel.rgb = mix(texel.rgb, vec3(1.0, 0.985, 0.94), hiCore * 0.85);
+          // 虹膜上的小 catchlight：软光圈 + 硬核心，位置避开贴图原有大高光。
+          vec2 hl = vec2(0.13, -0.04);
+          float softL = 1.0 - smoothstep(0.0, 0.30, length(dLr - hl));
+          float coreL = 1.0 - smoothstep(0.0, 0.12, length(dLr - hl));
+          float softR = 1.0 - smoothstep(0.0, 0.30, length(dRr - hl));
+          float coreR = 1.0 - smoothstep(0.0, 0.12, length(dRr - hl));
+          float catchHi = max(softL * 0.25 + coreL * 0.95, softR * 0.25 + coreR * 0.95);
+          catchHi *= (1.0 - lidClose) * uEyeHi;
+          texel.rgb = mix(texel.rgb, vec3(1.0, 0.97, 0.88), clamp(catchHi, 0.0, 1.0) * 0.85);
+          totalEmissiveRadiance += vec3(1.0, 0.94, 0.82) * clamp(catchHi, 0.0, 1.0) * 0.42;
+          float irisMask = smoothstep(0.04, 0.18, lum) * (1.0 - smoothstep(0.60, 0.80, lum));
+          float iris = irisMask * eyeMask * (1.0 - lidClose);
+          texel.rgb = mix(texel.rgb, uGold * 0.80, iris * 0.80);
+          totalEmissiveRadiance += uGold * iris * 0.14;
+        }
+        diffuseColor *= texel;
+      }
+      {
+        vec2 dL = (vLidUv - uEyeL.xy) / uEyeL.zw;
+        vec2 dR = (vLidUv - uEyeR.xy) / uEyeR.zw;
+        float mL = 1.0 - smoothstep(0.98, 1.14, length(dL));
+        float mR = 1.0 - smoothstep(0.98, 1.14, length(dR));
+        float eL = mix(1.30, -1.10, uBlinkL);
+        float eR = mix(1.30, -1.10, uBlinkR);
+        float cL = smoothstep(eL - 0.03, eL + 0.03, dL.y) * mL;
+        float cR = smoothstep(eR - 0.03, eR + 0.03, dR.y) * mR;
+        float sL = smoothstep(0.0, 0.80, uBlinkL);
+        float sR = smoothstep(0.0, 0.80, uBlinkR);
+        float lL = mix(1.30, -0.55, sL) - 0.09 * (1.0 - dL.x * dL.x);
+        float lR = mix(1.30, -0.55, sR) - 0.09 * (1.0 - dR.x * dR.x);
+        float aL = (1.0 - smoothstep(0.22, 0.38, abs(dL.y - lL))) * mL;
+        float aR = (1.0 - smoothstep(0.22, 0.38, abs(dR.y - lR))) * mR;
+        float cover = max(cL, cR);
+        float lash = max(aL, aR) * smoothstep(0.02, 0.18, max(uBlinkL, uBlinkR));
+        diffuseColor.a *= 1.0 - cover;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLash, lash);
+        diffuseColor.a = max(diffuseColor.a, lash);
+      }
+    `
+      );
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      /* glsl */ `
+      {
+        vec4 ft = texture2D(map, vMapUv);
+        float fl = max(max(ft.r, ft.g), ft.b);
+        if (uDuo <= 0.5) {
+          totalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * smoothstep(0.55, 0.92, fl) * uEyeGlow;
+        }
+      }
+      float ndvF = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+      gl_FragColor.a *= smoothstep(0.02, 0.22, ndvF);
+      #include <dithering_fragment>
+    `
+    );
+  };
+  mat.customProgramCacheKey = () => 'momo-face-v6';
+  return mat;
+}
+
+function mouthMaterial(MU: MomoUniforms, atlas: THREE.Texture) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    map: atlas,
+    transparent: true,
+    alphaTest: 0.02,
+    roughness: 0.58,
+    metalness: 0,
+    specularIntensity: 0.1,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    envMapIntensity: 0.25,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4
+  });
+  const u = {
+    uTileA: { value: 2 },
+    uTileB: { value: 2 },
+    uMix: { value: 0 },
+    uTileCount: { value: (MOUTH_INFO as unknown as { count?: number }).count ?? 8 },
+    uTint: MU.uTint,
+    uDuo: MU.uDuo,
+    uGold: MU.uGold,
+    uGoldLo: MU.uGoldLo,
+    uGoldHi: MU.uGoldHi,
+    uGoldGlow: MU.uGoldGlow,
+    uGoldEmit: MU.uGoldEmit
+  };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.fragmentShader =
+      /* glsl */ `uniform float uTileA; uniform float uTileB; uniform float uMix; uniform float uTileCount;
+      uniform vec3 uTint;
+      uniform float uDuo; uniform vec3 uGold;
+      uniform float uGoldLo; uniform float uGoldHi; uniform float uGoldGlow; uniform float uGoldEmit;
+    ` +
+      sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+      {
+        vec4 ma = texture2D(map, vec2((uTileA + vMapUv.x) / uTileCount, vMapUv.y));
+        vec4 mb = texture2D(map, vec2((uTileB + vMapUv.x) / uTileCount, vMapUv.y));
+        vec4 mc = mix(ma, mb, uMix);
+        float lum = max(max(mc.r, mc.g), mc.b);
+        vec3 inkCol = mc.rgb * uTint;
+        if (uDuo > 0.5) {
+          float closedM = 1.0 - smoothstep(0.001, 0.5, max(uTileA, uTileB));
+          float gm = smoothstep(0.06, 0.30, lum) * (1.0 - closedM);
+          mc.rgb = mix(inkCol, uGold * 0.05, gm);
+          totalEmissiveRadiance += uGold * gm * uGoldEmit;
+        } else {
+          mc.rgb = mix(inkCol, mc.rgb, smoothstep(0.45, 0.80, lum));
+        }
+        diffuseColor *= mc;
+      }
+    `
+      );
+  };
+  mat.userData.u = u;
+  return mat;
+}
+
+interface DeformTarget {
+  geo: THREE.BufferGeometry;
+  rest: Float32Array;
+  wT1: Float32Array;
+  wT2: Float32Array;
+  wArmL: Float32Array;
+  wArmR: Float32Array;
+}
+
+function smoothstep(a: number, b: number, x: number) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function prepareRest(geo: THREE.BufferGeometry): DeformTarget {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const rest = new Float32Array(pos.count * 3);
+  const wT1 = new Float32Array(pos.count);
+  const wT2 = new Float32Array(pos.count);
+  const wArmL = new Float32Array(pos.count);
+  const wArmR = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    rest[i * 3] = x;
+    rest[i * 3 + 1] = y;
+    rest[i * 3 + 2] = z;
+    wT1[i] = smoothstep(0.6, 0.8, y);
+    wT2[i] = smoothstep(0.76, 0.93, y);
+    // 手部权重覆盖 Body 与 Hand 共用的接缝区：两个 primitive 用同一套权重，动作时不会分开
+    const dl = Math.hypot(Math.abs(x) - 0.3, y - 0.36, z - 0.28);
+    const wA = 1 - smoothstep(0.055, 0.15, dl);
+    wArmL[i] = x < 0 ? wA : 0;
+    wArmR[i] = x > 0 ? wA : 0;
+  }
+  return { geo, rest, wT1, wT2, wArmL, wArmR };
+}
+
+function bakeTransforms(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  for (const mesh of meshes) {
+    const g = mesh.geometry;
+    // gltfpack 量化后可能是 Uint16/Int16 + 父节点缩放；先转 Float32，再烘世界矩阵
+    for (const name of ['position', 'normal']) {
+      const a = g.attributes[name] as THREE.BufferAttribute | undefined;
+      if (!a || a.array instanceof Float32Array) continue;
+      const out = new Float32Array(a.count * 3);
+      for (let i = 0; i < a.count; i += 1) {
+        out[i * 3] = a.getX(i);
+        out[i * 3 + 1] = a.getY(i);
+        out[i * 3 + 2] = a.getZ(i);
+      }
+      g.setAttribute(name, new THREE.Float32BufferAttribute(out, 3));
+    }
+    mesh.updateWorldMatrix(true, false);
+    g.applyMatrix4(mesh.matrixWorld);
+    const nr = g.attributes.normal as THREE.BufferAttribute | undefined;
+    if (nr) {
+      for (let i = 0; i < nr.count; i += 1) {
+        const l = Math.hypot(nr.getX(i), nr.getY(i), nr.getZ(i)) || 1;
+        nr.setXYZ(i, nr.getX(i) / l, nr.getY(i) / l, nr.getZ(i) / l);
+      }
+    }
+  }
+  // 世界矩阵已写进顶点，清空层级变换，避免二次缩放
+  root.traverse((o) => {
+    o.position.set(0, 0, 0);
+    o.quaternion.identity();
+    o.scale.set(1, 1, 1);
+    o.updateMatrix();
+  });
+}
+
+function makeEnvironment(renderer: THREE.WebGLRenderer) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, '#243440');
+  grd.addColorStop(0.4, '#101920');
+  grd.addColorStop(1, '#04070a');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 512, 256);
+  const band = g.createLinearGradient(0, 64, 0, 78);
+  band.addColorStop(0, 'rgba(212,241,251,0)');
+  band.addColorStop(0.5, 'rgba(230,249,255,0.95)');
+  band.addColorStop(1, 'rgba(212,241,251,0)');
+  g.fillStyle = band;
+  g.fillRect(0, 64, 512, 14);
+  const spot = g.createRadialGradient(118, 52, 1, 118, 52, 20);
+  spot.addColorStop(0, 'rgba(235,250,255,0.50)');
+  spot.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = spot;
+  g.fillRect(0, 0, 512, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = pm.fromEquirectangular(tex).texture;
+  pm.dispose();
+  tex.dispose();
+  return env;
+}
+
+const FACE_BY_EXPR: Record<MolingExpression, string> = {
+  idle: '3',
+  listening: '3',
+  answering: '3',
+  // happy 用新弯眼笑，surprised 用星星眼，sleeping 用困倦半闭，confused 走原第三张（撇嘴靠嘴型）
+  happy: '6',
+  thinking: '4',
+  confused: '4',
+  error: '5',
+  surprised: '8',
+  sleeping: '7'
+};
+
+const MOUTH_BY_EXPR: Record<MolingExpression, number> = {
+  // 待机默认用 8 温和浅笑（抿嘴月牙）；原来的 2 是上拱的开口洞，130px 下读成撇嘴不开心
+  idle: 8,
+  listening: 8,
+  answering: 8,
+  happy: 5,
+  thinking: 1,
+  confused: 7,
+  error: 0,
+  surprised: 6,
+  sleeping: 0
+};
+
+interface MomoAssets {
+  scene: THREE.Group;
+  faceTex: Record<string, THREE.Texture>;
+  atlas: THREE.Texture;
+}
+
+/** GLB 与眼嘴贴图按 URL 只加载一次；切换形象时克隆几何，避免重复解码造成空白帧。 */
+const assetPromises = new Map<string, Promise<MomoAssets>>();
+
+function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): Promise<MomoAssets> {
+  const cached = assetPromises.get(url);
+  if (cached) return cached;
+  const pending = (async () => {
+    const scene = await new Promise<THREE.Group>((resolve, reject) => {
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      loader.load(url, (g) => resolve(g.scene), undefined, reject);
+    });
+    const texLoader = new THREE.TextureLoader();
+    const loadTex = (url: string) =>
+      new Promise<THREE.Texture>((resolve, reject) => {
+        texLoader.load(
+          url,
+          (t) => {
+            t.colorSpace = THREE.SRGBColorSpace;
+            t.minFilter = THREE.LinearMipmapLinearFilter;
+            t.magFilter = THREE.LinearFilter;
+            t.generateMipmaps = true;
+            t.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
+            resolve(t);
+          },
+          undefined,
+          reject
+        );
+      });
+    const faceTex: Record<string, THREE.Texture> = {};
+    await Promise.all(
+      FACE_KEYS.map(async (key) => {
+        if (FACE_SPEC[key]) faceTex[key] = await loadTex(FACE_URL[key]);
+      })
+    );
+    const atlas = await loadTex(mouthAtlasUrl);
+    atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
+    return { scene, faceTex, atlas };
+  })();
+  assetPromises.set(url, pending);
+  return pending;
+}
+
+/** 首帧前预加载 GLB 与眼嘴贴图；与 createMomoActor 共用同一个 Promise。 */
+export function preloadMomoAssets() {
+  return loadMomoAssets();
+}
+
+/**
+ * 新双色墨墨：MoMo_v2_2mat.glb（Body + Hand 两个 primitive）。
+ * 形变逐帧同时写回两个 primitive 的 position，避免手在呼吸/动作时脱离。
+ */
+export function createMomoActor(
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  renderer: THREE.WebGLRenderer,
+  canvas: HTMLCanvasElement,
+  _palette: MolingPalette,
+  faceStyle: 'gold' | 'paper' | 'ring' = 'ring',
+  handStyle: 'current' | 'v2' | 'v3' | 'm' | 'm2' = 'current',
+  glbUrlOverride?: string,
+  /** 预览用：不按表情走映射，直接钉死脸层键与嘴型格，方便看单张贴图效果 */
+  faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean }
+): MolingActor {
+  const MU = makeUniforms();
+  // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
+  const faceDuo = faceStyle === 'gold' ? 1 : 0;
+  MU.uDuo.value = faceDuo;
+  MU.uBodyDuo.value = 1;
+  MU.uRing.value = faceStyle === 'ring' ? 1 : 0;
+  MU.uEyeHi.value = faceStyle === 'ring' ? 1 : 0;
+  MU.uHandV2.value = handStyle === 'v2' || handStyle === 'm' || handStyle === 'm2' ? 1 : 0;
+  MU.uHandV3.value = handStyle === 'v3' ? 1 : 0;
+  MU.uHandFix.value = handStyle === 'm2' ? 1 : 0;
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  bodyGroup.position.y = -0.5;
+  root.add(bodyGroup);
+  scene.add(root);
+
+  const env = makeEnvironment(renderer);
+  if (env) scene.environment = env;
+  const hemi = new THREE.HemisphereLight(0xd6dde8, 0x0a0c10, 0.72);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xfff8ee, 0.55);
+  key.position.set(-1.8, 1.7, 1.6);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xeaf2ff, 2.35);
+  rim.position.set(-2.2, 1.1, -1.7);
+  scene.add(rim);
+  const fill = new THREE.DirectionalLight(0x6e7684, 0.6);
+  fill.position.set(2.0, 0.4, -1.2);
+  scene.add(fill);
+  const bounce = new THREE.DirectionalLight(0x3a4048, 0.42);
+  bounce.position.set(0.4, -2.0, 1.2);
+  scene.add(bounce);
+
+  let bodyMesh: THREE.Object3D | null = null;
+  let bodyOnly: THREE.Mesh | null = null;
+  let handMesh: THREE.Mesh | null = null;
+  let bodyMat: THREE.MeshPhysicalMaterial | null = null;
+  let handMat: THREE.MeshPhysicalMaterial | null = null;
+  const deforms: DeformTarget[] = [];
+  let bodyRest: Float32Array | null = null;
+  let handRest: Float32Array | null = null;
+  const faces = new Map<string, THREE.Mesh>();
+  const mouths = new Map<string, THREE.Mesh>();
+  let mouthMat: ReturnType<typeof mouthMaterial> | null = null;
+  let faceSpec: Record<string, FaceSpec> = FACE_SPEC;
+  let mouthInfo = MOUTH_INFO;
+
+  let disposed = false;
+  let expr: MolingExpression = 'idle';
+  let currentFace = '3';
+  let mouthFrom = 2;
+  let mouthTo = 2;
+  let mouthT = 1;
+  let mouthMix = 1;
+  let blinkCountdown = 2.4;
+  let blinkPhase = 0;
+  let lid = 0;
+  let idleT = 0;
+  let armSpring = 0;
+  let armVel = 0;
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+
+  // 动作临时覆盖（例如害羞专属脸）：只在播放该组动作时生效，setExpression 会清掉
+  let actionFace: { faceKey?: string; mouthTile?: number } | null = null;
+
+  // 说话嘴型：气泡出现时按音节开合，与表情层解耦（眼睛不跟着变）
+  let talk: { start: number; duration: number; syllables: number; seed: number } | null = null;
+  let talkFade = 0;
+  let talkLevel = 0;
+
+  /** 确定性伪随机：同一条气泡每次开口节奏一致，重放不会跳 */
+  function hash01(seed: number, i: number): number {
+    let h = (seed ^ Math.imul(i + 1, 374761393)) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function hashText(text: string): number {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < text.length; i += 1) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h;
+  }
+
+  /** 开口量 0..1：音节脉冲（正弦半波）+ 每 5–8 个音节一次换气停顿 */
+  function talkLevelAt(t: number): number {
+    if (!talk) return 0;
+    const local = t - talk.start;
+    if (local < 0 || local > talk.duration) return 0;
+    const step = (talk.duration * 0.94) / talk.syllables;
+    const idx = Math.floor(local / step);
+    const phase = local / step - idx;
+    const breathMod = 5 + Math.floor(hash01(talk.seed, 9001) * 4);
+    if (idx % breathMod === breathMod - 1) return 0;
+    const peak = 0.44 + hash01(talk.seed, idx) * 0.56;
+    const len = 0.54 + hash01(talk.seed, idx + 500) * 0.32;
+    if (phase > len) return 0.05;
+    const env = Math.sin(Math.PI * (phase / len));
+    return Math.max(0.05, peak * Math.pow(env, 0.62));
+  }
+
+  function setTalking(on: boolean, opts?: { text?: string; durationMs?: number }) {
+    if (!on) {
+      talk = null;
+      return;
+    }
+    const text = String(opts?.text ?? '');
+    const chars = Array.from(text).filter((c) => /[\p{L}\p{N}]/u.test(c)).length;
+    const syllables = Math.max(3, Math.min(60, chars || 6));
+    const duration = Math.max(0.55, (opts?.durationMs ?? 4200) / 1000);
+    talk = { start: idleT, duration, syllables, seed: hashText(text) };
+  }
+
+  function applyExpression(name: MolingExpression) {
+    expr = name;
+    const forced = faceOverride?.faceKey ?? actionFace?.faceKey;
+    const next = (forced && FACE_SPEC[forced] ? forced : FACE_BY_EXPR[name]) || '3';
+    const mouthForce = typeof faceOverride?.mouthTile === 'number' ? faceOverride.mouthTile : actionFace?.mouthTile;
+    const mouth = typeof mouthForce === 'number' ? mouthForce : MOUTH_BY_EXPR[name] ?? 2;
+    if (next !== currentFace) {
+      faces.forEach((mesh, key) => {
+        mesh.visible = key === next;
+      });
+      mouths.forEach((mesh, key) => {
+        mesh.visible = key === next;
+      });
+      currentFace = next;
+    }
+    if (mouth !== mouthTo) {
+      mouthFrom = mouthTo;
+      mouthTo = mouth;
+      mouthT = 0;
+      mouthMix = 0;
+    }
+  }
+
+  function stepMouth(dt: number) {
+    if (!mouthMat) return;
+    if (mouthT < 1) {
+      mouthT = Math.min(1, mouthT + dt / 0.12);
+      mouthMix = smoothstep(0, 1, mouthT);
+    } else {
+      mouthMix = 0;
+    }
+    const u = mouthMat.userData.u as Record<string, THREE.IUniform<number>>;
+
+    // 说话：音节开合（tile 1 小圆 ↔ 3 张开），进出各有 ~0.14s 淡变，不会硬切
+    const wantTalk = talk ? 1 : 0;
+    talkFade += (wantTalk - talkFade) * Math.min(1, dt / 0.14);
+    if (talkFade > 0.002) {
+      const target = talk ? talkLevelAt(idleT) : 0;
+      talkLevel += (target - talkLevel) * Math.min(1, dt * 26);
+      // 0 闭口细弧 ↔ 3 张开：开合跨度最大，小尺寸下也能看出在说话
+      u.uTileA.value = 0;
+      u.uTileB.value = 3;
+      u.uMix.value = Math.max(0, Math.min(1, talkLevel * talkFade));
+    } else {
+      u.uTileA.value = mouthT < 1 ? mouthFrom : mouthTo;
+      u.uTileB.value = mouthTo;
+      u.uMix.value = mouthMix;
+      if (expr === 'answering') {
+        const idleTalk = (Math.sin(idleT * 9.5) * 0.5 + 0.5) * 0.55;
+        u.uTileA.value = 1;
+        u.uTileB.value = 3;
+        u.uMix.value = idleTalk;
+      }
+    }
+    mouths.forEach((mesh) => {
+      const base = mouthT < 1 ? 0.97 + 0.03 * smoothstep(0, 0.2, mouthT) : 1;
+      // 说话时嘴整体放大约 6%，提升小尺寸下的可读性
+      const s = base * (1 + 0.06 * talkLevel * talkFade);
+      mesh.scale.set(s, s, 1);
+    });
+  }
+
+  function conform(geo: THREE.PlaneGeometry, cx: number, cy: number, offset: number, target: THREE.Object3D) {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const n = pos.count;
+    const inv = new THREE.Matrix4().copy(bodyGroup.matrixWorld).invert();
+    const q = new THREE.Quaternion();
+    bodyGroup.getWorldQuaternion(q);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    const orgL = new THREE.Vector3();
+    const orgW = new THREE.Vector3();
+    const hitL = new THREE.Vector3();
+    const zs = new Float32Array(n).fill(NaN);
+    const nrm = new Float32Array(n * 3);
+    const okN = new Uint8Array(n);
+    const p0 = new THREE.Vector3();
+    const p1 = new THREE.Vector3();
+    const p2 = new THREE.Vector3();
+    const n0 = new THREE.Vector3();
+    const n1 = new THREE.Vector3();
+    const n2 = new THREE.Vector3();
+    const nn = new THREE.Vector3();
+    for (let i = 0; i < n; i += 1) {
+      orgL.set(pos.getX(i) + cx, pos.getY(i) + cy, 2);
+      orgW.copy(orgL).applyMatrix4(bodyGroup.matrixWorld);
+      raycaster.set(orgW, dir);
+      const hit = raycaster.intersectObject(target, true);
+      if (!hit.length) continue;
+      const h = hit[0];
+      hitL.copy(h.point).applyMatrix4(inv);
+      zs[i] = hitL.z + offset;
+      const g = (h.object as THREE.Mesh).geometry;
+      const pa = g.attributes.position as THREE.BufferAttribute;
+      const na = g.attributes.normal as THREE.BufferAttribute;
+      if (!pa || !na || !h.face) continue;
+      p0.fromBufferAttribute(pa, h.face.a);
+      p1.fromBufferAttribute(pa, h.face.b);
+      p2.fromBufferAttribute(pa, h.face.c);
+      const v0x = p1.x - p0.x;
+      const v0y = p1.y - p0.y;
+      const v0z = p1.z - p0.z;
+      const v1x = p2.x - p0.x;
+      const v1y = p2.y - p0.y;
+      const v1z = p2.z - p0.z;
+      const v2x = hitL.x - p0.x;
+      const v2y = hitL.y - p0.y;
+      const v2z = hitL.z - p0.z;
+      const d00 = v0x * v0x + v0y * v0y + v0z * v0z;
+      const d01 = v0x * v1x + v0y * v1y + v0z * v1z;
+      const d11 = v1x * v1x + v1y * v1y + v1z * v1z;
+      const d20 = v2x * v0x + v2y * v0y + v2z * v0z;
+      const d21 = v2x * v1x + v2y * v1y + v2z * v1z;
+      const den = d00 * d11 - d01 * d01 || 1e-9;
+      const wb = (d11 * d20 - d01 * d21) / den;
+      const wc = (d00 * d21 - d01 * d20) / den;
+      const wa = 1 - wb - wc;
+      n0.fromBufferAttribute(na, h.face.a);
+      n1.fromBufferAttribute(na, h.face.b);
+      n2.fromBufferAttribute(na, h.face.c);
+      nn.set(n0.x * wa + n1.x * wb + n2.x * wc, n0.y * wa + n1.y * wb + n2.y * wc, n0.z * wa + n1.z * wb + n2.z * wc).normalize();
+      nrm[i * 3] = nn.x;
+      nrm[i * 3 + 1] = nn.y;
+      nrm[i * 3 + 2] = nn.z;
+      okN[i] = 1;
+    }
+    for (let i = 0; i < n; i += 1) {
+      if (!Number.isNaN(zs[i])) continue;
+      let acc = 0;
+      let cnt = 0;
+      for (let j = Math.max(0, i - 12); j < Math.min(n, i + 13); j += 1) {
+        if (!Number.isNaN(zs[j])) {
+          acc += zs[j];
+          cnt += 1;
+        }
+      }
+      zs[i] = cnt ? acc / cnt : 0.36;
+    }
+    for (let i = 0; i < n; i += 1) {
+      if (okN[i]) continue;
+      let best = -1;
+      let bd = 1e9;
+      for (let j = Math.max(0, i - 40); j < Math.min(n, i + 41); j += 1) {
+        if (!okN[j]) continue;
+        const d = Math.abs(j - i);
+        if (d < bd) {
+          bd = d;
+          best = j;
+        }
+      }
+      if (best >= 0) {
+        nrm[i * 3] = nrm[best * 3];
+        nrm[i * 3 + 1] = nrm[best * 3 + 1];
+        nrm[i * 3 + 2] = nrm[best * 3 + 2];
+      } else {
+        nrm[i * 3 + 2] = 1;
+      }
+    }
+    for (let i = 0; i < n; i += 1) pos.setZ(i, zs[i]);
+    pos.needsUpdate = true;
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  }
+
+  function sampleFace(mesh: THREE.Mesh, x: number, y: number) {
+    const g = mesh.geometry;
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const nor = g.attributes.normal as THREE.BufferAttribute;
+    const faceW = (mesh.userData.faceW as number) || 1;
+    const faceH = (mesh.userData.faceH as number) || 1;
+    const u = (x - mesh.position.x) / faceW + 0.5;
+    const v = (y - mesh.position.y) / faceH + 0.5;
+    const gx = THREE.MathUtils.clamp(u, 0, 1) * 40;
+    const gy = (1 - THREE.MathUtils.clamp(v, 0, 1)) * 24;
+    const ix = Math.min(39, Math.floor(gx));
+    const iy = Math.min(23, Math.floor(gy));
+    const fx = gx - ix;
+    const fy = gy - iy;
+    const idx = (yy: number, xx: number) => yy * 41 + xx;
+    const z: number[] = [];
+    const nx: number[] = [];
+    const ny: number[] = [];
+    const nz: number[] = [];
+    for (const [dx, dy] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1]
+    ]) {
+      const i = idx(iy + dy, ix + dx);
+      z.push(pos.getZ(i));
+      nx.push(nor.getX(i));
+      ny.push(nor.getY(i));
+      nz.push(nor.getZ(i));
+    }
+    const w0 = (1 - fx) * (1 - fy);
+    const w1 = fx * (1 - fy);
+    const w2 = (1 - fx) * fy;
+    const w3 = fx * fy;
+    const zz = z[0] * w0 + z[1] * w1 + z[2] * w2 + z[3] * w3;
+    const ax = nx[0] * w0 + nx[1] * w1 + nx[2] * w2 + nx[3] * w3;
+    const ay = ny[0] * w0 + ny[1] * w1 + ny[2] * w2 + ny[3] * w3;
+    const az = nz[0] * w0 + nz[1] * w1 + nz[2] * w2 + nz[3] * w3;
+    const l = Math.hypot(ax, ay, az) || 1;
+    return { z: zz, nx: ax / l, ny: ay / l, nz: az / l };
+  }
+
+  function buildFace(spec: FaceSpec, tex: THREE.Texture) {
+    const faceW = CFG.EYE_SEP / spec.sepNorm;
+    const faceH = (faceW * spec.h) / spec.w;
+    const cx = CFG.EYE_MID.x + (spec.midNorm[0] - 0.5) * faceW;
+    const cy = CFG.EYE_MID.y + (0.5 - spec.midNorm[1]) * faceH;
+    const geo = new THREE.PlaneGeometry(faceW, faceH, 40, 24);
+    conform(geo, cx, cy, CFG.FACE_OFF, bodyOnly!);
+    const mesh = new THREE.Mesh(geo, faceMaterial(MU, tex, spec));
+    mesh.position.set(cx, cy, 0);
+    mesh.renderOrder = 10;
+    mesh.frustumCulled = false;
+    mesh.userData = { cx, cy, faceW, faceH };
+    return mesh;
+  }
+
+  function buildMouth(faceMesh: THREE.Mesh, spec: FaceSpec) {
+    const { cx, cy, faceW, faceH } = faceMesh.userData as { cx: number; cy: number; faceW: number; faceH: number };
+    const u = spec.mouthCenter[0];
+    const v = 1 - spec.mouthCenter[1];
+    const mx = cx + (u - 0.5) * faceW;
+    const my = cy + (v - 0.5) * faceH;
+    const q = (mouthInfo.quadFacePx / spec.w) * faceW;
+    const geo = new THREE.PlaneGeometry(q, q, 10, 10);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const nor = geo.attributes.normal as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i += 1) {
+      const ox = pos.getX(i);
+      const oy = pos.getY(i);
+      const s = sampleFace(faceMesh, mx + ox, my + oy);
+      pos.setXYZ(i, ox, oy, s.z + CFG.MOUTH_OFF);
+      nor.setXYZ(i, s.nx, s.ny, s.nz);
+    }
+    pos.needsUpdate = true;
+    nor.needsUpdate = true;
+    const mesh = new THREE.Mesh(geo, mouthMat!);
+    mesh.position.set(mx, my, 0);
+    mesh.renderOrder = 11;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  let resolveReady: () => void = () => undefined;
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = resolve;
+  });
+
+  async function boot() {
+    try {
+      const assets = await loadMomoAssets(renderer, glbUrlOverride);
+      if (disposed) return;
+      const gltf = assets.scene.clone(true);
+      gltf.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          (o as THREE.Mesh).geometry = (o as THREE.Mesh).geometry.clone();
+        }
+      });
+      bodyMesh = gltf;
+      bakeTransforms(gltf);
+      bodyOnly = null;
+      gltf.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const matName = (mesh.material as THREE.Material | undefined)?.name ?? '';
+        // 道具（笔记本）走普通 PBR，不参与身体着色与形变
+        if (matName === 'Book' || matName === 'BookCover' || matName === 'BookInk' || matName === 'BookGold') {
+          if (faceOverride?.hideBook) {
+            mesh.visible = false;
+            return;
+          }
+          const src = mesh.material as THREE.MeshStandardMaterial;
+          // 桌面端环境光偏暗，GLB 里的基色直接搬过来会发黑，这里按运行时重新定色
+          const tuned: Record<string, [number, number, number, number, number, number]> = {
+            // r,g,b,roughness,metalness,emissive 强度（桌面端场景偏暗，靠一点自发光把纸色提起来）
+            // Book = 页芯（哑光纸），BookCover = 墨绿布封面，两者分色，书才不会糊成一块塑料
+            Book: [1.0, 0.97, 0.92, 0.92, 0, 0.42],
+            BookCover: [1.0, 0.87, 0.66, 0.86, 0, 0.34],
+            BookInk: [0.090, 0.140, 0.120, 0.60, 0, 0.05],
+            BookGold: [1.0, 0.78, 0.32, 0.26, 1, 0.34]
+          };
+          const t = tuned[matName] ?? [1, 1, 1, 0.8, 0, 0.05];
+          const [r, g, b, rough, metal, emi] = t;
+          mesh.material = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(r, g, b),
+            roughness: rough,
+            metalness: metal,
+            emissive: new THREE.Color(r * emi, g * emi, b * emi),
+            vertexColors: false,
+            envMapIntensity: 0.85
+          });
+          void src;
+          mesh.frustumCulled = false;
+          // 道具跟随身体的臂摆微形变，但整块刚性平移（权重取均值），避免书面被剪切变形
+          const propTarget = prepareRest(mesh.geometry);
+          let wSum = 0;
+          for (let i = 0; i < propTarget.wArmL.length; i += 1) wSum += propTarget.wArmL[i] + propTarget.wArmR[i];
+          const wMean = propTarget.wArmL.length ? wSum / propTarget.wArmL.length : 0;
+          propTarget.wArmL.fill(0);
+          propTarget.wArmR.fill(wMean);
+          deforms.push(propTarget);
+          return;
+        }
+        const isHand = Boolean(mesh.material && (mesh.material as THREE.Material).name === 'Hand');
+        const mat = bodyMaterial(MU, isHand);
+        mesh.material = mat;
+        mesh.frustumCulled = false;
+        const target = prepareRest(mesh.geometry);
+        deforms.push(target);
+        if (isHand) {
+          handMesh = mesh;
+          handMat = mat;
+          handRest = target.rest;
+        } else {
+          bodyOnly = mesh;
+          bodyMat = mat;
+          bodyRest = target.rest;
+        }
+      });
+      if (!bodyOnly) throw new Error('body primitive not found');
+      const body = bodyOnly as THREE.Mesh;
+      body.geometry.computeBoundingBox();
+      const bb = body.geometry.boundingBox!;
+      MU.uYMin.value = bb.min.y;
+      MU.uYMax.value = bb.max.y;
+      bodyGroup.add(gltf);
+      bodyGroup.updateMatrixWorld(true);
+
+      mouthMat = mouthMaterial(MU, assets.atlas);
+      for (const key of FACE_KEYS) {
+        const spec = faceSpec[key];
+        const tex = assets.faceTex[key];
+        if (!spec || !tex) continue;
+        const mesh = buildFace(spec, tex);
+        mesh.visible = key === currentFace;
+        faces.set(key, mesh);
+        bodyGroup.add(mesh);
+        const mouth = buildMouth(mesh, spec);
+        mouth.visible = key === currentFace;
+        mouths.set(key, mouth);
+        bodyGroup.add(mouth);
+      }
+      applyExpression(expr);
+      renderer.compile(scene, camera);
+    } catch (err) {
+      console.error('[momo] 新墨墨加载失败', err);
+    } finally {
+      resolveReady();
+    }
+  }
+  void boot();
+
+  function deform() {
+    if (!deforms.length) return;
+    for (const d of deforms) {
+      const pos = d.geo.attributes.position as THREE.BufferAttribute;
+      const rest = d.rest;
+      for (let i = 0; i < pos.count; i += 1) {
+        const i3 = i * 3;
+        const w = d.wArmL[i] + d.wArmR[i];
+        pos.setXYZ(i, rest[i3] + armSpring * w * 0.5, rest[i3 + 1] + armSpring * w * 0.5, rest[i3 + 2]);
+      }
+      pos.needsUpdate = true;
+    }
+  }
+
+  function update(dt: number, t: number, view: ActorView) {
+    idleT = t;
+    MU.lidL.value = lid;
+    MU.lidR.value = lid;
+    if (!view.reduced) {
+      blinkCountdown -= dt;
+      if (blinkCountdown <= 0) {
+        blinkPhase = 0.0001;
+        blinkCountdown = 2.6 + Math.random() * 2.8;
+      }
+      if (blinkPhase > 0) {
+        blinkPhase += dt / 0.16;
+        if (blinkPhase >= 1) blinkPhase = 0;
+      }
+    }
+    const blink = blinkPhase > 0 ? 1 - Math.sin(Math.PI * Math.min(1, blinkPhase)) * 0.94 : 1;
+    const sleep = expr === 'sleeping' ? 1 : 0;
+    // 弯眼笑那张本来就是闭合弧，再叠眨眼会多出一条眼睑线
+    const targetLid = currentFace === '6' ? 0 : sleep ? 1 : 1 - blink;
+    lid += (targetLid - lid) * Math.min(1, dt * 9);
+
+    // 呼吸：整组缩放 + 手/身体共用权重的逐顶点微形变
+    const breathRate = 1.55 - sleep * 0.85;
+    const breathAmp = 0.012 + sleep * 0.01;
+    const breath = view.reduced ? 0 : Math.sin(t * breathRate) * breathAmp;
+    const sway = view.reduced ? 0 : Math.sin(t * 1.7) * 0.004;
+    const targetArm = view.reduced ? 0 : Math.sin(t * 1.6) * 0.004;
+    armVel += ((targetArm - armSpring) * 120 - armVel * 16) * dt;
+    armSpring += armVel * dt;
+    if (view.reduced) {
+      armSpring = 0;
+      armVel = 0;
+    }
+    const squashY = 1 + view.squash * 0.9 - breath;
+    const squashXZ = 1 / Math.sqrt(Math.max(0.6, squashY));
+    bodyGroup.scale.set(squashXZ * (1 + sway * 0.2), squashY, squashXZ);
+    bodyGroup.position.y = -0.5 + view.hover * 0.012 + sway * 0.4 + (view.lift ?? 0);
+    bodyGroup.rotation.z = view.tiltZ * 0.9;
+    bodyGroup.rotation.x = view.tiltX * 0.9;
+    bodyGroup.rotation.y = -view.gazeX * 0.10 + (view.spin ?? 0);
+    deform();
+    stepMouth(dt);
+    MU.uDuo.value = faceDuo;
+  }
+
+  /** 最近接缝距离：Body 与 Hand 顶点两两最小距离；形变前后都应保持稳定 */
+  function seamDebug() {
+    if (!bodyOnly || !handMesh || !bodyRest || !handRest) return null;
+    const bp = bodyOnly.geometry.attributes.position as THREE.BufferAttribute;
+    const hp = handMesh.geometry.attributes.position as THREE.BufferAttribute;
+    const minDist = (ax: THREE.BufferAttribute | Float32Array, bx: THREE.BufferAttribute | Float32Array, aCount: number, bCount: number) => {      const get = (arr: THREE.BufferAttribute | Float32Array, i: number) => {
+        const j = i * 3;
+        if (arr instanceof Float32Array) return [arr[j], arr[j + 1], arr[j + 2]] as const;
+        return [arr.getX(i), arr.getY(i), arr.getZ(i)] as const;
+      };
+      let best = Infinity;
+      for (let i = 0; i < aCount; i += 1) {
+        const [ax0, ay0, az0] = get(ax, i);
+        for (let j = 0; j < bCount; j += 1) {
+          const [bx0, by0, bz0] = get(bx, j);
+          const dx = ax0 - bx0;
+          const dy = ay0 - by0;
+          const dz = az0 - bz0;
+          const d = dx * dx + dy * dy + dz * dz;
+          if (d < best) best = d;
+        }
+      }
+      return Math.sqrt(best);
+    };
+    const maxDelta = (attr: THREE.BufferAttribute, rest: Float32Array) => {
+      let best = 0;
+      for (let i = 0; i < attr.count; i += 1) {
+        const dx = attr.getX(i) - rest[i * 3];
+        const dy = attr.getY(i) - rest[i * 3 + 1];
+        const dz = attr.getZ(i) - rest[i * 3 + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > best) best = d;
+      }
+      return best;
+    };
+    return {
+      gapNow: minDist(hp, bp, hp.count, bp.count),
+      gapRest: minDist(handRest, bodyRest, hp.count, bp.count),
+      bodyDelta: maxDelta(bp, bodyRest),
+      handDelta: maxDelta(hp, handRest)
+    };
+  }
+
+  function pick(clientX: number, clientY: number): THREE.Vector3 {    const rect = canvas.getBoundingClientRect();
+    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    if (bodyOnly) {
+      const hits = raycaster.intersectObject(bodyOnly, false);
+      if (hits.length) return root.worldToLocal(hits[0].point.clone());
+    }
+    return new THREE.Vector3(0, 0, 0.5);
+  }
+
+  function dispose() {
+    disposed = true;
+    scene.remove(root);
+    scene.remove(hemi);
+    scene.remove(key);
+    scene.remove(rim);
+    scene.remove(fill);
+    scene.remove(bounce);
+    if (env) {
+      scene.environment = null;
+      env.dispose();
+    }
+    bodyMesh?.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      const mat = mesh.material;
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+      else mat.dispose();
+    });
+    faces.forEach((mesh) => {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    });
+    mouths.forEach((mesh) => mesh.geometry.dispose());
+    mouthMat?.dispose();
+    bodyMat?.dispose();
+    handMat?.dispose();
+    MU.uGrainTex.value.dispose();
+  }
+
+  return {
+    root,
+    worldPerPixel: () => 1 / BALL_PX,
+    pick,
+    setExpression(name) {
+      actionFace = null;
+      applyExpression(name);
+    },
+    setFaceOverride(next) {
+      actionFace = next ?? null;
+      applyExpression(expr);
+    },
+    setTalking,
+    update,
+    ready,
+    seamDebug,
+    dispose
+  };
+}
+
+
+
+
+
+

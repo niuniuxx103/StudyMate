@@ -1,0 +1,27 @@
+{
+  "name": "studymate-pet-stage",
+  "private": true,
+  "version": "1.0.0",
+  "description": "桌宠与悬浮窗动态展示台（宣传素材用，独立目录，不参与产品构建）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5273",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5274",
+    "render": "node render/render.mjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.10",
+    "@types/react-dom": "^18.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^4.3.2",
+    "puppeteer-core": "^23.11.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.8"
+  }
+}

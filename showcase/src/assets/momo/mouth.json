@@ -1,0 +1,62 @@
+{
+ "tiles": [
+  {
+   "name": "closed",
+   "tile": 0,
+   "w": 186,
+   "h": 53
+  },
+  {
+   "name": "small",
+   "tile": 1,
+   "w": 158,
+   "h": 158
+  },
+  {
+   "name": "medium",
+   "tile": 2,
+   "w": 183,
+   "h": 183
+  },
+  {
+   "name": "open",
+   "tile": 3,
+   "w": 181,
+   "h": 179
+  },
+  {
+   "name": "round",
+   "tile": 4,
+   "w": 145,
+   "h": 186
+  },
+  {
+   "name": "grin",
+   "tile": 5,
+   "w": 150,
+   "h": 92
+  },
+  {
+   "name": "tinyo",
+   "tile": 6,
+   "w": 66,
+   "h": 96
+  },
+  {
+   "name": "pout",
+   "tile": 7,
+   "w": 142,
+   "h": 34
+  },
+  {
+   "name": "smile",
+   "tile": 8,
+   "w": 134,
+   "h": 35
+  }
+ ],
+ "count": 9,
+ "quadFacePx": 120,
+ "atlasW": 2304,
+ "atlasH": 256
+}

@@ -33,18 +33,27 @@ jobs:
           npm run test:core 2>&1 | tee /tmp/core-tests.log
 
       - name: build web
-        run: npm run build:web
+        run: |
+          set -o pipefail
+          npm run build:web 2>&1 | tee /tmp/build-web.log
 
       - name: typecheck
-        run: npm run typecheck
+        run: |
+          set -o pipefail
+          npm run typecheck 2>&1 | tee /tmp/typecheck.log
 
-      # 失败时把测试日志的关键几行提升成注解，方便在 PR 页面上直接看到原因
+      # 失败时把日志的关键行提升成注解，方便在 Actions 页面直接看到原因
       - name: 失败摘要
         if: failure()
         run: |
-          if [ -f /tmp/core-tests.log ]; then
-            tail -60 /tmp/core-tests.log
-            grep -nE 'not ok|✖|Error: |error:' /tmp/core-tests.log | tail -8 | while IFS= read -r line; do
-              printf '::error::%s\n' "$line"
-            done
-          fi
+          for f in /tmp/core-tests.log /tmp/build-web.log /tmp/typecheck.log; do
+            if [ -f "$f" ]; then
+              echo "===== $f"
+              tail -40 "$f"
+            fi
+          done
+          cat /tmp/core-tests.log /tmp/build-web.log /tmp/typecheck.log 2>/dev/null \
+            | grep -nE 'Error|error|✖|not ok|failed|Cannot' | tail -8 \
+            | while IFS= read -r line; do
+                printf '::error::%s\n' "$line"
+              done

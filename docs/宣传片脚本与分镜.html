@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyMate 项目宣传片 · 脚本与分镜</title>
+<style>
+  :root{
+    --paper:#f6f4ee;
+    --card:#fffdf8;
+    --ink:#1f2a26;
+    --muted:#5f6e66;
+    --line:#e2dccd;
+    --green:#174e34;
+    --green-soft:#e8efe9;
+    --gold:#a8803f;
+    --gold-soft:#f4ecdc;
+    --red:#8c3b31;
+    --red-soft:#f7e9e5;
+    --blue:#3a5a73;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    font-size:15px;
+    line-height:1.75;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 32px 96px}
+
+  /* ---------- hero ---------- */
+  .hero{
+    padding:64px 0 36px;
+    border-bottom:1px solid var(--line);
+  }
+  .kicker{
+    font-size:12px;letter-spacing:.18em;color:var(--gold);
+    text-transform:uppercase;font-weight:600;margin-bottom:18px;
+  }
+  h1{
+    font-family:"Songti SC","Source Han Serif SC","Noto Serif SC",serif;
+    font-size:44px;line-height:1.25;font-weight:700;margin:0 0 14px;letter-spacing:.01em;
+  }
+  .sub{font-size:17px;color:var(--muted);max-width:760px;margin:0 0 30px}
+  .meta{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:1px;background:var(--line);border:1px solid var(--line);
+  }
+  .meta div{background:var(--card);padding:14px 16px}
+  .meta dt{font-size:11px;letter-spacing:.08em;color:var(--muted);margin:0 0 4px}
+  .meta dd{margin:0;font-size:15px;font-weight:600}
+
+  /* ---------- sections ---------- */
+  section{margin-top:64px}
+  h2{
+    font-family:"Songti SC","Source Han Serif SC","Noto Serif SC",serif;
+    font-size:26px;margin:0 0 6px;font-weight:700;
+    display:flex;align-items:baseline;gap:12px;
+  }
+  h2 .num{
+    font-family:inherit;font-size:13px;color:var(--gold);font-weight:600;
+    letter-spacing:.1em;
+  }
+  h2 + .lead{color:var(--muted);margin:0 0 26px;max-width:780px}
+  h3{font-size:16px;margin:34px 0 12px;font-weight:700}
+
+  /* ---------- timeline ---------- */
+  .timeline{margin:0 0 8px}
+  .bars{display:flex;height:56px;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+  .bar{
+    position:relative;display:flex;align-items:center;justify-content:center;
+    font-size:10px;color:#fff;letter-spacing:.02em;min-width:0;
+    border-right:1px solid rgba(255,255,255,.35);
+  }
+  .bar:last-child{border-right:0}
+  .bar span{opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+  .b-intro{background:#2f6a4c}
+  .b-demo{background:#3f7f6a}
+  .b-feature{background:#8a6b33}
+  .b-end{background:#2b3630}
+  .bar:hover span{opacity:1}
+  .scale{
+    display:flex;justify-content:space-between;
+    font-size:11px;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums;
+  }
+
+  /* ---------- shot cards ---------- */
+  .shot{
+    background:var(--card);border:1px solid var(--line);border-radius:6px;
+    margin:0 0 18px;overflow:hidden;page-break-inside:avoid;break-inside:avoid;
+  }
+  .shot-head{
+    display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;
+    padding:14px 20px;border-bottom:1px solid var(--line);
+    background:linear-gradient(90deg,var(--green-soft),rgba(232,239,233,0));
+  }
+  .tc{
+    font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;
+    color:var(--green);background:#fff;border:1px solid #cfe0d4;
+    padding:2px 9px;border-radius:3px;letter-spacing:.02em;
+  }
+  .dur{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .shot-title{font-size:17px;font-weight:700;margin:0}
+  .tag{
+    margin-left:auto;font-size:11px;letter-spacing:.06em;color:#fff;
+    padding:2px 9px;border-radius:999px;background:var(--green);
+  }
+  .tag.t-demo{background:#3f7f6a}
+  .tag.t-feature{background:#8a6b33}
+  .tag.t-end{background:#2b3630}
+  .shot-body{padding:16px 20px 18px;display:grid;grid-template-columns:1fr;gap:14px}
+  .field{display:grid;grid-template-columns:74px 1fr;gap:14px;align-items:start}
+  .field > .k{
+    font-size:11px;letter-spacing:.1em;color:var(--gold);font-weight:700;
+    padding-top:3px;text-align:justify;
+  }
+  .field > .v{font-size:14.5px}
+  .v p{margin:0 0 8px}
+  .v p:last-child{margin-bottom:0}
+  .vo{font-size:15px;line-height:1.85;color:#16211d}
+  .vo::before{content:"“";color:var(--gold);font-size:20px;line-height:0;vertical-align:-2px;margin-right:2px}
+  .vo::after{content:"”";color:var(--gold);font-size:20px;line-height:0;vertical-align:2px;margin-left:2px}
+  .sub-line{
+    display:inline-block;background:#f1efe7;border-left:3px solid var(--gold);
+    padding:4px 10px;border-radius:0 3px 3px 0;font-size:13px;color:#3c4a43;
+    margin:2px 0 4px;
+  }
+  .sub-line b{color:var(--green)}
+  .assets{font-size:13px;color:#3c4a43}
+  .assets code{
+    background:#eef0ea;border:1px solid #dfe3da;border-radius:3px;
+    padding:1px 5px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  .note{font-size:13px;color:var(--muted)}
+  .note b{color:var(--red);font-weight:600}
+
+  /* ---------- tables ---------- */
+  table{
+    width:100%;border-collapse:collapse;font-size:13.5px;
+    background:var(--card);border:1px solid var(--line);
+  }
+  th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+  th{background:#efeee7;font-size:12px;letter-spacing:.04em;font-weight:700;color:#3c4a43;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  td code,li code{
+    background:#eef0ea;border:1px solid #dfe3da;border-radius:3px;padding:0 4px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+  }
+  .tbl-wrap{overflow-x:auto}
+
+  /* ---------- misc blocks ---------- */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+  .box h4{margin:0 0 10px;font-size:14px;letter-spacing:.03em}
+  .box ul{margin:0;padding-left:18px}
+  .box li{margin:5px 0}
+  .box.warn{background:var(--red-soft);border-color:#e4c9c2}
+  .box.warn h4{color:var(--red)}
+  .box.good{background:var(--green-soft);border-color:#cadccf}
+  .box.good h4{color:var(--green)}
+  ul.plain{padding-left:20px}
+  ul.plain li{margin:6px 0}
+  .foot{
+    margin-top:72px;padding-top:22px;border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--muted);
+  }
+  .foot p{margin:4px 0}
+  .pin{
+    display:inline-block;font-size:11px;letter-spacing:.06em;
+    color:var(--green);background:var(--green-soft);border:1px solid #cadccf;
+    border-radius:3px;padding:1px 7px;margin-left:6px;vertical-align:1px;
+  }
+
+  @media (max-width:720px){
+    .wrap{padding:0 18px 64px}
+    h1{font-size:32px}
+    .field{grid-template-columns:1fr;gap:4px}
+    .field > .k{padding-top:0}
+    .grid2{grid-template-columns:1fr}
+    .bar span{display:none}
+  }
+  @media print{
+    body{background:#fff;font-size:11pt}
+    .wrap{max-width:none;padding:0}
+    .shot,.box,table{box-shadow:none}
+    .hero{padding-top:0}
+    section{page-break-inside:auto}
+    h2{page-break-after:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ HERO ============ -->
+  <header class="hero">
+    <div class="kicker">StudyMate 项目宣传片 · 脚本与分镜 v1.0</div>
+    <h1>在你旁边一起看网课</h1>
+    <p class="sub">三到五分钟项目片。面向官网与 GitHub 首屏，讲清三件事：它是什么、把一节课变成什么、以及哪三处做法和别的工具不一样。所有画面均取自真实功能，不使用未实现的承诺。</p>
+    <dl class="meta">
+      <div><dt>成片时长</dt><dd>4:08（主版）/ 3:10（短版）</dd></div>
+      <div><dt>段落</dt><dd>11 段 / 4 章</dd></div>
+      <div><dt>旁白字数</dt><dd>约 790 字</dd></div>
+      <div><dt>画幅</dt><dd>1920×1080 · 25 或 30fps</dd></div>
+      <div><dt>语气</dt><dd>克制、可核对、不喊口号</dd></div>
+      <div><dt>交付物</dt><dd>本脚本 + 录制清单（不含剪辑）</dd></div>
+    </dl>
+  </header>
+
+  <!-- ============ 0 结构 ============ -->
+  <section>
+    <h2><span class="num">00</span>结构与基调</h2>
+    <p class="lead">四章结构：项目介绍（是什么、解决什么问题）→ 功能展示（五段真实操作）→ 亮点（三条差异化做法）→ 结尾（边界与去处）。开头 14 秒不讲产品，先讲那个所有人都有过的瞬间。</p>
+
+    <div class="timeline">
+      <div class="bars">
+        <div class="bar b-intro" style="flex:14"><span>冷开场</span></div>
+        <div class="bar b-intro" style="flex:36"><span>项目介绍</span></div>
+        <div class="bar b-demo" style="flex:22"><span>采集</span></div>
+        <div class="bar b-demo" style="flex:24"><span>时间锚点</span></div>
+        <div class="bar b-demo" style="flex:26"><span>课件·资料包</span></div>
+        <div class="bar b-demo" style="flex:22"><span>四轮复习</span></div>
+        <div class="bar b-demo" style="flex:18"><span>桌宠</span></div>
+        <div class="bar b-feature" style="flex:18"><span>亮点 1</span></div>
+        <div class="bar b-feature" style="flex:20"><span>亮点 2</span></div>
+        <div class="bar b-feature" style="flex:22"><span>亮点 3</span></div>
+        <div class="bar b-end" style="flex:26"><span>结尾</span></div>
+      </div>
+      <div class="scale"><span>0:00</span><span>1:00</span><span>2:00</span><span>3:00</span><span>4:08</span></div>
+    </div>
+
+    <div class="grid2" style="margin-top:26px">
+      <div class="box good">
+        <h4>三条叙述纪律</h4>
+        <ul>
+          <li>每个能力都能在界面上点到，不做纯动画演示。</li>
+          <li>亮点段先给做法，再给代价；只讲取舍，不讲碾压。</li>
+          <li>片子最后 26 秒明确说清它现在做不到什么。</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>视听基调</h4>
+        <ul>
+          <li>画面：真实界面为主，录屏 90%，动画只做数据流与对比示意。</li>
+          <li>声音：中性偏暖女声，4.2–4.6 字/秒；音乐 85 BPM 钢琴加轻电子。</li>
+          <li>色彩：界面原色优先，包装色只用墨绿与暖金，不加霓虹滤镜。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 1 分镜 ============ -->
+  <section>
+    <h2><span class="num">01</span>分镜脚本</h2>
+    <p class="lead">每段给出时间码、时长、画面、旁白、字幕与素材编号。素材编号对应第 02 节的清单；带「备注」的行是拍摄与剪辑的具体要求。</p>
+
+    <!-- S0 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">0:00–0:14</span><span class="dur">14s</span>
+        <h3 class="shot-title">冷开场：一条进度条</h3>
+        <span class="tag">引子</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>黑场起。全屏是 B 站客户端里一节网课播放到结尾：进度条走到底，画面停在最后一帧并压暗。</p>
+          <p>切桌面：三张没写完的笔记截图叠在文件夹上，鼠标把它们拖开又丢下。黑底三行字逐行落下，第三行落定的一瞬间所有声音抽空。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">一节两小时的网课，看完，只剩一条进度条。知识点在视频里，笔记在纸上，中间没有桥。</p>
+          <p class="note">旁白约 9 秒，留 5 秒纯画面收尾。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">看完就忘<br>想查没处查<br>复习没抓手</span></p>
+          <p class="note">三行打字机式出现，间隔 0.8 秒，不加音效。</p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R0</code>（客户端播放尾段 10s，静音）｜截图 <code>P0</code>（三张自有课程笔记）｜动画 <code>A1</code>（黑底三行字卡）</p>
+          <p class="note">首帧不要出现第三方台标特写；课程画面使用自有账号内容。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S1 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">0:14–0:50</span><span class="dur">36s</span>
+        <h3 class="shot-title">项目介绍：它是什么，解决什么</h3>
+        <span class="tag">介绍</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>黑底字卡上浮出工作台真实界面（非重绘）。镜头缓推到左侧导航与「课程」页，鼠标停在右下角悬浮窗。</p>
+          <p>点「开始伴学」，悬浮窗收成一只墨墨并眨眼。右下角叠一条下三分之一信息条：<b>Windows · 单机运行</b>。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">StudyMate，同砚。一只坐在屏幕角落的伴学搭子。你在 B 站客户端看网课，它抓画面、读字幕，把一节课整理成带时间点的知识点、整页课件、笔记和四轮复习。Windows 桌面端，单机运行，课程数据只留在本机。</p>
+          <p class="note">约 23 秒。全片只有这里念全名，之后统一叫「它」或「墨墨」。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">抓画面 · 读字幕 · <b>时间锚点</b> · 单机运行</span></p>
+          <p class="note">单行关键词条，关键词用暖金。</p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R1a</code>（启动工作台 + 点开始伴学，20s）｜截图 <code>P1</code>（<code>docs/assets/workbench.png</code> 静帧补位）｜动画 <code>A2</code>（信息条）</p>
+          <p class="note">工作台出现在实拍桌面背景上，才看得出这是单机软件。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S2 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">0:50–1:12</span><span class="dur">22s</span>
+        <h3 class="shot-title">功能 1 · 采集：只在这一个窗口里工作</h3>
+        <span class="tag t-demo">展示</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>切课程页运行态。四段链路「页面识别 → 字幕 → 课件 → 知识点」由灰依次转亮，右侧指标数字跳动。</p>
+          <p>叠两个 2 秒小动效：糊帧被红框圈出后淡出；两张相似截图叠合为一张。收尾停在真实提示条「字幕仅覆盖 00:00–04:41（6%）」。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">打开字幕，点开始伴学。它只在你指定的那个窗口里工作：满屏才采，糊帧丢掉，同一页只留一张。字幕先读官方 CC；没有字幕，再用随安装包分发的离线语音模型转写。</p>
+          <p class="note">约 18 秒。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">满屏判定 · 清晰度门 · dHash 去重</span></p>
+          <p><span class="sub-line">官方 CC 优先，无字幕转本地语音识别</span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R1b</code>（采集链路点亮，30s）｜动画 <code>A3</code>（糊帧剔除、相似页合并）｜截图 <code>P2</code>（<code>docs/assets/capture.png</code> 补位）</p>
+          <p class="note">覆盖率提示不要美化。它恰好说明它不假装全懂。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S3 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">1:12–1:36</span><span class="dur">24s</span>
+        <h3 class="shot-title">功能 2 · 带时间锚点的知识点</h3>
+        <span class="tag t-demo">展示</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>知识点列表从右侧划入，逐条高亮「标题 + 要点 + 27:12」。点其中一条：客户端画面跳到 27:12，那一页课件回到画面中央，列表条目与时间码同时闪一下。</p>
+          <p>再切对话：回答逐条出现，每条尾部带引用编号与时间点。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">每一条知识点都带着视频里的时间点：标题、要点、出处。点一下，就回到那一页、那一句。回答也一样，结论后面挂着时间戳，随时能回原片核对。</p>
+          <p class="note">约 16 秒。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">知识点 = 标题 + 要点 + <b>时间</b> + 引用</span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R2</code>（列表点击到跳回原片，30s，分两次拍保证跳转干净）｜动画 <code>A4</code>（条目与时间码联动高亮）</p>
+          <p class="note">跳转必须真实发生，不做假剪辑；提前把视频拖到目标时间附近。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S4 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">1:36–2:02</span><span class="dur">26s</span>
+        <h3 class="shot-title">功能 3 · 整页课件与资料包</h3>
+        <span class="tag t-demo">展示</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>打开资料包文件夹：<b>课件合集.pptx</b>、<b>结构化笔记.docx</b>、<b>学习计划.docx</b>。</p>
+          <p>打开 PPTX 翻四页：手写推导、公式页、代码页、图表页，每页都是整页截图、无重排痕迹。切到 Word 笔记，滚动到一条结论与其后的证据编号。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">课件不做 OCR 重排：整页原图按时间顺序进 PPT，手写推导、公式、代码块保持原样。代价是 PPT 不能编辑，这是有意换来的。笔记、学习计划、复习计划导出成 Word，和课件放在同一个资料包里。</p>
+          <p class="note">约 21 秒。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">整页原图 · 按时间排序 · <b>图片版 PPTX（不可编辑）</b></span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R3</code>（PPTX 翻页 15s）｜录屏 <code>R4</code>（Word 笔记滚动 12s）｜截图 <code>P3</code>（资料包目录树）</p>
+          <p class="note">翻页 1 页 / 1.5 秒，不用炫技转场，要让观众看清「这是图片不是排版」。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S5 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">2:02–2:24</span><span class="dur">22s</span>
+        <h3 class="shot-title">功能 4 · 四轮复习</h3>
+        <span class="tag t-demo">展示</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>复习页。月历上今天那格落一枚印并散出几粒金点；镜头横移到轮次条：D+1 / D+3 / D+7 / D+15，其中一轮显示缺卡与补卡入口。</p>
+          <p>再切思维导图，节点随课程内容展开。收尾停在「第四轮完成后清理复习中间数据，笔记与完成记录保留」的说明上。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">复习不是导出一份文档，而是一条有状态的路。D+1、3、7、15 四轮，每天有任务，能打卡、能补卡，薄弱的地方回流到下一轮。第四轮结束，清理复习的中间数据，笔记和完成记录留下。</p>
+          <p class="note">约 19 秒。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">D+1 / 3 / 7 / 15 · 打卡 · 补卡 · 薄弱点回流</span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R5</code>（日历打卡 + 补卡 + 导图，40s）｜截图 <code>P4</code>、<code>P5</code>（<code>review-plan.png</code>、<code>review-mindmap.png</code> 补位）｜音效 <code>S1</code>（落印、散点）</p>
+          <p class="note">打卡动效是全片唯一的「奖励感」镜头，保留原速，不要加速。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S6 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">2:24–2:42</span><span class="dur">18s</span>
+        <h3 class="shot-title">功能 5 · 悬浮窗与桌宠</h3>
+        <span class="tag t-demo">展示</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>干净的桌面全景。墨墨在右下角待机，鼠标划过它转头；把它拖到左上角，松手回弹。</p>
+          <p>悬浮窗展开本节课重点列表。鼠标直接穿过面板，点亮后面窗口里的一个按钮，面板纹丝不动。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">墨墨常驻桌面，可以拖到任何角落，被摸一下会回应。悬浮窗显示这节课的重点，随时能叫出来问一句；鼠标可以直接穿过去，不挡你操作。</p>
+          <p class="note">约 14 秒。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">桌面常驻 · 本课重点面板 · <b>命中区穿透</b></span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R6</code>（桌宠互动 + 穿透演示，25s，1080p 录制，桌宠区域后期放大裁切）｜截图 <code>P6</code>（<code>docs/assets/pet-momo.png</code> 补位）</p>
+          <p class="note">穿透要给一个可验证动作（点到底下窗口的按钮），不要只用字幕宣称。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S7 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">2:42–3:00</span><span class="dur">18s</span>
+        <h3 class="shot-title">亮点 1 · 回答必须可回溯</h3>
+        <span class="tag t-feature">亮点</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>对话页输入一个具体问题（例：这节课里那个推导的前提是什么）。回答逐条出现，每条尾部挂着引用编号与 27:12。</p>
+          <p>点其中一条引用，画面跳回原片那一刻。紧接着问一个课程外的问题，界面进入「材料不足」的拒答态，光标停住三秒。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">第一，回答必须可回溯。它只答有依据的问题，每条结论都挂着时间点，点一下回原片；材料不够，它直接说不知道。</p>
+          <p class="note">约 11 秒，留 7 秒给画面呼吸。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">有引用才回答 · <b>没依据就拒答</b></span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R7</code>（提问 → 引用 → 跳转 → 拒答，40s，需真实跑一次）｜动画 <code>A5</code>（「可回溯」角标）</p>
+          <p class="note">拒答那一镜不能剪掉，它是全片可信度最高的一秒。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S8 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">3:00–3:20</span><span class="dur">20s</span>
+        <h3 class="shot-title">亮点 2 · 图片保真优先于结构化</h3>
+        <span class="tag t-feature">亮点</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>左右分屏。左：一页含手写推导的课件被拆成文字再重排，字符错位、公式散架，左上角常驻「示意」小字。</p>
+          <p>右：同一页在 PPTX 里保持原样，缓慢推近到手写笔迹。一条竖线从中间划过完成切换。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">第二，图片保真优先于结构化。把课件 OCR 成文字再排版，公式和手写推导一猜就错；我们选择整页原图。你看到的，和你记的一样。</p>
+          <p class="note">约 13 秒。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">保真优先于结构化 · 代价：PPT 不可编辑</span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>动画 <code>A6</code>（左右对比）｜截图 <code>P7</code>（真实课件页，含手写或公式）｜复用 <code>R3</code> 素材</p>
+          <p class="note"><b>左侧是示意，不指向任何具体产品，必须打「示意」水印。</b>避免贬低同行，也避免不实对比。</p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S9 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">3:20–3:42</span><span class="dur">22s</span>
+        <h3 class="shot-title">亮点 3 · 数据留在本机</h3>
+        <span class="tag t-feature">亮点</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>等距视角数据流动画：一帧画面 → 本机 OCR / 转写框 → 文字流 → 虚线箭头指向文本模型接口；另一条从画面直连云端的箭头在中途被切断，标注「图片不发送」。</p>
+          <p>下方 SQLite 圆柱图标亮起，标注「课程 / 笔记 / 复习记录」。四角依次出现：不登录 / 不上传 / 无云同步 / 无遥测。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">第三，数据留在本机。画面只在本地做识别和转写，进模型的只有文字，图片不出门；课程、笔记、复习记录只写本机数据库，不登录、不上传、无遥测。发出去的，只有你问的那句话和检索到的文字。</p>
+          <p class="note">约 20 秒。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">图片不送模型 · 数据存本机 SQLite</span></p>
+          <p><span class="sub-line">文字上下文走 DeepSeek</span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>动画 <code>A7</code>（数据流图 8s 循环）｜图标组（SQLite、本机、断开的云箭头）</p>
+          <p class="note"><b>这一条最容易被质疑，动画文案必须与 README「数据与隐私」逐条对齐；不得写「完全离线」。</b></p>
+        </div></div>
+      </div>
+    </article>
+
+    <!-- S10 -->
+    <article class="shot">
+      <div class="shot-head">
+        <span class="tc">3:42–4:08</span><span class="dur">26s</span>
+        <h3 class="shot-title">结尾：它只做什么</h3>
+        <span class="tag t-end">结尾</span>
+      </div>
+      <div class="shot-body">
+        <div class="field"><div class="k">画面</div><div class="v">
+          <p>镜头从对话页拉回工作台全景，左侧课程库列表一课一课滚过。画面渐暗，只留右下角墨墨在呼吸。</p>
+          <p>黑底片尾卡：标识 + 一句话 + GitHub 地址 + 版本行，最后一行小字 MIT。</p>
+        </div></div>
+        <div class="field"><div class="k">旁白</div><div class="v">
+          <p class="vo">它现在只做 Windows，只做 B 站，只做单机。不下载视频，不做二次分发，不做自动答题。它只是坐在旁边的那只墨墨，把一节课，留成能查、能复习的样子。</p>
+          <p class="note">约 16 秒。边界那段不能删，它不是免责声明，是定位。</p>
+        </div></div>
+        <div class="field"><div class="k">字幕</div><div class="v">
+          <p><span class="sub-line">StudyMate（同砚）· 在你旁边一起看网课</span></p>
+          <p><span class="sub-line">github.com/niuniuxx103/StudyMate</span></p>
+          <p><span class="sub-line">Windows 10 1809+ / 11 x64 · 单机 · MIT</span></p>
+        </div></div>
+        <div class="field"><div class="k">素材</div><div class="v assets">
+          <p>录屏 <code>R8</code>（课程库滚动 10s）｜动画 <code>A8</code>（片尾卡）｜截图 <code>P8</code>（<code>docs/assets/library.png</code> 补位）</p>
+          <p class="note">片尾卡上不写「下载量」「用户数」等无依据数字。</p>
+        </div></div>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============ 2 素材 ============ -->
+  <section>
+    <h2><span class="num">02</span>素材清单</h2>
+    <p class="lead">按拍摄方式分四类。标「已有」的是仓库里现成截图，可直接做静帧补位；其余需按清单新录。所有录屏统一 1920×1080、鼠标指针放大 1.5 倍并加 120ms 点击高亮。</p>
+
+    <h3>A · 录屏（8 条，合计约 200 秒素材）</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>编号</th><th>内容</th><th>建议时长</th><th>拍摄要点</th></tr></thead>
+        <tbody>
+          <tr><td>R0</td><td>B 站客户端网课播放到结尾</td><td>10s</td><td>静音，进度条走到底即停；用自有账号课程</td></tr>
+          <tr><td>R1a</td><td>启动工作台 + 悬浮窗点「开始伴学」</td><td>20s</td><td>鼠标轨迹放慢，点击后等界面稳态再收</td></tr>
+          <tr><td>R1b</td><td>课程页四段采集链路点亮</td><td>30s</td><td>记录真实状态变化，不催不剪</td></tr>
+          <tr><td>R2</td><td>知识点列表 → 点击跳回 27:12</td><td>30s</td><td>分两次拍；跳转前后各留 1 秒静止帧</td></tr>
+          <tr><td>R3</td><td>打开课件合集.pptx 翻四页</td><td>15s</td><td>每页停 1.5s，含手写、公式、代码、图表各一页</td></tr>
+          <tr><td>R4</td><td>Word 笔记滚动到证据编号</td><td>12s</td><td>滚到带编号那一条时停住</td></tr>
+          <tr><td>R5</td><td>复习日历打卡 + 补卡 + 思维导图</td><td>40s</td><td>打卡落印动效原速保留</td></tr>
+          <tr><td>R6</td><td>桌宠拖动/抚摸 + 悬浮窗穿透</td><td>25s</td><td>穿透要真的点到底下窗口的按钮</td></tr>
+          <tr><td>R7</td><td>对话提问 → 引用 → 跳转 → 拒答</td><td>40s</td><td>一次连拍完成，拒答态是全片关键镜头</td></tr>
+          <tr><td>R8</td><td>课程库列表滚动</td><td>10s</td><td>课程名脱敏处理</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>B · 截图（可用于静帧补位，多数已在仓库）</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>编号</th><th>用途</th><th>来源</th></tr></thead>
+        <tbody>
+          <tr><td>P0</td><td>三张没写完的笔记</td><td>自备，需新做</td></tr>
+          <tr><td>P1</td><td>工作台全景</td><td>已有 <code>docs/assets/workbench.png</code></td></tr>
+          <tr><td>P2</td><td>采集与授权界面</td><td>已有 <code>docs/assets/capture.png</code></td></tr>
+          <tr><td>P3</td><td>资料包目录树</td><td>新截</td></tr>
+          <tr><td>P4 / P5</td><td>复习计划 / 复习思维导图</td><td>已有 <code>review-plan.png</code>、<code>review-mindmap.png</code></td></tr>
+          <tr><td>P6</td><td>桌宠墨墨</td><td>已有 <code>docs/assets/pet-momo.png</code></td></tr>
+          <tr><td>P7</td><td>含手写或公式的真实课件页</td><td>从自有课程截帧取</td></tr>
+          <tr><td>P8</td><td>课程库</td><td>已有 <code>docs/assets/library.png</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>C · 实拍（可选，1 条）</h3>
+    <ul class="plain">
+      <li><b>F1 桌面环境</b>：显示器 + 键盘 + 手，3–5 秒，用于开场或结尾的「这台电脑」感。若成本受限，可用同一机位的桌面录屏俯拍替代，不影响信息传达。</li>
+    </ul>
+
+    <h3>D · 动画与图形（8 组）</h3>
+    <ul class="plain">
+      <li><b>A1</b> 黑底三行痛点字卡（0:00）｜<b>A2</b> 下三分之一信息条（0:14）｜<b>A3</b> 糊帧剔除与相似页合并（0:50）</li>
+      <li><b>A4</b> 知识点条目与时间码联动高亮（1:12）｜<b>A5</b> 「可回溯」角标（2:42）｜<b>A6</b> 保真度左右对比，含「示意」水印（3:00）</li>
+      <li><b>A7</b> 数据流图：画面 → 本地识别 → 文字 → 文本模型，图片链路打叉（3:20）｜<b>A8</b> 片尾卡（3:42）</li>
+    </ul>
+
+    <div class="box warn" style="margin-top:24px">
+      <h4>素材合规（拍前必须确认）</h4>
+      <ul>
+        <li>课程画面只用自有账号内容；UP 主昵称、头像、二维码、评论区一律打码。</li>
+        <li>录屏里不得出现真实密钥、邮箱、完整本机路径（用户目录名要遮）。</li>
+        <li>不出现第三方界面的完整品牌特写；确需出现时按平台规范处理。</li>
+        <li>背景音乐与音效使用可商用授权，并在交付文档里登记授权编号。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ 3 旁白字幕 ============ -->
+  <section>
+    <h2><span class="num">03</span>旁白与字幕规范</h2>
+    <div class="grid2">
+      <div class="box">
+        <h4>旁白</h4>
+        <ul>
+          <li>语速 4.2–4.6 字/秒；全片约 790 字，占 248 秒的七成，其余留给画面与音乐。</li>
+          <li>中性偏暖女声，句尾不拖、不上扬；「它」「墨墨」交替使用，避免连续三个「它」。</li>
+          <li>不念文件路径、版本号与技术缩写；技术词只允许在字幕里出现一次，并配中文解释。</li>
+          <li>每段旁白结束留 1–2 秒无人声，给下一段镜头留气口。</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>字幕</h4>
+        <ul>
+          <li>单行不超过 18 个汉字，最多两行；位置底部居中，留出 10% 安全区。</li>
+          <li>关键词用暖金，其余白字；不做描边发光、不做逐字弹跳。</li>
+          <li>时间码与数字用半角；「D+1 / 3 / 7 / 15」保持一种写法，全片不改。</li>
+          <li>成片不显示分镜时间码；脚本里的时间码只用于对位。</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>音乐与音效</h3>
+    <ul class="plain">
+      <li><b>0:00–0:14</b> 低频铺底 + 单音钢琴，第三行字落下时抽空半秒。</li>
+      <li><b>0:14–2:42</b> 85 BPM 钢琴 + 轻电子，每进一段给一个小气口，不堆叠音效。</li>
+      <li><b>2:42–3:42</b> 加一层脉冲；三条亮点各给一个重音，落在关键词上而不是画面上。</li>
+      <li><b>3:42–4:08</b> 抽掉节奏，只留钢琴尾音与片尾卡同时收。</li>
+      <li>音效仅四处：点击、翻页、打卡落印、散点。其余位置不加。</li>
+    </ul>
+  </section>
+
+  <!-- ============ 4 事实核对 ============ -->
+  <section>
+    <h2><span class="num">04</span>事实核对表</h2>
+    <p class="lead">脚本里每一句能力描述都对得上仓库实现。制作时若改动文案，先回到这一列核一遍；核不到的不写。</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>脚本里的说法</th><th>仓库依据</th><th>措辞边界</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>从 B 站桌面客户端窗口抓帧</td>
+            <td><code>apps/desktop/src/main/desktop-client/driver.ts</code>（窗口截帧、字幕 OCR、时间锚点）</td>
+            <td>只说 B 站客户端；网页通路走扩展，需单独说明，不要合并成「全平台」</td>
+          </tr>
+          <tr>
+            <td>满屏判定、清晰度门、dHash 去重</td>
+            <td><code>packages/capture</code>（dHash、清晰度、满屏几何）；README「核心能力」课程采集行</td>
+            <td>不要说「绝不漏页」；最小化或被完全遮挡时会判黑帧并暂停采集</td>
+          </tr>
+          <tr>
+            <td>本地 OCR，图片不送模型</td>
+            <td><code>apps/desktop/src/main/ocr.ts</code> 第 10–14 行（Windows.Media.Ocr，离线）；<code>chat-images.ts</code> 第 8–11 行</td>
+            <td>准确说法是「图片不发给模型、只送 OCR 文本」，不是「图片永不联网」</td>
+          </tr>
+          <tr>
+            <td>无字幕时本地语音识别</td>
+            <td>README「离线语音识别」：SenseVoice int8 + sherpa-onnx，随安装包分发</td>
+            <td>字幕优先；关掉 CC 会先退化到字幕接口，最后才走 ASR</td>
+          </tr>
+          <tr>
+            <td>知识点带时间点</td>
+            <td><code>services/core/src/p2.mjs</code>（按时间窗切块，产出标题 / 要点 / 时间 / 引用）；README「核心能力」知识点行</td>
+            <td>不承诺「每条都精准到秒」；说「带时间点、可跳回原片」即可</td>
+          </tr>
+          <tr>
+            <td>有引用才回答，材料不足会拒答</td>
+            <td>README「三个真正不一样的地方」第 1 条；<code>services/core/src</code> 检索与对话链路</td>
+            <td>拒答是产品行为，不是故障；片子里要拍出来</td>
+          </tr>
+          <tr>
+            <td>整页原图组卷为 PPTX，按截图比例定版面</td>
+            <td><code>services/core/src/deck.mjs</code> 第 22–24 行（按实际截帧宽高比定版面，读不到时按 16:10 兜底）</td>
+            <td>不写「固定 16:10」；明确「图片版、不可编辑」</td>
+          </tr>
+          <tr>
+            <td>Word 笔记 / 学习计划 / 复习计划成组导出</td>
+            <td><code>services/core/src/pack.mjs</code> 第 2–31 行</td>
+            <td>不承诺「一键生成完美笔记」；模型失败时有降级与提示</td>
+          </tr>
+          <tr>
+            <td>D+1 / 3 / 7 / 15 四轮复习</td>
+            <td><code>services/core/src/review.mjs</code> 第 17 行 <code>ROUND_OFFSETS = [1, 3, 7, 15]</code></td>
+            <td>轮次任务是既定的（第 1 轮含线索推理、导图、费曼；第 4 轮含总结复盘），不要改写成「任意轮次」</td>
+          </tr>
+          <tr>
+            <td>第四轮后清理中间数据，笔记与记录保留</td>
+            <td>README「三个真正不一样的地方」第 3 条</td>
+            <td>说清「清理的是复习中间数据」，不是删课程</td>
+          </tr>
+          <tr>
+            <td>悬浮窗、桌宠、命中区穿透</td>
+            <td>README「核心能力」桌宠与悬浮窗行</td>
+            <td>不承诺「所有程序上都穿透」；演示用常规窗口即可</td>
+          </tr>
+          <tr>
+            <td>数据只写本机 SQLite，不登录、不上传、无云同步、无遥测</td>
+            <td>README「数据与隐私」；<code>services/core</code> 为 SQLite 唯一写入者</td>
+            <td>必须补一句「文字上下文走 DeepSeek 文本接口」，否则构成夸大</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 5 红线 ============ -->
+  <section>
+    <h2><span class="num">05</span>红线与禁用表述</h2>
+    <p class="lead">这张表按「容易说顺口但会被打脸」的顺序排。审片时逐条对照，出现即改。</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>不要这样说</th><th>为什么</th><th>改成</th></tr></thead>
+        <tbody>
+          <tr><td>「完全离线」「模型跑在本地」</td><td>文本推理调用 DeepSeek，云端</td><td>「画面与语音在本地处理，文字推理走 DeepSeek」</td></tr>
+          <tr><td>「数据完全不出本机」</td><td>提问与检索到的文字会发出</td><td>「课程数据只存本机；图片不送模型」</td></tr>
+          <tr><td>「支持所有网课平台」</td><td>只有 B 站客户端与网页扩展通路</td><td>「只做 B 站」</td></tr>
+          <tr><td>「跨平台」「手机也能用」</td><td>仅 Windows 10 1809+ / 11 x64</td><td>片尾写清系统要求</td></tr>
+          <tr><td>「PPT 可编辑」</td><td>整页图片版，不可编辑</td><td>「图片版 PPTX，不可编辑」</td></tr>
+          <tr><td>「自动答题」「押题」「代刷课」「视频下载」</td><td>产品边界明确排除</td><td>整句删除，不留暗示</td></tr>
+          <tr><td>「AI 帮你学完一门课」</td><td>工具产出材料，学习仍靠人</td><td>「把一节课整理成能查、能复习的材料」</td></tr>
+          <tr><td>「秒级生成」「无限量」</td><td>受模型与字符预算约束</td><td>不给绝对量词，用「几分钟内」「按课程长度」</td></tr>
+          <tr><td>任何用户量、下载量、好评率</td><td>无依据数据</td><td>不出现</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 6 短版 ============ -->
+  <section>
+    <h2><span class="num">06</span>3:10 短版删减</h2>
+    <p class="lead">主版用于官网首页与 GitHub README 顶部；短版用于发布页与社交转发。只删不加，删完仍保留四章结构与三条亮点。</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>段落</th><th>主版</th><th>短版</th><th>怎么删</th></tr></thead>
+        <tbody>
+          <tr><td>冷开场</td><td>14s</td><td>10s</td><td>三行字卡改成一次落两行</td></tr>
+          <tr><td>项目介绍</td><td>36s</td><td>28s</td><td>删「课程数据只留在本机」，留给亮点 3</td></tr>
+          <tr><td>采集</td><td>22s</td><td>14s</td><td>删 ASR 半句，只留满屏、去重</td></tr>
+          <tr><td>时间锚点</td><td>24s</td><td>18s</td><td>删对话镜头，保留列表跳转</td></tr>
+          <tr><td>课件与资料包</td><td>26s</td><td>20s</td><td>Word 段压成一句「笔记与计划另出 Word」，不出 Word 画面</td></tr>
+          <tr><td>四轮复习</td><td>22s</td><td>18s</td><td>删「第四轮后清理」一句，保留四轮与打卡</td></tr>
+          <tr><td>桌宠</td><td>18s</td><td>12s</td><td>只留拖动与穿透，删抚摸</td></tr>
+          <tr><td>亮点 1 / 2 / 3</td><td>18 / 20 / 22s</td><td>14 / 16 / 18s</td><td>各删一处停顿，不删拒答与「示意」标注</td></tr>
+          <tr><td>结尾</td><td>26s</td><td>22s</td><td>课程库滚动缩短，片尾卡保留</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:10px">合计 3:10。短版不得删掉「拒答」「不可编辑」「只做 Windows 与 B 站」这三处，它们是可信度支点。</p>
+  </section>
+
+  <!-- ============ 7 交付 ============ -->
+  <section>
+    <h2><span class="num">07</span>交付边界与验收</h2>
+    <div class="grid2">
+      <div class="box good">
+        <h4>本次交付</h4>
+        <ul>
+          <li>一支 4:08 主版与 3:10 短版的脚本、分镜、旁白、字幕文案。</li>
+          <li>素材清单：8 条录屏、8 张截图（其中 5 张仓库已有）、1 条可选实拍、8 组动画。</li>
+          <li>事实核对表与禁用表述表，供审片逐条对照。</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>不含</h4>
+        <ul>
+          <li>不涉及剪辑、调色、混音与成片输出。</li>
+          <li>不改动仓库代码，也不改动任何产品行为。</li>
+          <li>未核实的数据（方法数、代码行数、用户量）一律不进旁白。</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>审片验收清单</h3>
+    <ul class="plain">
+      <li>全片无第 05 节禁用表述；「完全离线」「数据完全不出本机」零出现。</li>
+      <li>五段功能展示都能在界面上点到，无纯动画替代真实操作。</li>
+      <li>「拒答」「PPT 不可编辑」「只做 Windows 与 B 站」三处完整保留。</li>
+      <li>亮点 2 左侧对比画面带「示意」水印，不指向具体产品。</li>
+      <li>亮点 3 的字幕同时出现「数据存本机 SQLite」与「文字上下文走 DeepSeek」。</li>
+      <li>课名、UP 主、路径、密钥已脱敏；音乐授权编号已登记。</li>
+      <li>旁白与字幕无技术缩写口播；数字与时间码格式统一。</li>
+    </ul>
+  </section>
+
+  <div class="foot">
+    <p>版本 v1.0 · 适用产品版本 0.6.42 · 依据仓库 main 分支现状核对</p>
+    <p>依据文件：<code>README.md</code>、<code>apps/desktop/src/main/ocr.ts</code>、<code>apps/desktop/src/main/chat-images.ts</code>、<code>apps/desktop/src/main/desktop-client/driver.ts</code>、<code>services/core/src/p2.mjs</code>、<code>services/core/src/deck.mjs</code>、<code>services/core/src/pack.mjs</code>、<code>services/core/src/review.mjs</code>、<code>docs/更新日志.md</code></p>
+  </div>
+
+</div>
+</body>
+</html>

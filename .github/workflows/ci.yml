@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: test / build / typecheck
+    runs-on: ubuntu-latest
+    env:
+      # 只做类型检查与构建，不需要 Electron 二进制，省掉上百 MB 下载
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.5'
+          cache: npm
+
+      - run: npm ci
+
+      - name: core tests
+        run: npm run test:core
+
+      - name: build web
+        run: npm run build:web
+
+      - name: typecheck
+        run: npm run typecheck

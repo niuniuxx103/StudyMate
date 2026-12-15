@@ -4,7 +4,7 @@
 
 Windows 桌面端 · 单机运行 · 数据不出本机
 
-![工作台](docs/assets/workbench.png)
+![工作台](docs/assets/design-course-cockpit.png)
 
 ---
 
@@ -35,8 +35,6 @@ Windows 桌面端 · 单机运行 · 数据不出本机
 | 四轮复习 | 计划、线索推理、思维导图、费曼、专项练习、打卡与补卡 | 可用 |
 | 课程库 | 课程系列、合集、软删除与 30 天冷静期 | 可用 |
 | 桌宠与悬浮窗 | 墨墨 3D/2D 形象、皮肤、粒子特效、课程重点面板、命中区穿透 | 可用 |
-
-![采集与授权](docs/assets/capture.png)
 
 ---
 
@@ -82,18 +80,17 @@ MV3 扩展（background + content）      Electron 主进程（窗口 / 托盘 /
 
 ### 用安装包（推荐）
 
-| 文件 | 大小 | 说明 |
-|---|---|---|
-| [StudyMate-0.6.43-setup.exe](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.43/StudyMate-0.6.43-setup.exe) | 275 MB | 安装版，含 249 MB 离线语音模型 |
-| [StudyMate-0.6.43-portable-win-x64.zip](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.43/StudyMate-0.6.43-portable-win-x64.zip) | 321 MB | 免安装，解压后直接运行 `StudyMate.exe` |
-| [StudyMate-extension-0.2.18.zip](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.43/StudyMate-extension-0.2.18.zip) | 0.1 MB | 浏览器扩展（走网页端通路时才需要） |
+到 [Releases](https://github.com/niuniuxx103/StudyMate/releases/latest) 下载最新一版，共三个文件：
 
-下载后按四步：
+- `StudyMate-<版本>-setup.exe` —— 安装版，内含离线语音模型，所以体积较大
+- `StudyMate-<版本>-portable-win-x64.zip` —— 免安装，解压后直接运行 `StudyMate.exe`
+- `StudyMate-extension-<版本>.zip` —— 浏览器扩展，走网页端通路时才需要
 
-1. 运行 `StudyMate-0.6.43-setup.exe`；如果被 SmartScreen 拦下：更多信息 → 仍要运行（安装包未做代码签名）
+安装后按三步：
+
+1. 运行安装版；如果被 SmartScreen 拦下：更多信息 → 仍要运行（安装包未做代码签名）
 2. 设置 → 服务 → 模型密钥，粘贴 DeepSeek 密钥，点「测试连接」
 3. 打开 B 站桌面客户端的课程视频，**打开字幕（CC）**，点悬浮窗上的「开始伴学」
-4. 想核对文件完整性：在 [Release 页](https://github.com/niuniuxx103/StudyMate/releases/tag/v0.6.43) 的正文末尾有 SHA256 校验值
 
 没有密钥时界面可以正常浏览，但对话、知识点、笔记与复习会停用。
 
@@ -104,10 +101,11 @@ npm install
 npm run dev:core        # 起本机 core（17890）
 npm run dev:desktop     # 起 Electron 桌面端
 npm run test:core       # core 单元测试
+npm run build:web       # 打包 Web 工作台与官网
 npm run package:win     # 出 Windows 安装包（release/out）
 ```
 
-要求 Node ≥ 20、Windows 10 1809+ / 11 x64。
+要求 Node ≥ 22.5、Windows 10 1809+ / 11 x64。
 
 > **仓库不含 ASR 模型**（约 249MB 的 sherpa-onnx 运行时与 SenseVoice int8 模型，只随发布包分发）。源码运行时缺 `resources/asr` 不影响其它功能，只是无字幕课程无法转写。
 
@@ -119,19 +117,19 @@ npm run package:win     # 出 Windows 安装包（release/out）
 |---|---|
 | `apps/desktop` | Electron 主进程、preload、React 工作台与悬浮窗、3D 桌宠 |
 | `apps/extension` | MV3 扩展：上报页面信号、拉字幕、执行页面动作 |
-| `apps/web` | Web 工作台（只读展示版，供在线预览） |
+| `apps/web` | Web 工作台（只读展示版，内置虚构示例数据）与官网 |
 | `services/core` | 采集编排、字幕、ASR、知识点、组卷、检索、对话、复习、落盘；SQLite 唯一写入者 |
 | `packages/shared` | 端口、配对码、RPC 方法名、事件名、消息信封 |
 | `packages/capture` | PNG 编解码、dHash、清晰度、满屏几何、截帧管线 |
 | `packages/ui` | 设计 token |
 | `tools` | 打包、探测、实验与一次性工具脚本 |
-| `docs` | 设计、规格、验收、QA、专题方案（见 [docs/INDEX.md](docs/INDEX.md)） |
+| `docs` | 设计基线与专题方案（见 [docs/INDEX.md](docs/INDEX.md)） |
 
 ---
 
 ## 当前状态与边界
 
-这是一个**真实在用的单机工具**，不是演示壳：自研代码约 6.3 万行，core 暴露 86 个 RPC 方法，有真实课程数据跑通的全链路。
+这是一个**真实在用的单机工具**，不是演示壳：自研代码约 6.8 万行，core 暴露 86 个 RPC 方法，有真实课程数据跑通的全链路。
 
 同样明确的是它现在**做不到**什么：
 
@@ -142,8 +140,6 @@ npm run package:win     # 出 Windows 安装包（release/out）
 - 安装包未做代码签名；扩展未上架商店，只能手动加载解压缩目录
 - 部分模块只有人工抽查，没有标注评测集（知识点质量、导图质量）
 
-![课程库](docs/assets/library.png)
-
 ---
 
 ## 数据与隐私
@@ -152,7 +148,7 @@ npm run package:win     # 出 Windows 安装包（release/out）
 - 课程库、日志、运行时文件都在 `%LOCALAPPDATA%\CourseCompanion`，不进安装目录
 - 模型密钥只写本机 `<userData>\llm.json`，不写进课程数据、不进日志
 - 采集在任何时候都可以拒绝：授权弹窗支持「本次不采 / 24 小时内不再问」
-- 仓库本身不含任何真实课程数据、数据库快照与密钥（见 `.gitignore`）
+- 仓库本身不含任何真实课程数据、数据库快照与密钥：`apps/web` 内置的 `sample.demo.json` 是自撰的虚构样本，真实导出的样本被 `.gitignore` 排除（见 `.gitignore`）
 
 安全问题的报告方式见 [SECURITY.md](SECURITY.md)。
 
@@ -160,7 +156,7 @@ npm run package:win     # 出 Windows 安装包（release/out）
 
 ## 文档
 
-`docs/` 里是这个项目最厚的资产：设计基线、规格与任务拆解、验收记录、QA 清单、专题方案（B 站采集可行性、ASR、悬浮窗体系、桌宠管线、复习设计、检索增强等）。入口：[docs/INDEX.md](docs/INDEX.md)。
+`docs/` 保留的是仍然有效的设计基线：悬浮窗体系、桌宠与模型优化、复习设计与导图方案、督学优化、B 站采集可行性等。入口：[docs/INDEX.md](docs/INDEX.md)。
 
 ## 许可
 

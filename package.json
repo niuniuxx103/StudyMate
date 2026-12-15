@@ -1,8 +1,11 @@
 {
-  "name": "course-companion",
-  "version": "0.6.33",
+  "name": "studymate",
+  "version": "0.6.43",
   "private": true,
-  "description": "墨墨（伴学）—— 网课智能伴学桌面端与浏览器扩展",
+  "description": "同砚 StudyMate —— 网课智能伴学桌面端与浏览器扩展",
+  "engines": {
+    "node": ">=22.5"
+  },
   "workspaces": [
     "apps/*",
     "packages/*",
@@ -14,13 +17,15 @@
     "dev:core": "node services/core/src/index.mjs",
     "dev:desktop": "npm run dev -w @cc/desktop",
     "build": "npm run build -w @cc/desktop",
+    "build:web": "npm run build -w @cc/web",
+    "typecheck": "npm run typecheck -w @cc/desktop",
+    "test:core": "node --test services/core/test/*.test.mjs",
     "package:win": "node tools/package.mjs",
     "package:dir": "node tools/package.mjs --dir",
     "smoke": "npm run smoke -w @cc/desktop --",
     "probe": "node tools/ws-probe.mjs",
     "icon": "node tools/make-capture-icons.mjs",
-    "p1:test": "node tools/p1/run-all.mjs",
-    "test:core": "node --test services/core/test/*.test.mjs"
+    "p1:test": "node tools/p1/run-all.mjs"
   },
   "devDependencies": {
     "electron-builder": "^26.18.0",

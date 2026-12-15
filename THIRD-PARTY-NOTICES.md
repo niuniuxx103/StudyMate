@@ -14,7 +14,7 @@
 
 ## 构建期依赖（不入库，由 npm 安装）
 
-Electron、React、TypeScript、Vite、three.js、better-sqlite3、electron-builder 等，均为 MIT / Apache-2.0 / BSD 系许可，具体版本与许可见 `package-lock.json` 与各包 `LICENSE`。
+Electron、React、react-router、TypeScript、Vite、three.js、sharp（图像处理）、docx 与 pptxgenjs（笔记与课件文档生成）、ws（WebSocket）、electron-builder、puppeteer-core 等，均为 MIT / Apache-2.0 / BSD 系许可。数据库直接用 Node 内置的 `node:sqlite`，不引入第三方 SQLite 绑定。具体版本与许可见 `package-lock.json` 与各包 `LICENSE`。
 
 ## 形象与美术资源
 

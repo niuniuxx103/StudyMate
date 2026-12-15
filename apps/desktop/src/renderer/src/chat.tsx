@@ -172,7 +172,8 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
     pondMode: 'full',
     backgroundTheme: 'basic',
     splashEnabled: true,
-    splashBacking: false
+    splashBacking: false,
+    allowScreenCapture: false
   });
   const [threads, setThreads] = useState<ChatThreadRow[]>([]);
   const [search, setSearch] = useState('');

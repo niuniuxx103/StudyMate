@@ -1,0 +1,1004 @@
+{
+  "generatedAt": "2026-12-10T14:00:00.000Z",
+  "source": {
+    "db": "cc.db",
+    "schemaVersion": 13,
+    "today": "2026-12-10",
+    "reviewCourses": [
+      101
+    ]
+  },
+  "today": "2026-12-10",
+  "courses": [
+    {
+      "id": 101,
+      "fingerprint": "demo0000000000000000000000000000000000000000000000000000000000001",
+      "platform": "demo",
+      "title": "示例课程 · 注意力机制入门",
+      "upName": null,
+      "zone": null,
+      "url": "demo://course/101",
+      "totalDurationMs": 3480000,
+      "createdAt": 1796692200000,
+      "lastSeenAt": 1796906400000,
+      "source": "demo",
+      "seriesId": 1,
+      "seriesOrder": 1,
+      "seasonId": null,
+      "seasonTitle": null,
+      "pages": []
+    },
+    {
+      "id": 102,
+      "fingerprint": "demo0000000000000000000000000000000000000000000000000000000000002",
+      "platform": "demo",
+      "title": "示例课程 · 动态规划状态设计",
+      "upName": null,
+      "zone": null,
+      "url": "demo://course/102",
+      "totalDurationMs": 4020000,
+      "createdAt": 1796781600000,
+      "lastSeenAt": 1796908800000,
+      "source": "demo",
+      "seriesId": 1,
+      "seriesOrder": 2,
+      "seasonId": null,
+      "seasonTitle": null,
+      "pages": []
+    }
+  ],
+  "series": [
+    {
+      "id": 1,
+      "title": "示例系列 · 从注意力到动态规划",
+      "kind": "topic",
+      "origin": "manual",
+      "sortOrder": 10,
+      "createdAt": 1796691600000,
+      "updatedAt": 1796868000000
+    }
+  ],
+  "sessions": {
+    "101": {
+      "sessions": 3,
+      "firstStartedAt": 1796692320000,
+      "lastEndedAt": 1796906400000,
+      "durationMs": 5940000
+    },
+    "102": {
+      "sessions": 2,
+      "firstStartedAt": 1796781900000,
+      "lastEndedAt": 1796908800000,
+      "durationMs": 4260000
+    }
+  },
+  "counts": {
+    "101": {
+      "kps": 4,
+      "transcripts": 8,
+      "slides": 12
+    },
+    "102": {
+      "kps": 4,
+      "transcripts": 8,
+      "slides": 9
+    }
+  },
+  "artifacts": {
+    "101": {
+      "notes": {
+        "exists": true,
+        "stale": false,
+        "path": "courses/demo-attention-101/artifacts/结构化笔记.md",
+        "generatedAt": 1796779200000
+      },
+      "plan": {
+        "exists": true,
+        "stale": false,
+        "path": "courses/demo-attention-101/artifacts/学习计划.md",
+        "generatedAt": 1796779320000
+      },
+      "review": {
+        "exists": true,
+        "stale": false,
+        "path": "courses/demo-attention-101/artifacts/复习计划.md",
+        "generatedAt": 1796779440000
+      }
+    },
+    "102": {
+      "notes": {
+        "exists": true,
+        "stale": false,
+        "path": "courses/demo-dp-102/artifacts/结构化笔记.md",
+        "generatedAt": 1796866800000
+      }
+    }
+  },
+  "dirs": [
+    {
+      "name": "demo-attention-101",
+      "mtimeMs": 1796779800000,
+      "artifacts": [
+        "结构化笔记.md",
+        "学习计划.md",
+        "复习计划.md",
+        "课件合集.pptx"
+      ],
+      "sizeBytes": 12480000,
+      "files": 6
+    },
+    {
+      "name": "demo-dp-102",
+      "mtimeMs": 1796867100000,
+      "artifacts": [
+        "结构化笔记.md",
+        "课件合集.pptx"
+      ],
+      "sizeBytes": 8210000,
+      "files": 4
+    }
+  ],
+  "kps": {
+    "101": [
+      {
+        "id": 1011,
+        "seq": 1,
+        "title": "注意力权重的含义",
+        "summary": "权重表示当前位置从其他位置取多少信息，本质是一组归一化后的相关度。",
+        "points": [
+          "权重由查询与键的相似度经 softmax 归一化得到。",
+          "权重之和为 1，可读作「把注意力分配给了谁」。",
+          "权重越集中，输出越接近某单一位置的值。"
+        ],
+        "tags": [
+          "注意力",
+          "权重",
+          "softmax"
+        ],
+        "startMs": 0,
+        "endMs": 210000
+      },
+      {
+        "id": 1012,
+        "seq": 2,
+        "title": "缩放点积注意力",
+        "summary": "点积结果除以维度的平方根，避免数值过大让 softmax 饱和。",
+        "points": [
+          "缩放因子是键向量维度的平方根。",
+          "不缩放时维度一大，梯度就会变得极小。",
+          "点积注意力没有可学习参数，靠线性投影提供表达力。"
+        ],
+        "tags": [
+          "点积",
+          "缩放",
+          "梯度"
+        ],
+        "startMs": 210000,
+        "endMs": 620000
+      },
+      {
+        "id": 1013,
+        "seq": 3,
+        "title": "多头注意力的作用",
+        "summary": "多组独立的投影让模型在不同子空间里各看一种关系。",
+        "points": [
+          "每个头有自己的查询、键、值投影。",
+          "各头结果拼接后再做一次线性变换。",
+          "头的数量与单头维度通常保持总维度不变。"
+        ],
+        "tags": [
+          "多头",
+          "子空间",
+          "拼接"
+        ],
+        "startMs": 620000,
+        "endMs": 1140000
+      },
+      {
+        "id": 1014,
+        "seq": 4,
+        "title": "位置编码的必要性",
+        "summary": "注意力本身对顺序不敏感，需要额外注入位置信息。",
+        "points": [
+          "打乱输入顺序，纯注意力的输出不变。",
+          "正弦位置编码靠不同频率区分位置。",
+          "可学习位置编码在长序列外推时更吃力。"
+        ],
+        "tags": [
+          "位置编码",
+          "顺序",
+          "外推"
+        ],
+        "startMs": 1140000,
+        "endMs": 1680000
+      }
+    ],
+    "102": [
+      {
+        "id": 1021,
+        "seq": 1,
+        "title": "状态与转移的定义",
+        "summary": "把问题拆成若干状态，再写清状态之间怎么走。",
+        "points": [
+          "状态要能唯一确定后续决策所需的信息。",
+          "转移方程描述从旧状态到新状态的代价。",
+          "初始状态与边界状态要单独写。"
+        ],
+        "tags": [
+          "状态",
+          "转移",
+          "边界"
+        ],
+        "startMs": 0,
+        "endMs": 260000
+      },
+      {
+        "id": 1022,
+        "seq": 2,
+        "title": "最优子结构",
+        "summary": "整体最优由子问题最优拼出来，才可以用递推。",
+        "points": [
+          "子问题最优解能被复用到父问题。",
+          "若子问题之间互相牵制，就不满足该性质。",
+          "证明通常用「剪掉再替换」的思路。"
+        ],
+        "tags": [
+          "最优子结构",
+          "递推",
+          "证明"
+        ],
+        "startMs": 260000,
+        "endMs": 780000
+      },
+      {
+        "id": 1023,
+        "seq": 3,
+        "title": "无后效性",
+        "summary": "走到某个状态后，后面的决策不再关心是怎么走过来的。",
+        "points": [
+          "有后效性时要么加维度，要么换状态定义。",
+          "常见反例是带「已用次数」约束的问题。",
+          "把历史压进状态是消除后效性的通用手段。"
+        ],
+        "tags": [
+          "无后效性",
+          "状态定义",
+          "维度"
+        ],
+        "startMs": 780000,
+        "endMs": 1320000
+      },
+      {
+        "id": 1024,
+        "seq": 4,
+        "title": "空间压缩",
+        "summary": "只依赖上一层的状态可以把二维表压成一维。",
+        "points": [
+          "确认转移只用到相邻层即可压缩。",
+          "压缩后要注意遍历方向，避免覆盖还要用的值。",
+          "压缩不影响时间复杂度，只省空间。"
+        ],
+        "tags": [
+          "空间压缩",
+          "滚动数组",
+          "遍历方向"
+        ],
+        "startMs": 1320000,
+        "endMs": 1900000
+      }
+    ]
+  },
+  "transcripts": {
+    "101": [
+      {
+        "startMs": 0,
+        "endMs": 12000,
+        "text": "这节我们讲注意力到底在算什么。"
+      },
+      {
+        "startMs": 12000,
+        "endMs": 46000,
+        "text": "先看权重，它其实是一组归一化之后的相关度。"
+      },
+      {
+        "startMs": 46000,
+        "endMs": 96000,
+        "text": "查询和键做点积，相似度高的位置权重就大。"
+      },
+      {
+        "startMs": 96000,
+        "endMs": 152000,
+        "text": "这里再除以维度的平方根，是为了压住数值范围。"
+      },
+      {
+        "startMs": 152000,
+        "endMs": 214000,
+        "text": "不缩放的话维度一大，softmax 就饱和了，梯度几乎消失。"
+      },
+      {
+        "startMs": 214000,
+        "endMs": 286000,
+        "text": "接下来是多头，多个头各看一种关系。"
+      },
+      {
+        "startMs": 286000,
+        "endMs": 344000,
+        "text": "各头拼接之后还要再过一次线性层。"
+      },
+      {
+        "startMs": 344000,
+        "endMs": 402000,
+        "text": "最后提醒一句，注意力本身不知道顺序，得靠位置编码补。"
+      }
+    ],
+    "102": [
+      {
+        "startMs": 0,
+        "endMs": 14000,
+        "text": "动态规划第一步永远是定义状态。"
+      },
+      {
+        "startMs": 14000,
+        "endMs": 58000,
+        "text": "状态要能唯一确定后面还需要哪些信息。"
+      },
+      {
+        "startMs": 58000,
+        "endMs": 112000,
+        "text": "定义完状态，转移方程才好写。"
+      },
+      {
+        "startMs": 112000,
+        "endMs": 168000,
+        "text": "最优子结构是能用递推的前提。"
+      },
+      {
+        "startMs": 168000,
+        "endMs": 226000,
+        "text": "如果子问题互相牵制，这个性质就不成立了。"
+      },
+      {
+        "startMs": 226000,
+        "endMs": 284000,
+        "text": "再说无后效性，走到这个状态之后就别再关心来路。"
+      },
+      {
+        "startMs": 284000,
+        "endMs": 342000,
+        "text": "有后效性的时候，要么加维度，要么换个状态定义。"
+      },
+      {
+        "startMs": 342000,
+        "endMs": 398000,
+        "text": "最后是空间压缩，只依赖上一层就能压成一维。"
+      }
+    ]
+  },
+  "chats": {
+    "threads": [
+      {
+        "id": 10101,
+        "courseId": 101,
+        "courseTitle": "示例课程 · 注意力机制入门",
+        "title": "为什么要点积结果除以维度平方根",
+        "contextOff": false,
+        "source": "float",
+        "preview": "## 结论 因为点积的方差随维度线性增长，softmax 会因此饱和，梯度趋近于零。除以维度的平方根可以把方差拉回常数。",
+        "firstUser": "为什么要点积结果除以维度平方根，而不是直接取平均？",
+        "messageCount": 2,
+        "createdAt": 1796893920000,
+        "updatedAt": 1796893960000
+      },
+      {
+        "id": 10201,
+        "courseId": 102,
+        "courseTitle": "示例课程 · 动态规划状态设计",
+        "title": "空间压缩后遍历方向为什么要反过来",
+        "contextOff": false,
+        "source": "workbench",
+        "preview": "## 结论 压成一维后，同一个数组既当上一层又当当前层。如果还按原来的顺序遍历，会用已经被覆盖的值。",
+        "firstUser": "空间压缩之后，为什么遍历方向要反过来？",
+        "messageCount": 2,
+        "createdAt": 1796907900000,
+        "updatedAt": 1796907970000
+      }
+    ],
+    "messages": {
+      "10101": [
+        {
+          "id": 101011,
+          "threadId": 10101,
+          "role": "user",
+          "content": "为什么要点积结果除以维度平方根，而不是直接取平均？",
+          "createdAt": 1796893920000,
+          "anchorMs": 214000,
+          "model": null,
+          "tokensIn": null,
+          "tokensOut": null,
+          "latencyMs": null,
+          "refs": null
+        },
+        {
+          "id": 101012,
+          "threadId": 10101,
+          "role": "assistant",
+          "content": "## 结论\n因为点积的方差随维度线性增长，softmax 会因此饱和，梯度趋近于零。除以维度的平方根可以把方差拉回常数。\n\n## 为什么不是取平均\n取平均会把整体幅值也压下去，相似度之间的**相对差距**被一起缩小，等于削弱了注意力的选择性。缩放只针对方差，不改变相对排序。",
+          "createdAt": 1796893960000,
+          "anchorMs": 214000,
+          "model": "demo-model",
+          "tokensIn": 860,
+          "tokensOut": 210,
+          "latencyMs": 3100,
+          "refs": null
+        }
+      ],
+      "10201": [
+        {
+          "id": 102011,
+          "threadId": 10201,
+          "role": "user",
+          "content": "空间压缩之后，为什么遍历方向要反过来？",
+          "createdAt": 1796907900000,
+          "anchorMs": 342000,
+          "model": null,
+          "tokensIn": null,
+          "tokensOut": null,
+          "latencyMs": null,
+          "refs": null
+        },
+        {
+          "id": 102012,
+          "threadId": 10201,
+          "role": "assistant",
+          "content": "## 结论\n压成一维后同一个数组既当上一层又当当前层，正向遍历会读到已经被覆盖的值。\n\n## 判断方法\n看转移式里用到的旧值下标：如果依赖 `j` 和 `j-1`，就**逆序**；依赖 `j` 和 `j+1`，就**正序**。原则是这一轮要读的旧值不能被这一轮写过。",
+          "createdAt": 1796907970000,
+          "anchorMs": 342000,
+          "model": "demo-model",
+          "tokensIn": 720,
+          "tokensOut": 190,
+          "latencyMs": 2600,
+          "refs": null
+        }
+      ]
+    }
+  },
+  "usage": [
+    {
+      "ts": 1796868000000,
+      "courseId": 101,
+      "kind": "kp_gen",
+      "model": "demo-model",
+      "promptTokens": 240,
+      "cachedTokens": 120,
+      "completionTokens": 18,
+      "costCny": 0.0004
+    },
+    {
+      "ts": 1796868900000,
+      "courseId": 102,
+      "kind": "slide_gen",
+      "model": "demo-model",
+      "promptTokens": 277,
+      "cachedTokens": 0,
+      "completionTokens": 27,
+      "costCny": 0.00047
+    },
+    {
+      "ts": 1796869800000,
+      "courseId": 101,
+      "kind": "mindmap_gen",
+      "model": "demo-model",
+      "promptTokens": 314,
+      "cachedTokens": 0,
+      "completionTokens": 36,
+      "costCny": 0.00054
+    },
+    {
+      "ts": 1796870700000,
+      "courseId": 102,
+      "kind": "chat",
+      "model": "demo-model",
+      "promptTokens": 351,
+      "cachedTokens": 120,
+      "completionTokens": 45,
+      "costCny": 0.00061
+    },
+    {
+      "ts": 1796871600000,
+      "courseId": 101,
+      "kind": "kp_gen",
+      "model": "demo-model",
+      "promptTokens": 388,
+      "cachedTokens": 0,
+      "completionTokens": 54,
+      "costCny": 0.00068
+    },
+    {
+      "ts": 1796872500000,
+      "courseId": 102,
+      "kind": "slide_gen",
+      "model": "demo-model",
+      "promptTokens": 425,
+      "cachedTokens": 0,
+      "completionTokens": 18,
+      "costCny": 0.00075
+    },
+    {
+      "ts": 1796873400000,
+      "courseId": 101,
+      "kind": "mindmap_gen",
+      "model": "demo-model",
+      "promptTokens": 462,
+      "cachedTokens": 120,
+      "completionTokens": 27,
+      "costCny": 0.00082
+    },
+    {
+      "ts": 1796874300000,
+      "courseId": 102,
+      "kind": "chat",
+      "model": "demo-model",
+      "promptTokens": 499,
+      "cachedTokens": 0,
+      "completionTokens": 36,
+      "costCny": 0.00089
+    },
+    {
+      "ts": 1796875200000,
+      "courseId": 101,
+      "kind": "kp_gen",
+      "model": "demo-model",
+      "promptTokens": 536,
+      "cachedTokens": 0,
+      "completionTokens": 45,
+      "costCny": 0.00096
+    },
+    {
+      "ts": 1796876100000,
+      "courseId": 102,
+      "kind": "slide_gen",
+      "model": "demo-model",
+      "promptTokens": 573,
+      "cachedTokens": 120,
+      "completionTokens": 54,
+      "costCny": 0.00103
+    },
+    {
+      "ts": 1796877000000,
+      "courseId": 101,
+      "kind": "mindmap_gen",
+      "model": "demo-model",
+      "promptTokens": 610,
+      "cachedTokens": 0,
+      "completionTokens": 18,
+      "costCny": 0.0011
+    },
+    {
+      "ts": 1796877900000,
+      "courseId": 102,
+      "kind": "chat",
+      "model": "demo-model",
+      "promptTokens": 647,
+      "cachedTokens": 0,
+      "completionTokens": 27,
+      "costCny": 0.00117
+    }
+  ],
+  "review": {
+    "plans": [
+      {
+        "id": 1,
+        "courseId": 101,
+        "kind": "memory",
+        "anchorDate": "2026-12-08",
+        "status": "active"
+      }
+    ],
+    "rounds": [
+      {
+        "id": 1,
+        "planId": 1,
+        "courseId": 101,
+        "roundNo": 1,
+        "offsetDays": 1,
+        "dueDate": "2026-12-09",
+        "status": "available",
+        "taskTotal": 0,
+        "taskDone": 0
+      },
+      {
+        "id": 2,
+        "planId": 1,
+        "courseId": 101,
+        "roundNo": 2,
+        "offsetDays": 3,
+        "dueDate": "2026-12-11",
+        "status": "locked",
+        "taskTotal": 0,
+        "taskDone": 0
+      },
+      {
+        "id": 3,
+        "planId": 1,
+        "courseId": 101,
+        "roundNo": 3,
+        "offsetDays": 7,
+        "dueDate": "2026-12-15",
+        "status": "locked",
+        "taskTotal": 0,
+        "taskDone": 0
+      },
+      {
+        "id": 4,
+        "planId": 1,
+        "courseId": 101,
+        "roundNo": 4,
+        "offsetDays": 14,
+        "dueDate": "2026-12-22",
+        "status": "locked",
+        "taskTotal": 0,
+        "taskDone": 0
+      }
+    ],
+    "tasks": [
+      {
+        "id": 1,
+        "roundId": 1,
+        "courseId": 101,
+        "kind": "inference",
+        "label": "线索推理",
+        "dayKey": "2026-12-09",
+        "status": "pending",
+        "required": true
+      },
+      {
+        "id": 2,
+        "roundId": 1,
+        "courseId": 101,
+        "kind": "exercise",
+        "label": "专项练习",
+        "dayKey": "2026-12-09",
+        "status": "pending",
+        "required": true
+      },
+      {
+        "id": 3,
+        "roundId": 1,
+        "courseId": 101,
+        "kind": "feynman",
+        "label": "费曼讲解",
+        "dayKey": "2026-12-09",
+        "status": "pending",
+        "required": true
+      },
+      {
+        "id": 4,
+        "roundId": 1,
+        "courseId": 101,
+        "kind": "mindmap",
+        "label": "思维导图",
+        "dayKey": "2026-12-09",
+        "status": "pending",
+        "required": false
+      },
+      {
+        "id": 5,
+        "roundId": 2,
+        "courseId": 101,
+        "kind": "inference",
+        "label": "线索推理",
+        "dayKey": "2026-12-11",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 6,
+        "roundId": 2,
+        "courseId": 101,
+        "kind": "exercise",
+        "label": "专项练习",
+        "dayKey": "2026-12-11",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 7,
+        "roundId": 2,
+        "courseId": 101,
+        "kind": "feynman",
+        "label": "费曼讲解",
+        "dayKey": "2026-12-11",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 8,
+        "roundId": 2,
+        "courseId": 101,
+        "kind": "mindmap",
+        "label": "思维导图",
+        "dayKey": "2026-12-11",
+        "status": "locked",
+        "required": false
+      },
+      {
+        "id": 9,
+        "roundId": 3,
+        "courseId": 101,
+        "kind": "inference",
+        "label": "线索推理",
+        "dayKey": "2026-12-15",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 10,
+        "roundId": 3,
+        "courseId": 101,
+        "kind": "exercise",
+        "label": "专项练习",
+        "dayKey": "2026-12-15",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 11,
+        "roundId": 3,
+        "courseId": 101,
+        "kind": "feynman",
+        "label": "费曼讲解",
+        "dayKey": "2026-12-15",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 12,
+        "roundId": 3,
+        "courseId": 101,
+        "kind": "mindmap",
+        "label": "思维导图",
+        "dayKey": "2026-12-15",
+        "status": "locked",
+        "required": false
+      },
+      {
+        "id": 13,
+        "roundId": 4,
+        "courseId": 101,
+        "kind": "inference",
+        "label": "线索推理",
+        "dayKey": "2026-12-22",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 14,
+        "roundId": 4,
+        "courseId": 101,
+        "kind": "exercise",
+        "label": "专项练习",
+        "dayKey": "2026-12-22",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 15,
+        "roundId": 4,
+        "courseId": 101,
+        "kind": "feynman",
+        "label": "费曼讲解",
+        "dayKey": "2026-12-22",
+        "status": "locked",
+        "required": true
+      },
+      {
+        "id": 16,
+        "roundId": 4,
+        "courseId": 101,
+        "kind": "mindmap",
+        "label": "思维导图",
+        "dayKey": "2026-12-22",
+        "status": "locked",
+        "required": false
+      }
+    ],
+    "clues": {
+      "1": [
+        {
+          "id": 101001,
+          "seq": 1,
+          "roundIndex": 0,
+          "text": "权重之和为 1，表示把注意力分配给哪些位置。",
+          "isCorrect": true,
+          "chainIndex": 1,
+          "kpId": 1011
+        },
+        {
+          "id": 101002,
+          "seq": 2,
+          "roundIndex": 0,
+          "text": "权重由查询与键的相似度经归一化得到。",
+          "isCorrect": true,
+          "chainIndex": 2,
+          "kpId": 1011
+        },
+        {
+          "id": 101003,
+          "seq": 3,
+          "roundIndex": 0,
+          "text": "注意力的输出维度由输入序列长度决定。",
+          "isCorrect": false,
+          "chainIndex": null,
+          "kpId": 1011
+        }
+      ]
+    },
+    "questions": {
+      "2": [
+        {
+          "id": 102001,
+          "seq": 1,
+          "type": "single",
+          "stem": "下列哪一条最贴近「注意力权重的含义」的核心结论？",
+          "options": [
+            "权重表示当前位置从其他位置取多少信息，是一组归一化后的相关度。",
+            "权重是一个可学习的固定向量，与输入无关。",
+            "权重只用于可视化，不参与实际计算。",
+            "权重之和等于序列长度。"
+          ],
+          "answer": {
+            "value": 0
+          },
+          "explanation": "权重来自查询与键的相似度，经 softmax 归一化，和为 1。",
+          "kpId": 1011
+        },
+        {
+          "id": 102002,
+          "seq": 2,
+          "type": "fill",
+          "stem": "点积注意力里用来缩放的因子是键向量维度的____。",
+          "options": [],
+          "answer": {
+            "keywords": [
+              "平方根",
+              "sqrt"
+            ]
+          },
+          "explanation": "除以维度平方根，把方差拉回常数。",
+          "kpId": 1012
+        }
+      ]
+    },
+    "mindmaps": {
+      "4": {
+        "version": 1,
+        "courseId": 101,
+        "round": 1,
+        "generatedAt": "2026-12-09T23:40:00.000Z",
+        "title": "示例课程 · 注意力机制入门",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "示例课程 · 注意力机制入门",
+            "parent": null,
+            "kind": "root",
+            "weak": false
+          },
+          {
+            "id": "kp-1011",
+            "label": "注意力权重的含义",
+            "parent": "root",
+            "kind": "branch",
+            "weak": false,
+            "order": 0
+          },
+          {
+            "id": "pt-1011-0",
+            "label": "权重由查询与键的相似度归一化得到",
+            "parent": "kp-1011",
+            "kind": "point",
+            "weak": false,
+            "order": 0
+          },
+          {
+            "id": "pt-1011-1",
+            "label": "权重之和为 1",
+            "parent": "kp-1011",
+            "kind": "point",
+            "weak": false,
+            "order": 1
+          },
+          {
+            "id": "kp-1012",
+            "label": "缩放点积注意力",
+            "parent": "root",
+            "kind": "branch",
+            "weak": false,
+            "order": 1
+          },
+          {
+            "id": "pt-1012-0",
+            "label": "除以维度平方根抑制 softmax 饱和",
+            "parent": "kp-1012",
+            "kind": "point",
+            "weak": true,
+            "order": 0
+          },
+          {
+            "id": "kp-1013",
+            "label": "多头注意力的作用",
+            "parent": "root",
+            "kind": "branch",
+            "weak": false,
+            "order": 2
+          },
+          {
+            "id": "pt-1013-0",
+            "label": "各头在不同子空间建模不同关系",
+            "parent": "kp-1013",
+            "kind": "point",
+            "weak": false,
+            "order": 0
+          },
+          {
+            "id": "kp-1014",
+            "label": "位置编码的必要性",
+            "parent": "root",
+            "kind": "branch",
+            "weak": false,
+            "order": 3
+          },
+          {
+            "id": "pt-1014-0",
+            "label": "注意力本身对顺序不敏感",
+            "parent": "kp-1014",
+            "kind": "point",
+            "weak": true,
+            "order": 0
+          }
+        ],
+        "edges": []
+      }
+    },
+    "feynman": {
+      "3": [
+        {
+          "id": 103001,
+          "threadId": 30101,
+          "role": "assistant",
+          "content": "老师，我想确认一下：多头注意力是不是就是把一个大的注意力拆成几个小的并行算？",
+          "createdAt": 1796854200000,
+          "anchorMs": 620000,
+          "model": "demo-model",
+          "tokensIn": null,
+          "tokensOut": null,
+          "latencyMs": null,
+          "refs": null
+        },
+        {
+          "id": 103002,
+          "threadId": 30101,
+          "role": "user",
+          "content": "对，但关键在于每个头有自己的投影，所以它们看的是不同子空间里的关系，不是简单切分。",
+          "createdAt": 1796854280000,
+          "anchorMs": 620000,
+          "model": null,
+          "tokensIn": null,
+          "tokensOut": null,
+          "latencyMs": null,
+          "refs": null
+        }
+      ]
+    },
+    "checkins": [
+      {
+        "day": "2026-12-09",
+        "backfilled": false
+      },
+      {
+        "day": "2026-12-10",
+        "backfilled": false
+      }
+    ]
+  }
+}

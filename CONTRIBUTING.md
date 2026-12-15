@@ -4,9 +4,10 @@
 
 ## 环境
 
-- Node ≥ 20，Windows 10 1809+ / 11 x64（桌面端只支持 Windows）
+- Node ≥ 22.5，Windows 10 1809+ / 11 x64（桌面端只支持 Windows）
 - `npm install` 后：`npm run dev:core` 起本机服务，`npm run dev:desktop` 起桌面端
-- `npm run test:core` 跑 core 单元测试；`npm run package:win` 出安装包
+- `npm run test:core` 跑 core 单元测试；`npm run build:web` 打包 Web 工作台；`npm run typecheck` 做类型检查；`npm run package:win` 出安装包
+- 推 PR 前请本地跑通 `test:core` + `build:web` + `typecheck`，CI 会跑同样三步
 
 ## 改代码前
 

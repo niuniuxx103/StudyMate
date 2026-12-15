@@ -1,8 +1,10 @@
 /**
- * 真实样本的类型与加载入口。
+ * 演示样本的类型与加载入口。
  *
- * 数据来自 apps/web/tools/export-sample.mjs 对桌面端 cc.db 的只读导出：
- * 课程库、系列、知识点、字幕片段、对话、用量、复习计划/轮次/任务/线索/导图/题目。
+ * 仓库内置的 sample.demo.json 是一份完全虚构的合成数据（2 门示例课程、
+ * 8 条知识点、16 条字幕、2 段对话、12 条用量、4 轮复习），不含任何真实
+ * 学习记录。需要接真实数据时，用 apps/web/tools/export-sample.mjs 对本地
+ * cc.db 做只读导出，生成的 sample.json 只放在本地（已被 .gitignore 忽略）。
  * JSON 单独成 chunk，首屏壳层不被它阻塞。
  */
 
@@ -166,7 +168,7 @@ export interface SampleData {
   };
 }
 
-import sampleJson from '../data/sample.json';
+import sampleJson from '../data/sample.demo.json';
 
 export const sampleReady: Promise<SampleData> = Promise.resolve(sampleJson as unknown as SampleData);
 

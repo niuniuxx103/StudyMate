@@ -21,9 +21,23 @@ for (const name of fs.readdirSync(dist)) {
   fs.rmSync(path.join(dist, name), { recursive: true, force: true });
 }
 
-for (const name of fs.readdirSync(site)) {
-  if (name === 'README.md') continue;
-  fs.cpSync(path.join(site, name), path.join(dist, name), { recursive: true });
+/** 逐项复制：Windows 上 fs.cpSync 会直接异常退出（0xC0000409），改用 readdir + copyFileSync。 */
+const copyInto = (from, to) => {
+  fs.mkdirSync(to, { recursive: true });
+  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, entry.name);
+    const dest = path.join(to, entry.name);
+    if (entry.isDirectory()) copyInto(src, dest);
+    else if (entry.isFile()) fs.copyFileSync(src, dest);
+  }
+};
+
+for (const entry of fs.readdirSync(site, { withFileTypes: true })) {
+  if (entry.name === 'README.md') continue;
+  const src = path.join(site, entry.name);
+  const dest = path.join(dist, entry.name);
+  if (entry.isDirectory()) copyInto(src, dest);
+  else if (entry.isFile()) fs.copyFileSync(src, dest);
 }
 
 const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {

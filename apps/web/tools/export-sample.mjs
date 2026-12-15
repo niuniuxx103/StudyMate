@@ -1,12 +1,17 @@
 /**
- * 从桌面端本机 SQLite（cc.db）导出 Web 版需要的真实样本。
+ * 从桌面端本机 SQLite（cc.db）导出 Web 版需要的本地样本。
  *
  * 只读：Open 时 readOnly，不写回任何桌面端数据。
- * 用法：node apps/web/tools/export-sample.mjs <cc.db 路径> <输出 json 路径>
+ * 用法：node apps/web/tools/export-sample.mjs <cc.db 路径> [输出 json 路径]
  * 说明：WAL 数据库需要可写的 -shm，若源库在只读目录下，先复制 cc.db 到可写目录再运行。
+ *
+ * 导出物只留在本地（sample.json 已被 .gitignore 忽略），仓库里内置的是
+ * 完全虚构的 sample.demo.json。导出时会把家目录替换成占位符，避免把
+ * 用户名带进任何后续要分享的文件。
  */
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const dbPath = process.argv[2];
@@ -16,6 +21,23 @@ if (!dbPath || !fs.existsSync(dbPath)) {
   process.exit(1);
 }
 
+const HOME = os.homedir();
+/** 课程目录根：默认放在家目录下的 CourseCompanion，可用 CC_COURSES_ROOT 覆盖。 */
+const COURSES_ROOT = process.env.CC_COURSES_ROOT || path.join(HOME, 'Documents', 'CourseCompanion', 'courses');
+/** 路径脱敏：把家目录及其下的产品目录替换成占位符。 */
+const maskPath = (value) => {
+  let out = String(value ?? '');
+  out = out.split(path.join(HOME, 'Documents', 'CourseCompanion')).join('<userData>');
+  out = out.split(path.join(HOME, 'AppData', 'Roaming', 'CourseCompanion')).join('<userData>');
+  out = out.split(HOME).join('<user>');
+  return out;
+};
+const envIds = (name) =>
+  String(process.env[name] || '')
+    .split(',')
+    .map((item) => Number(item.trim()))
+    .filter((item) => Number.isFinite(item) && item > 0);
+
 const db = new DatabaseSync(dbPath, { readOnly: true });
 const all = (sql, ...params) => db.prepare(sql).all(...params);
 const one = (sql, ...params) => db.prepare(sql).get(...params);
@@ -24,8 +46,9 @@ const one = (sql, ...params) => db.prepare(sql).get(...params);
 const now = new Date();
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-const REVIEW_COURSES = [19, 38, 45];
-const LIBRARY_ONLY = [48];
+/** 要导出的课程 id：默认取最近打开的两门，可用 CC_REVIEW_IDS / CC_LIBRARY_IDS 覆盖。 */
+const REVIEW_COURSES = envIds('CC_REVIEW_IDS');
+const LIBRARY_ONLY = envIds('CC_LIBRARY_IDS');
 const ACTIVE_KPS = `(SELECT count(*) FROM knowledge_point k WHERE k.course_id=c.id AND k.state='active')`;
 
 const text = (value, max = 400) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -55,6 +78,9 @@ const courseRows = all(
   if (!title || title === 'undefined') return false;
   return !/^(E2E\s|QA\s*验证课|哔哩哔哩\s*-\s*内存压测)/i.test(title);
 });
+
+if (!REVIEW_COURSES.length && courseRows[0]) REVIEW_COURSES.push(Number(courseRows[0].id));
+if (!LIBRARY_ONLY.length && courseRows[1]) LIBRARY_ONLY.push(Number(courseRows[1].id));
 
 const seriesRows = all('SELECT * FROM series ORDER BY sort_order ASC, id ASC');
 
@@ -115,7 +141,7 @@ for (const row of all(
   const item = {
     exists: true,
     stale: false,
-    path: row.path,
+    path: maskPath(row.path),
     generatedAt: Number(row.generated_at) * 1000
   };
   if (row.kind === 'slides_pdf') artifacts[id].deck = item;
@@ -131,7 +157,7 @@ for (const id of Object.keys(artifacts)) {
 }
 
 /* ---------- 课程目录（资料页目录聚合） ---------- */
-const coursesRoot = 'C:\\Users\\hp\\Documents\\CourseCompanion\\courses';
+const coursesRoot = COURSES_ROOT;
 const dirs = [];
 if (fs.existsSync(coursesRoot)) {
   for (const name of fs.readdirSync(coursesRoot)) {

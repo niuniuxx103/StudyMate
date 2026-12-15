@@ -61,6 +61,19 @@ apps/web/screenshots/
 demo/
 **/_debug/
 
+# 已清理出仓库的本地内容：内部归档、真实课程样本、视频管线与 TTS 模型
+docs/_archive/
+apps/web/src/data/sample.json
+apps/web/src/data/sample.local.json
+tools/tts/models/
+tools/video-pipeline/**/out/
+
+# 录制素材（体积大，只留在本地）
+*.mp4
+*.mkv
+*.mov
+*.wav
+
 # 编辑器 / 系统
 .vscode/*
 .idea/
@@ -72,3 +85,15 @@ desktop.ini
 .trae/
 .trae-html-share-packages/
 .cursor/
+
+# 本地环境、过程产物与录制工程（不进仓库）
+.workbuddy/
+_qc/
+tools/tts/venv/
+tools/tts/out/
+tools/tts/__pycache__/
+tools/tts/*.log
+tools/video-pipeline.zip
+tools/video-pipeline/**/__pycache__/
+*.miora
+同砚-*_assets/

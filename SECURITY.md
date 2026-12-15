@@ -13,7 +13,7 @@
 
 ## 报告安全问题
 
-如果你发现以下类型的问题，请不要开公开 Issue，用 GitHub 的 [私密漏洞报告](../../security/advisories/new)（Security → Advisories → Report a vulnerability），或直接发邮件给仓库主理人：
+如果你发现以下类型的问题，请不要开公开 Issue，用 GitHub 的 [私密漏洞报告](https://github.com/niuniuxx103/StudyMate/security/advisories/new)（Security → Advisories → Report a vulnerability），或直接发邮件给仓库主理人：
 
 - 本机 core 服务的鉴权绕过（回环 WS 的 token / 配对码 / Origin 校验）
 - 扩展与 core 之间的越权调用（`DESKTOP_ONLY` 白名单外的能力）

@@ -1,3 +1,4 @@
+import { clampMs, formatTimecode, normalizeMs } from '@cc/shared/time';
 import type { Snapshot } from '../env';
 
 export type P1 = Snapshot['p1'];
@@ -74,24 +75,17 @@ export function displayAnswer(text: string, timeReliable?: boolean) {
   return timeReliable === false ? stripVideoClocks(text) : text;
 }
 
+/** 毫秒 → 时间码；非法值显示「—」，超过 1 小时补小时位（与共享规则一致） */
 export function formatMs(ms?: number | null) {
-  if (ms === null || ms === undefined || Number.isNaN(ms)) return '—';
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  if (ms === undefined || ms === null) return '—';
+  return formatTimecode(ms);
 }
 
+/** 秒 → 时间码；非正数按 00:00 处理，超过 1 小时补小时位 */
 export function formatClock(seconds?: number | null) {
-  if (seconds === null || seconds === undefined || seconds <= 0) return '00:00';
-  const total = Math.floor(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  const value = normalizeMs(seconds);
+  if (value === null || value <= 0) return '00:00';
+  return formatTimecode(value * 1000);
 }
 
 export function percent(value?: number | null, digits = 0) {
@@ -200,6 +194,25 @@ export function courseZone(p1: P1, page: PageSnapshot | null) {
 
 export function durationOf(p1: P1, page: PageSnapshot | null) {
   return p1?.course && !page?.duration ? null : page?.duration || null;
+}
+
+/** 页面时长（秒）→ 毫秒；未知时为 null，供时间点钳制使用 */
+export function pageDurationMs(page: PageSnapshot | null) {
+  const seconds = normalizeMs(page?.duration);
+  return seconds !== null && seconds > 0 ? seconds * 1000 : null;
+}
+
+/** 视频总时长：优先页面实时时长，其次字幕统计里的课程时长 */
+export function videoDurationMs(page: PageSnapshot | null, p2?: P2) {
+  const fromPage = pageDurationMs(page);
+  if (fromPage) return fromPage;
+  const fromSubtitle = normalizeMs(p2?.subtitle?.durationMs);
+  return fromSubtitle !== null && fromSubtitle > 0 ? fromSubtitle : null;
+}
+
+/** 展示用时间码：先按视频时长钳制，越界不再显示成几分钟 */
+export function formatMsClamped(ms: number | null | undefined, durationMs?: number | null) {
+  return formatTimecode(clampMs(ms, durationMs));
 }
 
 export function progressRatio(p1: P1, page: PageSnapshot | null) {

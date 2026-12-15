@@ -493,3 +493,110 @@ body:not(:has(.shell.basic-skin)) .web-home-link:hover {
     display: none;
   }
 }
+
+/**
+ * 手机宽度（390px 等）：桌面端 176px 的左侧导航会把主区挤到 214px，
+ * 这里改成「主区在上、导航变成底部横条」的单列布局，主区拿到整行宽度。
+ * 只作用于浏览器版：Electron 窗口有最小尺寸，不会走到这个断点。
+ */
+@media (max-width: 720px) {
+  .shell,
+  .shell.nav-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .shell .sidenav,
+  .shell.basic-skin .sidenav {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-right: none;
+    border-top: 1px solid rgba(186, 224, 207, 0.38);
+    box-shadow: 0 -12px 28px -26px rgba(15, 60, 40, 0.4);
+    overflow: visible;
+  }
+
+  .shell.basic-skin .sidenav {
+    border-top-color: var(--cc-line);
+    box-shadow: 0 -12px 28px -26px rgba(0, 0, 0, 0.7);
+  }
+
+  .shell .sidenav .brand,
+  .shell .sidenav .nav-caption,
+  .shell .sidenav .sidenav-foot,
+  .shell .sidenav .nav-collapse {
+    display: none;
+  }
+
+  .shell .sidenav nav {
+    flex: 1 1 auto;
+    flex-direction: row;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .shell .sidenav .nav-item {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 2px;
+    font-size: 12px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .shell .sidenav .nav-dot {
+    display: none;
+  }
+
+  .shell .main {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+  }
+
+  .shell .nav-handle,
+  .shell .nav-float {
+    display: none;
+  }
+
+  .shell .content {
+    padding: 16px 12px;
+  }
+
+  .shell .page-head {
+    flex-wrap: wrap;
+  }
+
+  .shell .page-head-actions {
+    flex-wrap: wrap;
+  }
+
+  .shell .achievement-kp {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .shell .achievement-kp-time {
+    min-width: 38px;
+  }
+
+  .shell .achievement-kp-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .momo-dock {
+    right: 8px;
+    bottom: 104px;
+    transform: scale(0.62);
+  }
+
+  .web-home-link {
+    display: none;
+  }
+}

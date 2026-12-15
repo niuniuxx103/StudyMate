@@ -9,6 +9,10 @@
     ".": {
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
+    },
+    "./time": {
+      "types": "./src/time.d.ts",
+      "default": "./src/time.js"
     }
   }
 }

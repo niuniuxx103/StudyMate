@@ -3,235 +3,209 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>StudyMate 宣传片 · 风格说明</title>
+<title>同砚 StudyMate · 风格说明 v3</title>
 <style>
   :root{
-    --ink:#050b09; --ink2:#08130f; --mint:#7be3b4; --mint2:#48c295;
-    --paper:#f2e6d2; --cyan:#63d2e8; --warn:#e8765f;
+    --ink:#050b09; --mint:#7be3b4; --mint2:#48c295; --paper:#f2e6d2; --cyan:#63d2e8; --warn:#e8765f;
     --text:#e7f1ea; --muted:#93a89e; --line:rgba(234,243,238,.14);
     --sans:"Nimbus Sans","Noto Sans CJK SC",system-ui,sans-serif;
     --mono:"Noto Sans Mono CJK SC","DejaVu Sans Mono",monospace;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);line-height:1.7;
-    -webkit-font-smoothing:antialiased}
+  body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);line-height:1.7;-webkit-font-smoothing:antialiased}
   .wrap{max-width:1180px;margin:0 auto;padding:72px 40px 120px}
   header{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:22px}
   .brand{display:flex;align-items:center;gap:14px}
   .mark{width:9px;height:9px;background:var(--mint)}
   .brand b{font-size:13px;letter-spacing:.32em}
   header .meta{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.1em;text-align:right}
-  h1{font-size:60px;line-height:1.1;letter-spacing:-.035em;margin:56px 0 18px;font-weight:700}
+  h1{font-size:58px;line-height:1.12;letter-spacing:-.035em;margin:52px 0 18px;font-weight:700}
   h1 em{font-style:normal;color:var(--mint)}
-  .lede{font-size:20px;color:#b9cdc3;max-width:820px;margin:0 0 8px}
-  h2{font-size:13px;letter-spacing:.3em;color:var(--mint);font-weight:700;margin:76px 0 10px;
-    display:flex;align-items:center;gap:16px}
+  .lede{font-size:20px;color:#b9cdc3;max-width:860px;margin:0}
+  h2{font-size:13px;letter-spacing:.3em;color:var(--mint);font-weight:700;margin:72px 0 10px;display:flex;align-items:center;gap:16px}
   h2::after{content:"";flex:1;height:1px;background:var(--line)}
-  h3{font-size:24px;letter-spacing:-.01em;margin:38px 0 8px}
+  h3{font-size:23px;letter-spacing:-.01em;margin:34px 0 8px}
   p{font-size:16px;color:#c8d8cf;margin:10px 0}
   .dim{color:var(--muted)}
   ul{padding-left:20px;margin:10px 0}
   li{font-size:16px;color:#c8d8cf;margin:6px 0}
   code{font-family:var(--mono);font-size:13px;background:rgba(123,227,180,.1);color:#c8f0da;padding:2px 6px;border-radius:3px}
-  .grid{display:grid;gap:18px}
-  .g2{grid-template-columns:1fr 1fr}
-  .g3{grid-template-columns:repeat(3,1fr)}
-  .card{border:1px solid var(--line);border-radius:8px;padding:22px 24px;background:linear-gradient(160deg,rgba(12,30,24,.55),rgba(6,14,11,.4))}
-  .card .n{font-family:var(--mono);font-size:11px;color:rgba(123,227,180,.75);letter-spacing:.2em}
-  .card h4{margin:8px 0 6px;font-size:19px}
-  .card p{margin:0;font-size:14.5px;color:#a9bdb3}
-  .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:22px 0 6px}
-  .sw{border-radius:6px;height:96px;position:relative;border:1px solid rgba(255,255,255,.08);overflow:hidden}
-  .sw span{position:absolute;left:10px;bottom:8px;font-size:11px;font-family:var(--mono);letter-spacing:.06em}
-  .sw b{position:absolute;left:10px;top:8px;font-size:11px;font-weight:400;letter-spacing:.08em;opacity:.75}
   table{width:100%;border-collapse:collapse;margin:18px 0;font-size:14px}
-  th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th,td{text-align:left;padding:10px 10px;border-bottom:1px solid var(--line);vertical-align:top}
   th{font-size:11px;letter-spacing:.22em;color:rgba(234,243,238,.55);font-weight:700}
   td.t{font-family:var(--mono);color:var(--mint);white-space:nowrap;font-size:13px}
   td.ev{color:#9fb3a9;font-family:var(--mono);font-size:12px}
-  .shot{display:grid;grid-template-columns:1.25fr 1fr;gap:26px;align-items:center;margin:26px 0}
-  .shot img{width:100%;border-radius:8px;border:1px solid rgba(255,255,255,.1);display:block}
-  .shot .cap{font-size:13.5px;color:var(--muted)}
-  .shot .cap b{display:block;color:var(--text);font-size:17px;margin-bottom:6px;letter-spacing:-.01em}
+  .grid{display:grid;gap:18px}
+  .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .card{border:1px solid var(--line);border-radius:8px;padding:20px 22px;background:linear-gradient(160deg,rgba(12,30,24,.55),rgba(6,14,11,.4))}
+  .card .n{font-family:var(--mono);font-size:11px;color:rgba(123,227,180,.75);letter-spacing:.2em}
+  .card h4{margin:8px 0 6px;font-size:18px}
+  .card p{margin:0;font-size:14px;color:#a9bdb3}
   .note{border-left:2px solid var(--mint);padding:4px 0 4px 16px;color:#b9cdc3;font-size:15px;margin:18px 0}
   .warn{border-left-color:var(--warn)}
-  footer{margin-top:80px;border-top:1px solid var(--line);padding-top:22px;font-family:var(--mono);
-    font-size:12px;color:rgba(234,243,238,.4);letter-spacing:.06em;display:flex;justify-content:space-between}
-  @media (max-width:900px){.g2,.g3,.shot{grid-template-columns:1fr}h1{font-size:38px}.wrap{padding:40px 22px 80px}}
+  .sw{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:18px 0}
+  .sw div{border-radius:6px;height:80px;position:relative;border:1px solid rgba(255,255,255,.08);font-size:11px;font-family:var(--mono)}
+  .sw span{position:absolute;left:9px;bottom:7px}
+  .shot{display:grid;grid-template-columns:1.3fr 1fr;gap:24px;align-items:center;margin:24px 0}
+  .shot img{width:100%;border-radius:8px;border:1px solid rgba(255,255,255,.1);display:block}
+  .shot .cap{font-size:13.5px;color:var(--muted)}
+  .shot .cap b{display:block;color:var(--text);font-size:17px;margin-bottom:6px}
+  footer{margin-top:80px;border-top:1px solid var(--line);padding-top:22px;font-family:var(--mono);font-size:12px;color:rgba(234,243,238,.4);letter-spacing:.06em;display:flex;justify-content:space-between}
+  @media (max-width:900px){.g2,.g3,.shot{grid-template-columns:1fr}h1{font-size:36px}.wrap{padding:40px 20px 80px}}
 </style>
 </head>
 <body>
 <div class="wrap">
 
 <header>
-  <div class="brand"><div class="mark"></div><b>STUDYMATE</b></div>
-  <div class="meta">风格说明 · 重做版<br>1080p / 主版 3:20 · 短版 1:19</div>
+  <div class="brand"><div class="mark"></div><b>同砚 STUDYMATE</b></div>
+  <div class="meta">风格说明 · v3<br>主版 3:40 / 短版 1:16 · 1080p</div>
 </header>
 
 <h1>把课，<em>变成自己的</em>。</h1>
-<p class="lede">这一版不是把 39 段录屏接起来，而是先建一套只属于 StudyMate 的动态视觉系统，再让录屏以“证据”的身份进画。所有图形、转场、字符、粒子、配乐都由代码生成，没有套用任何模板。</p>
+<p class="lede">v3 在 v2 的视觉系统上做了三件事：补一段「为什么做」的引子、把六个创新点排进叙事、把动效推到 WebGL 体积光 + 逐字高亮。录屏仍然只是证据层，解释永远由动效完成。</p>
 
-<h2>01 · 从两张竞品图里提出来的东西</h2>
-<p>参考图给的不是“风格”，是七条可复用的手法。我们留下结构化程度高的几条，丢掉会显得像模板的部分。</p>
+<h2>01 · 叙事结构</h2>
+<p>主轴是三个最抓人的点，六条创新点分挂在其后，不平均用力。</p>
 <table>
-  <thead><tr><th style="width:26%">手法</th><th style="width:37%">他们怎么用</th><th>我们怎么改</th></tr></thead>
+  <thead><tr><th style="width:12%">时间</th><th style="width:20%">章节</th><th style="width:34%">这一章在说什么</th><th>对应创新点</th></tr></thead>
   <tbody>
-    <tr><td>近黑底 + 单向柔光</td><td>纯黑背景，左上角一束暖光，主体像被一束灯照亮</td><td>底色换成偏墨绿的 <code>#050B09</code>，光晕改成薄荷绿，和产品 UI 同源；避免“黑金发布会”感</td></tr>
-    <tr><td>超大中文标题 + 关键词换色</td><td>字号占到屏宽 60%，两行断句，关键词用琥珀色</td><td>沿用字号层级（118 / 92 / 74px），强调色只给薄荷绿；等宽体专门用来放时间码</td></tr>
-    <tr><td>顶部微型栏目条</td><td>小方块 + 栏目名 + 细线，像杂志页眉</td><td>做成常驻 HUD：品牌条 / 章节号 <code>03 / 08</code> / 底部时间码 <code>T+</code>，全片不消失，形成“系统感”</td></tr>
-    <tr><td>伪 3D 卡片阵列</td><td>卡片扇形排开，长投影 + 椭圆地台光</td><td>只保留“倾斜 + 长投影”，地台光改成细边高光；录屏窗口统一 <code>rotateY(-13deg)</code>，成为固定机位</td></tr>
-    <tr><td>实拍作为证据出现</td><td>手机截图倾斜摆放，配黑色圆角标注条</td><td>升级为“两层表达”：先动画解释，再把真实界面以同一机位推入，并加 <code>pill</code> 标注来源</td></tr>
-    <tr><td>单一强调色 + 一个数据色</td><td>琥珀为主，蓝色只给数据条</td><td>薄荷绿为主（品牌），冷青 <code>#63D2E8</code> 只给“时间/播放头”，暖纸 <code>#F2E6D2</code> 只给成果物</td></tr>
-    <tr><td>静止 0.8 秒再推进</td><td>版式先立住，再切下一屏</td><td>固化成节奏表：每章先给 0.55–0.6s 静止建立，再用 <code>expo.out</code> 推进</td></tr>
+    <tr><td class="t">00:00</td><td>引子 · 为什么做</td><td>网课资源越来越多，却没有系统化流程；UP 主不分享课件时，想复现只能重看。初衷是记时间点、截那一页、随时问一句。</td><td>—</td></tr>
+    <tr><td class="t">00:22</td><td>01 定位</td><td>同砚是一个 Windows 桌面伴学工具，三个主轴各一句。</td><td>—</td></tr>
+    <tr><td class="t">00:36</td><td>02 点一 · 点回那一秒</td><td>答案带 <code>[kp:302] [20:11]</code>，点一下跳回原片；没命中就拒答。</td><td>创新点 4</td></tr>
+    <tr><td class="t">01:06</td><td>03 点二 · 整页原图变 PPT</td><td>一页一张图，不 OCR 不重排；四道过滤后才组卷。</td><td>创新点 3</td></tr>
+    <tr><td class="t">01:32</td><td>04 点三 · 四轮复习</td><td>D+1/3/7/15 串行，当天全做完才算打卡，费曼最多 3 问。</td><td>创新点 5</td></tr>
+    <tr><td class="t">01:56</td><td>05 支撑一 · 读窗口不录屏</td><td>选窗 → 满屏判定 → 质量门 + dHash → 只在该采时采。</td><td>创新点 1</td></tr>
+    <tr><td class="t">02:18</td><td>06 支撑二 · 字幕优先</td><td>三级降级：字幕轨 / 官方接口 15 s 宽限 / 离线 SenseVoice。</td><td>创新点 2</td></tr>
+    <tr><td class="t">02:36</td><td>07 支撑三 · 桌宠是状态出口</td><td>悬浮层与三个 Windows 层级坑的解法。</td><td>创新点 6</td></tr>
+    <tr><td class="t">02:58</td><td>08 支撑四 · 工程底座</td><td>三条分层纪律、86 个 RPC、单一写入者。</td><td>架构 3.2</td></tr>
+    <tr><td class="t">03:14</td><td>09 边界</td><td>五条「不做什么」，红字写清不报准确率。</td><td>4.3 红线</td></tr>
+    <tr><td class="t">03:28</td><td>10 收尾</td><td>同砚 wordmark + 「把听懂这件事，变短。」</td><td>—</td></tr>
   </tbody>
 </table>
-<div class="note">没有照抄的部分：金色/琥珀的奢华感、模板化的“发光圆环 + 全屏粒子”、卡片的统一圆角阴影堆叠。这些是最容易一眼看出是模板的东西。</div>
+<div class="note">短版 1:16 不是压缩版，是重剪：留引子、三个点、采集与字幕的支撑、桌宠、边界，删掉工程底座与定位的展开，节奏按 1.35–1.6 倍重排。</div>
 
-<h2>02 · 色彩：两套材质，一条纪律</h2>
-<p>全片只有两种材质语言，切换时一定用转场提示，观众不会混淆“这是机器在处理”还是“这是交给我的成果”。</p>
-<div class="swatches">
-  <div class="sw" style="background:#050b09"><b>INK</b><span>#050B09 底</span></div>
-  <div class="sw" style="background:#0c1a15"><b>INK 2</b><span>#0C1A15 面板</span></div>
-  <div class="sw" style="background:#7be3b4"><b>MINT</b><span style="color:#052018">#7BE3B4 品牌/强调</span></div>
-  <div class="sw" style="background:#63d2e8"><b>CYAN</b><span style="color:#04222a">#63D2E8 时间</span></div>
-  <div class="sw" style="background:#f2e6d2"><b>PAPER</b><span style="color:#2a2118">#F2E6D2 成果</span></div>
-  <div class="sw" style="background:#e8765f"><b>WARN</b><span style="color:#2a0f0a">#E8765F 边界</span></div>
-</div>
-<div class="grid g2" style="margin-top:20px">
-  <div class="card"><div class="n">COLD</div><h4>冷：机器在这一侧</h4><p>墨绿黑底 + 薄荷绿线条，用于界面、数据、时间轴、粒子。所有录屏都在这一侧，统一压暗、去饱和，避免白底截图破坏暗场。</p></div>
-  <div class="card"><div class="n">WARM</div><h4>暖：成果在这一侧</h4><p>米纸色卡片 + 墨色字，用于 PPTX / Word / 笔记。纸面保留真实像素图，不做重绘 —— 这正是“图片保真”的视觉证据。</p></div>
-</div>
-
-<h2>03 · 字体：三个角色，各管一件事</h2>
-<div class="grid g3">
-  <div class="card"><div class="n">DISPLAY</div><h4>Noto Sans CJK SC Bold</h4><p>118 / 92 / 74px，字距 <code>-0.035em</code>。只出现在章节标题，字数控制在 12 字内，保证一行不折。</p></div>
-  <div class="card"><div class="n">MONO</div><h4>Noto Sans Mono CJK SC</h4><p>时间码 <code>05:38</code>、章节号 <code>03 / 08</code>、HUD 计时 <code>T+ 01:24:00</code>。等宽 = 可靠，也把“时间锚点”这个卖点做成视觉符号。</p></div>
-  <div class="card"><div class="n">LABEL</div><h4>Nimbus Sans（拉丁）</h4><p>11–13px、字距 <code>0.3em</code> 的小标签：<code>CAPTURE PIPELINE</code>、<code>SPACED REVIEW</code>。用来压住中文标题的气口。</p></div>
-</div>
-
-<h2>04 · 动效系统</h2>
-<p>所有运动只有四条曲线，全片不出现别的缓动。节奏按 120 BPM 的 8 拍（4 秒）切分，章节切换落在拍点上。</p>
-<table>
-  <thead><tr><th style="width:22%">用途</th><th style="width:30%">曲线</th><th>说明</th></tr></thead>
-  <tbody>
-    <tr><td>主入场</td><td><code>expo.out</code> · 0.9–1.2s</td><td>标题逐行遮罩上浮（<code>yPercent 118 → 0</code>），位移 40–60px，速度前快后停</td></tr>
-    <tr><td>章节转场</td><td><code>power4.inOut</code> · 0.9–1.1s</td><td>斜切双板扫过 + 一条 1px 光边；比交叉溶解更有“换景”的重量</td></tr>
-    <tr><td>弹出/强调</td><td><code>back.out(1.45)</code></td><td>节点、锚点、标注条出现，回弹幅度小，避免卡通感</td></tr>
-    <tr><td>常驻呼吸</td><td><code>sine.inOut</code></td><td>光晕、卡片缓慢漂移，让静止画面不“死”</td></tr>
-  </tbody>
-</table>
-<h3>八个可复用组件</h3>
-<div class="grid g3">
-  <div class="card"><div class="n">01</div><h4>章节卡</h4><p>描边章节号 + 中文栏目 + 英文小标 + 一条会伸长的细线</p></div>
-  <div class="card"><div class="n">02</div><h4>证据框</h4><p>3D 倾斜 + 三层投影 + 内高光 + 扫描线 + 圆角标注条</p></div>
-  <div class="card"><div class="n">03</div><h4>动态标题</h4><p>逐行遮罩上浮，关键词单独换色，支持 <code>05:38</code> 嵌入</p></div>
-  <div class="card"><div class="n">04</div><h4>节点管线</h4><p>四个圆节点 + 细轨 + 沿轨道流动的光点，用于采集链路</p></div>
-  <div class="card"><div class="n">05</div><h4>时间轴尺</h4><p>等宽刻度 + 三个锚点 + 冷青播放头，全片的“可回溯”符号</p></div>
-  <div class="card"><div class="n">06</div><h4>纸卡</h4><p>米纸渐变 + 顶部薄荷小角 + 页码 + 真实内容排版</p></div>
-  <div class="card"><div class="n">07</div><h4>粒子层</h4><p>Canvas 参数化微尘 + 汇聚，全部由时间推导，不依赖随机时序</p></div>
-  <div class="card"><div class="n">08</div><h4>转场</h4><p>斜切板（换景）与光扫（冷暖材质切换）两种，按语义分工</p></div>
-</div>
-<div class="note">为什么不用交叉溶解：溶解会让两屏同时半透明，正好制造“拼接感”。这一版每处切换都有方向（斜切）或材质（光扫），观众感觉到的是“翻页”，不是“接片”。</div>
-
-<h2>05 · 声音设计</h2>
-<p>没有用任何素材库音频，全部由 Python 程序化合成（48kHz / 立体声），因此可以精确对齐章节时间点，也不存在版权问题。</p>
-<table>
-  <thead><tr><th style="width:24%">层</th><th>做法</th></tr></thead>
-  <tbody>
-    <tr><td>和声垫</td><td>D 小调为底（Dm → B♭ → F → Gm → A → C），每个和弦 4–5 个正弦泛音 + 轻微失谐 + 0.07Hz 振幅呼吸</td></tr>
-    <tr><td>低频脉冲</td><td>96 BPM 的 62→40Hz 下滑正弦，只在“采集 / 交付 / 亮点”三段落，音量克制</td></tr>
-    <tr><td>章节推力</td><td>每次转场前 1.8s 反向吸气（差分噪声 + 上行正弦），落点一记软冲击</td></tr>
-    <tr><td>UI 轻击</td><td>3.5ms 宽带噪声 + 2.4kHz 正弦，用于文字入场、节点出现、时间码</td></tr>
-    <tr><td>纸与光</td><td>纸卡出现用短促噪声包络；两处冷暖切换用 0.75s 光扫</td></tr>
-    <tr><td>整体</td><td>稀疏抽头混响 → 3.2:1 压缩 → 响度归一到 <code>-16 LUFS</code>，真峰值 <code>-1.5 dBTP</code></td></tr>
-  </tbody>
-</table>
-
-<h2>06 · 技术实现</h2>
+<h2>02 · 这一轮的视觉升级</h2>
 <div class="grid g2">
-  <div class="card"><div class="n">PIPELINE</div><h4>GSAP 时间轴 + 确定性逐帧</h4>
-    <p>整片是<strong>一条</strong> GSAP 时间轴。页面暴露 <code>window.__seek(t)</code>，渲染器用 headless Chrome 逐帧跳转并截图，再交给 ffmpeg 编码。没有 <code>requestAnimationFrame</code> 的时序依赖，所以第 37 帧永远和第 37 帧一样。</p></div>
-  <div class="card"><div class="n">EVIDENCE</div><h4>录屏先转成帧序列</h4>
-    <p>39 段素材里挑 19 段可用片段，按 30fps 抽成 JPEG 序列（1280 宽），页面按时间索引取帧。好处是可以在 DOM 里对“视频”做 CSS 3D、遮罩、调色，而不会掉帧。</p></div>
+  <div class="card"><div class="n">GL / 01</div><h4>真 WebGL 体积光</h4>
+    <p>不是 CSS 渐变。一张全屏四边面 + 片元着色器算三束角度光柱、三层 fbm 雾、光源辉光、四个远处光斑和一条横向拉丝。全部由 <code>u_t</code> 推导，任意时刻 seek 结果一致；在 640×360 上渲染再拉伸到 1080p，把软件 GL 的开销压到可接受。</p></div>
+  <div class="card"><div class="n">DOF / 02</div><h4>分层景深</h4>
+    <p>前景（粒子、桌宠）锐、中景（卡片、文字）锐、背景（底图、体积光）虚。真正的镜头景深要 GPU 后期，本版用「背景层虚化 + 暗角 + 雾」模拟，观感成立但物理上不严格。</p></div>
+  <div class="card"><div class="n">SPEC / 03</div><h4>材质反射</h4>
+    <p>每张证据卡多一层 <code>.spec</code>：118° 的冷绿高光带 + <code>screen</code> 混合，随卡片 rotateY 一起动，模拟玻璃盖板的反射；纸卡则走漫反射（无高光），两种材质一眼可分。</p></div>
+  <div class="card"><div class="n">TYPE / 04</div><h4>逐字高亮</h4>
+    <p>关键句拆成单字 span，按 <code>stagger 0.02–0.05 s</code> 逐字点亮（透明度 0.08 → 1，位移 10 → 0），关键词用薄荷色。引子、点一、点三各用一次，不滥用。</p></div>
+  <div class="card"><div class="n">3D / 05</div><h4>固定机位</h4>
+    <p>所有录屏窗口统一 <code>perspective 1400–1700</code>、<code>rotateY −3°~−18°</code>、长投影 + 内高光，形成「同一台摄影机拍的」错觉。</p></div>
+  <div class="card"><div class="n">PET / 06</div><h4>桌宠留了接口</h4>
+    <p><code>PET_MODE = 'procedural' | 'sprite'</code>。用户做好骨骼动画后，把帧序列丢进 <code>assets/pet/0001.png…</code> 并切到 <code>sprite</code>，<code>pet()</code> 的调用点与时间轴不用改。</p></div>
 </div>
-<ul>
-  <li><strong>调色统一</strong>：所有证据 <code>saturate(.92) contrast(1.06) brightness(.97)</code> + 薄荷暗部渐变 + 边缘 1px 高光；缩略图进一步压到 <code>brightness(.52)</code> 当“标本”用。</li>
-  <li><strong>长宽与编码</strong>：1920×1080 / 30fps / H.264 High / CRF 17 / yuv420p / AAC 192k。</li>
-  <li><strong>为什么不用 Remotion</strong>：Remotion 需要 React 运行时与更长的打包链路；本项目只需要“单页 + 单时间轴”，GSAP 直出更轻，也方便把任意时刻导成静帧做设计校对。</li>
-  <li><strong>为什么不套模板</strong>：所有版式、图形、曲线都在 <code>film/src/film.js</code> 里按镜头一个个写，没有任何模板工程或素材包依赖。</li>
-</ul>
+<div class="note warn">做不到的部分：真正的影视级 3D（体积光散射、屏幕空间反射、物理景深、次表面材质）需要 GPU 渲染器或 DCC 管线。本版是「着色器 + CSS 3D + 分层虚化」的合成，断层在近景反射与真实焦外上能看出来。要真到那一档，建议改用 Blender/UE 渲一张 3D 层，再回本管线合成。</div>
 
-<h2>07 · 镜头表（主版 3:20）</h2>
+<h2>03 · 排版修复（用户反馈的标题裁切）</h2>
+<p>上一版有两类裁切：一是章节号与「点一 · …」紧贴画面顶部，二是标题行遮罩把字形上缘切掉。原因分别是章节块 <code>top</code> 太小、以及 <code>.ln</code> 用 <code>overflow:hidden</code> 但行高（1.06）小于 CJK 字形的实际高度。</p>
+<div class="grid g3">
+  <div class="card"><div class="n">FIX / 01</div><h4>安全区</h4><p>版心 120–1800，上边距 ≥150，下边距 ≥930；HUD 独占 60–80。章节块固定在 <code>top:156</code>。</p></div>
+  <div class="card"><div class="n">FIX / 02</div><h4>行高</h4><p>大标题 <code>line-height 1.14</code>；遮罩行 <code>padding-top .14em / margin-top −.14em</code>，把上缘让出来。</p></div>
+  <div class="card"><div class="n">FIX / 03</div><h4>自动自检</h4><p><code>tools/check-layout.mjs</code> 每 3 秒采样一次，检查越界与文字重叠。主版：压字 <b>0</b>、越界仅剩引子全幅底图与 3D 卡投影的 8 px；短版：越界 <b>0</b>、压字 <b>0</b>。</p></div>
+</div>
+<p class="dim" style="font-size:14px">自检命令：<code>node tools/check-layout.mjs main</code>（73 个采样点，遍历 <code>.hero/.sub/.kinetic/.chapter/.pill</code> 的包围盒，重叠面积 &gt; 6×6 px 即报）。</p>
+
+<h2>04 · 声音（无旁白）</h2>
+<p>全片没有配音，也没有 TTS。声音只有三层：和声垫、节奏层、音效点。全部由 <code>tools/audio.py</code> 程序化合成，48 kHz 立体声，段落边界与剪辑点对齐。</p>
 <table>
-  <thead><tr><th style="width:9%">时间</th><th style="width:14%">章节</th><th style="width:40%">画面 / 图形</th><th style="width:20%">证据</th><th>声音</th></tr></thead>
+  <thead><tr><th style="width:22%">处理</th><th>做法</th></tr></thead>
   <tbody>
-    <tr><td class="t">00:00</td><td>钩子</td><td>一条发丝线亮起 → 三行大字（“第 05:38 分钟的那个结论”）→ 六张记忆碎片闪现并收拢成光点 → Logo 从零构建</td><td class="ev">手写推导 / 课程列表 / 知识点表</td><td>空气底噪 + 轻击 + 汇聚 whoosh + Logo 冲击</td></tr>
-    <tr><td class="t">00:14</td><td>01 定位</td><td>大字标题 → 三层等距结构（课堂窗口 / 本机理解 / 你的资料）→ 真实窗口以固定机位推入</td><td class="ev">G4 课程库</td><td>B♭ 和声垫进入 + 章节落点</td></tr>
-    <tr><td class="t">00:32</td><td>02 采集链路</td><td>四节点管线（抓帧 → 去重取清 → 读字幕 → 知识点），光点沿轨流动；右侧两块证据用引线挂到节点</td><td class="ev">课程列表 / 生成中</td><td>F 和弦 + 低频脉冲 + 节点轻击</td></tr>
-    <tr><td class="t">01:00</td><td>03 时间锚点</td><td>全幅时间尺 + 三个锚点（03:12 / 05:38 / 09:26），冷青播放头扫到 05:38 后证据窗口弹起</td><td class="ev">N2 停在 05:38 / N1 点时间码 / P3 拖进度条</td><td>刻度连击 + 上行推力 + 三次锚点轻击</td></tr>
-    <tr><td class="t">01:24</td><td>04 交付</td><td>“一页，一图。”→ 五张纸卡扇形展开 → 主卡还原真实课件页（双向广搜），右侧 Word 笔记卡伴随</td><td class="ev">G5b PPTX / G5a 生成资料</td><td>暖光扫 + 翻纸声 + 纸卡落点</td></tr>
-    <tr><td class="t">01:54</td><td>05 四轮复习</td><td>D+1 / D+3 / D+7 / D+15 四节点轨道，光点走完全程；复习日历证据在上方</td><td class="ev">G6 记得住 / G3 闭环</td><td>C 和弦 + 轨道音 + 打卡轻击</td></tr>
-    <tr><td class="t">02:16</td><td>06 旁边的小窗</td><td>悬浮层叠在课程窗口上，程序化桌宠在旁边呼吸眨眼，气泡“该复习 D+3 了”</td><td class="ev">G2 唤起与重开（04_02）</td><td>Dm 轻垫 + 弹跳 blip</td></tr>
-    <tr><td class="t">02:32</td><td>07 三个不放水</td><td>三张卡依次点亮：可回溯 / 图片保真 / 数据留本机，每张配一张压暗的证据标本</td><td class="ev">知识点表 / PPTX / 本机目录</td><td>F 和弦 + 三组点亮点</td></tr>
-    <tr><td class="t">02:58</td><td>08 边界</td><td>四行边界声明（存哪里 / 图片 / 会联网的 / 不做的），DeepSeek 一行用警示色；结尾 Logo + 05:38 幽灵字</td><td class="ev">—</td><td>抽掉脉冲，只留长音 + 结尾冲击后收干净</td></tr>
+    <tr><td>底噪</td><td>空气层降到 0.0042 增益，只在段落间可闻；开头 0.25 s 淡入、结尾 3.2 s 淡出。</td></tr>
+    <tr><td>次低轰鸣</td><td>总线两级一阶高通 34 Hz，去掉脉冲在 40 Hz 以下的堆积。</td></tr>
+    <tr><td>机械感</td><td>UI 轻击随机化音高（2.0–2.9 kHz）、增益（±30%）与时间抖动（±6 ms）；低频脉冲改成每两拍一次、音量随机、时间 ±8 ms。</td></tr>
+    <tr><td>削波 / 爆音</td><td>先归一化到 1.02 再加 <code>tanh</code> 软限幅，最后压到峰值 −1.5 dBFS；母带阶段再走 3.2:1 压缩 + <code>loudnorm I=-16 TP=-1.5</code>。</td></tr>
+    <tr><td>清晰度</td><td>和声垫做 15 kHz 一阶低通，留出中频空间；音效点只在文字入场与转场出现，不与音乐抢位。</td></tr>
   </tbody>
 </table>
+<p class="dim" style="font-size:14px">实测：主版积分响度 −16.0 LUFS（母带后），真峰值 −1.5 dBTP，无削波采样。</p>
 
-<h3>短版 1:19 的重剪逻辑</h3>
-<p>短版不是把长版压快，而是<strong>换了一条叙事线</strong>：钩子 → 时间锚点（核心差异点）→ 交付 → 三个亮点 → 结尾。采集链路、复习、桌宠三章被整段拿掉，把时间让给“可回溯”这个最容易被记住的点。保留场景按 1.4–1.55 倍速重排，转场也换成更硬的节奏。</p>
-
-<h2>08 · 画面示例</h2>
-<div class="shot">
-  <img src="out/stills/main-4.jpg" alt="钩子" />
-  <div class="cap"><b>钩子 · 00:04</b>三行断句，关键词用等宽体。<code>05:38</code> 在这里第一次出现，为第三章埋线。</div>
-</div>
-<div class="shot">
-  <img src="out/stills/main-44.jpg" alt="采集链路" />
-  <div class="cap"><b>采集链路 · 00:44</b>节点管线是“解释层”，右侧两块录屏是“证据层”，中间用 1px 引线连接，明确谁在解释谁。</div>
-</div>
-<div class="shot">
-  <img src="out/stills/main-74.jpg" alt="时间锚点" />
-  <div class="cap"><b>时间锚点 · 01:14</b>时间尺 + 播放头 + 证据窗口的固定机位。这一章是全片的论点，所以留了最长的呼吸。</div>
-</div>
-<div class="shot">
-  <img src="out/stills/main-100.jpg" alt="交付" />
-  <div class="cap"><b>交付 · 01:40</b>冷暖切分：左边是冷色标题，右边是米纸卡片。课件内容按真实题目重排，右侧缩略图保留原始像素。</div>
-</div>
-<div class="shot">
-  <img src="out/stills/main-160.jpg" alt="亮点" />
-  <div class="cap"><b>三个不放水的地方 · 02:40</b>证据被压暗成“标本”色，不和文字抢亮；三张卡的顶线依次点亮，把注意力按顺序推过去。</div>
-</div>
-
-<h2>09 · 没做到的镜头</h2>
-<p class="dim">按约定列出来，不含糊。</p>
-<ul>
-  <li><strong>真正的 3D 场景</strong>（体积光、景深、景深虚化、金属/液体材质）：需要 WebGL 着色器或 DCC 渲染，本版用 CSS 3D + 参数化粒子替代，观感是“平面上的立体”，不是影视级三维。</li>
-  <li><strong>真人出镜与配音</strong>：没有可用素材与授权，也没有可靠的本地 TTS，全片用动态字幕承担叙事。缺一条人声会让节奏偏“产品片”，如果你要“作者出镜”的版本，需要补拍。</li>
-  <li><strong>B 站字幕逐字高亮</strong>：需要原始字幕与精确时间轴，本版用示意字幕条替代，没有伪装成真实抓取结果。</li>
-  <li><strong>桌宠的骨骼动画 / 表情包</strong>：目前是程序化几何角色（呼吸、眨眼、弹跳），没有多套表情与动作库。</li>
-  <li><strong>实录音效</strong>：键盘、翻页、鼠标点击都是合成的，近听会偏“电子”；如果要更真实的质感，需要录一套拟音。</li>
-  <li><strong>4K 版本</strong>：本版 1080p。同一套代码可以出 4K，但逐帧渲染时间约为 4 倍。</li>
-  <li><strong>课程内容相关性</strong>：证据素材只有算法课（双向广搜）一份，所以交付章节的内容只能围绕它展开，无法展示多学科。</li>
-</ul>
-
-<h2>10 · 文件与复现</h2>
+<h2>05 · 硬数字与出处</h2>
+<p>字幕与图形里出现的每个数字都能在 <code>docs/</code> 里找到出处；没有出处的数字一个都没写。</p>
 <table>
-  <thead><tr><th style="width:34%">文件</th><th>说明</th></tr></thead>
+  <thead><tr><th style="width:34%">数字</th><th style="width:30%">出现位置</th><th>出处</th></tr></thead>
   <tbody>
-    <tr><td><code>studymate-main-1080p.mp4</code></td><td>3:20 主版，含配乐与字幕包装</td></tr>
-    <tr><td><code>studymate-short-1080p.mp4</code></td><td>1:19 短版，重新剪的叙事线</td></tr>
-    <tr><td><code>film/src/film.js</code></td><td>九章镜头与全部组件（约 1100 行）</td></tr>
-    <tr><td><code>film/tools/render.js</code></td><td>逐帧渲染器（Chrome 截图 → 帧序列）</td></tr>
-    <tr><td><code>film/tools/encode.sh</code></td><td>分段编码 → 无损拼接 → 混音输出</td></tr>
-    <tr><td><code>film/tools/audio.py</code></td><td>程序化配乐与音效合成</td></tr>
-    <tr><td><code>film/tools/build-assets.js</code></td><td>从 39 段素材里抽证据帧序列</td></tr>
-    <tr><td><code>film/assets/ev/</code></td><td>19 段证据的 30fps 帧序列与海报帧</td></tr>
+    <tr><td>3200 字符预算 / 单块 ≤520 / Jaccard 0.82 / 命中 5 条</td><td>02 点一 底部数字条</td><td>MD §2.4 检索预算与去重</td></tr>
+    <tr><td>注入 1274 字、A/B 两次回答</td><td>02 点一 A/B 对照</td><td>P6 验收总表 §2.4</td></tr>
+    <tr><td>组卷 4.3–5 秒 / 资料包 43 KB</td><td>03 点二 左下</td><td>P6 验收总表 §2.4</td></tr>
+    <tr><td>费曼最多 3 问 / 补卡只补当月 / 轮次串行</td><td>04 点三 数字条</td><td>MD §3.4 复习状态机</td></tr>
+    <tr><td>节拍 1 s / 取帧 2 s / 满屏 ≥0.85 / 进 2 s 退 3 s / +14 MB/s</td><td>05 支撑一</td><td>MD §2.1、§2.2 采集</td></tr>
+    <tr><td>OCR p50 455 ms / p95 468 ms / 引擎 11–21 ms</td><td>05 支撑一 数字条</td><td>P6 验收总表 §2.2</td></tr>
+    <tr><td>安装包 275 MB / 离线模型 249 MB / 68 种语言</td><td>06 支撑二</td><td>MD §2.3、§6 体积与内存</td></tr>
+    <tr><td>7 draw call / 9,414 三角面 / 334,412 B / 看门狗 1.5 s / 全屏检测 500 ms</td><td>07 支撑三</td><td>MD §3.6 桌宠与窗口层级</td></tr>
+    <tr><td>86 个 RPC / 端口 17890 / 迁移 13 版 / 36 条建表</td><td>08 支撑四</td><td>MD §3.1、§3.2 架构</td></tr>
   </tbody>
 </table>
-<p class="dim" style="font-size:14px">改一个镜头只需要改 <code>film.js</code> 里对应函数，然后 <code>node tools/render.js --mode=main</code> 重出帧，<code>bash tools/encode.sh main …</code> 编码混音。整片 6000 帧，单进程约 45 分钟；切成三段并发渲染约 20 分钟。</p>
+<div class="note warn">刻意没写的：识别准确率、召回率、课程数量与体积、页数定值、「零误差」「不会丢页」。4.3 红线里明令不报准确率；其余数字会随课程变化，写死就是假精确。</div>
+
+<h2>06 · 分镜对照（S1–S14）</h2>
+<table>
+  <thead><tr><th style="width:8%">编号</th><th style="width:30%">文档要求</th><th style="width:22%">本版处理</th><th>素材</th></tr></thead>
+  <tbody>
+    <tr><td class="t">S1</td><td>B 站客户端全屏放课，角落桌宠抬头</td><td>07 支撑三 · 悬浮层叠在窗口上</td><td class="ev">overlay（04_02）</td></tr>
+    <tr><td class="t">S2</td><td>推近桌宠，点开重点面板</td><td>07 用动效代替（桌宠呼吸 + 气泡）</td><td class="ev">缺：无「点开面板」录屏</td></tr>
+    <tr><td class="t">S3</td><td>提问 → 引用编号特写</td><td>02 点一 · 证据窗口 800×450</td><td class="ev">player538</td></tr>
+    <tr><td class="t">S4</td><td>点引用跳回原片</td><td>02 用 pill 文案说明，未放跳转实拍</td><td class="ev">有 jump_click，本版未用</td></tr>
+    <tr><td class="t">S5</td><td>生成课件，进度条完成</td><td>03 点二 · 生成过程</td><td class="ev">cap_progress / doc_gen</td></tr>
+    <tr><td class="t">S6</td><td>翻 PPT，停在手写推导页</td><td>03 点二 · WPS 打开产物</td><td class="ev">ppt_open</td></tr>
+    <tr><td class="t">S7</td><td>关 CC，提示切本地转写</td><td>06 支撑二 · 三级降级图</td><td class="ev">缺：无切换录屏</td></tr>
+    <tr><td class="t">S8</td><td>断网重复一次</td><td>06 支撑二 · 用文字与图标替代</td><td class="ev">缺：无断网实拍</td></tr>
+    <tr><td class="t">S9</td><td>月历打卡、补卡、线索误判</td><td>04 点三 · 复习月历</td><td class="ev">review_cal</td></tr>
+    <tr><td class="t">S10</td><td>费曼第 3 问收尾、薄弱节点标红</td><td>04 用三段说明卡代替</td><td class="ev">缺：无费曼对话录屏</td></tr>
+    <tr><td class="t">S11</td><td>全屏时桌宠消失、退出归位</td><td>07 用「500 ms 检测」说明，无实拍</td><td class="ev">缺：需专门录一次全屏切换</td></tr>
+    <tr><td class="t">S12</td><td>课件截图里没有桌宠</td><td>07 用文字说明内容保护</td><td class="ev">缺：需同时录采集与悬浮层</td></tr>
+    <tr><td class="t">S13</td><td>设置页密钥测试连接</td><td>08 支撑四 文字提及，未放录屏</td><td class="ev">有 settings，本版未用</td></tr>
+    <tr><td class="t">S14</td><td>收尾：工作台 + 一句文案</td><td>10 收尾 · 字卡（未放工作台）</td><td class="ev">lib_app 可用</td></tr>
+  </tbody>
+</table>
+<p class="dim" style="font-size:14px">S7 / S8 / S10 / S11 / S12 建议补拍：都是「一镜就能说清」的镜头，补上后本版可直接替换对应段落，不需要改结构。</p>
+
+<h2>07 · 画面</h2>
+<div class="shot">
+  <img src="out/stills/main-12.jpg" alt="引子" />
+  <div class="cap"><b>引子 · 00:12</b>逐字高亮 + 极暗底图 + 体积光。引子只做一件事：把「没有流程」讲清楚。</div>
+</div>
+<div class="shot">
+  <img src="out/stills/main-56.jpg" alt="A/B" />
+  <div class="cap"><b>点一 · 00:56</b>有上下文 / 无上下文的 A/B 对照。左边必须带编号与时间码，右边直接拒答。</div>
+</div>
+<div class="shot">
+  <img src="out/stills/main-84.jpg" alt="点二" />
+  <div class="cap"><b>点二 · 01:24</b>纸卡主视觉 + 四道过滤 + 真实 WPS 产物。左冷右暖的材质切换就在这一屏。</div>
+</div>
+<div class="shot">
+  <img src="out/stills/main-152.jpg" alt="支撑二" />
+  <div class="cap"><b>支撑二 · 02:32</b>三级降级用三张卡横排，箭头按顺序点亮；右上角是真实生成过程。</div>
+</div>
+<div class="shot">
+  <img src="out/stills/main-164.jpg" alt="桌宠" />
+  <div class="cap"><b>支撑三 · 02:44</b>桌宠、悬浮层、三个 Windows 层级坑。桌宠当前是程序化占位。</div>
+</div>
+
+<h2>08 · 文件与复现</h2>
+<table>
+  <thead><tr><th style="width:36%">文件</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><code>studymate-main-1080p.mp4</code></td><td>主版 3:40 / 1920×1080 / 30 fps / −16 LUFS</td></tr>
+    <tr><td><code>studymate-short-1080p.mp4</code></td><td>短版 1:16，重剪叙事线</td></tr>
+    <tr><td><code>src/film.js</code></td><td>11 章镜头与全部组件</td></tr>
+    <tr><td><code>src/gl.js</code></td><td>体积光片元着色器（640×360 渲染 → 拉伸）</td></tr>
+    <tr><td><code>src/style.css</code></td><td>品牌令牌、安全区、行遮罩修正</td></tr>
+    <tr><td><code>tools/render.js</code> / <code>encode.sh</code></td><td>逐帧渲染 / 分段编码混音</td></tr>
+    <tr><td><code>tools/audio.py</code></td><td>程序化配乐与音效</td></tr>
+    <tr><td><code>tools/check-layout.mjs</code></td><td>版式安全区与压字自检</td></tr>
+  </tbody>
+</table>
+<p class="dim" style="font-size:14px">改镜头 → 改 <code>film.js</code> → <code>node tools/render.js --mode=main</code> → <code>bash tools/encode.sh main out/r1 out/r2 out/r3</code>。整片 6600 帧，三段并发约 20 分钟。</p>
 
 <footer>
-  <span>STUDYMATE · 风格说明</span>
+  <span>同砚 STUDYMATE · 风格说明 v3</span>
   <span>数据留本机 · 图片只本地 OCR · 提问与检索文字会发往 DeepSeek</span>
 </footer>
 

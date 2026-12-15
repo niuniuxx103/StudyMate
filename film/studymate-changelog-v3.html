@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>同砚 StudyMate · 改动清单 v2 → v3</title>
+<style>
+  :root{--ink:#050b09;--mint:#7be3b4;--warn:#e8765f;--text:#e7f1ea;--muted:#93a89e;--line:rgba(234,243,238,.14);
+    --sans:"Nimbus Sans","Noto Sans CJK SC",system-ui,sans-serif;--mono:"Noto Sans Mono CJK SC","DejaVu Sans Mono",monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);line-height:1.7;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1100px;margin:0 auto;padding:64px 40px 110px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:18px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .mark{width:9px;height:9px;background:var(--mint)}
+  .brand b{font-size:13px;letter-spacing:.3em}
+  header .meta{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  h1{font-size:44px;letter-spacing:-.03em;margin:44px 0 12px}
+  .lede{font-size:18px;color:#b9cdc3;max-width:820px}
+  h2{font-size:12px;letter-spacing:.3em;color:var(--mint);margin:56px 0 8px;display:flex;align-items:center;gap:14px}
+  h2::after{content:"";flex:1;height:1px;background:var(--line)}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;letter-spacing:.2em;color:rgba(234,243,238,.55);font-weight:700}
+  td.k{width:26%;color:#dcece4;font-weight:700}
+  code{font-family:var(--mono);font-size:12.5px;background:rgba(123,227,180,.1);color:#c8f0da;padding:2px 5px;border-radius:3px}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.14em;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
+  .done{border-color:rgba(123,227,180,.5);color:var(--mint)}
+  .todo{border-color:rgba(232,118,95,.5);color:var(--warn)}
+  ul{padding-left:20px}
+  li{font-size:15px;color:#c8d8cf;margin:5px 0}
+  .note{border-left:2px solid var(--warn);padding:4px 0 4px 14px;color:#c9d9d0;font-size:14.5px;margin:16px 0}
+  footer{margin-top:60px;border-top:1px solid var(--line);padding-top:18px;font-family:var(--mono);font-size:12px;color:rgba(234,243,238,.38);display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="mark"></div><b>同砚 STUDYMATE</b></div>
+  <div class="meta">改动清单 v2 → v3<br>主版 3:40 / 短版 1:16</div>
+</header>
+
+<h1>这一版改了什么</h1>
+<p class="lede">v2 的问题不是画面不够花，是叙事没有骨架、标题被裁、数字缺席、声音有机械感。v3 按这四条逐个处理。</p>
+
+<h2>01 · 结构</h2>
+<table>
+  <thead><tr><th style="width:24%">改动</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td class="k"><span class="tag done">新增</span>引子</td><td>22 s：「网课越来越多 → 但流程是空的 → 三个具体困境 → 所以我们做了同砚」。三个困境是「课件只在播放器里 / 看完留不下东西 / 想复习只能重看」，都是用户给的初衷原文。</td></tr>
+    <tr><td class="k"><span class="tag done">新增</span>支撑二</td><td>18 s 三级字幕：字幕轨（覆盖率 ≥60%）→ 官方接口（15 s 宽限）→ 离线 SenseVoice。原版只用一句话带过。</td></tr>
+    <tr><td class="k"><span class="tag done">新增</span>支撑四</td><td>16 s 工程底座：三层纪律、86 个 RPC、17890 回环端口、13 版迁移、36 条建表、失败可解释。</td></tr>
+    <tr><td class="k"><span class="tag done">重排</span>点一</td><td>加了 A/B 对照屏（有上下文 / 无上下文），并把「引用不存在会被拦」写成逐字高亮句。</td></tr>
+    <tr><td class="k"><span class="tag done">重排</span>点二</td><td>四道过滤（去旧裁切 / 去模糊 / 去废帧 / 去重复）显式上屏；证据换成 WPS 打开产物。</td></tr>
+    <tr><td class="k"><span class="tag done">重排</span>点三</td><td>去掉 DOM 假月历，直接上真实复习月历录屏；补「3 问 / 补卡只补当月 / 轮次串行」三项硬约束。</td></tr>
+    <tr><td class="k"><span class="tag done">合并</span>原「三个不放水」</td><td>拆散分配到点一、点二、支撑四，不再单独占一章，避免和主轴重复。</td></tr>
+    <tr><td class="k"><span class="tag done">统一</span>品牌</td><td>全片 HUD、章节、结尾 wordmark 统一为「同砚 StudyMate」；结尾字号与字距重排。</td></tr>
+  </tbody>
+</table>
+
+<h2>02 · 声音</h2>
+<table>
+  <thead><tr><th style="width:24%">改动</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td class="k"><span class="tag done">确认</span>无旁白</td><td>本版没有任何配音或 TTS。上一版也没有，这次把「不用机器配音」写进制作约束，避免后续误加。</td></tr>
+    <tr><td class="k"><span class="tag done">修</span>底噪</td><td>空气层增益 0.006 → 0.0042，只在段落间可闻；首 0.25 s 淡入、尾 3.2 s 淡出。</td></tr>
+    <tr><td class="k"><span class="tag done">修</span>次低轰鸣</td><td>总线加两级 34 Hz 一阶高通；15 kHz 一阶低通去掉合成器嘶声。</td></tr>
+    <tr><td class="k"><span class="tag done">修</span>机械感</td><td>UI 轻击随机化音高（2.0–2.9 kHz）、增益（±30%）、时间（±6 ms）；低频脉冲从每拍改成每两拍，音量随机 + ±8 ms 抖动。</td></tr>
+    <tr><td class="k"><span class="tag done">修</span>削波</td><td><code>tanh</code> 软限幅 + 峰值压到 −1.5 dBFS；母带 3.2:1 压缩后归一 <code>I=−16 LUFS / TP=−1.5</code>。</td></tr>
+    <tr><td class="k"><span class="tag done">重做</span>配乐时间轴</td><td>和弦与音效点全部对齐 v3 的 11 个剪辑点（22 / 36 / 66 / 92 / 116 / 138 / 156 / 178 / 194 / 208 s）。</td></tr>
+  </tbody>
+</table>
+
+<h2>03 · 排版</h2>
+<table>
+  <thead><tr><th style="width:24%">问题</th><th>处理</th></tr></thead>
+  <tbody>
+    <tr><td class="k">章节号与栏目贴顶被裁</td><td>章节块固定 <code>top:156</code>，编号行高改 1.02 且加 2 px 上内边距；HUD 独占 60–80 区间，不再与标题争位。</td></tr>
+    <tr><td class="k">标题行遮罩切字头</td><td><code>.ln</code> 加 <code>padding-top:.14em / margin-top:-.14em</code>，大标题行高 1.06 → 1.14。</td></tr>
+    <tr><td class="k">副标题压在大标题上</td><td>逐场景重排版：副标题统一下移到标题块之后（点三 544、支撑一 556、支撑二 520、支撑三 556、支撑四 548）。</td></tr>
+    <tr><td class="k">元素互相压字</td><td>新增 <code>tools/check-layout.mjs</code>，73 个采样点自动检测。当前：<b>压字 0 处</b>；越界只剩引子全幅底图与 3D 卡投影造成的 8 px。</td></tr>
+  </tbody>
+</table>
+
+<h2>04 · 视觉</h2>
+<table>
+  <thead><tr><th style="width:24%">新增</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td class="k">WebGL 体积光</td><td><code>src/gl.js</code>：全屏片元着色器，三束角度光柱 + 三层 fbm 雾 + 光源辉光 + 四个焦外光斑 + 横向拉丝。640×360 渲染后拉伸，逐帧确定性。</td></tr>
+    <tr><td class="k">分层景深</td><td>背景虚化 + 暗角 + 雾；证据卡保持锐利。物理景深未做。</td></tr>
+    <tr><td class="k">材质反射</td><td>证据卡加 <code>.spec</code> 冷光高光带（screen 混合），随 rotateY 一起动；纸卡无高光，两种材质明确分开。</td></tr>
+    <tr><td class="k">逐字高亮</td><td>关键句逐字点亮（stagger 0.02–0.05 s），关键词薄荷色；引子、点一、点三各一次。</td></tr>
+    <tr><td class="k">桌宠接口</td><td><code>PET_MODE='procedural'|'sprite'</code>；骨骼动画做好后放 <code>assets/pet/0001.png…</code> 即可切换，时间轴与调用点不变。</td></tr>
+  </tbody>
+</table>
+
+<h2>05 · 数字</h2>
+<p>新接入的硬数字（全部有出处，清单见风格说明第 05 节）：3200 字符检索预算、单块 520、Jaccard 0.82、命中 5 条、组卷 4.3–5 s、资料包 43 KB、费曼 3 问、采集 1 s/2 s、满屏 0.85、进 2 s 退 3 s、+14 MB/s、OCR p50 455 ms、275 MB / 249 MB、7 draw call / 9414 三角面、1.5 s / 500 ms、86 RPC / 17890 / 13 版迁移 / 36 条建表。</p>
+<p class="dim" style="font-size:14px">主动不写：准确率、召回率、课程数量、页数定值、零误差；边界章用红字说明「没有通用评测集，因此不报任何准确率」。</p>
+
+<h2>06 · 未实现 / 需要补拍</h2>
+<table>
+  <thead><tr><th style="width:26%">项</th><th>状态与替代</th></tr></thead>
+  <tbody>
+    <tr><td class="k"><span class="tag todo">缺素材</span>S7 关 CC 切本地</td><td>没有切换录屏。现用三级降级图 + 文字说明代替。</td></tr>
+    <tr><td class="k"><span class="tag todo">缺素材</span>S8 断网重试</td><td>没有断网实拍。文字说明 + 离线模型体积数字代替。</td></tr>
+    <tr><td class="k"><span class="tag todo">缺素材</span>S10 费曼第 3 问</td><td>没有对话录屏。用三段说明卡（线索 / 费曼 / 薄弱点）代替。</td></tr>
+    <tr><td class="k"><span class="tag todo">缺素材</span>S11 全屏让位</td><td>需要录一次「全屏放映 → 桌宠消失 → 退出归位」。现用 500 ms 检测的文字说明。</td></tr>
+    <tr><td class="k"><span class="tag todo">缺素材</span>S12 截图无桌宠</td><td>需要同时录采集与悬浮层。现用内容保护的文字说明。</td></tr>
+    <tr><td class="k"><span class="tag todo">有素材未用</span>S4 跳回原片</td><td><code>jump_click</code> 可用，本版点一版面已满，未插入；补拍后可替换右下 pill。</td></tr>
+    <tr><td class="k"><span class="tag todo">有素材未用</span>S13 密钥测试</td><td><code>settings</code> 可用，本版支撑四用架构图代替，未放录屏。</td></tr>
+    <tr><td class="k"><span class="tag todo">技术限制</span>影视级 3D</td><td>无 GPU 渲染器：体积光散射、SSR、物理景深、次表面材质做不了。现为「着色器 + CSS 3D + 分层虚化」。要真跨这一档，需 Blender/UE 渲一层 3D 再合成。</td></tr>
+    <tr><td class="k"><span class="tag todo">技术限制</span>真景深</td><td>同上，用焦外光斑与背景虚化模拟。</td></tr>
+    <tr><td class="k"><span class="tag todo">待接</span>桌宠骨骼</td><td>用户在做。已留 <code>PET_MODE</code> 接口与帧序列路径，接入不需要改时间轴。</td></tr>
+    <tr><td class="k"><span class="tag todo">未做</span>4K</td><td>本版 1080p；同代码可出 4K，渲染时间约 4 倍。</td></tr>
+  </tbody>
+</table>
+
+<h2>07 · 产出</h2>
+<ul>
+  <li><code>studymate-main-1080p.mp4</code> — 3:40，1920×1080 / 30 fps / H.264 CRF 17 / AAC 192k / −16 LUFS</li>
+  <li><code>studymate-short-1080p.mp4</code> — 1:16，重剪叙事线（引子 → 三点 → 采集/字幕 → 桌宠 → 边界 → 收尾）</li>
+  <li><code>studymate-style-guide.html</code> — 风格说明 v3（系统、数字出处、分镜对照）</li>
+  <li><code>studymate-changelog-v3.html</code> — 本文件</li>
+</ul>
+
+<footer>
+  <span>同砚 STUDYMATE · 改动清单 v3</span>
+  <span>数据留本机 · 图片只本地 OCR · 提问与检索文字会发往 DeepSeek</span>
+</footer>
+</div>
+</body>
+</html>

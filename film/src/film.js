@@ -1,5 +1,6 @@
-/* StudyMate 宣传片 · 动效引擎
-   一个 GSAP 主时间轴 + 确定性 seek：渲染器逐帧截图，永不依赖 rAF 时序。 */
+/* 同砚 StudyMate 宣传片 · 动效引擎（v3）
+   一条 GSAP 主时间轴 + 确定性 seek：渲染器逐帧截图，不依赖 rAF 时序。
+   叙事：引子 → 定位 → 三个最抓人的点（含创新点 3/4/5）→ 三条支撑（创新点 1/2/6）→ 工程底座 → 边界 → 收尾 */
 
 const IS_SHORT = new URLSearchParams(location.search).get('mode') === 'short';
 const FPS = 30;
@@ -22,6 +23,9 @@ const canvas = document.getElementById('fx');
 const ctx = canvas.getContext('2d');
 canvas.width = 1920; canvas.height = 1080;
 
+/* ---------- 安全区：120 左右、150 上、130 下 ---------- */
+const SAFE = { l: 120, r: 1800, t: 150, b: 930 };
+
 function mk(tag, cls, html) {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
@@ -43,7 +47,6 @@ function lineSpans(el) { return Array.from(el.querySelectorAll('.ln > span')); }
 function reveal(tl, at, el, o = {}) {
   const spans = lineSpans(el);
   const targets = spans.length ? spans : [el];
-  // 先落初始状态再 to()，保证逐帧渲染时「未到时间」的元素不会被提前看到
   gsap.set(targets, { yPercent: o.yPercent != null ? o.yPercent : 118, opacity: 0 });
   tl.to(targets, {
     yPercent: 0,
@@ -55,7 +58,32 @@ function reveal(tl, at, el, o = {}) {
   return tl;
 }
 
-/* ---------------- 证据帧序列 ---------------- */
+/* ---------- 逐字高亮字幕 ---------- */
+function kinetic(parent, x, y, w, text, o = {}) {
+  const el = mk('div', 'kinetic');
+  abs(el, x, y, w);
+  el.style.cssText += `font-size:${o.fs || 76}px;line-height:${o.lh || 1.28};font-weight:700;letter-spacing:-.015em;color:#eaf3ee`;
+  const hot = o.hot || null;
+  const chars = Array.from(text);
+  el.innerHTML = chars.map((c, i) => {
+    const isHot = hot && i >= hot[0] && i <= hot[1];
+    const ch = c === ' ' ? '&nbsp;' : c;
+    return `<span class="kc${isHot ? ' hot' : ''}">${ch}</span>`;
+  }).join('');
+  parent.appendChild(el);
+  return el;
+}
+function kineticIn(tl, at, el, o = {}) {
+  const cs = Array.from(el.querySelectorAll('.kc'));
+  gsap.set(cs, { opacity: 0.08, y: 10 });
+  tl.to(cs, {
+    opacity: 1, y: 0, duration: o.dur || 0.34, ease: 'power2.out',
+    stagger: o.stagger != null ? o.stagger : 0.042,
+  }, at);
+  return el;
+}
+
+/* ---------- 证据帧序列 ---------- */
 let EV = {};
 const plates = [];
 
@@ -82,19 +110,27 @@ function evCard(id, w, h, o = {}) {
   card.appendChild(img);
   card.appendChild(mk('div', 'grade'));
   if (o.scan !== false) card.appendChild(mk('div', 'scan'));
+  card.appendChild(mk('div', 'spec'));   // 材质高光
   card.appendChild(mk('div', 'rim'));
   if (o.t0 != null) addPlate(img, id, o.t0, o);
   card.style.borderRadius = (o.radius || 10) + 'px';
   return { el: card, img };
 }
 
-/* ---------------- 通用部件 ---------------- */
-function chapterHead(parent, no, cn, en) {
+/* ---------- 部件 ---------- */
+function chapterHead(parent, no, cn, en, y) {
   const box = mk('div', 'chapter');
+  if (y != null) box.style.top = y + 'px';
   box.innerHTML = `<div class="num">${no}</div>
     <div class="meta"><div class="cn">${cn}</div><div class="en">${en}</div><div class="rule"></div></div>`;
   parent.appendChild(box);
   return box;
+}
+function chapterIn(tl, at, ch) {
+  gsap.set(ch, { opacity: 0, x: -22 });
+  tl.to(ch, { opacity: 1, x: 0, duration: 0.7, ease: E.q }, at)
+    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, at + 0.3);
+  return ch;
 }
 function heroBlock(parent, x, y, arrHTML, o = {}) {
   const el = mk('div', 'hero ' + (o.size || ''));
@@ -110,8 +146,53 @@ function pill(parent, text, x, y, o = {}) {
   parent.appendChild(p);
   return p;
 }
+function statStrip(parent, x, y, items, o = {}) {
+  const w = o.w || 1680;
+  const box = mk('div');
+  abs(box, x, y, w, 96);
+  const top = mk('div');
+  abs(top, 0, 0, w, 1);
+  top.style.background = 'linear-gradient(90deg, rgba(234,243,238,.22), rgba(234,243,238,.05))';
+  box.appendChild(top);
+  const gap = w / items.length;
+  items.forEach(([num, lab], i) => {
+    const n = mk('div');
+    abs(n, i * gap, 18, gap - 20);
+    n.style.cssText += `font-family:var(--mono);font-size:${o.fs || 42}px;letter-spacing:-.02em;color:#eaf3ee`;
+    n.innerHTML = num;
+    box.appendChild(n);
+    const l = mk('div', 'tag');
+    abs(l, i * gap, 72, gap - 20);
+    l.style.cssText += 'font-size:12px;letter-spacing:.08em;line-height:1.4;color:rgba(234,243,238,.5)';
+    l.textContent = lab;
+    box.appendChild(l);
+  });
+  parent.appendChild(box);
+  return box;
+}
+function logoMark(x, y, size) {
+  const box = mk('div');
+  abs(box, x, y, size, size);
+  box.style.border = '1.5px solid rgba(123,227,180,0.82)';
+  box.style.borderRadius = size * 0.05 + 'px';
+  const k = size / 104;
+  const ws = [56, 42, 50];
+  [0, 1, 2].forEach((i) => {
+    const l = mk('div');
+    abs(l, 22 * k, (40 + i * 16) * k, ws[i] * k, 1.6 * k);
+    l.style.background = i === 0 ? 'rgba(234,243,238,0.92)' : 'rgba(234,243,238,0.6)';
+    box.appendChild(l);
+  });
+  const d = mk('div');
+  abs(d, 82 * k, 37 * k, 7 * k, 7 * k);
+  d.style.borderRadius = '50%';
+  d.style.background = 'var(--mint)';
+  d.style.boxShadow = '0 0 12px rgba(123,227,180,.9)';
+  box.appendChild(d);
+  return box;
+}
 
-/* 转场 A：斜切双板 + 一条光边 */
+/* ---------- 转场 ---------- */
 function wipe(at, o = {}) {
   const w = mk('div', 'wipe');
   const p1 = mk('div', 'p p1'), p2 = mk('div', 'p p2');
@@ -126,8 +207,6 @@ function wipe(at, o = {}) {
     .to(p1, { x: '170%', duration: d * 0.45, ease: 'power3.out' }, at + d * 0.55 + 0.05)
     .set(w, { display: 'none' }, at + d + 0.1);
 }
-
-/* 转场 B：光扫（暖/冷二选一），用于纸与数据之间的材质切换 */
 function sweep(at, warm) {
   const b = mk('div');
   b.style.cssText += 'position:absolute;inset:-20%;z-index:59;pointer-events:none;transform:rotate(-12deg) translateX(-120%);'
@@ -139,13 +218,13 @@ function sweep(at, warm) {
     .set(b, { display: 'none' }, at + 1.0);
 }
 
-/* ---------------- 背景粒子 ---------------- */
+/* ---------- 背景微尘 ---------- */
 const dust = [];
 (function seedDust() {
   let s = 20261215;
   const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
-  for (let i = 0; i < 70; i++) {
-    dust.push({ x: rnd() * 1920, y: rnd() * 1080, r: 0.6 + rnd() * 1.7, sp: 6 + rnd() * 16, ph: rnd() * 6.28, a: 0.06 + rnd() * 0.2 });
+  for (let i = 0; i < 64; i++) {
+    dust.push({ x: rnd() * 1920, y: rnd() * 1080, r: 0.6 + rnd() * 1.6, sp: 5 + rnd() * 14, ph: rnd() * 6.28, a: 0.05 + rnd() * 0.16 });
   }
 })();
 const streams = [];
@@ -181,30 +260,54 @@ function drawFX(t) {
       const u = ((i / n) + t * 0.42) % 1;
       const x = s.x0 + (s.x1 - s.x0) * u;
       const y = s.y + Math.sin(u * 6.2 + t * 2.4 + i) * (s.amp || 5);
-      const a = Math.sin(u * Math.PI) * 0.75 * k;
+      const a = Math.sin(u * Math.PI) * 0.7 * k;
       ctx.beginPath();
       ctx.fillStyle = `rgba(123,227,180,${a})`;
       ctx.arc(x, y, 1.9, 0, 6.283);
       ctx.fill();
-      if (i % 6 === 0) {
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(123,227,180,${a * 0.16})`;
-        ctx.arc(x, y, 6.5, 0, 6.283);
-        ctx.fill();
-      }
     }
   }
 }
 
-/* ---------------- HUD ---------------- */
+/* ---------- 体积光关键帧 ---------- */
+const glCues = [];
+function glCue(from, to, o = {}) {
+  glCues.push({ from, to, amp: o.amp != null ? o.amp : 0.55, warm: o.warm || 0, ox: o.ox != null ? o.ox : 0.2, oy: o.oy != null ? o.oy : 0.8, rays: o.rays != null ? o.rays : 1 });
+}
+let __glQ = -1;
+function applyGL(t) {
+  // 体积光变化很慢：量化到 6 Hz，省下 5/6 的着色器开销，观感无差
+  const q = Math.round(t * 6) / 6;
+  if (q === __glQ) return;
+  __glQ = q;
+  t = q;
+  if (!window.GLFX) return;
+  let cur = { amp: 0.5, warm: 0, ox: 0.2, oy: 0.8, rays: 1 };
+  for (const c of glCues) {
+    if (t < c.from) break;
+    const k = Math.min(1, (t - c.from) / 1.1);
+    cur = {
+      amp: cur.amp + (c.amp - cur.amp) * k,
+      warm: cur.warm + (c.warm - cur.warm) * k,
+      ox: cur.ox + (c.ox - cur.ox) * k,
+      oy: cur.oy + (c.oy - cur.oy) * k,
+      rays: cur.rays + (c.rays - cur.rays) * k,
+    };
+    if (t < c.from + 1.1) break;
+  }
+  window.GLFX.jump(cur);
+  window.GLFX.render(t);
+}
+
+/* ---------- HUD ---------- */
 const hud = mk('div', 'hud');
 hud.innerHTML = `<div class="hud-tl">
     <div class="mark-8"></div>
-    <div class="brandline">STUDYMATE</div>
+    <div class="brandline">同砚 STUDYMATE</div>
     <div class="hud-sep"></div>
-    <div class="hud-chap" id="hudChap">开场</div>
+    <div class="hud-chap" id="hudChap">引子</div>
   </div>
-  <div class="hud-tr"><div class="hud-line"></div><div class="hud-no" id="hudNo">00 / 08</div></div>
+  <div class="hud-tr"><div class="hud-line"></div><div class="hud-no" id="hudNo">00 / 10</div></div>
   <div class="hud-baseline"></div>
   <div class="hud-ticks"></div>
   <div class="hud-br" id="hudTC">T+ 00:00:00</div>`;
@@ -216,905 +319,1001 @@ const hudTC = hud.querySelector('#hudTC');
 const marks = [];
 function setMark(t, no, cn) { marks.push({ t, no, cn }); }
 
-/* Logo 标记（复用） */
-function logoMark(x, y, size) {
-  const box = mk('div');
-  abs(box, x, y, size, size);
-  box.style.border = '1.5px solid rgba(123,227,180,0.82)';
-  box.style.borderRadius = size * 0.05 + 'px';
-  const k = size / 104;
-  const ws = [56, 42, 50];
-  [0, 1, 2].forEach((i) => {
-    const l = mk('div');
-    abs(l, 22 * k, (40 + i * 16) * k, ws[i] * k, 1.6 * k);
-    l.style.background = i === 0 ? 'rgba(234,243,238,0.92)' : 'rgba(234,243,238,0.6)';
-    box.appendChild(l);
-  });
-  const d = mk('div');
-  abs(d, 82 * k, 37 * k, 7 * k, 7 * k);
-  d.style.borderRadius = '50%';
-  d.style.background = 'var(--mint)';
-  d.style.boxShadow = '0 0 12px rgba(123,227,180,.9)';
-  box.appendChild(d);
-  return box;
-}
-
-/* ================= 01 钩子 ================= */
-function sceneHook(T, dur) {
+/* =====================================================================
+   00 · 引子：为什么做这个
+   ===================================================================== */
+function sceneIntro(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
+  glCue(T, T + dur, { amp: 0.62, rays: 1.25, ox: 0.16, oy: 0.86 });
 
-  const g = mk('div', 'glow');
-  abs(g, -380, -560, 1500, 1500);
-  s.appendChild(g);
-  tl.fromTo(g, { opacity: 0 }, { opacity: 0.8, duration: 2.4, ease: E.sine }, T);
+  const mem = mk('img');
+  mem.src = '/assets/bg-lecture-blur.jpg';
+  abs(mem, 0, 0, 1920, 1080);
+  mem.style.cssText += 'object-fit:cover;filter:saturate(.42) brightness(.46) contrast(1.15);'
+    + 'mask-image:radial-gradient(120% 90% at 50% 55%,#000 26%,rgba(0,0,0,.3) 60%,transparent 82%);'
+    + '-webkit-mask-image:radial-gradient(120% 90% at 50% 55%,#000 26%,rgba(0,0,0,.3) 60%,transparent 82%)';
+  s.appendChild(mem);
+  tl.set(mem, { opacity: 0, scale: 1.02 }, T)
+    .to(mem, { opacity: 0.13, duration: 2.2, ease: E.sine }, T + 0.3)
+    .to(mem, { scale: 1.12, duration: 16, ease: 'none' }, T + 0.3)
+    .to(mem, { opacity: 0, duration: 2.0 }, T + 15.0);
 
-  const mem = evCard('hook_math', 1920, 1080, { t0: T + 0.4, scan: false, radius: 0, rate: 0.5 });
-  abs(mem.el, 0, 0);
-  mem.el.style.filter = 'blur(16px) saturate(.62)';
-  mem.el.style.maskImage = 'radial-gradient(120% 90% at 50% 55%, #000 30%, rgba(0,0,0,.35) 62%, transparent 84%)';
-  mem.el.style.webkitMaskImage = mem.el.style.maskImage;
-  s.appendChild(mem.el);
-  tl.set(mem.el, { opacity: 0, scale: 1.46 }, T)
-    .to(mem.el, { opacity: 0.26, duration: 2.0, ease: E.sine }, T + 0.4)
-    .to(mem.el, { scale: 1.62, duration: 9, ease: 'none' }, T + 0.4)
-    .to(mem.el, { opacity: 0, duration: 1.4 }, T + 5.6);
+  const k1 = kinetic(s, 120, 300, 1300, '网课，越来越多了。', { fs: 104, hot: [6, 7] });
+  kineticIn(tl, T + 0.8, k1, { stagger: 0.05 });
+  const k2 = kinetic(s, 122, 452, 1200, '各年龄段都在靠它学新东西。', { fs: 52, hot: [0, 2] });
+  k2.style.color = 'rgba(234,243,238,.72)';
+  kineticIn(tl, T + 2.6, k2, { stagger: 0.03 });
 
-  const hl = mk('div', 'hair');
-  abs(hl, 960, 512, 620, 1);
-  hl.style.background = 'linear-gradient(90deg, rgba(123,227,180,0), rgba(123,227,180,.85), rgba(123,227,180,0))';
-  hl.style.transformOrigin = '50% 50%';
-  s.appendChild(hl);
-  tl.fromTo(hl, { scaleX: 0 }, { scaleX: 1, duration: 1.2, ease: E.ex }, T + 0.2);
+  const line = mk('div');
+  abs(line, 122, 560, 620, 1);
+  line.style.cssText += 'background:linear-gradient(90deg,rgba(123,227,180,.75),rgba(123,227,180,0))';
+  line.style.transformOrigin = '0 50%';
+  s.appendChild(line);
+  tl.from(line, { scaleX: 0, duration: 1.0, ease: E.ex }, T + 4.2);
 
-  const kicker = mk('div', 'label');
-  abs(kicker, 120, 940, 800);
-  kicker.textContent = 'WINDOWS · 本地伴学工具';
-  s.appendChild(kicker);
-  tl.from(kicker, { opacity: 0, y: 12, duration: 0.8, ease: E.q }, T + 1.4);
+  const k3 = kinetic(s, 122, 596, 1180, '但资源很丰富，流程是空的。', { fs: 62, hot: [8, 11] });
+  k3.style.color = '#dfeee7';
+  kineticIn(tl, T + 4.5, k3, { stagger: 0.035 });
 
-  const h1 = heroBlock(s, 120, 268, ['你看完了三小时的课。'], { w: 1560 });
-  const h2 = heroBlock(s, 120, 407, ['然后忘掉'], { w: 900 });
-  const h3 = heroBlock(s, 120, 546, ['第 <span class="kwc">05:38</span> 分钟的那个结论。'], { w: 1620 });
-  reveal(tl, T + 2.0, h1, { stagger: 0 });
-  reveal(tl, T + 2.9, h2, { stagger: 0 });
-  reveal(tl, T + 3.5, h3, { stagger: 0 });
-
-  const tag = pill(s, '时间锚点 · <span class="mono">05:38</span>', 122, 706);
-  tl.from(tag, { opacity: 0, y: 14, duration: 0.7, ease: E.bk }, T + 4.6);
-
-  tl.to([h2, h3, tag, kicker], { opacity: 0, y: -22, duration: 0.55, ease: 'power2.in', stagger: 0.03 }, T + 5.9);
-  tl.to(h1, { opacity: 0, y: 18, duration: 0.5, ease: 'power2.in' }, T + 6.1);
-  tl.to(hl, { opacity: 0, duration: 0.5, ease: 'power2.in' }, T + 5.9);
-
-  const fragIds = ['hook_list', 'kp_table', 'doc_gen', 'player538', 'widget', 'cap_progress'];
-  fragIds.forEach((id, i) => {
-    const c = evCard(id, 402, 226, { t0: T + 6.3 + i * 0.06, offset: 20 + i * 9 });
-    const px = 250 + (i % 3) * 490 + (i > 2 ? -50 : 40);
-    const py = 240 + Math.floor(i / 3) * 310 + (i % 2 ? -26 : 18);
-    abs(c.el, px, py);
-    s.appendChild(c.el);
-    gsap.set(c.el, { rotation: -16 + i * 7, scale: 0.86, opacity: 0, transformPerspective: 1200 });
-    tl.to(c.el, { opacity: 1, scale: 1, duration: 0.5, ease: E.ex }, T + 6.3 + i * 0.13)
-      .to(c.el, { rotation: 0, x: 960 - (px + 201), y: 496 - (py + 113), scale: 0.2, opacity: 0, duration: 0.9, ease: 'power3.in' }, T + 8.4 + i * 0.03);
+  const probs = [
+    ['01', '课件只在播放器里', 'UP 主不分享资源，就只剩进度条'],
+    ['02', '看完一遍，留不下东西', '手抄来不及，截图找不到'],
+    ['03', '想复习，只能重看', '两小时十一分的课，再看一遍'],
+  ];
+  probs.forEach((p, i) => {
+    const row = mk('div');
+    abs(row, 122, 700 + i * 66, 900, 60);
+    row.innerHTML = `<span class="mono" style="font-size:13px;color:rgba(123,227,180,.8);letter-spacing:.14em">${p[0]}</span>
+      <span style="margin-left:18px;font-size:26px;font-weight:700">${p[1]}</span>
+      <span style="margin-left:16px;font-size:15px;color:rgba(234,243,238,.42)">${p[2]}</span>`;
+    row.style.opacity = 0;
+    s.appendChild(row);
+    gsap.set(row, { x: -18 });
+    tl.to(row, { opacity: 1, x: 0, duration: 0.7, ease: E.ex }, T + 6.2 + i * 0.5);
   });
-  // converge 在 boot() 里按实际排期注入
 
-  const spark = mk('div');
-  abs(spark, 956, 492, 8, 8);
-  spark.style.cssText += 'border-radius:50%;background:var(--mint);box-shadow:0 0 60px 12px rgba(123,227,180,.55)';
-  s.appendChild(spark);
-  tl.fromTo(spark, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: E.bk }, T + 8.8)
-    .to(spark, { scale: 5, opacity: 0, duration: 0.5, ease: 'power2.out' }, T + 9.25);
+  const ev1 = evCard('hook_list', 520, 292, { t0: T + 6.6, rate: 0.8 });
+  abs(ev1.el, 1290, 690);
+  gsap.set(ev1.el, { opacity: 0, y: 26, rotation: -3, transformPerspective: 1400 });
+  s.appendChild(ev1.el);
+  tl.to(ev1.el, { opacity: 1, y: 0, duration: 1.0, ease: E.ex }, T + 6.6)
+    .to(ev1.el, { rotation: -1.4, duration: 7, ease: E.sine }, T + 7.4);
+  const cap1 = mk('div', 'tag');
+  abs(cap1, 1290, 1000, 520);
+  cap1.style.cssText += 'font-size:12px;color:rgba(234,243,238,.4)';
+  cap1.textContent = '课程列表 · 真实界面';
+  s.appendChild(cap1);
+  tl.from(cap1, { opacity: 0, duration: 0.7 }, T + 7.4);
 
-  const logo = logoMark(120, 396, 104);
-  s.appendChild(logo);
-  const wm = mk('div');
-  abs(wm, 264, 396, 900, 64);
-  wm.style.cssText += 'font-size:54px;font-weight:700;letter-spacing:.14em';
-  wm.textContent = 'STUDYMATE';
-  s.appendChild(wm);
-  const tline = mk('div');
-  abs(tline, 266, 470, 900, 40);
-  tline.style.cssText += 'font-size:26px;color:#cfe0d6';
-  tline.textContent = '把课，变成自己的。';
-  s.appendChild(tline);
+  tl.to([k1, k2, k3, line, ev1.el, cap1, ...s.querySelectorAll('div')].filter((v, i, a) => a.indexOf(v) === i),
+    { opacity: 0, duration: 0.8, ease: 'power2.in' }, T + 10.2);
 
-  tl.from(logo, { scale: 0.9, opacity: 0, duration: 0.7, ease: E.ex }, T + 9.7)
-    .from(logo.children, { scaleX: 0, duration: 0.6, ease: E.ex, stagger: 0.07 }, T + 9.85)
-    .from(wm, { opacity: 0, letterSpacing: '0.36em', duration: 1.1, ease: E.ex }, T + 10.2)
-    .from(tline, { opacity: 0, y: 14, duration: 0.8, ease: E.q }, T + 10.9);
+  // 初衷
+  const k4 = kinetic(s, 120, 330, 1400, '所以我们做了同砚。', { fs: 100, hot: [5, 6] });
+  gsap.set(k4, { opacity: 0 });
+  tl.set(k4, { opacity: 1 }, T + 10.6);
+  kineticIn(tl, T + 10.8, k4, { stagger: 0.055 });
+
+  const k5 = kinetic(s, 122, 480, 1280, '看课时记下时间点，截下那一页，随时问一句。', { fs: 44 });
+  k5.style.color = 'rgba(234,243,238,.76)';
+  gsap.set(k5, { opacity: 0 });
+  tl.set(k5, { opacity: 1 }, T + 12.0);
+  kineticIn(tl, T + 12.2, k5, { stagger: 0.022 });
+
+  const acts = [['记时间点', '20:11'], ['截那一页', '原图'], ['随时问', '带引用']];
+  acts.forEach((a, i) => {
+    const node = mk('div');
+    abs(node, 122 + i * 300, 600, 260, 96);
+    node.style.cssText += 'border-top:1px solid rgba(123,227,180,.4);padding-top:14px';
+    node.innerHTML = `<div style="font-size:15px;letter-spacing:.2em;color:rgba(234,243,238,.5);font-weight:700">${a[0]}</div>
+      <div class="mono" style="font-size:30px;color:var(--mint);margin-top:10px">${a[1]}</div>`;
+    node.style.opacity = 0;
+    s.appendChild(node);
+    gsap.set(node, { y: 16 });
+    tl.to(node, { opacity: 1, y: 0, duration: 0.75, ease: E.bk }, T + 13.6 + i * 0.26);
+  });
+
+  const lock = mk('div');
+  abs(lock, 1180, 560, 620, 240);
+  const lm = logoMark(0, 10, 84);
+  lock.appendChild(lm);
+  const lw = mk('div');
+  abs(lw, 104, 10, 500, 50);
+  lw.style.cssText += 'font-size:40px;font-weight:700;letter-spacing:.06em';
+  lw.textContent = '同砚';
+  lock.appendChild(lw);
+  const ls = mk('div', 'mono');
+  abs(ls, 106, 62, 500);
+  ls.style.cssText += 'font-size:15px;letter-spacing:.42em;color:rgba(234,243,238,.6)';
+  ls.textContent = 'STUDYMATE';
+  lock.appendChild(ls);
+  s.appendChild(lock);
+  gsap.set(lock, { opacity: 0 });
+  tl.to(lock, { opacity: 1, duration: 0.9, ease: E.ex }, T + 16.4)
+    .from(lm, { scale: 0.86, duration: 0.8, ease: E.ex }, T + 16.4);
+
+  tl.to([k4, k5, lock, ...s.querySelectorAll('div')].filter((v, i, a) => a.indexOf(v) === i),
+    { opacity: 0, duration: 0.7, ease: 'power2.in' }, T + dur - 2.2);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
   return dur;
 }
 
-/* ================= 02 定位 ================= */
+/* =====================================================================
+   01 · 定位
+   ===================================================================== */
 function scenePosition(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
-  setMark(T + 0.3, '01 / 08', '定位');
+  glCue(T, T + dur, { amp: 0.42, rays: 0.8, ox: 0.78, oy: 0.28 });
 
-  const g = mk('div', 'glow');
-  abs(g, 860, -440, 1300, 1300);
-  s.appendChild(g);
-  tl.fromTo(g, { opacity: 0 }, { opacity: 0.65, duration: 1.6, ease: E.sine }, T);
+  const ch = chapterHead(s, '01', '定位', 'WHAT IT IS');
+  chapterIn(tl, T + 0.15, ch);
 
-  const ch = chapterHead(s, '01', '定位', 'POSITION');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
-
-  const hero = heroBlock(s, 120, 300, ['课是别人的，', '理解得是你<span class="kw">自己的</span>。'], { size: 'sm', w: 980 });
-  reveal(tl, T + 0.6, hero, { stagger: 0.12 });
+  const hero = heroBlock(s, 120, 330, ['同砚，是一个', 'Windows <span class="kw">桌面伴学工具</span>。'], { size: 'sm', w: 1050 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
 
   const sub = mk('p', 'sub');
-  abs(sub, 122, 552, 660);
+  abs(sub, 122, 596, 720);
   sub.style.fontSize = '25px';
-  sub.innerHTML = 'StudyMate 不生产课程内容。它把你看过的课，整理成<b>能带走、能复习</b>的东西。';
+  sub.innerHTML = '它认得你正在放的网课，把一节课沉淀成<b>能点回原片</b>的知识点、<b>整页原样</b>的课件，和<b>有状态</b>的四轮复习。';
   s.appendChild(sub);
-  reveal(tl, T + 1.5, sub);
+  reveal(tl, T + 1.6, sub, { stagger: 0.05 });
 
-  // 三层结构
-  const stack = mk('div');
-  abs(stack, 1020, 440, 800, 470);
-  stack.style.perspective = '1500px';
-  s.appendChild(stack);
-  const layerData = [
-    ['课堂窗口', 'B 站客户端 · 字幕'],
-    ['本机理解', '知识点 + 时间锚点'],
-    ['你的资料', 'PPTX / Word / 复习'],
-  ];
-  const layers = layerData.map((d, i) => {
-    const p = mk('div');
-    abs(p, 130, 220 - i * 92, 520, 200);
-    p.style.background = i === 0
-      ? 'linear-gradient(160deg, rgba(123,227,180,0.12), rgba(8,20,16,0.5))'
-      : 'linear-gradient(160deg, rgba(242,230,210,0.09), rgba(8,20,16,0.5))';
-    p.style.border = `1px solid rgba(${i === 0 ? '123,227,180' : '242,230,210'},0.40)`;
-    p.style.borderRadius = '8px';
-    p.style.boxShadow = '0 30px 60px rgba(0,0,0,0.5)';
-    p.innerHTML = `<div style="position:absolute;left:22px;top:16px;font-size:11px;letter-spacing:.3em;color:rgba(234,243,238,.45);font-weight:700">0${i + 1}</div>
-      <div style="position:absolute;left:22px;bottom:54px;font-size:23px;font-weight:700">${d[0]}</div>
-      <div style="position:absolute;left:22px;bottom:28px;font-size:12px;color:rgba(234,243,238,.45);letter-spacing:.06em;font-family:var(--mono)">${d[1]}</div>`;
-    stack.appendChild(p);
-    gsap.set(p, { transform: 'rotateX(52deg) rotateZ(-36deg)', transformOrigin: '50% 50%', opacity: 0 });
-    tl.to(p, { opacity: 1, y: 0, duration: 1.0, ease: E.ex }, T + 2.2 + i * 0.16);
-    return p;
+  const pts = [['1', '回答能点回那一秒'], ['2', '整页原图变成 PPT'], ['3', '四轮复习真的催你']];
+  pts.forEach((p, i) => {
+    const row = mk('div');
+    abs(row, 122, 760 + i * 58, 760, 50);
+    row.style.cssText += 'border-top:1px solid rgba(234,243,238,.12);padding-top:12px';
+    row.innerHTML = `<span class="mono" style="font-size:14px;color:rgba(123,227,180,.85)">0${p[0]}</span>
+      <span style="margin-left:16px;font-size:24px;font-weight:700">${p[1]}</span>`;
+    row.style.opacity = 0;
+    s.appendChild(row);
+    gsap.set(row, { y: 12 });
+    tl.to(row, { opacity: 1, y: 0, duration: 0.65, ease: E.ex }, T + 3.0 + i * 0.42);
   });
-  const beam = mk('div');
-  abs(beam, 1290, 470, 2, 190);
-  beam.style.cssText += 'background:linear-gradient(180deg,rgba(123,227,180,0),rgba(123,227,180,.7),rgba(123,227,180,0))';
-  s.appendChild(beam);
-  tl.from(beam, { scaleY: 0, opacity: 0, duration: 1.2, ease: E.ex }, T + 2.6);
 
-  // 证据窗口
-  const evc = evCard('lib_app', 880, 495, { t0: T + 4.0, rate: 0.7 });
-  abs(evc.el, 1140, 208);
-  gsap.set(evc.el, { transform: 'rotateY(-17deg) rotateX(6deg) rotateZ(1.4deg) scale(0.9)', transformPerspective: 1700, transformOrigin: '0% 50%', opacity: 0 });
+  const evc = evCard('lib_app', 770, 433, { t0: T + 3.6, rate: 0.65 });
+  abs(evc.el, 1080, 258);
+  gsap.set(evc.el, { transform: 'rotateY(-18deg) rotateX(7deg) rotateZ(1.2deg) scale(0.92)', transformPerspective: 1700, transformOrigin: '0% 50%', opacity: 0 });
   s.appendChild(evc.el);
-  tl.to(evc.el, { opacity: 1, scale: 1, duration: 1.35, ease: E.ex }, T + 4.0)
-    .to(evc.el, { rotateY: -13, rotateX: 4, duration: 8, ease: E.sine }, T + 5.2);
-  tl.to([...layers, beam], { opacity: 0.16, duration: 1.2, ease: E.sine }, T + 4.1);
+  tl.to(evc.el, { opacity: 1, scale: 1, duration: 1.4, ease: E.ex }, T + 3.6)
+    .to(evc.el, { rotateY: -12, rotateX: 4, duration: 8, ease: E.sine }, T + 5.0);
 
-  const p1 = pill(s, '真实界面 · <span class="mono">课程库</span>', 1140, 742);
-  tl.from(p1, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 5.0);
+  const shadow = mk('div', 'ev-shadowstage');
+  abs(shadow, 1080, 700, 780, 190);
+  s.appendChild(shadow);
+  tl.from(shadow, { opacity: 0, duration: 1.4 }, T + 3.8);
 
-  const cap = mk('div', 'cap');
-  cap.innerHTML = '<div class="bar"></div><div class="txt"><span class="tc">00:12</span>录屏只做证据，界面本身不美化。</div>';
-  s.appendChild(cap);
-  tl.from(cap, { opacity: 0, y: 18, duration: 0.8, ease: E.q }, T + 6.2);
-
-  tl.to([hero, sub, cap, p1], { opacity: 0, y: -14, duration: 0.7, ease: 'power2.in' }, T + 12.4);
-  tl.to(evc.el, { scale: 1.09, rotateY: -6, duration: 2.4, ease: E.sine }, T + 12.4);
+  const p1 = pill(s, '真实界面 · <span class="mono">课程库</span>', 1080, 766);
+  tl.from(p1, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 5.2);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
   return dur;
 }
 
-/* ================= 03 采集链路 ================= */
-function sceneCapture(T, dur) {
-  const s = mk('div', 'scene');
-  abs(s, 0, 0, 1920, 1080);
-  scenes.appendChild(s);
-  s.style.opacity = 0;
-  const tl = gsap.timeline();
-  setMark(T + 0.25, '02 / 08', '采集链路');
-
-  const ch = chapterHead(s, '02', '采集链路', 'CAPTURE PIPELINE');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
-
-  const hero = heroBlock(s, 120, 300, ['把屏幕上的课，', '拆成<span class="kw">一句句话</span>。'], { size: 'sm', w: 900 });
-  reveal(tl, T + 0.55, hero, { stagger: 0.12 });
-
-  const sub = mk('p', 'sub');
-  abs(sub, 122, 512, 620);
-  sub.style.fontSize = '25px';
-  sub.innerHTML = '抓帧、去重、读字幕，只留下满屏清晰的那一帧。全部在本机完成。';
-  s.appendChild(sub);
-  reveal(tl, T + 1.4, sub);
-
-  const PY = 742;
-  const rail = mk('div');
-  abs(rail, 200, PY, 1520, 1);
-  rail.style.background = 'linear-gradient(90deg, rgba(123,227,180,.55), rgba(123,227,180,.26) 72%, rgba(123,227,180,0))';
-  rail.style.transformOrigin = '0 50%';
-  s.appendChild(rail);
-  tl.from(rail, { scaleX: 0, duration: 1.3, ease: E.ex }, T + 2.0);
-
-  const nodes = [
-    ['窗口抓帧', '每 2 秒采样'],
-    ['去重取清', 'dHash · 只留满屏清晰帧'],
-    ['读字幕', '与时间轴对齐'],
-    ['知识点', '自动带时间锚点'],
-  ];
-  const nx = [260, 690, 1120, 1550];
-  nodes.forEach((n, i) => {
-    const nd = mk('div', 'node');
-    nd.innerHTML = '<div class="core"></div>';
-    abs(nd, nx[i] - 26, PY - 26);
-    s.appendChild(nd);
-    const ring = mk('div', 'ring');
-    abs(ring, nx[i] - 26, PY - 26, 52, 52);
-    s.appendChild(ring);
-    tl.from(nd, { scale: 0, opacity: 0, duration: 0.6, ease: E.bk }, T + 2.3 + i * 0.22)
-      .from(ring, { scale: 0.4, opacity: 0.9, duration: 0.9, ease: E.ex }, T + 2.3 + i * 0.22)
-      .to(ring, { scale: 1.5, opacity: 0, duration: 0.9, ease: 'power2.out' }, T + 2.35 + i * 0.22);
-
-    const t1 = mk('div');
-    abs(t1, nx[i] - 90, PY + 44, 180);
-    t1.style.cssText += 'text-align:center;font-size:23px;font-weight:700;letter-spacing:.02em';
-    t1.textContent = n[0];
-    s.appendChild(t1);
-    const t2 = mk('div', 'tag');
-    abs(t2, nx[i] - 110, PY + 80, 220);
-    t2.style.cssText += 'text-align:center;font-size:12px;line-height:1.5';
-    t2.textContent = n[1];
-    s.appendChild(t2);
-    tl.from([t1, t2], { opacity: 0, y: 14, duration: 0.7, ease: E.q, stagger: 0.05 }, T + 2.55 + i * 0.22);
-  });
-
-  const e1 = evCard('cap_list', 560, 315, { t0: T + 5.2, rate: 0.8 });
-  abs(e1.el, 1180, 138);
-  gsap.set(e1.el, { rotation: -4.5, scale: 0.9, opacity: 0, transformPerspective: 1400 });
-  s.appendChild(e1.el);
-  tl.to(e1.el, { opacity: 1, scale: 1, duration: 1.0, ease: E.ex }, T + 5.2)
-    .to(e1.el, { rotation: -2.5, duration: 8, ease: E.sine }, T + 6.0);
-
-  const e2 = evCard('cap_progress', 430, 242, { t0: T + 6.2, rate: 1.15 });
-  abs(e2.el, 1330, 486);
-  gsap.set(e2.el, { rotation: 3.2, scale: 0.92, opacity: 0, transformPerspective: 1400 });
-  s.appendChild(e2.el);
-  tl.to(e2.el, { opacity: 1, scale: 1, duration: 1.0, ease: E.ex }, T + 6.0)
-    .to(e2.el, { rotation: 1.6, duration: 7, ease: E.sine }, T + 7.0);
-
-  const l1 = mk('div');
-  abs(l1, 1092, 300, 110, 1);
-  l1.style.cssText += 'background:linear-gradient(90deg,rgba(123,227,180,0),rgba(123,227,180,.6));transform-origin:100% 50%';
-  s.appendChild(l1);
-  tl.from(l1, { scaleX: 0, duration: 0.8, ease: E.ex }, T + 5.7);
-  const l2 = mk('div');
-  abs(l2, 1250, 600, 100, 1);
-  l2.style.cssText += 'background:linear-gradient(90deg,rgba(123,227,180,0),rgba(123,227,180,.6));transform-origin:100% 50%';
-  s.appendChild(l2);
-  tl.from(l2, { scaleX: 0, duration: 0.8, ease: E.ex }, T + 6.5);
-
-  const p1 = pill(s, '每帧都记下<span class="mono">「第几秒」</span>', 122, 640);
-  tl.from(p1, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 7.4);
-
-  // 收束成一句
-  tl.to([hero, sub, rail, e1.el, e2.el, l1, l2, p1], { opacity: 0.0, duration: 0.9, ease: 'power2.in' }, T + dur - 8.6);
-  const stmt = heroBlock(s, 120, 320, ['每个知识点，', '都带一个<span class="kw">时间码</span>。'], { size: 'sm', w: 1100 });
-  gsap.set(stmt, { opacity: 0 });
-  tl.set(stmt, { opacity: 1 }, T + dur - 8.2);
-  reveal(tl, T + dur - 7.9, stmt, { stagger: 0.1 });
-  const p2 = pill(s, '结论 ↔ 原句 ↔ 画面', 700, 470);
-  tl.from(p2, { opacity: 0, y: 14, duration: 0.7, ease: E.bk }, T + dur - 6.4);
-  tl.to([stmt, p2], { opacity: 0, duration: 0.7 }, T + dur - 1.2);
-
-  tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
-  master.add(tl, 0);
-  return dur;
-}
-
-/* ================= 04 时间锚点 ================= */
+/* =====================================================================
+   02 · 点一：回答能点回那一秒（创新点 4：可回溯检索）
+   ===================================================================== */
 function sceneAnchor(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
-  setMark(T + 0.25, '03 / 08', '时间锚点');
+  glCue(T, T + dur, { amp: 0.5, rays: 1.0, ox: 0.24, oy: 0.72 });
 
-  const ch = chapterHead(s, '03', '时间锚点', 'TIME ANCHOR');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
+  const ch = chapterHead(s, '02', '点一 · 回答能点回那一秒', 'TRACEABLE');
+  chapterIn(tl, T + 0.15, ch);
 
-  const hero = heroBlock(s, 120, 268, ['每个结论，', '都能跳回', '它出生的<span class="kw">那一秒</span>。'], { size: 'sm', w: 800 });
-  reveal(tl, T + 0.55, hero, { stagger: 0.11 });
+  const hero = heroBlock(s, 120, 316, ['不是「这节讲了什么」，', '是「出自 <span class="kwc">20:11</span> 那一页」。'], { size: 'xs', w: 980 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
+  const sub = mk('p', 'sub');
+  abs(sub, 122, 500, 840);
+  sub.style.fontSize = '24px';
+  sub.innerHTML = '每条结论都带来源编号与时间码；点一下，播放器跳回那一秒。';
+  s.appendChild(sub);
+  reveal(tl, T + 1.5, sub, { stagger: 0.05 });
 
-  const RY = 838, X0 = 120, X1 = 1800, TOTAL = 739;
-  const tx = (sec) => X0 + (sec / TOTAL) * (X1 - X0);
-  const ruler = mk('div');
-  abs(ruler, X0, RY, X1 - X0, 1);
-  ruler.style.cssText += 'background:rgba(234,243,238,0.22);transform-origin:0 50%';
-  s.appendChild(ruler);
-  tl.from(ruler, { scaleX: 0, duration: 1.4, ease: E.ex }, T + 2.0);
+  /* 时间轴：左栏 122–940（收进一个组，方便整体压暗） */
+  const tlWrap = mk('div');
+  abs(tlWrap, 0, 0, 1920, 1080);
+  s.appendChild(tlWrap);
+  const RY = 652, RX0 = 122, RX1 = 940;
+  const rail = mk('div');
+  abs(rail, RX0, RY, RX1 - RX0, 1);
+  rail.style.cssText += 'background:linear-gradient(90deg,rgba(123,227,180,.5),rgba(123,227,180,.2) 70%,rgba(123,227,180,.05))';
+  rail.style.transformOrigin = '0 50%';
+  tlWrap.appendChild(rail);
+  tl.from(rail, { scaleX: 0, duration: 1.4, ease: E.ex }, T + 2.2);
 
-  for (let i = 0; i <= (X1 - X0) / 40; i++) {
-    const big = i % 5 === 0;
-    const tk = mk('div');
-    abs(tk, X0 + i * 40, RY, 1, big ? 12 : 6);
-    tk.style.background = big ? 'rgba(234,243,238,0.30)' : 'rgba(234,243,238,0.16)';
-    s.appendChild(tk);
-    tl.from(tk, { scaleY: 0, duration: 0.5, ease: E.q }, T + 2.2 + i * 0.011);
-    if (i % 10 === 0) {
-      const lb = mk('div', 'tag');
-      abs(lb, X0 + i * 40 - 20, RY + 20, 60);
-      lb.style.fontSize = '11px';
-      lb.textContent = String(Math.round((i * 40 / (X1 - X0)) * TOTAL / 60)).padStart(2, '0') + ':00';
-      s.appendChild(lb);
-      tl.from(lb, { opacity: 0, duration: 0.4 }, T + 2.4 + i * 0.011);
-    }
-  }
+  const ticks = mk('div', 'hud-ticks');
+  abs(ticks, RX0, RY + 3, RX1 - RX0, 9);
+  ticks.style.cssText += 'background-size:68px 9px';
+  tlWrap.appendChild(ticks);
+  tl.from(ticks, { opacity: 0, duration: 1.0 }, T + 2.6);
 
-  const anchors = [['03:12', 192], ['05:38', 338], ['09:26', 566]];
+  const anchors = [['03:12', 0.22], ['11:14', 0.54], ['20:11', 0.86]];
   anchors.forEach((a, i) => {
-    const x = tx(a[1]);
-    const wrap = mk('div');
-    abs(wrap, x - 40, RY - 96, 80, 100);
-    wrap.innerHTML = `<div class="tag" style="position:absolute;left:50%;top:0;transform:translateX(-50%);font-size:14px;color:rgba(234,243,238,.8)">${a[0]}</div>`;
-    const stem = mk('div');
-    abs(stem, 39, 26, 1, 70);
-    stem.style.background = 'linear-gradient(180deg,rgba(123,227,180,0),rgba(123,227,180,.8))';
-    wrap.appendChild(stem);
-    const d = mk('div');
-    abs(d, 35, 92, 9, 9);
-    d.style.cssText += 'border-radius:50%;background:' + (i === 1 ? 'var(--mint)' : 'rgba(123,227,180,.75)') + ';box-shadow:0 0 18px rgba(123,227,180,.8)';
-    wrap.appendChild(d);
-    s.appendChild(wrap);
-    tl.from(wrap, { opacity: 0, y: 18, duration: 0.7, ease: E.q }, T + 3.3 + i * 0.26);
+    const x = RX0 + (RX1 - RX0) * a[1];
+    const dot = mk('div');
+    abs(dot, x - 6, RY - 6, 12, 12);
+    dot.style.cssText += 'border-radius:50%;background:var(--mint);box-shadow:0 0 20px rgba(123,227,180,.9)';
+    tlWrap.appendChild(dot);
+    tl.from(dot, { scale: 0, duration: 0.5, ease: E.bk }, T + 2.8 + i * 0.26);
+    const lab = mk('div', 'mono');
+    abs(lab, x - 60, RY + 24, 120);
+    lab.style.cssText += 'font-size:15px;text-align:center;color:rgba(234,243,238,.62);letter-spacing:.06em';
+    lab.textContent = a[0];
+    tlWrap.appendChild(lab);
+    tl.from(lab, { opacity: 0, y: 8, duration: 0.6 }, T + 2.9 + i * 0.26);
   });
 
   const head = mk('div');
-  abs(head, X0, RY - 9, 1, 18);
-  head.style.cssText += 'background:var(--cyan);box-shadow:0 0 20px rgba(99,210,232,.9)';
-  s.appendChild(head);
-  tl.set(head, { x: tx(0) - X0, opacity: 0 }, T + 3.0)
-    .to(head, { opacity: 1, duration: 0.3 }, T + 3.2)
-    .to(head, { x: tx(338) - X0, duration: 1.5, ease: 'power2.inOut' }, T + 3.7)
-    .to(head, { opacity: 0.22, duration: 0.5 }, T + 5.4);
+  abs(head, RX0, RY - 32, 2, 64);
+  head.style.cssText += 'background:linear-gradient(180deg,rgba(99,210,232,0),var(--cyan),rgba(99,210,232,0))';
+  tlWrap.appendChild(head);
+  tl.fromTo(head, { x: 0, opacity: 0 }, { opacity: 1, duration: 0.3 }, T + 4.2)
+    .to(head, { x: (RX1 - RX0) * 0.86, duration: 1.8, ease: 'power2.inOut' }, T + 4.3)
+    .to(head, { opacity: 0.35, duration: 0.6 }, T + 6.1);
 
-  const ec = evCard('player538', 880, 495, { t0: T + 5.0, rate: 0.9 });
-  abs(ec.el, 900, 158);
-  gsap.set(ec.el, { transform: 'rotateX(7deg) rotateY(-8deg) scale(0.9)', transformPerspective: 1600, opacity: 0 });
-  s.appendChild(ec.el);
-  tl.to(ec.el, { opacity: 1, scale: 1, duration: 1.1, ease: E.ex }, T + 5.0)
-    .to(ec.el, { rotateX: 4, rotateY: -5, duration: 8, ease: E.sine }, T + 6.0);
+  const hcap = mk('div', 'tag');
+  abs(hcap, RX0, RY + 56, 820);
+  hcap.style.cssText += 'font-size:12px;color:rgba(234,243,238,.42)';
+  hcap.textContent = '检索按 [S1] [kp:id] [mm:ss–mm:ss] 拼装，随回答一起落库';
+  tlWrap.appendChild(hcap);
+  tl.from(hcap, { opacity: 0, duration: 0.8 }, T + 6.0);
 
-  const pil = pill(s, '第 <span class="mono">05:38</span> 分钟 · 原句还在', 900, 700);
-  tl.from(pil, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 6.0);
+  /* 证据窗口：右栏 1000–1800 */
+  const qtag = mk('div', 'tag');
+  abs(qtag, 1000, 172, 800);
+  qtag.style.cssText += 'font-size:12px;letter-spacing:.16em';
+  qtag.textContent = '真实录屏 · 视频停在 27:12，问「这页为什么用双向广搜」';
+  s.appendChild(qtag);
+  tl.from(qtag, { opacity: 0, duration: 0.8 }, T + 7.0);
 
-  const cross = (id, at, rate) => {
-    const c = evCard(id, 880, 495, { t0: at, rate });
-    abs(c.el, 900, 158);
-    gsap.set(c.el, { transform: 'rotateX(4deg) rotateY(-5deg)', transformPerspective: 1600, opacity: 0 });
-    s.appendChild(c.el);
-    tl.to(c.el, { opacity: 1, duration: 0.7, ease: E.sine }, at);
-    return c;
+  const qa = evCard('player538', 800, 450, { t0: T + 7.2, rate: 0.9 });
+  abs(qa.el, 1000, 206);
+  gsap.set(qa.el, { opacity: 0, y: 30, rotateY: -8, transformPerspective: 1500, scale: 0.94 });
+  s.appendChild(qa.el);
+  tl.to(qa.el, { opacity: 1, y: 0, scale: 1, duration: 1.2, ease: E.ex }, T + 7.2)
+    .to(qa.el, { rotateY: -3, duration: 6, ease: E.sine }, T + 8.2);
+
+  const cite = pill(s, '<span class="mono">[kp:302]</span> · <span class="mono">[20:11]</span> · 原句还在', 1002, 692);
+  tl.from(cite, { opacity: 0, y: 16, scale: 0.96, duration: 0.7, ease: E.bk }, T + 9.2);
+  const jump = pill(s, '点时间码 → 客户端跳回 <span class="mono">20:11</span>', 1002, 748);
+  tl.from(jump, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 10.2);
+
+  const stats = statStrip(s, 122, 772, [
+    ['<span class="kw">3200</span> 字符', '单次检索预算'],
+    ['≤ 520 字符', '单块上限，整块取舍'],
+    ['0.82', 'Jaccard 去重阈值'],
+    ['5 条', 'A/B 实测命中（注入 1274 字）'],
+  ], { w: 830, fs: 34 });
+  gsap.set(stats, { opacity: 0, y: 20 });
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 12.4);
+
+  /* A/B：有依据 vs 没依据 */
+  const dim = [hero, sub, stats, hcap, cite, jump, qa.el, qtag];
+  tl.to(dim, { opacity: 0, duration: 0.7, ease: E.sine }, T + 18.4);
+  tl.to(tlWrap, { opacity: 0.1, duration: 0.7 }, T + 18.4);
+
+  const ab = mk('div');
+  abs(ab, 122, 300, 1640, 300);
+  s.appendChild(ab);
+  const mkBox = (x, w, title, body, tone) => {
+    const b = mk('div');
+    abs(b, x, 0, w, 268);
+    b.style.cssText += `border:1px solid ${tone === 'bad' ? 'rgba(232,118,95,.4)' : 'rgba(123,227,180,.4)'};`
+      + 'border-radius:8px;padding:24px 26px;background:linear-gradient(160deg,rgba(10,26,20,.86),rgba(5,11,9,.78))';
+    b.innerHTML = `<div class="tag" style="font-size:11px;letter-spacing:.26em;color:${tone === 'bad' ? 'rgba(232,118,95,.9)' : 'rgba(123,227,180,.85)'}">${title}</div>
+      <div style="margin-top:16px;font-size:25px;line-height:1.55;color:#e6f2ec">${body}</div>`;
+    return b;
   };
-  const c2 = cross('jump_click', T + 8.8, 1.0);
-  tl.to(ec.el, { opacity: 0, duration: 0.7 }, T + 8.8);
-  const c3 = cross('drag', T + 12.6, 1.0);
-  tl.to(c2.el, { opacity: 0, duration: 0.7 }, T + 12.6);
+  const b1 = mkBox(0, 790, '课程上下文开启', '「用双向广搜，是因为这一层展开的分支数最少。」<span class="mono" style="font-size:14px;color:var(--mint)"> [S2] [kp:302] [20:11–20:44]</span>', 'ok');
+  const b2 = mkBox(850, 790, '上下文关闭', '「课程资料里没有讲到这个问题。」<span class="tag" style="font-size:13px"> 无命中就不注入，直接拒答</span>', 'bad');
+  ab.appendChild(b1); ab.appendChild(b2);
+  gsap.set([b1, b2], { opacity: 0, y: 22 });
+  tl.to(b1, { opacity: 1, y: 0, duration: 0.8, ease: E.ex }, T + 19.0)
+    .to(b2, { opacity: 1, y: 0, duration: 0.8, ease: E.ex }, T + 19.6);
 
-  const cap = mk('div', 'cap');
-  cap.innerHTML = '<div class="bar"></div><div class="txt">点一下笔记里的 <span class="mono" style="color:var(--cyan)">05:38</span>，播放器回到那一句话。</div>';
-  s.appendChild(cap);
-  tl.from(cap, { opacity: 0, y: 18, duration: 0.8, ease: E.q }, T + 6.8);
-  tl.to(cap, { opacity: 0, duration: 0.5 }, T + 10.4);
+  const kd = kinetic(s, 122, 640, 1500, '每句都得标出处；引用不存在的编号，会被拦下来。', { fs: 40, hot: [5, 9] });
+  gsap.set(kd, { opacity: 0 });
+  tl.set(kd, { opacity: 1 }, T + 21.2);
+  kineticIn(tl, T + 21.3, kd, { stagger: 0.02 });
 
-  const cap2 = mk('div', 'cap');
-  cap2.innerHTML = '<div class="bar"></div><div class="txt">结论、原句、画面，三样东西永远对得上。</div>';
-  s.appendChild(cap2);
-  tl.from(cap2, { opacity: 0, y: 18, duration: 0.8, ease: E.q }, T + 10.8);
-  tl.to(cap2, { opacity: 0, duration: 0.5 }, T + dur - 1.6);
-
-  tl.to([hero, pil], { opacity: 0, y: -16, duration: 0.6 }, T + 10.4);
-  tl.to(c3.el, { scale: 1.05, duration: 2.4, ease: E.sine }, T + 12.6);
-
-  // 收尾一拍：把结论钉在画面上
-  const beat = heroBlock(s, 120, 300, ['原句，', '还<span class="kw">在</span>。'], { size: 'sm', w: 620 });
-  tl.set(beat, { opacity: 0 }, T);
-  tl.set(beat, { opacity: 1 }, T + 10.9);
-  reveal(tl, T + 11.1, beat, { stagger: 0.1 });
-  tl.to(beat, { opacity: 0, y: -14, duration: 0.7, ease: 'power2.in' }, T + dur - 2.6);
+  tl.to([ab, kd], { opacity: 0, duration: 0.7, ease: 'power2.in' }, T + dur - 2.4);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
   return dur;
 }
 
-/* ================= 05 交付 ================= */
+/* =====================================================================
+   03 · 点二：整页原图变 PPT（创新点 3）
+   ===================================================================== */
 function sceneOutput(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
-  setMark(T + 0.25, '04 / 08', '交付');
-  const g = mk('div', 'glow warm');
-  abs(g, 1150, 100, 1200, 1200);
-  s.appendChild(g);
-  tl.fromTo(g, { opacity: 0 }, { opacity: 0.7, duration: 2.0, ease: E.sine }, T);
+  glCue(T, T + dur, { amp: 0.34, warm: 0.55, rays: 0.55, ox: 0.72, oy: 0.3 });
 
-  const ch = chapterHead(s, '04', '交付', 'OUTPUT');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
+  const ch = chapterHead(s, '03', '点二 · 整页原图变 PPT', 'PIXEL-FAITHFUL');
+  chapterIn(tl, T + 0.15, ch);
 
-  const hero = heroBlock(s, 120, 300, ['一页，', '一图。'], { w: 700 });
-  reveal(tl, T + 0.55, hero, { stagger: 0.13 });
-
+  const hero = heroBlock(s, 120, 300, ['一页，<span class="kw">就是一整张图</span>。'], { size: 'xs', w: 1300 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.1 });
   const sub = mk('p', 'sub');
-  abs(sub, 122, 570, 470);
+  abs(sub, 122, 404, 1120);
   sub.style.fontSize = '24px';
-  sub.innerHTML = 'PPTX 每页只放一张图；Word 保存可检索的文字。原图不重排、不裁切。';
+  sub.innerHTML = '不 OCR、不重排。公式与手写推导原样保留，按第一次出现的时间排页序。';
   s.appendChild(sub);
-  reveal(tl, T + 1.5, sub);
+  reveal(tl, T + 1.2, sub, { stagger: 0.05 });
 
-  const note = mk('div', 'tag');
-  abs(note, 122, 704, 470);
-  note.style.fontSize = '13px';
-  note.style.lineHeight = '1.9';
-  note.innerHTML = '一页一图 = 图表、公式、板书的<span style="color:var(--mint)">原始像素</span>';
-  s.appendChild(note);
-  tl.from(note, { opacity: 0, duration: 0.8 }, T + 2.3);
-
-  // 扇形页卡
-  const fan = mk('div');
-  abs(fan, 600, 60, 820, 600);
-  s.appendChild(fan);
+  /* 纸卡扇形：展开再收成一张 */
   const cards = [];
-  for (let i = 4; i >= 0; i--) {
-    const c = mk('div', 'sheet');
-    abs(c, 30 + i * 34, 30 + i * 22, 560, 315);
-    c.innerHTML = `<div class="corner"></div>
-      <div class="slabel">LECTURE NOTE</div>
-      <div class="srule" style="margin:12px 0 16px"></div>
-      <div style="height:8px;width:${76 - i * 7}%;background:rgba(42,33,24,.5);border-radius:2px"></div>
-      <div style="height:6px;width:${60 - i * 5}%;background:rgba(42,33,24,.2);border-radius:2px;margin-top:10px"></div>
-      <div style="height:6px;width:${68 - i * 4}%;background:rgba(42,33,24,.2);border-radius:2px;margin-top:8px"></div>
-      <div style="position:absolute;right:28px;top:28px;width:150px;height:88px;background:rgba(42,33,24,.09);border:1px solid rgba(42,33,24,.16);border-radius:3px"></div>
-      <div class="pgnum">0${5 - i} / 12</div>`;
-    fan.appendChild(c);
-    gsap.set(c, { rotation: (i - 2) * 4.2, transformOrigin: '50% 90%', opacity: 0, y: 80 });
-    tl.to(c, { opacity: 1, y: 0, duration: 1.0, ease: E.ex }, T + 2.0 + i * 0.09);
-    cards.push(c);
+  for (let i = 0; i < 5; i++) {
+    const sh = mk('div', 'sheet');
+    abs(sh, 250 + i * 30, 500 - i * 14, 520, 320);
+    sh.style.opacity = 0;
+    sh.innerHTML = `<div class="corner"></div><div class="slabel" style="position:absolute;left:36px;top:30px">课件合集 · 第 0${i + 3} 页</div>
+      <div style="position:absolute;left:36px;top:62px;right:36px;bottom:36px;border-radius:4px;background:linear-gradient(150deg,#efe4d1,#e2d3ba)"></div>
+      <div class="pgnum">0${i + 3}</div>`;
+    s.appendChild(sh);
+    gsap.set(sh, { rotation: -7 + i * 3.4, y: 24 });
+    tl.to(sh, { opacity: 0.5, y: 0, duration: 0.8, ease: E.ex }, T + 1.9 + i * 0.09);
+    cards.push(sh);
   }
+  tl.to(cards, { opacity: 0, duration: 0.65 }, T + 5.0);
 
-  // 主卡：真实课程内容重排
-  const main = mk('div', 'sheet');
-  abs(main, 0, 0, 760, 428);
-  main.style.padding = '36px 44px';
-  main.innerHTML = `<div class="corner"></div>
-    <div class="slabel">算法笔记 · 第 07 页</div>
-    <div class="stitle" style="font-size:36px;margin-top:14px">双向广搜</div>
-    <div style="font-size:15px;color:#5a4a38;margin-top:5px">题目 2 · 零食问题</div>
-    <div class="srule" style="margin:16px 0 14px"></div>
-    <div class="sbody" style="font-size:13.5px;line-height:1.85;width:420px">
-      牛牛准备参加学校组织的春游，出发前往背包里装一些零食，背包容量为 w。家里一共有 n 袋零食，第 i 袋体积为 v[i]。<br>
-      求总体积不超过背包容量的放法总数（总体积为 0 也算一种）。<br>
-      <span style="color:#8a7862;font-family:var(--mono);font-size:12px">1 ≤ n ≤ 40 · 1 ≤ w ≤ 2×10⁹</span>
-    </div>
-    <img src="/assets/ev/doc_gen/poster.jpg" style="position:absolute;right:38px;top:120px;width:230px;height:150px;object-fit:cover;object-position:50% 42%;border-radius:3px;border:1px solid rgba(42,33,24,.22);filter:saturate(.95) contrast(1.05)" />
-    <div class="slabel" style="position:absolute;right:38px;top:280px;width:230px;text-align:left;color:rgba(42,33,24,.42)">原图 · 不改一个像素</div>
-    <div style="position:absolute;left:44px;bottom:34px;display:flex;align-items:center;gap:9px">
-      <div style="width:24px;height:1.5px;background:#48c295"></div>
-      <div class="slabel" style="color:rgba(42,33,24,.55)">来源：第 05:38 分钟</div>
-    </div>`;
-  abs(main, 640, 104);
-  gsap.set(main, { opacity: 0, rotateY: -14, x: 50, transformPerspective: 1700 });
-  s.appendChild(main);
-  tl.to(main, { opacity: 1, rotateY: -7, x: 0, duration: 1.2, ease: E.ex }, T + 3.6)
-    .to(main, { rotateY: -5, y: -8, duration: 7, ease: E.sine }, T + 4.8);
-  tl.to(cards, { opacity: 0, duration: 0.9, ease: 'power2.in' }, T + 3.9);
+  /* 主卡：真实课件页 */
+  const page = mk('div', 'sheet');
+  abs(page, 96, 512, 700, 356);
+  page.style.opacity = 0;
+  page.innerHTML = `<div class="corner"></div>
+    <div class="slabel" style="position:absolute;left:38px;top:30px">算法笔记 · 第 07 页</div>
+    <div class="stitle" style="position:absolute;left:38px;top:52px;font-size:26px">双向广搜</div>
+    <div class="tag" style="position:absolute;left:38px;top:90px;font-size:11px;color:rgba(42,33,24,.55)">题目 2 · 零食问题</div>
+    <div class="sbody" style="position:absolute;left:38px;top:122px;width:330px;font-size:13px;line-height:1.8">牛奶准备参加学校组织的春游，出发前往包里装一些零食，背包容量为 w，家里一共有 n 袋零食，第 i 个体积为 vi。<br>求总体积不超过背包容量的放法总数。</div>
+    <div class="mono" style="position:absolute;left:38px;top:262px;font-size:10.5px;color:rgba(42,33,24,.5)">1 ≤ n ≤ 40，1 &lt; w &lt; 2^31</div>
+    <div style="position:absolute;left:38px;top:292px;width:240px;height:1px;background:rgba(42,33,24,.16)"></div>
+    <div class="tag" style="position:absolute;left:38px;top:302px;font-size:10.5px;color:rgba(42,33,24,.5)">来源 · 第 05:38 分钟</div>
+    <div style="position:absolute;left:396px;top:122px;width:266px;height:150px;border-radius:4px;background:linear-gradient(150deg,#0c1a15,#08120e);border:1px solid rgba(123,227,180,.25)"></div>
+    <div class="tag" style="position:absolute;left:396px;top:282px;font-size:10px;color:rgba(42,33,24,.45)">原图 · 不重绘</div>`;
+  s.appendChild(page);
+  gsap.set(page, { opacity: 0, y: 24, scale: 0.97 });
+  tl.to(page, { opacity: 1, y: 0, scale: 1, duration: 1.0, ease: E.ex }, T + 5.3);
 
-  const p1 = pill(s, 'PPTX · 一页一图', 640, 566);
-  tl.from(p1, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 4.8);
+  const ptag = pill(s, '<span class="dot"></span>PPTX · 一页一张图', 96, 884);
+  tl.from(ptag, { opacity: 0, y: 14, duration: 0.7, ease: E.bk }, T + 6.2);
 
-  // Word
-  const word = mk('div', 'sheet');
-  abs(word, 0, 0, 340, 460);
-  word.style.padding = '26px 28px';
-  word.innerHTML = `<div class="corner"></div>
-    <div class="slabel">WORD · 笔记</div>
-    <div style="font-size:23px;font-weight:700;margin-top:12px;letter-spacing:-.02em">双向广搜 · 要点</div>
-    <div class="srule" style="margin:13px 0 14px"></div>
-    ${['01 两端同时 BFS', '02 状态去重：哈希', '03 相遇：集合取交', '04 复杂度 2^(n/2)'].map(t =>
-      `<div style="font-size:12.5px;line-height:2.0;color:#4a3d2e">${t}</div>`).join('')}
-    <div class="srule" style="margin:14px 0 10px"></div>
-    <img src="/assets/ev/doc_gen/poster.jpg" style="width:100%;height:88px;object-fit:cover;object-position:50% 62%;border-radius:3px;border:1px solid rgba(42,33,24,.18);filter:saturate(.9)" />
-    <div class="slabel" style="margin-top:8px;color:rgba(42,33,24,.42)">图片随文保留</div>`;
-  abs(word, 1460, 300);
-  gsap.set(word, { opacity: 0, x: 62, rotation: 3, transformPerspective: 1500 });
-  s.appendChild(word);
-  tl.to(word, { opacity: 1, x: 0, duration: 1.1, ease: E.ex }, T + 6.2)
-    .to(word, { rotation: 1.6, duration: 6, ease: E.sine }, T + 6.8);
+  /* 四道过滤 */
+  const filt = [['去旧裁切', '旧产物直接丢'], ['去模糊', '拉普拉斯方差'], ['去废帧', '包围盒不合格'], ['去重复', '汉明距离 ≤ 10']];
+  filt.forEach((f, i) => {
+    const row = mk('div');
+    abs(row, 826, 516 + i * 68, 404, 58);
+    row.style.cssText += 'border-top:1px solid rgba(123,227,180,.28);padding-top:9px';
+    row.innerHTML = `<span style="font-size:17px;font-weight:700">${f[0]}</span>
+      <span class="tag" style="font-size:11px;margin-left:14px;color:rgba(234,243,238,.42)">${f[1]}</span>`;
+    row.style.opacity = 0;
+    s.appendChild(row);
+    gsap.set(row, { y: 12 });
+    tl.to(row, { opacity: 1, y: 0, duration: 0.65, ease: E.ex }, T + 7.0 + i * 0.2);
+  });
 
-  const p2 = pill(s, 'Word · 文字可检索', 1460, 786);
-  tl.from(p2, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 7.2);
+  const stats = statStrip(s, 826, 796, [
+    ['<span class="kw">4.3–5</span> 秒', '组卷本机实测'],
+    ['43 KB', '资料包产物'],
+  ], { w: 404, fs: 30 });
+  gsap.set(stats, { opacity: 0, y: 14 });
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 8.4);
 
-  tl.to([p1, p2, note], { opacity: 0, duration: 0.5 }, T + dur - 3.6);
-  tl.to(main, { scale: 1.04, rotateY: -3, duration: 2.2, ease: E.sine }, T + dur - 4.6);
-  tl.to(hero, { opacity: 0.0, duration: 0.6 }, T + dur - 2.2);
-  tl.to([main, word, sub], { opacity: 0, y: -14, duration: 0.7, ease: 'power2.in' }, T + dur - 1.5);
+  /* 证据：WPS 打开产物 */
+  const evP = evCard('ppt_open', 570, 320, { t0: T + 8.6, rate: 0.16, offset: 22 });
+  abs(evP.el, 1250, 512);
+  gsap.set(evP.el, { opacity: 0, y: 20, scale: 0.96 });
+  s.appendChild(evP.el);
+  tl.to(evP.el, { opacity: 1, y: 0, scale: 1, duration: 1.0, ease: E.ex }, T + 8.6);
+
+  const et = mk('div', 'tag');
+  abs(et, 1250, 846, 570);
+  et.style.cssText += 'font-size:11px;color:rgba(234,243,238,.38)';
+  et.textContent = 'WPS 打开 pptx 产物 · 真实录屏，手写推导未被重排';
+  s.appendChild(et);
+  tl.from(et, { opacity: 0, duration: 0.7 }, T + 9.2);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
   return dur;
 }
 
-/* ================= 06 四轮复习 ================= */
+/* =====================================================================
+   04 · 点三：四轮复习真的催你（创新点 5）
+   ===================================================================== */
 function sceneReview(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
-  setMark(T + 0.25, '05 / 08', '复习');
+  glCue(T, T + dur, { amp: 0.45, rays: 0.9, ox: 0.3, oy: 0.24 });
 
-  const ch = chapterHead(s, '05', '四轮复习', 'SPACED REVIEW');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
+  const ch = chapterHead(s, '04', '点三 · 四轮复习真的催你', 'SPACED REVIEW');
+  chapterIn(tl, T + 0.15, ch);
 
-  const hero = heroBlock(s, 120, 300, ['四轮之后，', '它才算<span class="kw">你的</span>。'], { size: 'sm', w: 760 });
+  const hero = heroBlock(s, 120, 316, ['四轮之后，', '它才算<span class="kw">你的</span>。'], { size: 'sm', w: 720 });
   reveal(tl, T + 0.5, hero, { stagger: 0.12 });
-
   const sub = mk('p', 'sub');
-  abs(sub, 122, 520, 600);
+  abs(sub, 122, 544, 620);
   sub.style.fontSize = '24px';
-  sub.innerHTML = 'D+1 / D+3 / D+7 / D+15，四轮间隔重复。当天全部任务完成才算打卡。';
+  sub.innerHTML = 'D+1 / D+3 / D+7 / D+15 各来一次。上一轮没做完，下一轮不排班；当天必做全做完才算打卡。';
   s.appendChild(sub);
-  reveal(tl, T + 1.4, sub);
+  reveal(tl, T + 1.3, sub, { stagger: 0.05 });
 
-  const ec = evCard('review_cal', 780, 439, { t0: T + 5.4, rate: 0.85 });
-  abs(ec.el, 860, 140);
-  gsap.set(ec.el, { opacity: 0, scale: 0.95, rotateY: -7, transformPerspective: 1600 });
-  s.appendChild(ec.el);
-  tl.to(ec.el, { opacity: 1, scale: 1, duration: 1.2, ease: E.ex }, T + 5.2)
-    .to(ec.el, { rotateY: -4, duration: 8, ease: E.sine }, T + 6.4);
-
-  // 四轮轨道
-  const RY = 686, RX0 = 860, RX1 = 1700;
+  /* 四轮轨道（左栏） */
+  const RY = 700, x0 = 122, x1 = 760;
   const rail = mk('div');
-  abs(rail, RX0, RY, RX1 - RX0, 1);
-  rail.style.cssText += 'background:rgba(234,243,238,0.16);transform-origin:0 50%';
+  abs(rail, x0, RY, x1 - x0, 1);
+  rail.style.cssText += 'background:linear-gradient(90deg,rgba(123,227,180,.55),rgba(123,227,180,.18))';
+  rail.style.transformOrigin = '0 50%';
   s.appendChild(rail);
-  tl.from(rail, { scaleX: 0, duration: 1.2, ease: E.ex }, T + 2.2);
-  const days = ['D+1', 'D+3', 'D+7', 'D+15'];
-  days.forEach((d, i) => {
-    const x = RX0 + i * ((RX1 - RX0) / 3);
-    const nd = mk('div', 'node');
-    nd.innerHTML = '<div class="core"></div>';
-    abs(nd, x - 18, RY - 18, 36, 36);
-    s.appendChild(nd);
-    const lb = mk('div');
-    abs(lb, x - 50, RY + 26, 100);
-    lb.style.cssText += 'text-align:center;font-family:var(--mono);font-size:17px;color:var(--mint);letter-spacing:.04em';
-    lb.textContent = d;
-    s.appendChild(lb);
-    const r2 = mk('div');
-    abs(r2, x - 18, RY - 18, 36, 36);
-    r2.style.cssText += 'border-radius:50%;border:1px solid rgba(123,227,180,.55)';
-    s.appendChild(r2);
-    tl.from([nd, lb, r2], { scale: 0.5, opacity: 0, duration: 0.6, ease: E.bk }, T + 2.6 + i * 0.2);
-    tl.fromTo(r2, { scale: 0.5, opacity: 0.9 }, { scale: 1.9, opacity: 0, duration: 1.1, ease: 'power2.out' }, T + 2.6 + i * 0.3);
+  tl.from(rail, { scaleX: 0, duration: 1.3, ease: E.ex }, T + 2.0);
+
+  const rounds = [['D+1', '线索·导图·费曼'], ['D+3', '线索·导图·费曼'], ['D+7', '＋薄弱点回流'], ['D+15', '＋总结']];
+  rounds.forEach((r, i) => {
+    const x = x0 + (x1 - x0) * (i / 3);
+    const dot = mk('div');
+    abs(dot, x - 9, RY - 9, 18, 18);
+    dot.style.cssText += 'border-radius:50%;background:#08130f;border:1px solid rgba(123,227,180,.7)';
+    s.appendChild(dot);
+    const fill = mk('div');
+    abs(fill, x - 5, RY - 5, 10, 10);
+    fill.style.cssText += 'border-radius:50%;background:var(--mint);box-shadow:0 0 16px var(--mint);transform:scale(0)';
+    s.appendChild(fill);
+    tl.to(fill, { scale: 1, duration: 0.45, ease: E.bk }, T + 2.4 + i * 0.46);
+    const lab = mk('div', 'mono');
+    abs(lab, Math.max(120, x - 62), RY + 24, 124);
+    lab.style.cssText += 'text-align:center;font-size:16px;color:#dfeee7';
+    lab.textContent = r[0];
+    s.appendChild(lab);
+    const l2 = mk('div', 'tag');
+    abs(l2, Math.max(120, x - 70), RY + 52, 140);
+    l2.style.cssText += 'text-align:center;font-size:10px;line-height:1.5';
+    l2.textContent = r[1];
+    s.appendChild(l2);
+    tl.from([lab, l2], { opacity: 0, y: 10, duration: 0.6 }, T + 2.4 + i * 0.46);
   });
 
-  const dot = mk('div');
-  abs(dot, RX0 - 4, RY - 12, 8, 24);
-  dot.style.cssText += 'border-radius:4px;background:var(--mint);box-shadow:0 0 22px rgba(123,227,180,.8)';
-  s.appendChild(dot);
-  tl.set(dot, { x: 0, opacity: 0 }, T + 3.2)
-    .to(dot, { opacity: 1, duration: 0.3 }, T + 3.3)
-    .to(dot, { x: RX1 - RX0, duration: 3.0, ease: 'power1.inOut' }, T + 3.6)
-    .to(dot, { opacity: 0.2, duration: 0.6 }, T + 6.6);
+  const travel = mk('div');
+  abs(travel, x0 - 5, RY - 5, 10, 10);
+  travel.style.cssText += 'border-radius:50%;background:var(--cyan);box-shadow:0 0 22px rgba(99,210,232,.9)';
+  s.appendChild(travel);
+  tl.fromTo(travel, { x: 0, opacity: 0 }, { opacity: 1, duration: 0.3 }, T + 3.4)
+    .to(travel, { x: x1 - x0, duration: 2.8, ease: 'power1.inOut' }, T + 3.6)
+    .to(travel, { opacity: 0, duration: 0.5 }, T + 6.3);
 
-  const p1 = pill(s, '打卡 <span class="mono">2026-12</span> · 连续天数', 860, 740);
-  tl.from(p1, { opacity: 0, y: 16, duration: 0.7, ease: E.bk }, T + 6.6);
+  /* 复习证据（右栏 1000–1800） */
+  const evR = evCard('review_cal', 700, 394, { t0: T + 2.4, rate: 1.0 });
+  abs(evR.el, 1000, 200);
+  gsap.set(evR.el, { opacity: 0, y: 26 });
+  s.appendChild(evR.el);
+  tl.to(evR.el, { opacity: 1, y: 0, duration: 1.0, ease: E.ex }, T + 2.4);
 
-  const cap = mk('div', 'cap');
-  cap.innerHTML = '<div class="bar"></div><div class="txt">不是提醒你看课，是提醒你<b style="color:#fff;font-weight:400">把课说出来</b>。</div>';
-  s.appendChild(cap);
-  tl.from(cap, { opacity: 0, y: 18, duration: 0.8 }, T + 8.4);
+  const rtag = mk('div', 'tag');
+  abs(rtag, 1000, 168, 700);
+  rtag.style.cssText += 'font-size:12px;letter-spacing:.16em';
+  rtag.textContent = '真实录屏 · 复习月历与打卡';
+  s.appendChild(rtag);
+  tl.from(rtag, { opacity: 0, duration: 0.7 }, T + 2.2);
 
-  tl.to([hero, sub, p1, cap], { opacity: 0, duration: 0.6, ease: 'power2.in' }, T + dur - 2.0);
-  tl.to(ec.el, { scale: 1.05, duration: 2.4, ease: E.sine }, T + dur - 4.0);
+  const steps = [['线索推理', '2–4 轮，末轮加干扰项'], ['费曼追问', '最多 3 问，说不会就停'], ['薄弱点回流', '答错的进导图']];
+  steps.forEach((st, i) => {
+    const box = mk('div');
+    abs(box, 1000 + i * 234, 620, 220, 96);
+    box.style.cssText += 'border-top:1px solid rgba(123,227,180,.35);padding-top:12px';
+    box.innerHTML = `<div style="font-size:18px;font-weight:700">${st[0]}</div>
+      <div class="tag" style="font-size:11px;margin-top:8px;line-height:1.5;color:rgba(234,243,238,.45)">${st[1]}</div>`;
+    box.style.opacity = 0;
+    s.appendChild(box);
+    gsap.set(box, { y: 14 });
+    tl.to(box, { opacity: 1, y: 0, duration: 0.7, ease: E.ex }, T + 7.2 + i * 0.3);
+  });
+
+  const p2 = pill(s, '不是导出计划 · 是真的会来问你', 1000, 730);
+  tl.from(p2, { opacity: 0, y: 14, duration: 0.7, ease: E.bk }, T + 8.6);
+
+  const stats = statStrip(s, 122, 794, [
+    ['3 问', '费曼追问上限'],
+    ['补卡', '只补当月原日期'],
+    ['串行', '上轮未完不排下轮'],
+    ['6 张表', '复习状态存在库里'],
+  ], { w: 1560, fs: 36 });
+  gsap.set(stats, { opacity: 0, y: 18 });
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 10.0);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
   return dur;
 }
 
-/* ================= 07 悬浮窗 / 桌宠 ================= */
+/* =====================================================================
+   05 · 支撑一：读窗口，不录屏（创新点 1）
+   ===================================================================== */
+function sceneCapture(T, dur) {
+  const s = mk('div', 'scene');
+  abs(s, 0, 0, 1920, 1080);
+  scenes.appendChild(s);
+  s.style.opacity = 0;
+  const tl = gsap.timeline();
+  glCue(T, T + dur, { amp: 0.4, rays: 0.75, ox: 0.5, oy: 0.86 });
+
+  const ch = chapterHead(s, '05', '支撑一 · 读窗口，不录屏', 'WINDOW CAPTURE');
+  chapterIn(tl, T + 0.15, ch);
+
+  const hero = heroBlock(s, 120, 318, ['不是录屏，', '是<span class="kw">读那个窗口</span>。'], { size: 'sm', w: 940 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
+  const sub = mk('p', 'sub');
+  abs(sub, 122, 556, 640);
+  sub.style.fontSize = '24px';
+  sub.innerHTML = '浏览器插件拿不到画面，录屏要人手动开停。我们走第四条：直接读桌面客户端的窗口。';
+  s.appendChild(sub);
+  reveal(tl, T + 1.3, sub, { stagger: 0.05 });
+
+  const PY = 728;
+  const rail = mk('div');
+  abs(rail, 150, PY, 1500, 1);
+  rail.style.cssText += 'background:linear-gradient(90deg,rgba(123,227,180,.55),rgba(123,227,180,.22) 72%,rgba(123,227,180,0))';
+  rail.style.transformOrigin = '0 50%';
+  s.appendChild(rail);
+  tl.from(rail, { scaleX: 0, duration: 1.3, ease: E.ex }, T + 1.8);
+
+  const nodes = [
+    ['选窗', 'user32 枚举 · 进程/类名/DPI'],
+    ['满屏判定', '占比 ≥ 0.85 · 进 2 s 退 3 s'],
+    ['质量门 + 判重', '拉普拉斯方差 · 256 位 dHash'],
+    ['只在该采时采', '授权 + 播放中 + 满屏'],
+  ];
+  const nx = [230, 660, 1090, 1520];
+  nodes.forEach((n, i) => {
+    const nd = mk('div', 'node');
+    nd.innerHTML = '<div class="core"></div>';
+    abs(nd, nx[i] - 24, PY - 24);
+    s.appendChild(nd);
+    const ring = mk('div', 'ring');
+    abs(ring, nx[i] - 24, PY - 24, 48, 48);
+    s.appendChild(ring);
+    tl.from(nd, { scale: 0, opacity: 0, duration: 0.55, ease: E.bk }, T + 2.1 + i * 0.2)
+      .from(ring, { scale: 0.4, opacity: 0.9, duration: 0.9, ease: E.ex }, T + 2.1 + i * 0.2)
+      .to(ring, { scale: 1.5, opacity: 0, duration: 0.9, ease: 'power2.out' }, T + 2.15 + i * 0.2);
+    const t1 = mk('div');
+    abs(t1, nx[i] - 100, PY + 42, 200);
+    t1.style.cssText += 'text-align:center;font-size:22px;font-weight:700';
+    t1.textContent = n[0];
+    s.appendChild(t1);
+    const t2 = mk('div', 'tag');
+    abs(t2, nx[i] - 120, PY + 76, 240);
+    t2.style.cssText += 'text-align:center;font-size:11px;line-height:1.5';
+    t2.textContent = n[1];
+    s.appendChild(t2);
+    tl.from([t1, t2], { opacity: 0, y: 12, duration: 0.65, ease: E.q }, T + 2.35 + i * 0.2);
+  });
+
+  const e1 = evCard('cap_list', 540, 304, { t0: T + 5.0, rate: 0.8 });
+  abs(e1.el, 1130, 158);
+  gsap.set(e1.el, { rotation: -4, scale: 0.9, opacity: 0, transformPerspective: 1400 });
+  s.appendChild(e1.el);
+  tl.to(e1.el, { opacity: 1, scale: 1, duration: 1.0, ease: E.ex }, T + 5.0)
+    .to(e1.el, { rotation: -2.2, duration: 7, ease: E.sine }, T + 5.8);
+
+  const e2 = evCard('cap_progress', 420, 236, { t0: T + 6.0, rate: 1.1 });
+  abs(e2.el, 1250, 492);
+  gsap.set(e2.el, { rotation: 3, scale: 0.92, opacity: 0, transformPerspective: 1400 });
+  s.appendChild(e2.el);
+  tl.to(e2.el, { opacity: 1, scale: 1, duration: 1.0, ease: E.ex }, T + 6.0)
+    .to(e2.el, { rotation: 1.4, duration: 7, ease: E.sine }, T + 6.9);
+
+  const l1 = mk('div');
+  abs(l1, 1048, 300, 100, 1);
+  l1.style.cssText += 'background:linear-gradient(90deg,rgba(123,227,180,0),rgba(123,227,180,.6));transform-origin:100% 50%';
+  s.appendChild(l1);
+  tl.from(l1, { scaleX: 0, duration: 0.8, ease: E.ex }, T + 5.5);
+
+  const stats = statStrip(s, 122, 826, [
+    ['1 s / 2 s', '采集节拍 / 取帧间隔'],
+    ['<span class="kw">+14 MB/s</span>', '旧取帧方式的内存增速，已改常驻流'],
+    ['455 ms', '字幕 OCR 全链路 p50（p95 468）'],
+    ['11–21 ms', 'OCR 引擎本身耗时'],
+  ], { w: 1640 });
+  gsap.set(stats, { opacity: 0, y: 20 });
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 7.6);
+
+  tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
+  master.add(tl, 0);
+  return dur;
+}
+
+/* =====================================================================
+   06 · 支撑二：三级字幕（创新点 2）
+   ===================================================================== */
+function sceneASR(T, dur) {
+  const s = mk('div', 'scene');
+  abs(s, 0, 0, 1920, 1080);
+  scenes.appendChild(s);
+  s.style.opacity = 0;
+  const tl = gsap.timeline();
+  glCue(T, T + dur, { amp: 0.4, rays: 0.85, ox: 0.32, oy: 0.2 });
+
+  const ch = chapterHead(s, '06', '支撑二 · 字幕优先，离线兜底', 'SUBTITLE FIRST');
+  chapterIn(tl, T + 0.15, ch);
+
+  const hero = heroBlock(s, 120, 296, ['能省就省，', '省不掉就<span class="kw">本机跑</span>。'], { size: 'sm', w: 1120 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
+  const sub = mk('p', 'sub');
+  abs(sub, 122, 520, 760);
+  sub.style.fontSize = '24px';
+  sub.innerHTML = '三级降级：字幕够用就不跑模型；字幕断了等 15 秒，再拉官方轨道；实在没有，才跑随包的离线模型。';
+  s.appendChild(sub);
+  reveal(tl, T + 1.3, sub, { stagger: 0.05 });
+
+  const tiers = [
+    ['第一级', '字幕轨', '覆盖率 ≥ 60% 直接用，同时停掉语音识别', '覆盖率 ≥ 60%'],
+    ['第二级', '官方接口', '字幕轨先给 15 s 宽限，仍无输出再兜底', '15 s 宽限'],
+    ['第三级', '离线 ASR', 'SenseVoice int8 + sherpa-onnx，随包分发', '断网可转写'],
+  ];
+  tiers.forEach((t, i) => {
+    const box = mk('div');
+    abs(box, 122 + i * 560, 618, 520, 182);
+    box.style.cssText += 'border:1px solid rgba(123,227,180,.28);border-radius:8px;padding:22px 24px;'
+      + 'background:linear-gradient(160deg,rgba(10,26,20,.72),rgba(5,11,9,.5))';
+    box.innerHTML = `<div class="tag" style="font-size:11px;letter-spacing:.26em;color:rgba(123,227,180,.8)">${t[0]}</div>
+      <div style="font-size:30px;font-weight:700;margin-top:10px">${t[1]}</div>
+      <div class="tag" style="font-size:12px;line-height:1.6;margin-top:12px;color:rgba(234,243,238,.48)">${t[2]}</div>
+      <div class="mono" style="position:absolute;right:22px;top:22px;font-size:13px;color:var(--mint)">${t[3]}</div>`;
+    box.style.opacity = 0;
+    s.appendChild(box);
+    gsap.set(box, { y: 24 });
+    tl.to(box, { opacity: 1, y: 0, duration: 0.8, ease: E.ex }, T + 2.6 + i * 0.45);
+    const ar = mk('div');
+    abs(ar, 122 + i * 560 + 520, 730, 40, 1);
+    ar.style.cssText += 'background:rgba(123,227,180,.45)';
+    if (i < 2) {
+      s.appendChild(ar);
+      tl.from(ar, { scaleX: 0, duration: 0.5, ease: E.ex }, T + 3.0 + i * 0.45);
+    }
+  });
+
+  const ev1 = evCard('cap_progress', 420, 236, { t0: T + 6.2, rate: 0.5 });
+  abs(ev1.el, 1400, 176);
+  gsap.set(ev1.el, { opacity: 0, x: -20 });
+  s.appendChild(ev1.el);
+  tl.to(ev1.el, { opacity: 1, x: 0, duration: 1.0, ease: E.ex }, T + 6.2);
+
+  const stats = statStrip(s, 122, 820, [
+    ['275 MB', '安装包体积'],
+    ['<span class="kw">249 MB</span>', '其中离线语音模型'],
+    ['68 种', '不用上传，不上云'],
+  ], { w: 1640 });
+  gsap.set(stats, { opacity: 0, y: 20 });
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 8.4);
+
+  tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
+  master.add(tl, 0);
+  return dur;
+}
+
+/* =====================================================================
+   07 · 支撑三：桌宠是状态的出口（创新点 6）
+   ===================================================================== */
+const PET_MODE = 'procedural'; // rigged 模型接进来时改成 'sprite'，帧序列放 assets/pet/
+function pet(s, x, y, scale, tl, at) {
+  const wrap = mk('div');
+  abs(wrap, x, y, 220 * scale, 220 * scale);
+  wrap.style.cssText += 'transform-origin:50% 100%';
+  if (PET_MODE === 'sprite') {
+    // 骨骼动画占位：替换为 assets/pet/0001.png… 的帧序列即可，接口不变
+    const img = mk('img');
+    img.style.cssText += 'width:100%;height:100%;object-fit:contain';
+    img.src = '/assets/pet/0001.png';
+    wrap.appendChild(img);
+  } else {
+    const body = mk('div');
+    abs(body, 26 * scale, 54 * scale, 168 * scale, 150 * scale);
+    body.style.cssText += 'border-radius:44px;background:linear-gradient(170deg,#8ff0c2,#48c295 78%);'
+      + 'box-shadow:0 24px 50px rgba(0,0,0,.55), inset 0 -10px 24px rgba(6,40,28,.35), inset 0 8px 18px rgba(255,255,255,.25)';
+    wrap.appendChild(body);
+    const eyeL = mk('div'), eyeR = mk('div');
+    [eyeL, eyeR].forEach((e, i) => {
+      abs(e, (58 + i * 46) * scale, 104 * scale, 13 * scale, 20 * scale);
+      e.style.cssText += 'border-radius:50%;background:#0a2b1f';
+      wrap.appendChild(e);
+    });
+    const ant = mk('div');
+    abs(ant, 104 * scale, 30 * scale, 2 * scale, 28 * scale);
+    ant.style.cssText += 'background:rgba(123,227,180,.75)';
+    wrap.appendChild(ant);
+    const bead = mk('div');
+    abs(bead, 98 * scale, 18 * scale, 13 * scale, 13 * scale);
+    bead.style.cssText += 'border-radius:50%;background:var(--mint);box-shadow:0 0 22px rgba(123,227,180,.9)';
+    wrap.appendChild(bead);
+    if (tl) {
+      tl.fromTo(wrap, { y: 8, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: E.bk }, at);
+      tl.to(wrap, { y: -8, duration: 1.5, ease: 'sine.inOut', yoyo: true, repeat: 12 }, at + 0.7);
+    }
+  }
+  s.appendChild(wrap);
+  return wrap;
+}
+
 function sceneWidget(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
-  setMark(T + 0.25, '06 / 08', '桌宠');
+  glCue(T, T + dur, { amp: 0.46, rays: 0.95, ox: 0.7, oy: 0.72 });
 
-  const ch = chapterHead(s, '06', '旁边的小窗', 'COMPANION');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
+  const ch = chapterHead(s, '07', '支撑三 · 桌宠是状态的出口', 'COMPANION');
+  chapterIn(tl, T + 0.15, ch);
 
-  const hero = heroBlock(s, 120, 320, ['它住在', '屏幕<span class="kw">角落</span>。'], { size: 'sm', w: 700 });
-  reveal(tl, T + 0.45, hero, { stagger: 0.12 });
-
+  const hero = heroBlock(s, 120, 318, ['它住在屏幕角落，', '却<span class="kw">知道你在干什么</span>。'], { size: 'sm', w: 880 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
   const sub = mk('p', 'sub');
-  abs(sub, 122, 596, 540);
+  abs(sub, 122, 556, 700);
   sub.style.fontSize = '24px';
-  sub.innerHTML = '悬浮窗随时唤起，不抢焦点、不挡字幕。桌宠只在需要的时候出现。';
+  sub.innerHTML = '采集、生成、复习三种状态由它转达；悬浮层随叫随起，不抢焦点、不挡字幕。';
   s.appendChild(sub);
-  reveal(tl, T + 1.1, sub);
+  reveal(tl, T + 1.3, sub, { stagger: 0.05 });
 
-  // 悬浮窗（证据填满，去掉多余外框）
   const win = mk('div');
-  abs(win, 1000, 258, 760, 428);
-  win.style.borderRadius = '12px';
-  win.style.overflow = 'hidden';
-  win.style.border = '1px solid rgba(123,227,180,0.3)';
-  win.style.boxShadow = '0 60px 140px rgba(0,0,0,0.85), 0 0 0 1px rgba(255,255,255,0.05)';
-  const ew = evCard('overlay', 760, 428, { t0: T + 2.4, rate: 0.85 });
-  abs(ew.el, 0, 0);
-  ew.el.style.borderRadius = '0';
+  abs(win, 960, 210, 780, 439);
+  win.style.cssText += 'border-radius:12px;overflow:hidden;border:1px solid rgba(123,227,180,.3);'
+    + 'box-shadow:0 60px 140px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.05)';
+  const ew = evCard('overlay', 780, 439, { t0: T + 2.2, rate: 0.85 });
   win.appendChild(ew.el);
+  abs(ew.el, 0, 0);
   s.appendChild(win);
-  gsap.set(win, { opacity: 0, y: 54, rotateY: -11, transformPerspective: 1600 });
-  tl.to(win, { opacity: 1, y: 0, rotateY: -6, duration: 1.2, ease: E.ex }, T + 1.5)
-    .to(win, { rotateY: -3.5, y: -8, duration: 6, ease: E.sine }, T + 2.7);
+  gsap.set(win, { opacity: 0, y: 26 });
+  tl.to(win, { opacity: 1, y: 0, duration: 1.1, ease: E.ex }, T + 2.2);
 
   const wtag = mk('div', 'tag');
-  abs(wtag, 1000, 214, 760);
-  wtag.style.fontSize = '12px';
-  wtag.style.letterSpacing = '0.18em';
-  wtag.textContent = 'STUDYMATE · 悬浮层 · 叠在课程窗口上';
+  abs(wtag, 960, 176, 780);
+  wtag.style.cssText += 'font-size:12px;letter-spacing:.18em';
+  wtag.textContent = '真实录屏 · 悬浮层叠在课程窗口上';
   s.appendChild(wtag);
-  tl.from(wtag, { opacity: 0, duration: 0.7 }, T + 2.2);
+  tl.from(wtag, { opacity: 0, duration: 0.7 }, T + 2.0);
 
-  // 桌宠
-  const pet = mk('div');
-  abs(pet, 952, 646, 104, 104);
-  pet.innerHTML = `<div style="position:absolute;inset:0;border-radius:30px;background:linear-gradient(158deg,#9bf0cb 0%,#5ad3a4 62%,#3fbb8d 100%);box-shadow:0 22px 50px rgba(0,0,0,.65), inset 0 2px 0 rgba(255,255,255,.55), inset 0 -8px 18px rgba(10,60,44,.25)"></div>
-    <div class="eye" style="position:absolute;left:30px;top:42px;width:10px;height:15px;border-radius:6px;background:#08211a"></div>
-    <div class="eye" style="position:absolute;left:62px;top:42px;width:10px;height:15px;border-radius:6px;background:#08211a"></div>
-    <div style="position:absolute;left:50px;top:66px;width:14px;height:5px;border-radius:0 0 8px 8px;background:rgba(8,33,26,.55)"></div>
-    <div style="position:absolute;left:50px;top:-11px;width:2px;height:12px;background:rgba(123,227,180,.65)"></div>
-    <div style="position:absolute;left:42px;top:-19px;width:18px;height:8px;border-radius:50%;background:#8ff0c8;box-shadow:0 0 16px rgba(123,227,180,.9)"></div>`;
-  s.appendChild(pet);
-  const shadow = mk('div');
-  abs(shadow, 962, 748, 84, 14);
-  shadow.style.cssText += 'border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.55),rgba(0,0,0,0) 70%);filter:blur(4px)';
-  s.appendChild(shadow);
-  tl.from([pet, shadow], { opacity: 0, scale: 0.4, y: 26, duration: 0.8, ease: E.bk }, T + 2.4)
-    .to(pet, { y: -10, duration: 1.5, ease: E.sine, yoyo: true, repeat: 4 }, T + 3.0);
-  const eyes = pet.querySelectorAll('.eye');
-  [3.8, 6.0, 8.4].forEach((tt) => {
-    tl.to(eyes, { scaleY: 0.12, duration: 0.1, ease: 'power2.in' }, T + tt)
-      .to(eyes, { scaleY: 1, duration: 0.14, ease: E.q }, T + tt + 0.12);
+  const p = pet(s, 764, 534, 0.78, tl, T + 2.8);
+  const bub = pill(s, '该复习 <span class="mono">D+3</span> 了，3 个薄弱点', 944, 668);
+  tl.from(bub, { opacity: 0, y: 12, scale: 0.96, duration: 0.7, ease: E.bk }, T + 3.6);
+
+  // 三个 Windows 坑
+  const holes = [
+    ['置顶会被抢', '1.5 s 看门狗钉回首位，只改 z 序不抢焦点'],
+    ['独占全屏盖不住', '500 ms 检测前台，全屏就主动让位'],
+    ['会被截进课件', 'overlay 开内容保护，排除在采集之外'],
+  ];
+  holes.forEach((h, i) => {
+    const box = mk('div');
+    abs(box, 122, 658 + i * 62, 560, 58);
+    box.style.cssText += 'border-top:1px solid rgba(123,227,180,.34);padding-top:16px';
+    box.innerHTML = `<span style="font-size:19px;font-weight:700">${h[0]}</span>
+      <span class="tag" style="font-size:11.5px;margin-left:14px;color:rgba(234,243,238,.44)">${h[1]}</span>`;
+    box.style.opacity = 0;
+    s.appendChild(box);
+    gsap.set(box, { y: 16 });
+    tl.to(box, { opacity: 1, y: 0, duration: 0.75, ease: E.ex }, T + 4.8 + i * 0.34);
   });
 
-  const bub = mk('div', 'pill');
-  bub.innerHTML = '<span class="dot"></span>该复习 D+3 了，3 个知识点。';
-  abs(bub, 1112, 706);
-  s.appendChild(bub);
-  tl.from(bub, { opacity: 0, y: 12, scale: 0.92, duration: 0.6, ease: E.bk }, T + 3.4);
-
-  tl.to([win, bub, wtag], { opacity: 0, scale: 0.6, x: 360, y: 120, duration: 1.0, ease: 'power3.in' }, T + dur - 3.8);
-  tl.to(pet, { x: 380, y: 110, scale: 0.6, duration: 1.0, ease: 'power3.in' }, T + dur - 3.8);
-  tl.to(shadow, { opacity: 0, duration: 0.8 }, T + dur - 3.8);
-  tl.to([hero, sub], { opacity: 0, duration: 0.6 }, T + dur - 3.4);
+  const stats = statStrip(s, 122, 836, [
+    ['7 draw call', '桌宠实机渲染调用'],
+    ['9,414 三角面', '单一 GLB，334,412 B'],
+    ['1.5 s', '置顶看门狗周期'],
+    ['500 ms', '前台全屏检测周期'],
+  ], { w: 1640 });
+  gsap.set(stats, { opacity: 0, y: 20 });
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 7.4);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
   return dur;
 }
 
-/* ================= 08 三个不放水的地方 ================= */
-function sceneHighlights(T, dur) {
+/* =====================================================================
+   08 · 支撑四：工程底座
+   ===================================================================== */
+function sceneBase(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
-  setMark(T + 0.25, '07 / 08', '亮点');
+  glCue(T, T + dur, { amp: 0.36, rays: 0.6, ox: 0.5, oy: 0.12 });
 
-  const ch = chapterHead(s, '07', '三个不放水的地方', 'WHAT MATTERS');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
+  const ch = chapterHead(s, '08', '支撑四 · 一条契约，一个写入者', 'ARCHITECTURE');
+  chapterIn(tl, T + 0.15, ch);
 
-  const hero = heroBlock(s, 120, 296, ['三件不妥协的事'], { size: 'xs', w: 1200 });
-  reveal(tl, T + 0.5, hero, { stagger: 0 });
+  const hero = heroBlock(s, 120, 318, ['三条纪律，', '一份<span class="kw">契约</span>。'], { size: 'sm', w: 900 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
+  const sub = mk('p', 'sub');
+  abs(sub, 122, 548, 700);
+  sub.style.fontSize = '24px';
+  sub.innerHTML = '渲染层不碰文件、数据库和网络；主进程不解析业务语义、不写库；只有 core 写 SQLite。';
+  s.appendChild(sub);
+  reveal(tl, T + 1.3, sub, { stagger: 0.05 });
 
-  const data = [
-    { n: '01', t: '可回溯', d: '每个结论都钉在时间码上，随时跳回原句。', ev: 'kp_table', tag: '结论 ↔ 05:38' },
-    { n: '02', t: '图片保真', d: '图表与公式以图片保留，不做 OCR 重排。', ev: 'ppt_open', tag: '原图 · 不重绘' },
-    { n: '03', t: '数据留本机', d: '一个 SQLite 文件，不出这台电脑。', ev: 'local_files', tag: '.db · 可迁移' },
+  // 三层架构
+  const layers = [
+    ['渲染层', 'window.cc.* 只拿 IPC', 0],
+    ['主进程 core', '采集 · 字幕 · 知识点 · 组卷 · 检索 · 复习', 1],
+    ['SQLite', '唯一写入者 · 迁移 13 版 · 36 条建表', 2],
   ];
-  const cards = data.map((d, i) => {
-    const c = mk('div');
-    abs(c, 120 + i * 600, 420, 520, 500);
-    c.innerHTML = `<div class="hair-mint" style="margin-bottom:20px;width:100%"></div>
-      <div style="display:flex;align-items:baseline;gap:14px">
-        <div class="mono" style="font-size:12px;color:rgba(123,227,180,.75);letter-spacing:.2em">${d.n}</div>
-        <div style="font-size:33px;font-weight:700;letter-spacing:-.02em">${d.t}</div>
-      </div>
-      <div style="font-size:16px;line-height:1.7;color:var(--muted);margin-top:12px;min-height:56px">${d.d}</div>`;
-    const thumb = evCard(d.ev, 520, 232, { t0: T + 3.4 + i * 0.3, rate: 0.55, offset: 8, dim: true });
-    abs(thumb.el, 0, 210);
-    thumb.el.style.borderRadius = '6px';
-    c.appendChild(thumb.el);
-    const tg = mk('div', 'tag');
-    abs(tg, 2, 460, 420);
-    tg.style.color = 'rgba(123,227,180,.72)';
-    tg.textContent = d.tag;
-    c.appendChild(tg);
-    s.appendChild(c);
-    gsap.set(c, { opacity: 0, y: 40 });
-    tl.to(c, { opacity: 1, y: 0, duration: 1.0, ease: E.ex }, T + 1.4 + i * 0.2);
-    tl.from(c.querySelector('.hair-mint'), { scaleX: 0, duration: 1.1, ease: E.ex }, T + 1.5 + i * 0.2);
-    tl.from(thumb.el, { opacity: 0, y: 24, duration: 0.9, ease: E.q }, T + 3.2 + i * 0.25);
-    return c;
+  layers.forEach((l, i) => {
+    const box = mk('div');
+    abs(box, 880, 300 + i * 120, 900, 96);
+    box.style.cssText += 'border:1px solid rgba(123,227,180,.3);border-radius:8px;padding:18px 24px;'
+      + 'background:linear-gradient(120deg,rgba(10,26,20,.8),rgba(5,11,9,.55))';
+    box.innerHTML = `<div style="font-size:22px;font-weight:700">${l[0]}</div>
+      <div class="tag" style="font-size:12px;margin-top:8px">${l[1]}</div>`;
+    box.style.opacity = 0;
+    s.appendChild(box);
+    gsap.set(box, { x: 24 });
+    tl.to(box, { opacity: 1, x: 0, duration: 0.8, ease: E.ex }, T + 2.4 + i * 0.3);
+    if (i < 2) {
+      const arrow = mk('div');
+      abs(arrow, 902, 398 + i * 120, 2, 20);
+      arrow.style.cssText += 'background:linear-gradient(180deg,rgba(123,227,180,.6),rgba(123,227,180,.1))';
+      s.appendChild(arrow);
+      tl.from(arrow, { scaleY: 0, duration: 0.4, ease: E.ex }, T + 2.7 + i * 0.3);
+    }
   });
 
-  tl.to(cards, { opacity: 0.5, duration: 0.4 }, T + 6.0);
-  cards.forEach((c, i) => {
-    tl.to(c, { opacity: 1, duration: 0.5, ease: E.sine }, T + 6.0 + i * 0.75);
-  });
-  cards.forEach((c, i) => {
-    const line = c.querySelector('.hair-mint');
-    tl.to(line, { background: 'linear-gradient(90deg, rgba(123,227,180,0.95), rgba(123,227,180,0.1))', duration: 0.4 }, T + 6.0 + i * 0.75);
-    tl.to(line, { background: 'linear-gradient(90deg, rgba(123,227,180,0.55), rgba(123,227,180,0))', duration: 1.2 }, T + 6.6 + i * 0.75);
-  });
+  const stats = statStrip(s, 122, 780, [
+    ['<span class="kw">86</span> 个 RPC', '契约集中在 packages/shared'],
+    ['17890', '固定回环端口 · token + Origin'],
+    ['13 版迁移', '全部幂等，user_version 自增'],
+    ['36 条建表', '含迁移中的重建表'],
+  ], { w: 1640 });
+  gsap.set(stats, { opacity: 0, y: 20 });
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 4.4);
 
-  const foot = mk('div', 'tag');
-  abs(foot, 120, 962, 900);
-  foot.style.cssText += 'font-size:13px;letter-spacing:.14em;color:rgba(234,243,238,.4)';
-  foot.textContent = '可验证，才算记住了。';
-  s.appendChild(foot);
-  tl.from(foot, { opacity: 0, duration: 0.8 }, T + 8.8);
-
-  tl.to([hero, foot], { opacity: 0, duration: 0.5 }, T + dur - 2.4);
-  tl.to(cards, { opacity: 0, y: -20, duration: 0.7, ease: 'power2.in', stagger: 0.06 }, T + dur - 2.6);
+  const note = mk('div', 'tag');
+  abs(note, 122, 900, 1600);
+  note.style.cssText += 'font-size:12px;color:rgba(234,243,238,.36)';
+  note.textContent = '失败可解释：截帧丢弃带 reason、字幕缺失带降级文案、检索无命中直接拒答——三处都不允许「假装成功」。';
+  s.appendChild(note);
+  tl.from(note, { opacity: 0, duration: 0.8 }, T + 6.4);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
   return dur;
 }
 
-/* ================= 09 边界与结尾 ================= */
+/* =====================================================================
+   09 · 边界
+   ===================================================================== */
+function sceneBoundary(T, dur) {
+  const s = mk('div', 'scene');
+  abs(s, 0, 0, 1920, 1080);
+  scenes.appendChild(s);
+  s.style.opacity = 0;
+  const tl = gsap.timeline();
+  glCue(T, T + dur, { amp: 0.28, rays: 0.45, ox: 0.5, oy: 0.5 });
+
+  const ch = chapterHead(s, '09', '边界', 'BOUNDARY');
+  chapterIn(tl, T + 0.15, ch);
+
+  const hero = heroBlock(s, 120, 318, ['说清楚它<span class="kw">不做</span>什么。'], { size: 'sm', w: 1200 });
+  reveal(tl, T + 0.5, hero, { stagger: 0.1 });
+
+  const rows = [
+    ['平台', '只有 Windows x64（10 1809+ / 11）', '不报「全平台」'],
+    ['来源', '只认哔哩哔哩 Windows 客户端窗口', '网页课只取进度与字幕，没有画面帧'],
+    ['模型', '只接 DeepSeek 文本模型，图片先本机 OCR', '不接多模态，不发画面帧'],
+    ['产出', 'PPT 是图片版，不可编辑', '刻意取舍，换公式不被猜错'],
+    ['离线性', '识别与 OCR 可完全离线，提问需要联网', '只发文本上下文'],
+  ];
+  rows.forEach((r, i) => {
+    const row = mk('div');
+    abs(row, 122, 470 + i * 88, 1640, 80);
+    row.style.cssText += 'border-top:1px solid rgba(234,243,238,.1);display:flex;align-items:baseline';
+    row.innerHTML = `<span class="tag" style="width:110px;font-size:11px;letter-spacing:.24em;color:rgba(123,227,180,.75)">${r[0]}</span>
+      <span style="flex:1;font-size:23px">${r[1]}</span>
+      <span class="tag" style="width:420px;text-align:right;font-size:12px;color:rgba(234,243,238,.38)">${r[2]}</span>`;
+    row.style.opacity = 0;
+    s.appendChild(row);
+    gsap.set(row, { y: 14 });
+    tl.to(row, { opacity: 1, y: 0, duration: 0.7, ease: E.ex }, T + 1.8 + i * 0.3);
+  });
+
+  const red = mk('div');
+  abs(red, 122, 928, 1640, 1);
+  red.style.cssText += 'background:linear-gradient(90deg,rgba(232,118,95,.5),rgba(232,118,95,0))';
+  s.appendChild(red);
+  const rt = mk('div', 'tag');
+  abs(rt, 122, 942, 1600);
+  rt.style.cssText += 'font-size:13px;color:rgba(232,118,95,.72)';
+  rt.textContent = '不做自动答题、不做代刷课；没有通用评测集，因此不报任何准确率数字。';
+  s.appendChild(rt);
+  tl.from([red, rt], { opacity: 0, duration: 0.8 }, T + 4.2);
+
+  tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
+  master.add(tl, 0);
+  return dur;
+}
+
+/* =====================================================================
+   10 · 收尾
+   ===================================================================== */
 function sceneEnd(T, dur) {
   const s = mk('div', 'scene');
   abs(s, 0, 0, 1920, 1080);
   scenes.appendChild(s);
   s.style.opacity = 0;
   const tl = gsap.timeline();
-  setMark(T + 0.25, '08 / 08', '边界');
+  glCue(T, T + dur, { amp: 0.5, rays: 0.9, ox: 0.22, oy: 0.5 });
 
-  const g = mk('div', 'glow');
-  abs(g, -240, 460, 1200, 1200);
-  s.appendChild(g);
-  tl.fromTo(g, { opacity: 0 }, { opacity: 0.45, duration: 2.0, ease: E.sine }, T);
-
-  const ch = chapterHead(s, '08', '边界', 'BOUNDARY');
-  tl.from(ch, { opacity: 0, x: -24, duration: 0.7, ease: E.q }, T + 0.2)
-    .from(ch.querySelector('.rule'), { scaleX: 0, duration: 0.9, ease: E.ex }, T + 0.5);
-
-  const hero = heroBlock(s, 120, 262, ['说清楚边界，', '比承诺<span class="kw">全能</span>更可信。'], { size: 'sm', w: 1180 });
-  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
-
-  const rows = [
-    ['存到哪里', 'SQLite 单文件 · 图片 · 生成的资料，全部留在这台电脑。', 'local', 'THIS PC'],
-    ['图片', '只做本地 OCR，图片本身不出本机。', 'local', 'LOCAL OCR'],
-    ['会联网的', '提问与检索的文字会发往 DeepSeek。', 'net', 'DEEPSEEK'],
-    ['不做的', '不下载视频、不二次分发、不代刷课、不自动答题。', 'none', '—'],
-  ];
-  rows.forEach((r, i) => {
-    const y = 500 + i * 100;
-    const box = mk('div');
-    abs(box, 120, y, 1680, 92);
-    const hr = mk('div', 'hair');
-    abs(hr, 0, 0, 1680, 1);
-    hr.style.transformOrigin = '0 50%';
-    box.appendChild(hr);
-    const lb = mk('div', 'mono');
-    abs(lb, 0, 22, 170);
-    lb.style.cssText += `font-size:13px;letter-spacing:.12em;color:${r[2] === 'net' ? 'var(--warn)' : 'rgba(123,227,180,.82)'}`;
-    lb.textContent = '● ' + r[0];
-    box.appendChild(lb);
-    const tx = mk('div');
-    abs(tx, 210, 16, 1230);
-    tx.style.cssText += `font-size:26px;letter-spacing:.01em;color:${r[2] === 'net' ? '#f0d8d1' : '#dbe9e1'}`;
-    tx.textContent = r[1];
-    box.appendChild(tx);
-    const tg = mk('div', 'tag');
-    abs(tg, 1470, 22, 210);
-    tg.style.cssText += `font-size:12px;letter-spacing:.16em;text-align:right;color:${r[2] === 'net' ? 'rgba(232,118,95,.8)' : 'rgba(234,243,238,.34)'}`;
-    tg.textContent = r[3];
-    box.appendChild(tg);
-    s.appendChild(box);
-    gsap.set(box, { opacity: 0, y: 22 });
-    tl.to(box, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 1.7 + i * 0.42);
-    tl.from(hr, { scaleX: 0, duration: 1.0, ease: E.ex }, T + 1.7 + i * 0.42);
-  });
-
-  tl.to([hero, ch], { opacity: 0, duration: 0.7, ease: 'power2.in' }, T + 6.6);
-  tl.to(s.children, { opacity: 0, duration: 0.8, ease: 'power2.in' }, T + 6.8);
-
-  // 结尾卡
-  const endWrap = mk('div');
-  abs(endWrap, 0, 0, 1920, 1080);
-  s.appendChild(endWrap);
-  const eg = mk('div', 'glow');
-  abs(eg, 60, 240, 900, 900);
-  endWrap.appendChild(eg);
-  tl.fromTo(eg, { opacity: 0 }, { opacity: 0.55, duration: 1.6 }, T + 7.2);
-
-  const logo = logoMark(120, 424, 104);
-  endWrap.appendChild(logo);
   const ghost = mk('div');
   abs(ghost, 1090, 292, 780);
   ghost.style.cssText += 'font-family:var(--mono);font-size:190px;letter-spacing:-.02em;color:rgba(123,227,180,.055);line-height:1';
-  ghost.textContent = '05:38';
-  endWrap.appendChild(ghost);
+  ghost.textContent = '20:11';
+  s.appendChild(ghost);
+  tl.from(ghost, { opacity: 0, x: 26, duration: 1.8, ease: E.ex }, T + 0.2);
+
+  const logo = logoMark(120, 396, 104);
+  s.appendChild(logo);
   const wm = mk('div');
-  abs(wm, 268, 424, 900, 64);
-  wm.style.cssText += 'font-size:50px;font-weight:700;letter-spacing:.14em';
-  wm.textContent = 'STUDYMATE';
-  endWrap.appendChild(wm);
+  abs(wm, 264, 392, 260, 64);
+  wm.style.cssText += 'font-size:52px;font-weight:700;letter-spacing:.08em';
+  wm.textContent = '同砚';
+  s.appendChild(wm);
+  const en = mk('div');
+  abs(en, 268, 458, 900, 40);
+  en.style.cssText += 'font-family:var(--mono);font-size:16px;letter-spacing:.46em;color:rgba(234,243,238,.62)';
+  en.textContent = 'STUDYMATE';
+  s.appendChild(en);
   const tg = mk('div');
-  abs(tg, 270, 494, 900, 40);
-  tg.style.cssText += 'font-size:26px;color:#cfe0d6';
-  tg.textContent = '把课，变成自己的。';
-  endWrap.appendChild(tg);
+  abs(tg, 268, 522, 900, 44);
+  tg.style.cssText += 'font-size:28px;color:#cfe0d6';
+  tg.textContent = '把听懂这件事，变短。';
+  s.appendChild(tg);
+
+  tl.from(logo, { opacity: 0, scale: 0.94, duration: 0.8, ease: E.ex }, T + 0.5)
+    .from(wm, { opacity: 0, y: 12, duration: 0.8, ease: E.q }, T + 0.8)
+    .from(en, { opacity: 0, letterSpacing: '0.7em', duration: 1.0, ease: E.ex }, T + 1.0)
+    .from(tg, { opacity: 0, y: 12, duration: 0.8, ease: E.q }, T + 1.4);
 
   const rule = mk('div');
-  abs(rule, 120, 596, 1680, 1);
+  abs(rule, 120, 620, 1680, 1);
   rule.style.cssText += 'background:linear-gradient(90deg,rgba(234,243,238,.22),rgba(234,243,238,.04));transform-origin:0 50%';
-  endWrap.appendChild(rule);
+  s.appendChild(rule);
+  tl.from(rule, { scaleX: 0, duration: 1.2, ease: E.ex }, T + 1.8);
 
   const foot = mk('div', 'tag');
-  abs(foot, 122, 626, 1300);
-  foot.style.cssText += 'font-size:14px;letter-spacing:.06em;line-height:2;color:rgba(234,243,238,.52)';
+  abs(foot, 122, 650, 1300);
+  foot.style.cssText += 'font-size:14px;letter-spacing:.06em;line-height:2;color:rgba(234,243,238,.5)';
   foot.innerHTML = 'Windows 桌面端 · 数据留本机 · 图片只本地 OCR<br>提问与检索文字会发往 DeepSeek';
-  endWrap.appendChild(foot);
+  s.appendChild(foot);
+  tl.from(foot, { opacity: 0, duration: 0.9 }, T + 2.2);
 
   const yr = mk('div', 'tag');
-  abs(yr, 1500, 626, 300);
+  abs(yr, 1500, 650, 300);
   yr.style.cssText += 'font-size:12px;letter-spacing:.2em;text-align:right;color:rgba(234,243,238,.3)';
-  yr.textContent = '2026 · v1';
-  endWrap.appendChild(yr);
+  yr.textContent = '0.6.42';
+  s.appendChild(yr);
+  tl.from(yr, { opacity: 0, duration: 0.9 }, T + 2.4);
 
-  tl.from(logo, { opacity: 0, scale: 0.94, duration: 0.8, ease: E.ex }, T + 7.4)
-    .from(ghost, { opacity: 0, x: 26, duration: 1.8, ease: E.ex }, T + 7.2)
-    .from(wm, { opacity: 0, y: 14, duration: 0.9, ease: E.q }, T + 7.7)
-    .from(tg, { opacity: 0, y: 14, duration: 0.9, ease: E.q }, T + 7.9)
-    .from(rule, { scaleX: 0, duration: 1.2, ease: E.ex }, T + 8.3)
-    .from(foot, { opacity: 0, duration: 0.9 }, T + 8.6)
-    .from(yr, { opacity: 0, duration: 0.9 }, T + 8.8);
-
-  tl.to([hud.querySelector('.hud-baseline'), hud.querySelector('.hud-ticks'), hud.querySelector('.hud-br')], { opacity: 0.22, duration: 1.0 }, T + 7.0);
-
-  tl.to(endWrap, { opacity: 0, duration: 1.4, ease: 'power2.in' }, T + dur - 2.4);
+  tl.to([hud.querySelector('.hud-baseline'), hud.querySelector('.hud-ticks'), hud.querySelector('.hud-br')], { opacity: 0.2, duration: 1.0 }, T + 0.6);
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
@@ -1126,12 +1325,14 @@ async function boot() {
   EV = await (await fetch('/assets/ev/index.json')).json();
   master = gsap.timeline({ paused: true, defaults: { ease: 'none' } });
 
-  // [场景, 内容时长, 倍速]。短版是「补速重剪」，不是把长版硬压
+  // [场景, 内容时长, 倍速]。短版是重剪，不是把长版硬压
   const plan = IS_SHORT
-    ? [[sceneHook, 14, 1.5], [sceneAnchor, 26, 1.5], [sceneOutput, 30, 1.55],
-       [sceneHighlights, 26, 1.5], [sceneEnd, 22, 1.4]]
-    : [[sceneHook, 14, 1], [scenePosition, 18, 1], [sceneCapture, 28, 1], [sceneAnchor, 24, 1],
-       [sceneOutput, 30, 1], [sceneReview, 22, 1], [sceneWidget, 16, 1], [sceneHighlights, 26, 1], [sceneEnd, 22, 1]];
+    ? [[sceneIntro, 8, 1.4], [scenePosition, 6, 1.5], [sceneAnchor, 20, 1.35],
+       [sceneOutput, 16, 1.4], [sceneReview, 14, 1.45], [sceneCapture, 9, 1.6],
+       [sceneASR, 9, 1.5], [sceneWidget, 9, 1.5], [sceneBoundary, 9, 1.4], [sceneEnd, 8, 1.2]]
+    : [[sceneIntro, 22, 1], [scenePosition, 14, 1], [sceneAnchor, 30, 1], [sceneOutput, 26, 1],
+       [sceneReview, 24, 1], [sceneCapture, 22, 1], [sceneASR, 18, 1], [sceneWidget, 22, 1],
+       [sceneBase, 16, 1], [sceneBoundary, 14, 1], [sceneEnd, 12, 1]];
 
   let p = 0;
   const info = [];
@@ -1149,29 +1350,40 @@ async function boot() {
     p += real;
   }
 
-  // 章节标记按实际排期重算
+  /* 章节标记：名称与编号全片统一 */
+  const meta = {
+    sceneIntro: ['00 / 10', '引子'],
+    scenePosition: ['01 / 10', '定位'],
+    sceneAnchor: ['02 / 10', '点一'],
+    sceneOutput: ['03 / 10', '点二'],
+    sceneReview: ['04 / 10', '点三'],
+    sceneCapture: ['05 / 10', '支撑一'],
+    sceneASR: ['06 / 10', '支撑二'],
+    sceneWidget: ['07 / 10', '支撑三'],
+    sceneBase: ['08 / 10', '支撑四'],
+    sceneBoundary: ['09 / 10', '边界'],
+    sceneEnd: ['10 / 10', '收尾'],
+  };
   marks.length = 0;
   info.forEach((it) => {
-    const cnMap = { sceneHook: '开场', scenePosition: '定位', sceneCapture: '采集链路', sceneAnchor: '时间锚点', sceneOutput: '交付', sceneReview: '复习', sceneWidget: '桌宠', sceneHighlights: '亮点', sceneEnd: '边界' };
-    const noMap = { sceneHook: '00 / 08', scenePosition: '01 / 08', sceneCapture: '02 / 08', sceneAnchor: '03 / 08', sceneOutput: '04 / 08', sceneReview: '05 / 08', sceneWidget: '06 / 08', sceneHighlights: '07 / 08', sceneEnd: '08 / 08' };
-    setMark(it.start + 0.3 / it.k, noMap[it.fn.name], cnMap[it.fn.name]);
+    const m = meta[it.fn.name];
+    setMark(it.start + 0.3 / it.k, m[0], m[1]);
   });
 
-  // 依赖绝对时间的特效
-  converge = { from: info[0].start + 7.3 / info[0].k, to: info[0].start + 9.2 / info[0].k, cx: 960, cy: 496 };
+  // 依赖绝对时间的粒子
+  converge = { from: info[0].start + 6.0 / info[0].k, to: info[0].start + 7.4 / info[0].k, cx: 960, cy: 420 };
   const ci = info.findIndex((x) => x.fn === sceneCapture);
   if (ci >= 0) {
-    streams.push({ x0: 200, x1: 1650, y: 742, from: info[ci].start + 3.0 / info[ci].k, to: info[ci].start + 19.5 / info[ci].k, amp: 4, count: 30 });
+    streams.push({ x0: 150, x1: 1650, y: 760, from: info[ci].start + 2.6 / info[ci].k, to: info[ci].start + 18.5 / info[ci].k, amp: 4, count: 28 });
   }
 
-  // 转场：除最后一段外，全部用设计过的转场，而不是淡出拼接
+  // 转场
   info.slice(1).forEach((it, i) => {
     const b = it.start;
     const prev = info[i].fn.name;
-    if (prev === 'sceneOutput') sweep(b - 0.5, false);
-    else if (prev === 'sceneAnchor') sweep(b - 0.5, true);
-    else if (prev === 'sceneCapture') wipe(b - 0.5, { dur: 1.1 });
-    else wipe(b - 0.5, { dur: 0.9 });
+    if (prev === 'sceneAnchor' || prev === 'sceneASR') sweep(b - 0.45, prev === 'sceneAnchor');
+    else if (prev === 'sceneCapture') wipe(b - 0.45, { dur: 1.0 });
+    else wipe(b - 0.45, { dur: 0.9 });
   });
 
   master.totalDuration(p);
@@ -1181,13 +1393,14 @@ async function boot() {
 
 window.__seek = async (t) => {
   master.seek(t, false);
-  let cur = { no: '00 / 08', cn: '开场' };
+  let cur = { no: '00 / 10', cn: '引子' };
   for (const m of marks) if (m.t <= t) cur = m;
   hudNo.textContent = cur.no;
   hudChap.textContent = cur.cn;
   const ff = Math.floor((t % 1) * FPS);
   hudTC.textContent = `T+ ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}:${String(ff).padStart(2, '0')}`;
   drawFX(t);
+  applyGL(t);
   const ps = [];
   for (const p of plates) if (t >= p.start - 1.0 && t <= p.start + 40) ps.push(paintPlate(p, t));
   await Promise.all(ps);

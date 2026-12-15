@@ -64,7 +64,7 @@ if (STILLS) {
   for (let i = 0; i < n; i++) {
     const t = start + i / 30;
     await page.evaluate((x) => window.__seek(x), t);
-    await page.screenshot({ path: path.join(OUT, String(i + 1).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 94 });
+    await page.screenshot({ path: path.join(OUT, String(i + 1).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 90, optimizeForSpeed: true });
     if (i % 150 === 0) {
       const el = (Date.now() - t0) / 1000;
       process.stdout.write(`\r${i}/${n}  ${(i / el).toFixed(1)} fps  eta ${((n - i) / (i / el)).toFixed(0)}s   `);

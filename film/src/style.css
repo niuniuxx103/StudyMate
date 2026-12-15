@@ -1,5 +1,5 @@
-/* StudyMate 宣传片 · 动态视觉系统
-   冷色 = 机器处理；暖纸 = 交付给人的成果。全局只用这两套材质。 */
+/* 同砚 StudyMate 宣传片 · 动态视觉系统 v3
+   冷 = 机器处理；暖纸 = 交付给人的成果。全局只用这两套材质。 */
 
 :root {
   --ink: #050b09;
@@ -35,6 +35,7 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
   overflow: hidden;
   transform-origin: 0 0;
 }
+.scene { position: absolute; inset: 0; }
 
 /* ---------- 底层光与材质 ---------- */
 .bg { position: absolute; inset: 0; background: radial-gradient(120% 90% at 18% 12%, #0d1f19 0%, #050b09 58%, #030706 100%); }
@@ -48,22 +49,25 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
     linear-gradient(90deg, rgba(123,227,180,0.055) 1px, transparent 1px);
   background-size: 80px 80px; opacity: 0.5; }
 .grid.fine { background-size: 20px 20px; opacity: 0.22; }
+/* 体积光：真 WebGL，1280×720 上渲染后拉伸 */
+#gl { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none;
+  opacity: 0.92; }
 .vignette { position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(120% 100% at 50% 46%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.55) 82%, rgba(0,0,0,0.86) 100%); }
-.grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.4; mix-blend-mode: overlay;
+.grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.38; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
   background-size: 220px 220px; }
 #fx { position: absolute; inset: 0; pointer-events: none; }
 
 /* ---------- HUD ---------- */
 .hud { position: absolute; inset: 0; pointer-events: none; z-index: 40; }
-.hud-tl { position: absolute; left: 120px; top: 64px; display: flex; align-items: center; gap: 16px; }
+.hud-tl { position: absolute; left: 120px; top: 60px; display: flex; align-items: center; gap: 16px; height: 16px; }
 .mark-8 { width: 9px; height: 9px; background: var(--mint); }
-.brandline { font-size: 13px; letter-spacing: 0.34em; color: rgba(234,243,238,0.82); font-weight: 700; }
+.brandline { font-size: 13px; letter-spacing: 0.3em; color: rgba(234,243,238,0.82); font-weight: 700; line-height: 16px; }
 .hud-sep { width: 1px; height: 14px; background: rgba(234,243,238,0.28); }
-.hud-chap { font-size: 13px; letter-spacing: 0.22em; color: var(--mint); opacity: 0.9; }
-.hud-tr { position: absolute; right: 120px; top: 60px; display: flex; align-items: center; gap: 14px; }
-.hud-no { font-family: var(--mono); font-size: 15px; color: rgba(234,243,238,0.55); letter-spacing: 0.1em; }
+.hud-chap { font-size: 13px; letter-spacing: 0.2em; color: var(--mint); opacity: 0.9; line-height: 16px; }
+.hud-tr { position: absolute; right: 120px; top: 58px; display: flex; align-items: center; gap: 14px; height: 16px; }
+.hud-no { font-family: var(--mono); font-size: 15px; color: rgba(234,243,238,0.55); letter-spacing: 0.1em; line-height: 16px; }
 .hud-line { width: 88px; height: 1px; background: rgba(234,243,238,0.22); }
 .hud-br { position: absolute; right: 120px; bottom: 56px; font-family: var(--mono); font-size: 14px; letter-spacing: 0.16em; color: rgba(234,243,238,0.34); }
 .hud-baseline { position: absolute; left: 120px; right: 120px; bottom: 96px; height: 1px; background: rgba(234,243,238,0.10); }
@@ -71,7 +75,8 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
   background-image: linear-gradient(90deg, rgba(234,243,238,0.30) 1px, transparent 1px); background-size: 56px 9px; }
 
 /* ---------- 字体 ---------- */
-.hero { font-size: 118px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.06; margin: 0; }
+/* 行高留够：CJK 字形比西文高，1.06 会切掉字头 */
+.hero { font-size: 118px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.14; margin: 0; }
 .hero.sm { font-size: 92px; }
 .hero.xs { font-size: 74px; }
 .hero .kw { color: var(--mint); }
@@ -81,18 +86,23 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
 .label { font-size: 12px; letter-spacing: 0.32em; color: rgba(234,243,238,0.55); font-weight: 700; text-transform: uppercase; }
 .mono { font-family: var(--mono); }
 
-/* 行遮罩：入场用 */
-.ln { display: block; overflow: hidden; }
+/* 行遮罩：上下各留 0.14em 的呼吸位，避免遮罩切掉字头/字尾 */
+.ln { display: block; overflow: hidden; padding-top: 0.14em; margin-top: -0.14em; }
 .ln > span { display: block; will-change: transform; }
-.wrap-lines { display: block; }
+
+/* 逐字高亮 */
+.kinetic { position: absolute; }
+.kc { display: inline-block; will-change: opacity, transform; }
+.kc.hot { color: var(--mint); }
+.kc.cyan { color: var(--cyan); }
 
 /* ---------- 章节编号 ---------- */
-.chapter { position: absolute; left: 120px; top: 168px; display: flex; align-items: flex-start; gap: 28px; }
-.chapter .num { font-family: var(--mono); font-size: 88px; line-height: 0.86; color: transparent;
+.chapter { position: absolute; left: 120px; top: 156px; display: flex; align-items: flex-start; gap: 26px; }
+.chapter .num { font-family: var(--mono); font-size: 84px; line-height: 1.02; color: transparent; padding-top: 2px;
   -webkit-text-stroke: 1px rgba(123,227,180,0.5); letter-spacing: -0.03em; }
-.chapter .meta { padding-top: 6px; }
-.chapter .cn { font-size: 15px; letter-spacing: 0.3em; color: var(--mint); font-weight: 700; }
-.chapter .en { font-size: 11px; letter-spacing: 0.26em; color: rgba(234,243,238,0.34); margin-top: 8px; }
+.chapter .meta { padding-top: 8px; }
+.chapter .cn { font-size: 15px; letter-spacing: 0.24em; color: var(--mint); font-weight: 700; line-height: 1.4; }
+.chapter .en { font-size: 11px; letter-spacing: 0.24em; color: rgba(234,243,238,0.34); margin-top: 8px; line-height: 1.4; }
 .chapter .rule { width: 62px; height: 1px; background: var(--mint-55); margin-top: 12px; transform-origin: 0 50%; }
 
 /* ---------- 证据（录屏）层 ---------- */
@@ -100,13 +110,17 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
   box-shadow: 0 50px 130px rgba(0,0,0,0.8), 0 8px 30px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.10);
   background: #04100c; }
 .ev img { display: block; width: 100%; height: 100%; object-fit: cover;
-  filter: saturate(0.92) contrast(1.06) brightness(0.97); }
+  filter: saturate(0.92) contrast(1.06) brightness(0.97); transition: none; }
 .ev .grade { position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(155deg, rgba(12,42,32,0.30) 0%, rgba(0,0,0,0) 38%, rgba(3,10,8,0.42) 100%); }
 .ev .rim { position: absolute; inset: 0; pointer-events: none;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 1px 0 0 rgba(123,227,180,0.22); border-radius: 10px; }
-.ev .scan { position: absolute; inset: 0; pointer-events: none; opacity: 0.25;
+.ev .scan { position: absolute; inset: 0; pointer-events: none; opacity: 0.22;
   background: repeating-linear-gradient(180deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 3px); }
+/* 材质反射：一条随角度变化的冷光，给扁平截图一点「玻璃感」 */
+.ev .spec { position: absolute; inset: -30%; pointer-events: none; opacity: 0.5;
+  background: linear-gradient(118deg, rgba(255,255,255,0) 34%, rgba(198,255,230,0.20) 46%,
+    rgba(255,255,255,0.07) 50%, rgba(255,255,255,0) 62%); }
 .ev-shadowstage { position: absolute; border-radius: 50%; filter: blur(40px);
   background: radial-gradient(ellipse, rgba(123,227,180,0.20), rgba(123,227,180,0) 70%); }
 
@@ -125,7 +139,7 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
   color: var(--paper-ink);
   box-shadow: 0 46px 110px rgba(0,0,0,0.72), 0 4px 18px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.18); }
 .sheet .corner { position: absolute; left: 0; top: 0; width: 26px; height: 3px; background: var(--mint2); }
-.sheet .pgnum { position: absolute; right: 26px; bottom: 20px; font-family: var(--mono); font-size: 12px; color: rgba(42,33,24,0.42); letter-spacing: 0.14em; }
+.sheet .pgnum { position: absolute; right: 26px; bottom: 18px; font-family: var(--mono); font-size: 12px; color: rgba(42,33,24,0.42); letter-spacing: 0.14em; }
 .sheet .stitle { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
 .sheet .sbody { font-size: 15px; line-height: 1.85; color: #4a3d2e; }
 .sheet .srule { height: 1px; background: rgba(42,33,24,0.16); }
@@ -134,7 +148,7 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
 /* ---------- 通用图形 ---------- */
 .hair { height: 1px; background: var(--hair); }
 .hair-mint { height: 1px; background: linear-gradient(90deg, var(--mint-55), rgba(123,227,180,0)); }
-.node { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--mint-55);
+.node { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--mint-55);
   background: rgba(8,22,17,0.85); display: grid; place-items: center; }
 .node .core { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 16px var(--mint); }
 .ring { position: absolute; border-radius: 50%; border: 1px solid var(--mint-55); }
@@ -149,16 +163,12 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
 .wipe .p { position: absolute; top: -10%; height: 120%; width: 78%; transform: skewX(-9deg) translateX(-160%); }
 .wipe .p1 { background: linear-gradient(90deg, rgba(123,227,180,0.0), rgba(123,227,180,0.13) 62%, rgba(123,227,180,0.55) 96%, rgba(123,227,180,0) 100%); width: 30%; }
 .wipe .p2 { background: var(--ink); }
-.wipe .p3 { background: #02060a; width: 34%; }
 
 .endcard-mask { position: absolute; inset: 0; background: #000; }
 
 /* 证据做旧：缩略图统一压暗，避免白底截图破坏暗场 */
-.ev.dim img { filter: brightness(.72) contrast(1.14) saturate(.72); }
-.ev.dim .grade { background: linear-gradient(160deg, rgba(10,52,40,.55) 0%, rgba(2,10,8,.45) 55%, rgba(2,8,6,.72) 100%); }
-.ev.dim .rim { box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(123,227,180,.16); }
-.ev img { transition: none; }
-
-.sub { text-wrap: balance; }
 .ev.dim img { filter: brightness(.52) contrast(1.3) saturate(.55); }
 .ev.dim .grade { background: linear-gradient(160deg, rgba(14,64,48,.62) 0%, rgba(2,10,8,.55) 50%, rgba(2,8,6,.78) 100%); }
+.ev.dim .rim { box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(123,227,180,.16); }
+
+.sub { text-wrap: balance; }

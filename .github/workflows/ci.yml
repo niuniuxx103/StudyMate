@@ -27,6 +27,14 @@ jobs:
 
       - run: npm ci
 
+      # lock 是在 Windows 上生成的，npm 只挑了当前平台的原生包；Linux 上 vite build
+      # 会报 Cannot find module @rollup/rollup-linux-x64-gnu。按 lock 里的 rollup 版本补一次。
+      - name: 补装 rollup 原生包
+        run: |
+          V=$(node -p "require('rollup/package.json').version")
+          echo "rollup $V"
+          npm install --no-save --no-audit --no-fund "@rollup/rollup-linux-x64-gnu@$V"
+
       - name: core tests
         run: |
           set -o pipefail

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudyMate · 桌宠与悬浮窗动态展示台</title>
+    <link rel="stylesheet" href="./css/showcase.css" />
+  </head>
+  <body>
+    <div id="viewport">
+      <div id="stage">
+        <canvas id="bg" width="960" height="540"></canvas>
+        <div id="bg-fallback" aria-hidden="true"></div>
+        <canvas id="fx-back" width="1920" height="1080" aria-hidden="true"></canvas>
+
+        <div id="windows-layer" aria-hidden="true"></div>
+
+        <div id="pet-wrap" aria-hidden="true">
+          <canvas id="pet" width="1000" height="1000"></canvas>
+          <span id="pet-dot" class="pet-dot dot-idle"></span>
+        </div>
+
+        <canvas id="fx-front" width="1920" height="1080" aria-hidden="true"></canvas>
+
+        <div id="captions">
+          <div class="cap-kicker">STUDYMATE / FLOATING WINDOWS</div>
+          <div class="cap-title">课程重点</div>
+          <div class="cap-rule"></div>
+          <div class="cap-desc">桌宠左键展开，重点、进度与伴学状态都在手边。</div>
+          <div class="cap-chips"></div>
+        </div>
+
+        <div id="titlecard" aria-hidden="true">
+          <div class="tc-orb">
+            <span class="tc-ring r1"></span>
+            <span class="tc-ring r2"></span>
+            <span class="tc-core"></span>
+          </div>
+          <div class="tc-name">StudyMate</div>
+          <div class="tc-sub">把网课收进一页笔记</div>
+        </div>
+
+        <div id="act-label" aria-hidden="true"></div>
+        <div id="vignette" aria-hidden="true"></div>
+        <div id="grain" aria-hidden="true"></div>
+
+        <div id="hud">
+          <div class="hud-left">
+            <button id="hud-play" type="button" aria-label="播放 / 暂停">❚❚</button>
+            <span id="hud-time">00:00.0</span>
+            <span id="hud-dur">/ 00:18.0</span>
+          </div>
+          <div class="hud-scenes">
+            <button type="button" data-scene="windows">悬浮窗 18s</button>
+            <button type="button" data-scene="pet">星球桌宠 14s</button>
+            <button type="button" data-scene="background">深空舞台 12s</button>
+            <button type="button" data-scene="composite">综合 42s</button>
+            <button type="button" data-scene="preview">预览 10s</button>
+          </div>
+          <div class="hud-right">
+            <label><input id="hud-rig" type="checkbox" /> 骨骼</label>
+            <span class="hud-hint">空格播放 / ←→ 逐帧 / 1-5 切场景 / H 隐藏</span>
+          </div>
+          <input id="hud-scrub" type="range" min="0" max="18" step="0.033" value="0" />
+        </div>
+      </div>
+    </div>
+    <script src="./js/backdrop.js"></script>
+    <script src="./js/pet.js"></script>
+    <script src="./js/windows.js"></script>
+    <script src="./js/main.js"></script>
+  </body>
+</html>

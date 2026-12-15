@@ -1,0 +1,779 @@
+/* StudyMate · 桌宠与悬浮窗展示台
+ * 产品样式（tokens / overlay / float / bubble）直接复用；
+ * 这里只负责 1920×1080 舞台、桌面上下文与展示用排版。
+ * 所有动效由 JS 按确定性时间轴驱动，CSS 动画统一交给 WAAPI 对时。
+ */
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #02050a;
+  color: #e7f0f1;
+  font-family: 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', 'Microsoft YaHei UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  pointer-events: none;
+  cursor: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: center center;
+  background: #02050a;
+  overflow: hidden;
+}
+
+canvas {
+  display: block;
+}
+
+#bg {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  will-change: opacity;
+}
+
+.scene.is-active {
+  visibility: visible;
+}
+
+#veil {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  background: #02050a;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#fx {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  pointer-events: none;
+  z-index: 80;
+}
+
+#vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 95% at 50% 45%, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.42) 78%, rgba(0, 0, 0, 0.72) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.34) 0%, rgba(0, 0, 0, 0) 18%, rgba(0, 0, 0, 0) 78%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* ---------------- 01 桌面上下文 ---------------- */
+
+.desk {
+  position: absolute;
+  left: 74px;
+  top: 96px;
+  width: 1210px;
+  height: 680px;
+  opacity: 0.62;
+  filter: saturate(0.9);
+  will-change: opacity, transform;
+}
+
+.course-window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 90% at 22% 0%, rgba(47, 158, 99, 0.1), rgba(0, 0, 0, 0) 60%),
+    linear-gradient(160deg, #0b151a 0%, #060d11 58%, #04080b 100%);
+  border: 1px solid rgba(158, 214, 220, 0.14);
+  box-shadow:
+    0 50px 120px -40px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(220, 240, 244, 0.08);
+}
+
+.course-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 44px;
+  padding: 0 18px;
+  border-bottom: 1px solid rgba(158, 214, 220, 0.1);
+  background: rgba(4, 10, 13, 0.7);
+}
+
+.course-dots {
+  display: flex;
+  gap: 7px;
+}
+
+.course-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(158, 214, 220, 0.2);
+}
+
+.course-dots i:first-child {
+  background: rgba(240, 201, 143, 0.5);
+}
+
+.course-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: #9fb6bd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.course-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #8fe0b8;
+  letter-spacing: 0.08em;
+}
+
+.course-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ddb95;
+  box-shadow: 0 0 10px rgba(77, 219, 149, 0.8);
+}
+
+.course-body {
+  height: calc(100% - 90px);
+  padding: 42px 54px;
+}
+
+.slide {
+  position: relative;
+  height: 100%;
+  padding: 38px 44px;
+  border-radius: 10px;
+  background:
+    linear-gradient(115deg, rgba(16, 40, 46, 0.5) 0%, rgba(7, 18, 23, 0.1) 55%),
+    radial-gradient(80% 100% at 82% 10%, rgba(240, 201, 143, 0.08), rgba(0, 0, 0, 0) 58%),
+    #081217;
+  border: 1px solid rgba(158, 214, 220, 0.1);
+  overflow: hidden;
+}
+
+.slide::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 22%);
+  pointer-events: none;
+}
+
+.slide-kicker {
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: rgba(240, 201, 143, 0.72);
+}
+
+.slide h1 {
+  margin: 14px 0 0;
+  font-family: 'Noto Serif CJK SC', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  font-size: 52px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #eaf2f1;
+}
+
+.slide-rule {
+  width: 86px;
+  height: 2px;
+  margin: 18px 0 24px;
+  background: linear-gradient(90deg, #f0c98f, rgba(240, 201, 143, 0));
+}
+
+.formula {
+  font-family: 'Noto Serif CJK SC', Georgia, serif;
+  font-size: 46px;
+  letter-spacing: 0.05em;
+  color: #f2d9ad;
+  text-shadow: 0 0 26px rgba(240, 201, 143, 0.18);
+}
+
+.formula em {
+  font-style: italic;
+  color: #8fe0d5;
+}
+
+.slide-notes {
+  margin-top: 30px;
+  display: grid;
+  gap: 10px;
+}
+
+.slide-note {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 16px;
+  color: #a9c1c8;
+}
+
+.slide-note span {
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  color: rgba(240, 201, 143, 0.62);
+}
+
+.slide-axis {
+  position: absolute;
+  right: 34px;
+  bottom: 26px;
+  width: 430px;
+  opacity: 0.72;
+}
+
+.slide-axis svg {
+  width: 100%;
+  height: auto;
+}
+
+.course-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 46px;
+  padding: 0 20px;
+  border-top: 1px solid rgba(158, 214, 220, 0.1);
+  background: rgba(4, 10, 13, 0.68);
+}
+
+.course-time,
+.course-cc {
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  color: #8fa8b0;
+  letter-spacing: 0.06em;
+}
+
+.course-cc {
+  color: #9ecbd2;
+}
+
+.course-progress {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(158, 214, 220, 0.14);
+  overflow: hidden;
+}
+
+.course-progress i {
+  display: block;
+  width: 44%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4ddb95, #f0c98f);
+  box-shadow: 0 0 12px rgba(77, 219, 149, 0.45);
+}
+
+/* ---------------- 桌宠舞台位 ---------------- */
+
+.pet-slot {
+  position: absolute;
+  left: 1590px;
+  top: 560px;
+  width: 340px;
+  height: 340px;
+  z-index: 6;
+  will-change: transform, opacity;
+}
+
+.pet-slot canvas {
+  width: 340px;
+  height: 340px;
+}
+
+.pet-state-pill {
+  position: absolute;
+  left: 50%;
+  bottom: -18px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(158, 214, 220, 0.14);
+  background: rgba(6, 16, 21, 0.78);
+  color: #a9c1c8;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.pet-state-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ddb95;
+  box-shadow: 0 0 10px rgba(77, 219, 149, 0.8);
+}
+
+.pet-state-pill b {
+  font-weight: 500;
+}
+
+.pet-state-pill.is-generating i {
+  background: #6a9bff;
+  box-shadow: 0 0 10px rgba(106, 155, 255, 0.85);
+}
+
+.pet-state-pill.is-paused i {
+  background: #f0c98f;
+  box-shadow: 0 0 10px rgba(240, 201, 143, 0.8);
+}
+
+.pet-state-pill.is-offline i {
+  background: #ff7b72;
+  box-shadow: 0 0 10px rgba(255, 123, 114, 0.8);
+}
+
+/* ---------------- 三个悬浮窗 ---------------- */
+
+.win {
+  position: absolute;
+  width: 336px;
+  height: 400px;
+  transform-origin: top left;
+  z-index: 12;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.win .float-shell {
+  animation: none !important;
+  width: 100%;
+  height: 100%;
+  will-change: transform, opacity;
+}
+
+.note-win {
+  left: 472px;
+  top: 286px;
+  transform: scale(1.5);
+  z-index: 11;
+}
+
+.ai-win {
+  left: 1064px;
+  top: 286px;
+  transform: scale(1.5);
+  z-index: 13;
+}
+
+.note-win .float-note-list,
+.ai-win .float-msg-list {
+  scrollbar-width: none;
+}
+
+.note-win .float-note-list::-webkit-scrollbar,
+.ai-win .float-msg-list::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.float-note-card.is-new {
+  animation: none !important;
+}
+
+.kp-chip {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(240, 201, 143, 0.14);
+  color: #f0c98f;
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  background: #f0c98f;
+  opacity: 0;
+}
+
+#aiWin.is-streaming .stream-caret {
+  opacity: 1;
+}
+
+/* 课程重点面板：位置与产品一致，只是被搬到 1920 舞台 */
+.panel-host {
+  position: absolute;
+  left: 1064px;
+  top: 286px;
+  width: 336px;
+  height: 400px;
+  transform: scale(1.5);
+  transform-origin: top left;
+  z-index: 12;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.panel-host.pet-canvas {
+  position: absolute;
+}
+
+.panel-host .pet-panel {
+  left: 0 !important;
+  top: 0 !important;
+  animation: none !important;
+  width: 336px;
+  height: 400px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.panel-host .pet-panel-list {
+  scrollbar-width: none;
+}
+
+.panel-host .pet-panel-list::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.panel-host .pet-kp.is-focus {
+  animation: none !important;
+}
+
+/* 气泡：产品 240×96 独立窗口 */
+.bubble-host {
+  position: absolute;
+  left: 1530px;
+  top: 360px;
+  width: 240px;
+  min-height: 96px;
+  transform: scale(1.5);
+  transform-origin: 50% 100%;
+  z-index: 20;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.bubble-host .bubble {
+  transition: none !important;
+  width: 240px;
+  min-height: 96px;
+  max-height: 150px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.bubble-host .bubble-text {
+  -webkit-line-clamp: 4;
+}
+
+/* ---------------- 02 星球桌宠 ---------------- */
+
+#petHeroCanvas {
+  position: absolute;
+  left: 536px;
+  top: 70px;
+  width: 860px;
+  height: 860px;
+  will-change: transform, opacity;
+}
+
+.hero-series {
+  position: absolute;
+  left: 122px;
+  bottom: 118px;
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  opacity: 0.72;
+}
+
+.hero-index {
+  font-family: var(--cc-font-mono);
+  font-size: 13px;
+  color: rgba(240, 201, 143, 0.62);
+  padding-top: 8px;
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.hero-kicker {
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: rgba(158, 205, 210, 0.55);
+}
+
+.hero-title {
+  font-family: 'Noto Serif CJK SC', 'Noto Serif SC', serif;
+  font-size: 30px;
+  letter-spacing: 0.1em;
+  color: rgba(233, 242, 242, 0.88);
+}
+
+.hero-bones {
+  position: absolute;
+  right: 122px;
+  bottom: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+  opacity: 0.42;
+}
+
+.hero-bones span {
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: rgba(240, 201, 143, 0.75);
+}
+
+.hero-bones code {
+  font-family: var(--cc-font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: rgba(158, 205, 210, 0.58);
+}
+
+/* ---------------- 03 深空背景 ---------------- */
+
+#petSilhouetteCanvas {
+  position: absolute;
+  left: 1130px;
+  top: 380px;
+  width: 760px;
+  height: 760px;
+  will-change: transform, opacity;
+}
+
+.space-series {
+  position: absolute;
+  left: 122px;
+  bottom: 118px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0.66;
+}
+
+.space-title {
+  font-family: 'Noto Serif CJK SC', 'Noto Serif SC', serif;
+  font-size: 32px;
+  letter-spacing: 0.12em;
+  color: rgba(233, 242, 242, 0.86);
+}
+
+/* ---------------- 综合字幕 ---------------- */
+
+#combinedCaptions {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.caption {
+  position: absolute;
+  left: 122px;
+  bottom: 86px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.caption .cap-kicker {
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  color: rgba(240, 201, 143, 0.78);
+}
+
+.caption .cap-title {
+  font-family: 'Noto Serif CJK SC', 'Noto Serif SC', serif;
+  font-size: 38px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: #eef6f4;
+  text-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
+}
+
+.caption .cap-sub {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: rgba(169, 193, 200, 0.85);
+}
+
+.caption .cap-rule {
+  width: 74px;
+  height: 1px;
+  margin-top: 4px;
+  background: linear-gradient(90deg, rgba(240, 201, 143, 0.85), rgba(240, 201, 143, 0));
+}
+
+.caption.is-center {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  align-items: center;
+  text-align: center;
+}
+
+.caption.is-center .cap-title {
+  font-size: 58px;
+  letter-spacing: 0.1em;
+}
+
+.caption.is-center .cap-rule {
+  background: linear-gradient(90deg, rgba(240, 201, 143, 0), rgba(240, 201, 143, 0.85), rgba(240, 201, 143, 0));
+}
+
+body:not([data-labels='1']) .hero-series,
+body:not([data-labels='1']) .hero-bones,
+body:not([data-labels='1']) .space-series,
+body[data-scene='full'] .hero-series,
+body[data-scene='full'] .hero-bones,
+body[data-scene='full'] .space-series {
+  display: none;
+}
+
+/* ---------------- HUD ---------------- */
+
+#hud {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 112px;
+  z-index: 90;
+  padding: 14px 22px;
+  background: linear-gradient(180deg, rgba(2, 6, 10, 0) 0%, rgba(2, 6, 10, 0.86) 34%, rgba(2, 6, 10, 0.96) 100%);
+  font-family: var(--cc-font-mono);
+  color: #8fa8b0;
+}
+
+#hud[hidden] {
+  display: none;
+}
+
+.hud-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.hud-top b {
+  color: #dcebea;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+
+.hud-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f0c98f;
+  box-shadow: 0 0 10px rgba(240, 201, 143, 0.8);
+}
+
+.hud-hint {
+  margin-left: auto;
+  color: #4f666d;
+}
+
+.hud-track {
+  position: relative;
+  height: 30px;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: rgba(158, 214, 220, 0.06);
+  border: 1px solid rgba(158, 214, 220, 0.1);
+  overflow: hidden;
+}
+
+.hud-markers {
+  position: absolute;
+  inset: 0;
+}
+
+.hud-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(240, 201, 143, 0.28);
+}
+
+.hud-mark span {
+  position: absolute;
+  left: 5px;
+  top: 7px;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  color: rgba(169, 193, 200, 0.55);
+  white-space: nowrap;
+}
+
+.hud-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f0c98f;
+  box-shadow: 0 0 14px rgba(240, 201, 143, 0.7);
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene,
+  .win,
+  .panel-host,
+  .bubble-host {
+    transition: none !important;
+  }
+}

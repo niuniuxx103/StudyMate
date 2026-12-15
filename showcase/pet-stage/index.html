@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StudyMate · 桌宠与悬浮窗动态展示台</title>
+    <link rel="stylesheet" href="../../packages/ui/tokens.css" />
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/overlay.css" />
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/float.css" />
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/bubble.css" />
+    <link rel="stylesheet" href="css/stage.css" />
+  </head>
+  <body>
+    <div id="stage" aria-label="桌宠与悬浮窗展示台">
+      <canvas id="bg" width="1920" height="1080"></canvas>
+
+      <!-- 01 三大悬浮窗 -->
+      <section id="sceneFloats" class="scene" aria-label="三大悬浮窗">
+        <div class="desk" id="desk">
+          <div class="course-window">
+            <div class="course-bar">
+              <span class="course-dots"><i></i><i></i><i></i></span>
+              <span class="course-title">线性代数 · 第 3 讲　特征值与特征向量</span>
+              <span class="course-live"><i></i>伴学中</span>
+            </div>
+            <div class="course-body">
+              <div class="slide">
+                <div class="slide-kicker">LINEAR ALGEBRA / LECTURE 03</div>
+                <h1>特征值与特征向量</h1>
+                <div class="slide-rule"></div>
+                <div class="formula">A<em>v</em> = λ<em>v</em></div>
+                <div class="slide-notes">
+                  <div class="slide-note"><span>01</span>方向不变，只改变长度</div>
+                  <div class="slide-note"><span>02</span>λ 是沿特征向量的拉伸倍数</div>
+                  <div class="slide-note"><span>03</span>det(A − λI) = 0</div>
+                </div>
+                <div class="slide-axis" aria-hidden="true">
+                  <svg viewBox="0 0 460 230" fill="none">
+                    <path d="M20 200H440M60 220V16" stroke="rgba(158,205,210,.18)" stroke-width="1" />
+                    <path d="M60 200L360 62" stroke="rgba(240,201,143,.65)" stroke-width="1.6" />
+                    <path d="M60 200L330 170" stroke="rgba(120,220,214,.55)" stroke-width="1.4" stroke-dasharray="5 5" />
+                    <circle cx="60" cy="200" r="3" fill="#f0c98f" />
+                    <circle cx="360" cy="62" r="3.5" fill="#f0c98f" />
+                    <text x="370" y="56" fill="rgba(240,201,143,.9)" font-size="13">Av</text>
+                    <text x="338" y="190" fill="rgba(120,220,214,.9)" font-size="13">v</text>
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="course-foot">
+              <span class="course-time">18:42 / 42:10</span>
+              <div class="course-progress"><i></i></div>
+              <span class="course-cc">CC 字幕</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pet-slot" id="petFloats">
+          <canvas id="petFloatsCanvas" width="640" height="640"></canvas>
+          <span class="pet-state-pill" id="petStatePill"><i></i><b>采集中</b></span>
+        </div>
+
+        <!-- 课程重点面板：结构与样式直接复用产品 overlay 的 class -->
+        <div class="panel-host pet-canvas is-moling" id="panelHost">
+          <aside class="pet-panel" aria-label="课程重点">
+            <header class="pet-panel-head">
+              <div class="pet-panel-title">
+                <span class="pet-panel-kicker">课程重点</span>
+                <strong>线性代数 · 第 3 讲 特征值与特征向量</strong>
+              </div>
+              <button class="pet-icon-btn" type="button" aria-label="收起面板" id="panelClose">×</button>
+            </header>
+            <div class="pet-panel-meta">
+              <span>课件 12 页</span>
+              <span>字幕 86 段</span>
+              <span>18:42 / 42:10</span>
+              <button class="pet-mode-tag" type="button">说话：文静</button>
+            </div>
+            <div class="pet-panel-msg" id="panelMsg">播放器停在 18:42，采集已自动暂停。</div>
+            <div class="pet-panel-list" id="panelList">
+              <div class="pet-list-label">最近记下的</div>
+              <div class="pet-kp">
+                <div class="pet-kp-head"><span class="pet-kp-time">18:42</span><span class="pet-kp-title">特征值就是拉伸倍数</span></div>
+                <p>沿特征向量方向，线性变换只改变长度。</p>
+                <p>λ &gt; 1 拉长，0 &lt; λ &lt; 1 压缩。</p>
+              </div>
+              <div class="pet-kp">
+                <div class="pet-kp-head"><span class="pet-kp-time">16:05</span><span class="pet-kp-title">特征多项式</span></div>
+                <p>det(A − λI) = 0 的根就是全部特征值。</p>
+              </div>
+              <div class="pet-kp">
+                <div class="pet-kp-head"><span class="pet-kp-time">12:31</span><span class="pet-kp-title">相似对角化</span></div>
+                <p>P⁻¹AP = Λ，前提是有 n 个线性无关的特征向量。</p>
+              </div>
+            </div>
+            <footer class="pet-panel-foot is-grid">
+              <button class="pet-btn pet-entry" type="button" id="btnNote">笔记本</button>
+              <button class="pet-btn pet-entry" type="button" id="btnAi">AI 对话</button>
+              <button class="pet-btn pet-btn-primary" type="button">结束伴学</button>
+              <button class="pet-btn" type="button">工作台</button>
+            </footer>
+          </aside>
+        </div>
+
+        <!-- 笔记本浮窗 -->
+        <div class="win note-win" id="noteWin">
+          <div class="float-shell float-note">
+            <header class="float-head">
+              <div class="float-head-main">
+                <span class="float-kicker">笔记本</span>
+                <span class="float-sub">线性代数 · 第 3 讲</span>
+              </div>
+              <button class="float-close" type="button" title="关闭" id="noteClose">×</button>
+            </header>
+            <div class="float-filters" role="group" aria-label="笔记类型">
+              <button class="float-chip is-on" type="button" data-filter="all">全部</button>
+              <button class="float-chip" type="button" data-filter="key">重点</button>
+              <button class="float-chip" type="button" data-filter="question">疑问</button>
+              <button class="float-chip" type="button" data-filter="review">待复习</button>
+            </div>
+            <div class="float-note-list" id="noteList">
+              <article class="float-note-card" data-kind="key">
+                <div class="float-note-top">
+                  <button class="float-time" type="button">18:42</button>
+                  <span class="float-kind is-key">重点</span>
+                  <button class="float-note-del" type="button" title="删除">×</button>
+                </div>
+                <p class="float-note-text">特征值 λ 表示沿特征向量方向的拉伸倍数，方向不变。</p>
+              </article>
+              <article class="float-note-card" data-kind="question">
+                <div class="float-note-top">
+                  <button class="float-time" type="button">16:05</button>
+                  <span class="float-kind is-question">疑问</span>
+                  <button class="float-note-del" type="button" title="删除">×</button>
+                </div>
+                <p class="float-note-text">为什么特征多项式一定是 n 次？重根要怎么算？</p>
+              </article>
+              <article class="float-note-card is-new" id="noteNew" data-kind="key" hidden>
+                <div class="float-note-top">
+                  <button class="float-time" type="button">18:47</button>
+                  <span class="float-kind is-key">重点</span>
+                  <button class="float-note-del" type="button" title="删除">×</button>
+                </div>
+                <p class="float-note-text">λ 的几何意义：只拉伸，不转向。</p>
+              </article>
+            </div>
+            <footer class="float-compose is-note">
+              <textarea id="noteInput" rows="2" maxlength="500" placeholder="记一句重点，Ctrl+Enter 保存"></textarea>
+              <div class="float-note-actions">
+                <div class="float-kind-seg" role="group" aria-label="笔记类型">
+                  <button class="is-on" type="button">重点</button>
+                  <button type="button">疑问</button>
+                  <button type="button">待复习</button>
+                </div>
+                <button class="float-send" type="button" id="noteSend">保存</button>
+              </div>
+            </footer>
+            <div class="float-undo" id="noteUndo" hidden>
+              <span>已删除 · 撤销</span>
+              <button type="button">撤销</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI 对话浮窗 -->
+        <div class="win ai-win" id="aiWin">
+          <div class="float-shell float-ai" data-theme="moon">
+            <header class="float-head">
+              <div class="float-head-id">
+                <img class="float-head-avatar" src="assets/momo-avatar.png" alt="墨墨" draggable="false" />
+                <div class="float-head-main">
+                  <span class="float-kicker">AI 对话</span>
+                  <span class="float-sub">线性代数 · 第 3 讲</span>
+                </div>
+              </div>
+              <div class="float-head-actions">
+                <button class="float-back" type="button" title="返回重点笔记面板" id="aiBack">← 重点</button>
+                <button class="float-close" type="button" title="关闭" id="aiClose">×</button>
+              </div>
+            </header>
+            <div class="float-msg-list" id="aiList">
+              <div class="float-msg is-user">
+                <div class="float-bubble">特征值和特征向量到底在讲什么？</div>
+                <span class="float-avatar is-user" title="我">我</span>
+              </div>
+              <div class="float-msg is-assistant" id="aiAnswer1">
+                <span class="float-avatar is-pet" title="墨墨">
+                  <img src="assets/momo-avatar.png" alt="墨墨" draggable="false" />
+                </span>
+                <div class="float-bubble">
+                  <p>一句话：线性变换在特征向量方向上只做拉伸。</p>
+                  <p>特征向量方向不变，特征值就是拉伸倍数；λ&lt;0 时反向。</p>
+                  <p>依据第 18:42 的课件页。<span class="kp-chip">[kp:128]</span></p>
+                </div>
+              </div>
+              <div class="float-msg is-user" id="aiQuestion2" hidden>
+                <div class="float-bubble">那什么时候可以对角化？</div>
+                <span class="float-avatar is-user" title="我">我</span>
+              </div>
+              <div class="float-msg is-assistant" id="aiAnswer2" hidden>
+                <span class="float-avatar is-pet" title="墨墨">
+                  <img src="assets/momo-avatar.png" alt="墨墨" draggable="false" />
+                </span>
+                <div class="float-bubble"><span id="aiAnswer2Text"></span><span class="kp-chip" id="aiCite" hidden>[kp:131]</span><span class="stream-caret" id="aiCaret"></span></div>
+              </div>
+            </div>
+            <footer class="float-compose">
+              <textarea id="aiInput" rows="2" placeholder="输入问题，Enter 发送"></textarea>
+              <button class="float-send" type="button" id="aiSend">发送</button>
+            </footer>
+          </div>
+        </div>
+
+        <!-- 课程重点气泡 -->
+        <div class="bubble-host" id="bubbleHost">
+          <div class="bubble" data-kind="content" data-placement="up">
+            <span class="bubble-sheen"></span>
+            <span class="bubble-orbit o1"></span>
+            <span class="bubble-orbit o2"></span>
+            <span class="bubble-orbit o3"></span>
+            <div class="bubble-content">
+              <span class="bubble-mark"></span>
+              <span class="bubble-text" id="bubbleText">第 18:42 这一页，把特征值讲成了「拉伸倍数」。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 星球桌宠 -->
+      <section id="scenePet" class="scene" aria-label="星球桌宠">
+        <canvas id="petHeroCanvas" width="900" height="900"></canvas>
+        <div class="hero-series" id="heroSeries">
+          <span class="hero-index">02</span>
+          <div class="hero-copy">
+            <span class="hero-kicker">PET / DEEP SPACE STAGE</span>
+            <span class="hero-title">墨墨 · 星球形态</span>
+          </div>
+        </div>
+        <div class="hero-bones" id="heroBones">
+          <span>RIG · 骨骼接口就绪</span>
+          <code>root / body / eyeL / eyeR / ringA / ringB / tail</code>
+        </div>
+      </section>
+
+      <!-- 03 深空背景 -->
+      <section id="sceneSpace" class="scene" aria-label="深空背景">
+        <canvas id="petSilhouetteCanvas" width="900" height="900"></canvas>
+        <div class="space-series">
+          <span class="hero-kicker">03 / NEBULA · VOLUMETRIC LIGHT · PARALLAX</span>
+          <span class="space-title">深空背景层</span>
+        </div>
+      </section>
+
+      <!-- 综合展示字幕 -->
+      <div id="combinedCaptions" aria-hidden="true"></div>
+
+      <div id="veil" aria-hidden="true"></div>
+      <canvas id="fx" width="1920" height="1080"></canvas>
+      <div id="vignette"></div>
+      <div id="hud" hidden>
+        <div class="hud-top">
+          <span class="hud-dot"></span>
+          <b>StudyMate Stage</b>
+          <span id="hudScene">floats</span>
+          <span id="hudTime">t 0.00s</span>
+          <span id="hudFrame">frame 0</span>
+          <span class="hud-hint">空格 播放/暂停 · ←/→ 逐帧 · H 隐藏</span>
+        </div>
+        <div class="hud-track">
+          <div class="hud-playhead" id="hudPlayhead"></div>
+          <div class="hud-markers" id="hudMarkers"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="js/stage.js"></script>
+  </body>
+</html>

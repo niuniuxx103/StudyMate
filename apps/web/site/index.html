@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050B09">
+<title>同砚 StudyMate · 在你旁边，一起看网课</title>
+<meta name="description" content="同砚 StudyMate 是 Windows 单机伴学工具：从 B 站课程窗口抓帧、读字幕，产出带时间锚点的知识点、整页保真的图片版课件、笔记与四轮复习。">
+<meta property="og:title" content="同砚 StudyMate · 在你旁边，一起看网课">
+<meta property="og:description" content="把一节课沉淀成带时间锚点的知识点、整页保真的课件、笔记与四轮复习。">
+<meta property="og:type" content="website">
+<link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles/base.css">
+<link rel="stylesheet" href="./styles/hero.css">
+<link rel="stylesheet" href="./styles/sections.css">
+<link rel="stylesheet" href="./styles/responsive.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body class="is-loading">
+<a class="skip-link" href="#main">跳到正文</a>
+
+<div class="grain" aria-hidden="true"></div>
+<div class="scroll-rail" aria-hidden="true"><i></i></div>
+<div class="cursor" aria-hidden="true"><span class="cursor-dot"></span><span class="cursor-ring"><b></b></span></div>
+
+<div class="veil" aria-hidden="true">
+  <span></span><span></span><span></span><span></span><span></span>
+</div>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="同砚 StudyMate 首页">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" fill="none">
+        <rect x="4.5" y="8.5" width="31" height="23" rx="7" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M10 16.5c4.6-4.2 15.4-4.2 20 0" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".55"/>
+        <ellipse cx="20" cy="23.4" rx="7.2" ry="4.4" fill="url(#inkgrad)"/>
+        <circle cx="23.1" cy="22.1" r="1.15" fill="#BFF6DA"/>
+        <defs>
+          <linearGradient id="inkgrad" x1="14" y1="19" x2="27" y2="28" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#7BE3B4"/><stop offset="1" stop-color="#2E8F66"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </span>
+    <span class="brand-type">
+      <b>同砚</b>
+      <i>StudyMate</i>
+    </span>
+  </a>
+
+  <nav class="nav-links" aria-label="主导航">
+    <a href="#problem"><span>01</span>问题</a>
+    <a href="#workbench"><span>02</span>一节课</a>
+    <a href="#difference"><span>03</span>三处不同</a>
+    <a href="#review"><span>04</span>四轮复习</a>
+    <a href="#limits"><span>05</span>边界</a>
+  </nav>
+
+  <div class="nav-actions">
+    <a class="nav-app" href="./app/" data-transition>在线预览
+      <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.2 10.8 10.8 3.2M5 3.2h5.8V9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <a class="nav-download" href="https://github.com/niuniuxx103/StudyMate/releases" target="_blank" rel="noreferrer">下载</a>
+    <button class="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span>
+    </button>
+  </div>
+</header>
+
+<div class="menu" id="menu" aria-hidden="true">
+  <div class="menu-inner">
+    <a href="#problem"><em>01</em>问题</a>
+    <a href="#workbench"><em>02</em>一节课</a>
+    <a href="#difference"><em>03</em>三处不同</a>
+    <a href="#review"><em>04</em>四轮复习</a>
+    <a href="#limits"><em>05</em>边界</a>
+    <div class="menu-foot">
+      <a class="btn btn-mint" href="./app/" data-transition>打开在线预览</a>
+      <a class="btn btn-ghost" href="https://github.com/niuniuxx103/StudyMate/releases" target="_blank" rel="noreferrer">下载 Windows 版</a>
+      <p>在线预览为只读展示版，使用样本数据。</p>
+    </div>
+  </div>
+</div>
+
+<main id="main">
+
+  <!-- ================= HERO ================= -->
+  <section class="hero" id="top">
+    <canvas class="ink-canvas" id="ink" aria-hidden="true"></canvas>
+    <div class="hero-fallback" aria-hidden="true"></div>
+    <div class="hero-rules" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hero-glow" aria-hidden="true"></div>
+
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="kicker hero-kicker">
+          <span class="kicker-dot"></span>
+          Windows 桌面伴学工具 · 单机运行
+        </p>
+
+        <h1 class="hero-title" data-split>
+          <span class="line">在你旁边，</span>
+          <span class="line"><em>一起</em>看网课。</span>
+        </h1>
+
+        <p class="hero-sub">
+          抓画面、读字幕，把一节课沉淀成<strong>带时间锚点</strong>的知识点、<strong>整页保真</strong>的课件、笔记与四轮复习。
+          它就坐在屏幕角落，随时能叫出来问一句。
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-mint" href="./app/" data-transition data-cursor="进入">
+            <span>打开在线预览</span>
+            <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9h10M9.5 4.8 13.7 9l-4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/niuniuxx103/StudyMate/releases" target="_blank" rel="noreferrer" data-cursor="下载">
+            <svg class="btn-ico" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3v8.2M5.6 8.2 9 11.6l3.4-3.4M3.6 14.2h10.8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>下载 Windows 版</span>
+          </a>
+        </div>
+
+        <p class="hero-note">在线预览是只读展示版，跑的是样本数据；完整功能在 Windows 桌面端。</p>
+
+        <ul class="hero-tags" aria-label="运行条件">
+          <li>Windows 10 / 11 x64</li>
+          <li>B 站课程</li>
+          <li>DeepSeek 文本推理</li>
+        </ul>
+      </div>
+
+      <div class="hero-stage" id="heroStage" aria-hidden="true">
+        <div class="stage-glow"></div>
+        <div class="stage-3d" id="stage3d">
+
+          <div class="lecture" data-depth="14">
+            <div class="lecture-bar">
+              <span class="win-mark"></span>
+              <span class="lecture-name">算法设计与分析 · 第 7 讲</span>
+              <span class="live"><i></i>采集中</span>
+            </div>
+            <div class="lecture-frame">
+              <div class="frame-grid"></div>
+              <p class="frame-eq">f(i,j) = max( f(i−1,j), f(i,j−1) ) + a[i][j]</p>
+              <div class="frame-chalk"></div>
+              <p class="frame-caption">从递归走到递推，先定状态，再写转移。</p>
+              <div class="frame-badge">课件 17 / 18</div>
+            </div>
+            <div class="lecture-timeline">
+              <span class="tl-time">27:12</span>
+              <div class="tl-track">
+                <i class="tl-fill"></i>
+                <b class="tl-pin" style="left:18%"></b>
+                <b class="tl-pin" style="left:42%"></b>
+                <b class="tl-pin" style="left:67%"></b>
+                <b class="tl-pin" style="left:86%"></b>
+                <b class="tl-head"></b>
+              </div>
+              <span class="tl-total">48:30</span>
+            </div>
+          </div>
+
+          <div class="float-kp" data-depth="42">
+            <span class="float-kp-top"><i></i>知识点 12</span>
+            <b>状态转移：二维到一维</b>
+            <span class="float-kp-time">27:12</span>
+          </div>
+
+          <div class="float-paper" data-depth="62">
+            <span class="paper-kicker">D+15 · 第 4 轮</span>
+            <b>费曼复述</b>
+            <span class="paper-line"></span>
+            <span class="paper-line short"></span>
+            <span class="paper-check">薄弱点回流 3 项</span>
+          </div>
+
+          <div class="float-time" data-depth="88">27:12</div>
+          <div class="stage-orbit" data-depth="30"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-bottom">
+      <a class="scroll-cue" href="#problem" aria-label="继续向下">
+        <span class="cue-line"><i></i></span>
+        <span>往下，给一节课打上坐标</span>
+      </a>
+      <p class="hero-sign">同砚 · 与你共用一方砚台</p>
+    </div>
+  </section>
+
+  <!-- ================= 01 PROBLEM ================= -->
+  <section class="drift" id="problem">
+    <div class="drift-sticky">
+      <div class="wrap drift-grid">
+        <div class="drift-copy">
+          <p class="kicker reveal"><span class="kicker-num">01</span>问题</p>
+          <h2 class="h-serif drift-lede reveal">
+            视频是一维的流。<br>
+            笔记是二维的纸。
+          </h2>
+          <div class="drift-lines">
+            <div class="drift-line is-active" data-line="0">
+              <span class="dl-index">a</span>
+              <div>
+                <h3>看完就忘</h3>
+                <p>一节课四十分钟，关掉窗口，只剩下一个进度条。</p>
+              </div>
+            </div>
+            <div class="drift-line" data-line="1">
+              <span class="dl-index">b</span>
+              <div>
+                <h3>想查没处查</h3>
+                <p>记得某一页讲过，但拉回去只能一帧一帧找。</p>
+              </div>
+            </div>
+            <div class="drift-line" data-line="2">
+              <span class="dl-index">c</span>
+              <div>
+                <h3>复习没抓手</h3>
+                <p>导出几十页笔记，第二天不知道先看哪一行。</p>
+              </div>
+            </div>
+          </div>
+          <p class="drift-turn reveal">同砚做的事，是给这条流打上<em>坐标</em>。</p>
+        </div>
+
+        <div class="tape" aria-hidden="true">
+          <div class="tape-head">
+            <span>REC</span>
+            <span class="tape-title">数据结构 · 第 7 讲</span>
+            <span>48:30</span>
+          </div>
+          <div class="tape-body">
+            <div class="tape-axis">
+              <i class="tape-progress"></i>
+              <i class="tape-play"></i>
+              <b class="tape-mark" style="top:12%" data-mark="0"><em>03:41</em><span>递归的边界</span></b>
+              <b class="tape-mark" style="top:42%" data-mark="1"><em>12:08</em><span>状态定义</span></b>
+              <b class="tape-mark" style="top:66%" data-mark="2"><em>27:12</em><span>转移方程</span></b>
+              <b class="tape-mark" style="top:88%" data-mark="3"><em>41:55</em><span>空间压缩</span></b>
+            </div>
+            <div class="tape-caption">
+              <span class="tape-cap-time">27:12</span>
+              <p>“把二维表压成一维之前，先想清楚哪一行已经没用了。”</p>
+              <span class="tape-cap-src">官方字幕 · zh-CN</span>
+            </div>
+            <div class="tape-foot">
+              <span>满屏判定通过</span><span>256 位 dHash 去重</span><span>知识点 12</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 02 WORKBENCH ================= -->
+  <section class="workbench-section" id="workbench">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="kicker reveal"><span class="kicker-num">02</span>在屏幕角落</p>
+        <h2 class="h-serif reveal">一节课的四个切面，<br class="br-m">共用一个时间。</h2>
+        <p class="section-sub reveal">画面、字幕、知识点、产物，都锚在同一个视频时间点上。点一下，回到原片核对。</p>
+      </header>
+
+      <div class="bench reveal" data-tilt>
+        <div class="bench-window">
+          <div class="bench-titlebar">
+            <span class="win-mark"></span>
+            <span class="bench-app">同砚 StudyMate</span>
+            <span class="bench-crumb">课程库 / 算法设计与分析</span>
+            <span class="bench-controls"><i></i><i></i><i></i></span>
+          </div>
+
+          <div class="bench-body">
+            <aside class="bench-side">
+              <p class="side-label">课程库</p>
+              <div class="side-course is-on"><b>算法设计与分析</b><span>18 页 · 12 个重点</span></div>
+              <div class="side-course"><b>Spring Boot 实战</b><span>24 页 · 9 个重点</span></div>
+              <div class="side-course"><b>概率论 · 第 3 章</b><span>11 页 · 7 个重点</span></div>
+              <p class="side-label side-label-2">系列</p>
+              <div class="side-series"><i></i>算法讲解 066—070</div>
+              <div class="side-series"><i></i>期末冲刺</div>
+            </aside>
+
+            <div class="bench-main">
+              <div class="screen">
+                <div class="screen-grid"></div>
+                <div class="screen-slide">
+                  <span class="slide-tag">第 17 页</span>
+                  <p class="slide-eq">dp[j] = max(dp[j], dp[j−w[i]] + v[i])</p>
+                  <p class="slide-note">一维滚动数组：容量从大到小更新，避免同一件物品被重复选择。</p>
+                </div>
+                <div class="screen-sub">
+                  <span class="sub-time">27:12</span>
+                  <p>把二维表压成一维之前，先想清楚哪一行已经没用了。</p>
+                </div>
+                <div class="screen-status"><i></i>采集中 · 清晰度通过</div>
+              </div>
+
+              <div class="scrub" id="scrub">
+                <button class="play" type="button" aria-label="播放/暂停示意"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.4 12 8l-7 4.6V3.4Z" fill="currentColor"/></svg></button>
+                <div class="scrub-track" role="slider" aria-label="视频时间轴" aria-valuemin="0" aria-valuemax="2910" aria-valuenow="1632" tabindex="0">
+                  <i class="scrub-load"></i>
+                  <i class="scrub-now"></i>
+                  <b class="scrub-pin" style="left:18%"></b>
+                  <b class="scrub-pin" style="left:42%"></b>
+                  <b class="scrub-pin" style="left:67%"></b>
+                  <b class="scrub-pin" style="left:86%"></b>
+                  <span class="scrub-tip">27:12</span>
+                </div>
+                <span class="scrub-time"><b>27:12</b> / 48:30</span>
+              </div>
+
+              <div class="bench-statusbar">
+                <span><i class="st-mint"></i>采集 · 满屏判定通过</span>
+                <span><i class="st-mint"></i>字幕 · 官方 zh-CN</span>
+                <span><i class="st-mint"></i>知识点 · 12</span>
+                <span><i class="st-paper"></i>课件 · 18 页</span>
+              </div>
+            </div>
+
+            <aside class="bench-panel">
+              <div class="panel-head">
+                <b>本节课重点</b>
+                <span>按时间排序</span>
+              </div>
+              <button class="kp-row is-on" type="button" data-time="27:12" data-sub="把二维表压成一维之前，先想清楚哪一行已经没用了。">
+                <span class="kp-time">27:12</span>
+                <span class="kp-body"><b>状态压缩：什么时候能省掉一维</b><i>先看转移是否只依赖上一行</i></span>
+              </button>
+              <button class="kp-row" type="button" data-time="12:08" data-sub="状态定义要能覆盖所有子问题，又不能重复计算。">
+                <span class="kp-time">12:08</span>
+                <span class="kp-body"><b>状态定义：从子问题出发</b><i>维度是约束，不是装饰</i></span>
+              </button>
+              <button class="kp-row" type="button" data-time="31:40" data-sub="初始化决定了边界，边界错了，转移再对也没用。">
+                <span class="kp-time">31:40</span>
+                <span class="kp-body"><b>初始化与边界</b><i>空集、零容量、不可达</i></span>
+              </button>
+              <button class="kp-row" type="button" data-time="41:55" data-sub="空间压缩之后，遍历顺序就是正确性的一部分。">
+                <span class="kp-time">41:55</span>
+                <span class="kp-body"><b>遍历顺序为什么反过来</b><i>一维数组的更新方向</i></span>
+              </button>
+              <div class="panel-foot">
+                <span><i></i>回答带引用与时间点</span>
+                <span>材料不足时拒答</span>
+              </div>
+            </aside>
+          </div>
+        </div>
+        <div class="bench-glow" aria-hidden="true"></div>
+        <p class="bench-hint" aria-hidden="true">界面示意 · 悬停右侧重点，画面回到对应时间</p>
+      </div>
+
+      <div class="bench-notes">
+        <div class="note-cell reveal"><span>画面</span><p>满屏判定 + 清晰度门，重复页用 256 位 dHash 去掉。</p></div>
+        <div class="note-cell reveal"><span>字幕</span><p>官方字幕优先；没有时明确降级并提示原因，最后才走本地 ASR。</p></div>
+        <div class="note-cell reveal"><span>知识点</span><p>按时间窗切块，带标题、要点、时间与引用，增量去重。</p></div>
+        <div class="note-cell reveal"><span>产物</span><p>整页原图按首次出现时间排序，组 16:10 图片版 PPTX。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 DIFFERENCE ================= -->
+  <section class="difference" id="difference">
+    <div class="wrap">
+      <header class="section-head section-head-wide">
+        <p class="kicker reveal"><span class="kicker-num">03</span>三处不同</p>
+        <h2 class="h-serif reveal">不是把功能列长，<br class="br-m">是把三件事做到底。</h2>
+      </header>
+
+      <article class="diff-row reveal" data-tilt>
+        <div class="diff-index"><span>01</span><i></i></div>
+        <div class="diff-copy">
+          <h3 class="h-serif">回答必须可回溯。</h3>
+          <p>不是「帮我总结这节课」，而是「这个结论出自第 <b>27 分 12 秒</b>的那一页课件」。检索按知识点与字幕块拼装，回答强制带引用；材料不足时拒答，而不是编。</p>
+          <ul class="diff-list">
+            <li>知识点与字幕都带视频时间点</li>
+            <li>回答里带 <code>[kp:id]</code> 与时间戳</li>
+            <li>点一下回到原片核对</li>
+          </ul>
+        </div>
+        <div class="diff-visual reply">
+          <div class="reply-q">“空间压缩之后，为什么遍历顺序要反过来？”</div>
+          <div class="reply-a">
+            <p>因为一维数组同时承载“上一行”和“当前行”。容量从大到小更新，才不会用本轮刚写入的值覆盖上一轮的状态。</p>
+            <div class="reply-refs">
+              <span class="ref-time">41:55</span>
+              <span class="ref-kp"><b>kp:12</b> 遍历顺序与正确性</span>
+            </div>
+            <span class="reply-rule">材料不足时，这里会是一条明确的拒答。</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="diff-row is-flip reveal" data-tilt>
+        <div class="diff-index"><span>02</span><i></i></div>
+        <div class="diff-copy">
+          <h3 class="h-serif">图片保真<br class="br-d">优先于结构化。</h3>
+          <p>很多工具把课件 OCR 成文字再排版，公式和手写推导一猜就错。同砚把整页原图按时间顺序组卷。代价是 PPT 不可编辑，换来的是「考生看到的和他记的一样」。</p>
+          <ul class="diff-list">
+            <li>整页原图，不重排版、不猜公式</li>
+            <li>去重页按首次出现时间排序</li>
+            <li>16:10 图片版 PPTX</li>
+          </ul>
+        </div>
+        <div class="diff-visual deck">
+          <div class="deck-page deck-3"><span>16</span></div>
+          <div class="deck-page deck-2"><span>17</span></div>
+          <div class="deck-page deck-1">
+            <div class="deck-slide">
+              <p class="deck-eq">dp[j] = max(dp[j], dp[j−w[i]] + v[i])</p>
+              <span class="deck-line"></span><span class="deck-line short"></span>
+              <span class="deck-tag">整页原图</span>
+            </div>
+            <span class="deck-no">18 / 18</span>
+          </div>
+          <span class="deck-cursor">不重排 · 不 OCR 猜测</span>
+        </div>
+      </article>
+
+      <article class="diff-row reveal" data-tilt>
+        <div class="diff-index"><span>03</span><i></i></div>
+        <div class="diff-copy">
+          <h3 class="h-serif">复习是有状态的过程，<br class="br-d">不是一份文件。</h3>
+          <p>有轮次、有当天任务、有打卡、有补卡、有薄弱点回流。第 4 轮完成后清理复习中间数据，但笔记、导图和完成记录留下。</p>
+          <ul class="diff-list">
+            <li>D+1 / 3 / 7 / 15 四轮</li>
+            <li>薄弱点回流到下一轮</li>
+            <li>清理中间数据，保留成果</li>
+          </ul>
+        </div>
+        <div class="diff-visual cycle">
+          <div class="cycle-line"><i></i></div>
+          <div class="cycle-row">
+            <span class="cycle-dot is-done">D+1</span>
+            <div><b>记忆唤醒</b><i>打卡 · 3 个重点</i></div>
+            <span class="cycle-state">完成</span>
+          </div>
+          <div class="cycle-row">
+            <span class="cycle-dot is-done">D+3</span>
+            <div><b>线索推理</b><i>补卡 · 2 条线索</i></div>
+            <span class="cycle-state">补卡</span>
+          </div>
+          <div class="cycle-row is-now">
+            <span class="cycle-dot">D+7</span>
+            <div><b>结构重建</b><i>今日 · 导图 1 张</i></div>
+            <span class="cycle-state">进行中</span>
+          </div>
+          <div class="cycle-row">
+            <span class="cycle-dot">D+15</span>
+            <div><b>费曼与专项</b><i>薄弱点回流 3 项</i></div>
+            <span class="cycle-state">待开始</span>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= 04 PIPELINE ================= -->
+  <section class="pipeline-section" id="pipeline">
+    <div class="wrap">
+      <header class="section-head section-head-wide">
+        <p class="kicker reveal"><span class="kicker-num">04</span>从窗口到纸面</p>
+        <h2 class="h-serif reveal">五步，<br class="br-m">每一步都留在你的机器上。</h2>
+        <p class="section-sub reveal">采集与落盘都在本机完成；只有需要生成知识点、笔记与对话时，才把检索到的文本片段交给 DeepSeek。</p>
+      </header>
+
+      <div class="flow" id="flow">
+        <div class="flow-line" aria-hidden="true"><i></i></div>
+        <article class="flow-step reveal">
+          <span class="flow-no">01</span>
+          <div class="flow-ico">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="4.5" y="7.5" width="23" height="16" rx="3" stroke="currentColor" stroke-width="1.2"/><path d="M4.5 19.5h23M10.5 11.5h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="24" cy="11.5" r="1.4" fill="currentColor"/></svg>
+          </div>
+          <h3>抓帧</h3>
+          <p>从 B 站桌面客户端窗口取画面，满屏判定、清晰度门与 256 位 dHash 去重。</p>
+          <span class="flow-tag">窗口画面</span>
+        </article>
+        <article class="flow-step reveal">
+          <span class="flow-no">02</span>
+          <div class="flow-ico">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="5.5" y="8.5" width="21" height="15" rx="3" stroke="currentColor" stroke-width="1.2"/><path d="M9.5 13.5h7M9.5 17.5h11M9.5 21h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          </div>
+          <h3>字幕</h3>
+          <p>官方字幕优先。没有字幕时明确降级并提示原因，最后才走随包分发的本地 ASR。</p>
+          <span class="flow-tag">官方字幕 / ASR</span>
+        </article>
+        <article class="flow-step reveal">
+          <span class="flow-no">03</span>
+          <div class="flow-ico">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4.8v4.4M16 22.8v4.4M4.8 16h4.4M22.8 16h4.4M8 8l3.1 3.1M20.9 20.9 24 24M24 8l-3.1 3.1M11.1 20.9 8 24" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="16" cy="16" r="4.2" stroke="currentColor" stroke-width="1.2"/></svg>
+          </div>
+          <h3>知识点</h3>
+          <p>按时间窗切块，产出标题、要点、时间与引用；增量去重，旧版标记 superseded。</p>
+          <span class="flow-tag">带时间锚点</span>
+        </article>
+        <article class="flow-step reveal">
+          <span class="flow-no">04</span>
+          <div class="flow-ico">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="5.5" y="6.5" width="21" height="15" rx="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M9.5 11.5h8M9.5 15.5h12M9.5 18.5h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M11 25.5h10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          </div>
+          <h3>组卷</h3>
+          <p>去重页按首次出现时间排序，生成 16:10 的图片版 PPTX，整页原图进 slide。</p>
+          <span class="flow-tag">图片版 PPTX</span>
+        </article>
+        <article class="flow-step reveal">
+          <span class="flow-no">05</span>
+          <div class="flow-ico">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 5.2a10.8 10.8 0 1 1-9.2 5.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M6.2 6.6v4.6h4.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 16.2l2.6 2.6 5.6-5.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3>复习</h3>
+          <p>D+1 / 3 / 7 / 15 四轮状态机，当天任务、打卡、补卡与薄弱点回流。</p>
+          <span class="flow-tag">四轮状态机</span>
+        </article>
+      </div>
+
+      <div class="stats" id="stats">
+        <div class="stat reveal"><b data-count="4">4</b><span>轮复习</span><i>D+1 / 3 / 7 / 15</i></div>
+        <div class="stat reveal"><b data-count="5">5</b><span>段链路</span><i>窗口到纸面</i></div>
+        <div class="stat reveal"><b class="stat-ratio" data-count="16">16:10</b><span>课件比例</span><i>图片版 PPTX</i></div>
+        <div class="stat reveal"><b data-count="256">256</b><span>位 dHash</span><i>重复页去重</i></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 05 ARTIFACTS ================= -->
+  <section class="artifacts" id="artifacts">
+    <div class="paper-wrap">
+      <div class="wrap">
+        <header class="section-head paper-head">
+          <p class="kicker reveal"><span class="kicker-num">05</span>成果物</p>
+          <h2 class="h-serif reveal">一节课之后，<br class="br-m">桌上会多出这些。</h2>
+          <p class="section-sub reveal">不是一份大而全的导出，而是四样能被继续使用的东西。</p>
+        </header>
+
+        <div class="art-grid">
+          <article class="art-card reveal" data-tilt>
+            <header><span>01</span><em>知识点</em><b>12 条</b></header>
+            <div class="art-body kp-list">
+              <div class="kp-item is-on"><span>27:12</span><p>状态压缩：什么时候能省掉一维</p></div>
+              <div class="kp-item"><span>31:40</span><p>初始化与边界</p></div>
+              <div class="kp-item"><span>41:55</span><p>遍历顺序为什么反过来</p></div>
+              <div class="kp-item"><span>44:08</span><p>空间与时间的取舍</p></div>
+            </div>
+            <footer>带时间锚点与引用</footer>
+          </article>
+
+          <article class="art-card reveal" data-tilt>
+            <header><span>02</span><em>课件</em><b>18 页</b></header>
+            <div class="art-body deck-mini">
+              <i class="mini-page p3"></i>
+              <i class="mini-page p2"></i>
+              <i class="mini-page p1"><b>17</b><span></span><span></span></i>
+              <span class="deck-mini-tag">16:10 · 整页原图</span>
+            </div>
+            <footer>不重排版，不猜公式</footer>
+          </article>
+
+          <article class="art-card reveal" data-tilt>
+            <header><span>03</span><em>笔记</em><b>可编辑</b></header>
+            <div class="art-body note-mini">
+              <p><i></i>重点：一维数组同时承载两行状态</p>
+              <p><i></i>疑问：逆序更新对所有背包都成立吗</p>
+              <p class="note-hand">速记：先写朴素转移，再想压缩。</p>
+            </div>
+            <footer>字幕摘录 + 自己写</footer>
+          </article>
+
+          <article class="art-card reveal" data-tilt>
+            <header><span>04</span><em>四轮计划</em><b>进行中</b></header>
+            <div class="art-body plan-mini">
+              <div class="plan-line"><i class="is-done"></i><span>D+1</span><em>记忆唤醒</em></div>
+              <div class="plan-line"><i class="is-done"></i><span>D+3</span><em>线索推理</em></div>
+              <div class="plan-line"><i class="is-now"></i><span>D+7</span><em>结构重建</em></div>
+              <div class="plan-line"><i></i><span>D+15</span><em>费曼与专项</em></div>
+            </div>
+            <footer>打卡 · 补卡 · 薄弱点回流</footer>
+          </article>
+        </div>
+
+        <p class="paper-note reveal">图片版 PPT 不可编辑，这是刻意的取舍：先保证“看到的和记下的一样”。</p>
+      </div>
+      <div class="paper-edge" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <!-- ================= 06 REVIEW ================= -->
+  <section class="review" id="review">
+    <div class="wrap review-grid">
+      <div class="review-intro">
+        <p class="kicker reveal"><span class="kicker-num">06</span>四轮复习</p>
+        <h2 class="h-serif reveal">复习不是导出，<br>是走完。</h2>
+        <p class="section-sub reveal">每一轮有当天的任务，有打卡，也有补卡。没走完的薄弱点，会回流到下一轮。</p>
+        <div class="review-counter reveal">
+          <b><span data-count="4">4</span></b>
+          <p>轮过后，笔记、导图与完成记录留下；中间数据清理掉。</p>
+        </div>
+      </div>
+
+      <div class="rounds" id="rounds">
+        <div class="rounds-line"><i></i></div>
+        <article class="round is-on" data-round="0">
+          <span class="round-time">D+1</span>
+          <div class="round-main">
+            <h3>记忆唤醒</h3>
+            <p>回看 3 个重点，合上笔记复述一遍。当天的任务只围绕最近一节课。</p>
+            <div class="round-tags"><span>打卡</span><span>3 个重点</span></div>
+          </div>
+          <span class="round-idx">01</span>
+        </article>
+        <article class="round" data-round="1">
+          <span class="round-time">D+3</span>
+          <div class="round-main">
+            <h3>线索推理</h3>
+            <p>从线索回到结论，补齐断掉的推理环。缺的那一步，会变成下一轮的薄弱点。</p>
+            <div class="round-tags"><span>补卡</span><span>2 条线索</span></div>
+          </div>
+          <span class="round-idx">02</span>
+        </article>
+        <article class="round" data-round="2">
+          <span class="round-time">D+7</span>
+          <div class="round-main">
+            <h3>结构重建</h3>
+            <p>把这一章画成思维导图，找出连接不上的地方。导图可以导出，但先要自己连一遍。</p>
+            <div class="round-tags"><span>导图</span><span>1 张</span></div>
+          </div>
+          <span class="round-idx">03</span>
+        </article>
+        <article class="round" data-round="3">
+          <span class="round-time">D+15</span>
+          <div class="round-main">
+            <h3>费曼与专项</h3>
+            <p>讲给别人听，再做一组专项练习。讲不清的地方，回到原片那一页。</p>
+            <div class="round-tags"><span>费曼</span><span>专项</span><span>薄弱点回流</span></div>
+          </div>
+          <span class="round-idx">04</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 07 LIMITS ================= -->
+  <section class="limits" id="limits">
+    <div class="wrap">
+      <header class="section-head section-head-wide">
+        <p class="kicker reveal"><span class="kicker-num">07</span>边界</p>
+        <h2 class="h-serif reveal">它现在做不到的事，<br class="br-m">也写在首页上。</h2>
+        <p class="section-sub reveal">这是一个真实在用的单机工具，不是演示壳。下面这些边界，和功能一样重要。</p>
+      </header>
+
+      <div class="limits-grid">
+        <div class="limit-col reveal">
+          <h3><i class="dot-mint"></i>它现在只做这些</h3>
+          <ul>
+            <li><span>平台</span><p>只有 Windows 10 1809+ / 11 x64；只接 B 站课程（桌面客户端窗口，或经 MV3 扩展的网页端）。</p></li>
+            <li><span>模型</span><p>文本推理走 DeepSeek；图片先在本机 OCR，再把文本送出去。</p></li>
+            <li><span>用户</span><p>单机单用户：不登录、不云同步、无遥测。</p></li>
+            <li><span>字幕</span><p>第一优先是官方字幕；关掉 CC 会先退化到字幕接口（未登录常失败），最后才走本地 ASR。</p></li>
+          </ul>
+        </div>
+
+        <div class="limit-col reveal">
+          <h3><i class="dot-paper"></i>它明确不做这些</h3>
+          <ul>
+            <li><span>多端</span><p>不做网页版、移动端与 macOS 客户端。</p></li>
+            <li><span>分发</span><p>不做视频下载与二次分发。</p></li>
+            <li><span>代做</span><p>不做自动答题、代刷课，也不放宽回环 token、配对码与 Origin 鉴权。</p></li>
+            <li><span>评分</span><p>不报准确率，不承诺“全平台”“全离线”。部分模块只有人工抽查，没有标注评测集。</p></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="limit-ledger reveal">
+        <div class="ledger-row"><span class="ledger-no">01</span><p>播放窗口最小化或完全被遮挡时，可能判定为黑帧而暂停采集。</p></div>
+        <div class="ledger-row"><span class="ledger-no">02</span><p>安装包未做代码签名，Windows SmartScreen 可能拦一次；扩展未上架商店，只能手动加载解压缩目录。</p></div>
+        <div class="ledger-row"><span class="ledger-no">03</span><p>知识点质量与导图质量目前靠人工抽查，没有标注评测集。</p></div>
+        <div class="ledger-row"><span class="ledger-no">04</span><p>第 4 轮完成后会清理复习中间数据；笔记、导图与完成记录保留。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 08 PRIVACY ================= -->
+  <section class="privacy" id="privacy">
+    <div class="wrap privacy-grid">
+      <div class="privacy-copy">
+        <p class="kicker reveal"><span class="kicker-num">08</span>数据与隐私</p>
+        <h2 class="h-serif reveal">数据留在本机，<br>指的是课程与笔记。</h2>
+        <p class="privacy-lede reveal">同砚没有账号，没有云端课程库，也没有遥测。但它不是“全离线”：生成知识点与对话时，需要联网调用 DeepSeek。</p>
+      </div>
+
+      <div class="privacy-cards">
+        <div class="privacy-card reveal">
+          <span class="pc-ico"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5h16v10.5H4z" stroke="currentColor" stroke-width="1.2"/><path d="M7.5 7.5V5.2h9v2.3M8.5 11h7M8.5 14.5h4.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
+          <h3>留在本机</h3>
+          <p>课程库、日志与运行时文件在 <code>%LOCALAPPDATA%\CourseCompanion</code>；SQLite 是唯一的课程数据写入者。</p>
+        </div>
+        <div class="privacy-card reveal">
+          <span class="pc-ico"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <h3>会离开本机的</h3>
+          <p>只有你选择生成的文本请求：检索到的课程片段会被送到 DeepSeek。模型密钥只写本机 <code>llm.json</code>，不进课程数据、不进日志。</p>
+        </div>
+        <div class="privacy-card reveal">
+          <span class="pc-ico"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.8 19 7v5.4c0 4-2.9 6.9-7 8.1-4.1-1.2-7-4.1-7-8.1V7l7-3.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="m9.2 12 2 2 3.6-3.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <h3>你随时可以拒绝</h3>
+          <p>采集授权弹窗支持「本次不采」与「24 小时内不再问」；关掉采集，课程画面就不会离开那个窗口。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CTA ================= -->
+  <section class="cta" id="start">
+    <div class="cta-inner">
+      <div class="cta-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p class="kicker reveal"><span class="kicker-num">09</span>开始</p>
+      <h2 class="h-serif reveal">把下一节课，<br>留在纸上。</h2>
+      <p class="cta-sub reveal">先打开在线预览，看看一节课被标上坐标之后是什么样子。</p>
+      <div class="cta-actions reveal">
+        <a class="btn btn-mint btn-lg" href="./app/" data-transition data-cursor="进入">
+          <span>打开在线预览</span>
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9h10M9.5 4.8 13.7 9l-4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a class="btn btn-ghost btn-lg" href="https://github.com/niuniuxx103/StudyMate/releases" target="_blank" rel="noreferrer">下载 Windows 版</a>
+      </div>
+      <p class="cta-note reveal">在线预览为只读展示版，使用样本数据；采集、ASR 与本地文件能力只在桌面端。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="#top" aria-label="回到顶部">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" fill="none">
+            <rect x="4.5" y="8.5" width="31" height="23" rx="7" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M10 16.5c4.6-4.2 15.4-4.2 20 0" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".55"/>
+            <ellipse cx="20" cy="23.4" rx="7.2" ry="4.4" fill="url(#inkgrad2)"/>
+            <circle cx="23.1" cy="22.1" r="1.15" fill="#BFF6DA"/>
+            <defs>
+              <linearGradient id="inkgrad2" x1="14" y1="19" x2="27" y2="28" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#7BE3B4"/><stop offset="1" stop-color="#2E8F66"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-type"><b>同砚</b><i>StudyMate</i></span>
+      </a>
+      <p>坐在屏幕角落的伴学工具。<br>课程、笔记与复习，都留在本机。</p>
+    </div>
+
+    <div class="footer-col">
+      <p>产品</p>
+      <a href="./app/" data-transition>在线预览</a>
+      <a href="https://github.com/niuniuxx103/StudyMate/releases" target="_blank" rel="noreferrer">下载与更新</a>
+      <a href="#limits">能力边界</a>
+      <a href="#privacy">数据与隐私</a>
+    </div>
+
+    <div class="footer-col">
+      <p>文档</p>
+      <a href="https://github.com/niuniuxx103/StudyMate#readme" target="_blank" rel="noreferrer">README</a>
+      <a href="https://github.com/niuniuxx103/StudyMate/tree/main/docs" target="_blank" rel="noreferrer">设计与验收文档</a>
+      <a href="https://github.com/niuniuxx103/StudyMate/blob/main/SECURITY.md" target="_blank" rel="noreferrer">安全问题报告</a>
+      <a href="https://github.com/niuniuxx103/StudyMate/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT 许可</a>
+    </div>
+
+    <div class="footer-col footer-col-end">
+      <p>项目</p>
+      <a href="https://github.com/niuniuxx103/StudyMate" target="_blank" rel="noreferrer">GitHub</a>
+      <a href="https://github.com/niuniuxx103/StudyMate/releases" target="_blank" rel="noreferrer">Releases</a>
+      <a href="#top">回到顶部 ↑</a>
+    </div>
+  </div>
+
+  <div class="wrap footer-bottom">
+    <p>© 2026 同砚 StudyMate · 与哔哩哔哩无隶属关系。B 站课程与字幕版权归原作者所有。</p>
+    <p>Windows 桌面端 · 单机运行 · 文本推理需联网</p>
+  </div>
+</footer>
+
+<noscript>
+  <style>body.is-loading{overflow:auto}body.is-loading .veil{display:none}[data-split] .line{opacity:1!important;transform:none!important}.reveal{opacity:1!important;transform:none!important}</style>
+</noscript>
+
+<script src="./assets/site.js" defer></script>
+<script>
+  /* 兜底：若脚本加载失败，1.4s 后撤掉幕布并直接显示正文，避免整页黑屏。 */
+  window.setTimeout(function () {
+    if (window.__siteReady) return;
+    document.body.classList.remove('is-loading');
+    document.documentElement.classList.add('js-fallback');
+  }, 1400);
+</script>
+</body>
+</html>

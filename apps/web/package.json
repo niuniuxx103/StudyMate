@@ -2,11 +2,13 @@
   "name": "@cc/web",
   "version": "6.38.0",
   "private": true,
-  "description": "StudyMate Web：复用桌面端渲染层的浏览器版本",
+  "description": "StudyMate Web：官网 + 复用桌面端渲染层的浏览器预览",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "build": "node tools/build-site.mjs",
+    "build:app": "vite build",
+    "preview": "node tools/serve-site.mjs",
+    "start": "node tools/serve-site.mjs",
     "sample": "node tools/export-sample.mjs"
   },
   "dependencies": {

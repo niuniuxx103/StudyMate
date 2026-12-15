@@ -52,9 +52,14 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
 /* 体积光：真 WebGL，1280×720 上渲染后拉伸 */
 #gl { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none;
   opacity: 0.92; }
-.vignette { position: absolute; inset: 0; pointer-events: none;
+.vignette { position: absolute; inset: 0; pointer-events: none; z-index: 62;
   background: radial-gradient(120% 100% at 50% 46%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.55) 82%, rgba(0,0,0,0.86) 100%); }
-.grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.38; mix-blend-mode: overlay;
+/* 统一调色：暗部偏冷青、高光偏暖纸，一层 soft-light 拉齐所有场景 */
+.lut { position: absolute; inset: 0; pointer-events: none; z-index: 63; opacity: 0.6;
+  background: linear-gradient(180deg, rgba(14,52,44,0.24) 0%, rgba(0,0,0,0) 32%,
+    rgba(0,0,0,0) 60%, rgba(52,34,18,0.20) 100%);
+  mix-blend-mode: soft-light; }
+.grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.34; mix-blend-mode: overlay; z-index: 64;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
   background-size: 220px 220px; }
 #fx { position: absolute; inset: 0; pointer-events: none; }
@@ -160,8 +165,8 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
 .cap .tc { font-family: var(--mono); font-size: 15px; color: var(--mint); margin-right: 12px; letter-spacing: 0.06em; }
 
 .wipe { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
-.wipe .p { position: absolute; top: -10%; height: 120%; width: 78%; transform: skewX(-9deg) translateX(-160%); }
-.wipe .p1 { background: linear-gradient(90deg, rgba(123,227,180,0.0), rgba(123,227,180,0.13) 62%, rgba(123,227,180,0.55) 96%, rgba(123,227,180,0) 100%); width: 30%; }
+.wipe .p { position: absolute; top: -10%; height: 120%; width: 64%; transform: skewX(-9deg) translateX(-160%); }
+.wipe .p1 { background: linear-gradient(90deg, rgba(123,227,180,0.0), rgba(123,227,180,0.13) 62%, rgba(123,227,180,0.55) 96%, rgba(123,227,180,0) 100%); width: 13%; }
 .wipe .p2 { background: var(--ink); }
 
 .endcard-mask { position: absolute; inset: 0; background: #000; }

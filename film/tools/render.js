@@ -59,10 +59,10 @@ if (STILLS) {
   const end = TO != null ? Math.min(TO, dur) : dur;
   await fs.rm(OUT, { recursive: true, force: true });
   await fs.mkdir(OUT, { recursive: true });
-  const n = Math.round((end - start) * 30);
+  const n = Math.round((end - start) * 60);
   const t0 = Date.now();
   for (let i = 0; i < n; i++) {
-    const t = start + i / 30;
+    const t = start + i / 60;
     await page.evaluate((x) => window.__seek(x), t);
     await page.screenshot({ path: path.join(OUT, String(i + 1).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 90, optimizeForSpeed: true });
     if (i % 150 === 0) {

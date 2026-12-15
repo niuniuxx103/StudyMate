@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>同砚 StudyMate · 风格说明 v3</title>
+<title>同砚 StudyMate · 风格说明 v4</title>
 <style>
   :root{
     --ink:#050b09; --mint:#7be3b4; --mint2:#48c295; --paper:#f2e6d2; --cyan:#63d2e8; --warn:#e8765f;
@@ -60,11 +60,11 @@
 
 <header>
   <div class="brand"><div class="mark"></div><b>同砚 STUDYMATE</b></div>
-  <div class="meta">风格说明 · v3<br>主版 3:40 / 短版 1:16 · 1080p</div>
+  <div class="meta">风格说明 · v4<br>主版 3:40 / 短版 1:16 · 1080p60</div>
 </header>
 
 <h1>把课，<em>变成自己的</em>。</h1>
-<p class="lede">v3 在 v2 的视觉系统上做了三件事：补一段「为什么做」的引子、把六个创新点排进叙事、把动效推到 WebGL 体积光 + 逐字高亮。录屏仍然只是证据层，解释永远由动效完成。</p>
+<p class="lede">v4 在 v3 的视觉系统上补了最后一层：把两条新录制（悬浮窗演示、桌宠形象展示）拆成可合成的素材，重做支撑三；修掉了证据层一直停在第一帧的时间基准问题；全片升到 1080p60，并加了一层统一调色与逐帧颗粒。录屏仍然只是证据层，解释永远由动效完成。</p>
 
 <h2>01 · 叙事结构</h2>
 <p>主轴是三个最抓人的点，六条创新点分挂在其后，不平均用力。</p>
@@ -98,8 +98,8 @@
     <p>关键句拆成单字 span，按 <code>stagger 0.02–0.05 s</code> 逐字点亮（透明度 0.08 → 1，位移 10 → 0），关键词用薄荷色。引子、点一、点三各用一次，不滥用。</p></div>
   <div class="card"><div class="n">3D / 05</div><h4>固定机位</h4>
     <p>所有录屏窗口统一 <code>perspective 1400–1700</code>、<code>rotateY −3°~−18°</code>、长投影 + 内高光，形成「同一台摄影机拍的」错觉。</p></div>
-  <div class="card"><div class="n">PET / 06</div><h4>桌宠留了接口</h4>
-    <p><code>PET_MODE = 'procedural' | 'sprite'</code>。用户做好骨骼动画后，把帧序列丢进 <code>assets/pet/0001.png…</code> 并切到 <code>sprite</code>，<code>pet()</code> 的调用点与时间轴不用改。</p></div>
+  <div class="card"><div class="n">PET / 06</div><h4>桌宠是真素材</h4>
+    <p>v4 起桌宠与悬浮窗都来自实拍录制：局部裁切 → 扣黑位 → <code>mix-blend-mode: screen</code> 融进暗场。注意位移必须落在 <code>&lt;img&gt;</code> 上，父级一旦有 transform 就会形成独立混合组，screen 会退化。</p></div>
 </div>
 <div class="note warn">做不到的部分：真正的影视级 3D（体积光散射、屏幕空间反射、物理景深、次表面材质）需要 GPU 渲染器或 DCC 管线。本版是「着色器 + CSS 3D + 分层虚化」的合成，断层在近景反射与真实焦外上能看出来。要真到那一档，建议改用 Blender/UE 渲一张 3D 层，再回本管线合成。</div>
 
@@ -192,7 +192,7 @@
 <table>
   <thead><tr><th style="width:36%">文件</th><th>说明</th></tr></thead>
   <tbody>
-    <tr><td><code>studymate-main-1080p.mp4</code></td><td>主版 3:40 / 1920×1080 / 30 fps / −16 LUFS</td></tr>
+    <tr><td><code>studymate-main-1080p.mp4</code></td><td>主版 3:40 / 1920×1080 / 60 fps / −16 LUFS</td></tr>
     <tr><td><code>studymate-short-1080p.mp4</code></td><td>短版 1:16，重剪叙事线</td></tr>
     <tr><td><code>src/film.js</code></td><td>11 章镜头与全部组件</td></tr>
     <tr><td><code>src/gl.js</code></td><td>体积光片元着色器（640×360 渲染 → 拉伸）</td></tr>
@@ -205,7 +205,7 @@
 <p class="dim" style="font-size:14px">改镜头 → 改 <code>film.js</code> → <code>node tools/render.js --mode=main</code> → <code>bash tools/encode.sh main out/r1 out/r2 out/r3</code>。整片 6600 帧，三段并发约 20 分钟。</p>
 
 <footer>
-  <span>同砚 STUDYMATE · 风格说明 v3</span>
+  <span>同砚 STUDYMATE · 风格说明 v4</span>
   <span>数据留本机 · 图片只本地 OCR · 提问与检索文字会发往 DeepSeek</span>
 </footer>
 

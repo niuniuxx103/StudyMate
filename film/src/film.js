@@ -3,7 +3,7 @@
    叙事：引子 → 定位 → 三个最抓人的点（含创新点 3/4/5）→ 三条支撑（创新点 1/2/6）→ 工程底座 → 边界 → 收尾 */
 
 const IS_SHORT = new URLSearchParams(location.search).get('mode') === 'short';
-const FPS = 30;
+const FPS = 60;
 
 const E = {
   ex: 'expo.out',
@@ -106,7 +106,8 @@ function evCard(id, w, h, o = {}) {
   const card = mk('div', 'ev' + (o.dim ? ' dim' : ''));
   abs(card, 0, 0, w, h);
   const img = mk('img');
-  img.src = `/assets/ev/${id}/0001.jpg`;
+  // 首帧对齐 offset，避免卡片在场记出现前露出一帧黑场
+  img.src = `/assets/ev/${id}/${String((o.offset || 0) + 1).padStart(4, '0')}.jpg`;
   card.appendChild(img);
   card.appendChild(mk('div', 'grade'));
   if (o.scan !== false) card.appendChild(mk('div', 'scan'));
@@ -170,6 +171,19 @@ function statStrip(parent, x, y, items, o = {}) {
   parent.appendChild(box);
   return box;
 }
+// 真实素材的「出处标签」：细线 + 等宽小字，统一各段的证据口径
+function proofTag(parent, text, y) {
+  const rule = mk('div');
+  abs(rule, 122, y - 26, 560, 1);
+  rule.style.background = 'linear-gradient(90deg, rgba(123,227,180,.34), rgba(123,227,180,0))';
+  parent.appendChild(rule);
+  const t = mk('div', 'tag');
+  abs(t, 122, y, 820);
+  t.style.cssText += 'font-size:12.5px;letter-spacing:.16em;color:rgba(234,243,238,.42)';
+  t.textContent = text;
+  parent.appendChild(t);
+  return [rule, t];
+}
 function logoMark(x, y, size) {
   const box = mk('div');
   abs(box, x, y, size, size);
@@ -198,7 +212,7 @@ function wipe(at, o = {}) {
   const p1 = mk('div', 'p p1'), p2 = mk('div', 'p p2');
   w.appendChild(p2); w.appendChild(p1);
   stage.appendChild(w);
-  const d = o.dur || 1.0;
+  const d = o.dur || 0.62;
   master.set(p2, { x: '-170%' }, at)
     .set(p1, { x: '-170%' }, at)
     .to(p2, { x: '0%', duration: d * 0.55, ease: 'power4.in' }, at)
@@ -301,6 +315,7 @@ function applyGL(t) {
 
 /* ---------- HUD ---------- */
 const hud = mk('div', 'hud');
+const grainEl = document.querySelector('.grain');
 hud.innerHTML = `<div class="hud-tl">
     <div class="mark-8"></div>
     <div class="brandline">同砚 STUDYMATE</div>
@@ -1015,44 +1030,69 @@ function sceneASR(T, dur) {
 /* =====================================================================
    07 · 支撑三：桌宠是状态的出口（创新点 6）
    ===================================================================== */
-const PET_MODE = 'procedural'; // rigged 模型接进来时改成 'sprite'，帧序列放 assets/pet/
-function pet(s, x, y, scale, tl, at) {
-  const wrap = mk('div');
-  abs(wrap, x, y, 220 * scale, 220 * scale);
-  wrap.style.cssText += 'transform-origin:50% 100%';
-  if (PET_MODE === 'sprite') {
-    // 骨骼动画占位：替换为 assets/pet/0001.png… 的帧序列即可，接口不变
-    const img = mk('img');
-    img.style.cssText += 'width:100%;height:100%;object-fit:contain';
-    img.src = '/assets/pet/0001.png';
-    wrap.appendChild(img);
-  } else {
-    const body = mk('div');
-    abs(body, 26 * scale, 54 * scale, 168 * scale, 150 * scale);
-    body.style.cssText += 'border-radius:44px;background:linear-gradient(170deg,#8ff0c2,#48c295 78%);'
-      + 'box-shadow:0 24px 50px rgba(0,0,0,.55), inset 0 -10px 24px rgba(6,40,28,.35), inset 0 8px 18px rgba(255,255,255,.25)';
-    wrap.appendChild(body);
-    const eyeL = mk('div'), eyeR = mk('div');
-    [eyeL, eyeR].forEach((e, i) => {
-      abs(e, (58 + i * 46) * scale, 104 * scale, 13 * scale, 20 * scale);
-      e.style.cssText += 'border-radius:50%;background:#0a2b1f';
-      wrap.appendChild(e);
-    });
-    const ant = mk('div');
-    abs(ant, 104 * scale, 30 * scale, 2 * scale, 28 * scale);
-    ant.style.cssText += 'background:rgba(123,227,180,.75)';
-    wrap.appendChild(ant);
-    const bead = mk('div');
-    abs(bead, 98 * scale, 18 * scale, 13 * scale, 13 * scale);
-    bead.style.cssText += 'border-radius:50%;background:var(--mint);box-shadow:0 0 22px rgba(123,227,180,.9)';
-    wrap.appendChild(bead);
-    if (tl) {
-      tl.fromTo(wrap, { y: 8, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: E.bk }, at);
-      tl.to(wrap, { y: -8, duration: 1.5, ease: 'sine.inOut', yoyo: true, repeat: 12 }, at + 0.7);
-    }
+/* v4：真实录屏按局部裁切单独取出，和动效做三层合成
+   —— 玻璃面板（透视 + 边缘高光 + 反射）、屏幕空间光晕、接触阴影 */
+
+// 一块真的「玻璃面板」：透视、反射高光、贴地投影
+function panel3d(parent, id, x, y, w, h, o = {}) {
+  const holder = mk('div');
+  abs(holder, x, y, w, h);
+  holder.style.perspective = (o.persp || 1900) + 'px';
+  const inner = mk('div');
+  abs(inner, 0, 0, w, h);
+  inner.style.transformStyle = 'preserve-3d';
+  const card = evCard(id, w, h, { t0: o.t0, rate: o.rate || 1, offset: o.offset || 0, radius: o.radius || 12, scan: false });
+  abs(card.el, 0, 0, w, h);
+  card.el.style.boxShadow = '0 58px 150px rgba(0,0,0,.9), 0 12px 40px rgba(0,0,0,.6),'
+    + '0 0 0 1px rgba(123,227,180,.22), 0 0 70px rgba(99,210,232,.12)';
+  const rim = card.el.querySelector('.rim');
+  rim.style.borderRadius = (o.radius || 12) + 'px';
+  rim.style.boxShadow = 'inset 0 1px 0 rgba(255,255,255,.32), inset 0 0 0 1px rgba(123,227,180,.16)';
+  card.el.querySelector('.grade').style.background =
+    'linear-gradient(158deg, rgba(10,32,26,.20) 0%, rgba(0,0,0,0) 44%, rgba(2,8,6,.36) 100%)';
+  card.el.querySelector('img').style.filter = 'saturate(.92) contrast(1.05) brightness(.94)';
+  inner.appendChild(card.el);
+  holder.appendChild(inner);
+  parent.appendChild(holder);
+  return { holder, inner, card };
+}
+
+// 暗底上取出的真实形象：屏幕混合 + 径向羽化，避免一块方形背景贴在暗场里
+function floatSprite(parent, id, x, y, w, o = {}) {
+  const h = o.h || w * (o.ar || 1.237);
+  const holder = mk('div');
+  abs(holder, x, y, w, h);
+  const img = mk('img');
+  img.style.cssText += 'width:100%;height:100%;object-fit:contain;display:block;';
+  img.style.mixBlendMode = 'screen';
+  img.style.filter = o.filter || 'brightness(1.03) contrast(1.08) saturate(1.03)';
+  if (o.mask) {
+    img.style.webkitMaskImage = o.mask;
+    img.style.maskImage = o.mask;
   }
-  s.appendChild(wrap);
-  return wrap;
+  img.src = `/assets/ev/${id}/0001.jpg`;
+  holder.appendChild(img);
+  addPlate(img, id, o.t0, { rate: o.rate || 1, offset: o.offset || 0 });
+  parent.appendChild(holder);
+  return { holder, img };
+}
+
+// 场景内的光扫：跟着场景时间轴走，不经过 master
+function lightSweep(parent, tl, at, o = {}) {
+  const b = mk('div');
+  const w = o.w || 1500;
+  b.style.cssText += `position:absolute;left:${o.x != null ? o.x : 0}px;top:${o.y != null ? o.y : 0}px;`
+    + `width:${w}px;height:${o.h || 1080}px;z-index:20;pointer-events:none;`
+    + `transform:rotate(${o.rot != null ? o.rot : -14}deg) translateX(-140%);`
+    + 'background:linear-gradient(90deg,rgba(0,0,0,0) 0%,'
+    + (o.warm
+      ? 'rgba(242,230,210,.14) 44%,rgba(255,246,232,.40) 50%,rgba(242,230,210,.12) 56%'
+      : 'rgba(160,255,220,.11) 44%,rgba(215,255,240,.34) 50%,rgba(123,227,180,.10) 56%')
+    + ',rgba(0,0,0,0) 100%)';
+  parent.appendChild(b);
+  tl.to(b, { x: o.dist || 2300, duration: o.dur || 0.95, ease: 'power2.inOut' }, at)
+    .set(b, { display: 'none' }, at + (o.dur || 0.95) + 0.05);
+  return b;
 }
 
 function sceneWidget(T, dur) {
@@ -1062,67 +1102,156 @@ function sceneWidget(T, dur) {
   s.style.opacity = 0;
   const tl = gsap.timeline();
   glCue(T, T + dur, { amp: 0.46, rays: 0.95, ox: 0.7, oy: 0.72 });
+  const SHORT = IS_SHORT;
 
   const ch = chapterHead(s, '07', '支撑三 · 桌宠是状态的出口', 'COMPANION');
-  chapterIn(tl, T + 0.15, ch);
+  chapterIn(tl, T + 0.12, ch);
 
-  const hero = heroBlock(s, 120, 318, ['它住在屏幕角落，', '却<span class="kw">知道你在干什么</span>。'], { size: 'sm', w: 880 });
-  reveal(tl, T + 0.5, hero, { stagger: 0.12 });
-  const sub = mk('p', 'sub');
-  abs(sub, 122, 556, 700);
-  sub.style.fontSize = '24px';
-  sub.innerHTML = '采集、生成、复习三种状态由它转达；悬浮层随叫随起，不抢焦点、不挡字幕。';
-  s.appendChild(sub);
-  reveal(tl, T + 1.3, sub, { stagger: 0.05 });
+  /* ---------- A：真实悬浮窗 + 真实桌宠 ---------- */
+  const hero = heroBlock(s, 120, SHORT ? 284 : 306,
+    ['它住在屏幕角落，', '却<span class="kw">知道你在干什么</span>。'], { size: 'sm', w: 860 });
+  reveal(tl, T + 0.4, hero, { stagger: 0.11 });
 
-  const win = mk('div');
-  abs(win, 960, 210, 780, 439);
-  win.style.cssText += 'border-radius:12px;overflow:hidden;border:1px solid rgba(123,227,180,.3);'
-    + 'box-shadow:0 60px 140px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.05)';
-  const ew = evCard('overlay', 780, 439, { t0: T + 2.2, rate: 0.85 });
-  win.appendChild(ew.el);
-  abs(ew.el, 0, 0);
-  s.appendChild(win);
-  gsap.set(win, { opacity: 0, y: 26 });
-  tl.to(win, { opacity: 1, y: 0, duration: 1.1, ease: E.ex }, T + 2.2);
+  let sub = null;
+  if (!SHORT) {
+    sub = mk('p', 'sub');
+    abs(sub, 122, 552, 760);
+    sub.style.fontSize = '24px';
+    sub.innerHTML = '悬浮层就叠在课程窗口上：笔记、时间锚点、复习入口都在这一小块里；不抢焦点，也不挡字幕。';
+    s.appendChild(sub);
+    reveal(tl, T + 1.14, sub, { stagger: 0.04 });
+  }
 
-  const wtag = mk('div', 'tag');
-  abs(wtag, 960, 176, 780);
-  wtag.style.cssText += 'font-size:12px;letter-spacing:.18em';
-  wtag.textContent = '真实录屏 · 悬浮层叠在课程窗口上';
-  s.appendChild(wtag);
-  tl.from(wtag, { opacity: 0, duration: 0.7 }, T + 2.0);
+  // 窗后一团冷光，给玻璃面板一个环境
+  const glow = mk('div');
+  abs(glow, 830, 40, 940, 940);
+  glow.style.cssText += 'border-radius:50%;pointer-events:none;'
+    + 'background:radial-gradient(circle,rgba(99,210,232,.15) 0%,rgba(123,227,180,.06) 44%,rgba(0,0,0,0) 72%);'
+    + 'filter:blur(10px)';
+  s.appendChild(glow);
+  gsap.set(glow, { opacity: 0 });
+  tl.to(glow, { opacity: 1, duration: 1.6, ease: E.sine }, T + 1.35);
 
-  const p = pet(s, 764, 534, 0.78, tl, T + 2.8);
-  const bub = pill(s, '该复习 <span class="mono">D+3</span> 了，3 个薄弱点', 944, 668);
-  tl.from(bub, { opacity: 0, y: 12, scale: 0.96, duration: 0.7, ease: E.bk }, T + 3.6);
+  const panel = panel3d(s, 'win_v4', 992, 186, 496, 614, { t0: T + 1.55, rate: 0.62 });
+  gsap.set(panel.inner, { rotationY: -14, rotationX: 2.6, z: -90, opacity: 0 });
+  tl.to(panel.inner, { rotationY: -4.5, rotationX: 0.7, z: 0, opacity: 1, duration: 1.55, ease: E.ex }, T + 1.5);
+  tl.to(panel.inner, { rotationY: -2.2, z: 30, duration: dur - 3.4, ease: 'sine.inOut' }, T + 3.1);
+  tl.to(panel.holder, { y: -7, duration: 4.2, ease: E.sine, yoyo: true, repeat: 8 }, T + 3.3);
+  lightSweep(s, tl, T + 2.45, { x: 700, w: 900, y: 100, h: 780, rot: -18, dur: 1.2, dist: 1150 });
 
-  // 三个 Windows 坑
+  let shadow = null;
+  if (!SHORT) {
+    shadow = mk('div');
+    abs(shadow, 890, 792, 720, 120);
+    shadow.style.cssText += 'border-radius:50%;pointer-events:none;'
+      + 'background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,.9),rgba(0,0,0,0) 70%);filter:blur(20px)';
+    s.appendChild(shadow);
+    tl.from(shadow, { opacity: 0, duration: 1.4, ease: E.sine }, T + 1.9);
+  }
+
+  const pet = floatSprite(s, 'pet_v4', 1448, 434, 316, { t0: T + 1.95, rate: 1 });
+  // 位移必须落在 img 上：父级一旦有 transform 就会形成独立混合组，screen 就失效了
+  gsap.set(pet.img, { y: 30, opacity: 0, scale: 0.95 });
+  tl.to(pet.img, { y: 0, opacity: 1, scale: 1, duration: 1.25, ease: E.ex }, T + 1.9);
+  tl.to(pet.img, { y: -10, duration: 2.6, ease: E.sine, yoyo: true, repeat: 8 }, T + 3.1);
+
+  const bub = pill(s, '<span class="mono">D+3</span> 该复习了', 1498, 372);
+  bub.style.fontSize = '17px';
+  tl.from(bub, { opacity: 0, y: 12, scale: 0.96, duration: 0.7, ease: E.bk }, T + 2.85);
+
+  let ptA = null;
+  if (!SHORT) {
+    ptA = proofTag(s, '真实录屏 · 悬浮层叠在课程窗口上', 782);
+    gsap.set(ptA, { opacity: 0 });
+    tl.to(ptA, { opacity: 1, duration: 0.8, ease: E.q }, T + 3.25);
+  }
+
+  /* ---------- 三个 Windows 坑 ---------- */
   const holes = [
     ['置顶会被抢', '1.5 s 看门狗钉回首位，只改 z 序不抢焦点'],
     ['独占全屏盖不住', '500 ms 检测前台，全屏就主动让位'],
     ['会被截进课件', 'overlay 开内容保护，排除在采集之外'],
   ];
+  const pitY = SHORT ? 520 : 478;
+  const pitStep = SHORT ? 64 : 76;
+  const pitAt = SHORT ? 3.15 : 15.35;
   holes.forEach((h, i) => {
     const box = mk('div');
-    abs(box, 122, 658 + i * 62, 560, 58);
-    box.style.cssText += 'border-top:1px solid rgba(123,227,180,.34);padding-top:16px';
-    box.innerHTML = `<span style="font-size:19px;font-weight:700">${h[0]}</span>
-      <span class="tag" style="font-size:11.5px;margin-left:14px;color:rgba(234,243,238,.44)">${h[1]}</span>`;
+    abs(box, 122, pitY + i * pitStep, SHORT ? 700 : 640, 58);
+    box.style.cssText += 'border-top:1px solid rgba(123,227,180,.34);padding-top:14px';
+    box.innerHTML = `<span style="font-size:${SHORT ? 18 : 20}px;font-weight:700">${h[0]}</span>
+      <span class="tag" style="font-size:11.5px;margin-left:12px;color:rgba(234,243,238,.44)">${h[1]}</span>`;
     box.style.opacity = 0;
     s.appendChild(box);
     gsap.set(box, { y: 16 });
-    tl.to(box, { opacity: 1, y: 0, duration: 0.75, ease: E.ex }, T + 4.8 + i * 0.34);
+    tl.to(box, { opacity: 1, y: 0, duration: 0.7, ease: E.ex }, T + pitAt + i * 0.28);
   });
 
-  const stats = statStrip(s, 122, 836, [
+  const stats = statStrip(s, 122, SHORT ? 772 : 792, [
     ['7 draw call', '桌宠实机渲染调用'],
     ['9,414 三角面', '单一 GLB，334,412 B'],
     ['1.5 s', '置顶看门狗周期'],
     ['500 ms', '前台全屏检测周期'],
-  ], { w: 1640 });
+  ], { w: 1660, fs: SHORT ? 30 : 36 });
   gsap.set(stats, { opacity: 0, y: 20 });
-  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + 7.4);
+  tl.to(stats, { opacity: 1, y: 0, duration: 0.9, ease: E.ex }, T + (SHORT ? 4.6 : 16.55));
+
+  /* ---------- B：形象墙（只进主版） ---------- */
+  if (!SHORT) {
+    const outAt = T + 8.92;
+    tl.to([panel.holder, glow], { opacity: 0, x: -26, duration: 0.5, ease: 'power2.in' }, outAt);
+    tl.to(pet.img, { opacity: 0, x: 30, duration: 0.5, ease: 'power2.in' }, outAt);
+    tl.to([hero, sub], { opacity: 0, y: -14, duration: 0.45, ease: 'power2.in' }, outAt);
+    tl.to([bub, shadow, ptA], { opacity: 0, duration: 0.4 }, outAt);
+
+    const cap = heroBlock(s, 120, 292, ['同一只桌宠，<span class="kw">六款形象</span>可换。'], { size: 'xs', w: 1500 });
+    reveal(tl, T + 9.35, cap, { stagger: 0.06, dur: 0.85 });
+    const capSub = mk('p', 'sub');
+    abs(capSub, 122, 398, 1200);
+    capSub.style.fontSize = '21px';
+    capSub.innerHTML = '形象可替换，状态不变：采集、生成、复习都由它转达。';
+    s.appendChild(capSub);
+    reveal(tl, T + 9.95, capSub, { stagger: 0.04 });
+
+    const strip = floatSprite(s, 'pet_skins', 120, 468, 1680, {
+      h: 299, t0: T + 9.5, rate: 1,
+      mask: 'linear-gradient(90deg, rgba(0,0,0,0) 0%, #000 5%, #000 95%, rgba(0,0,0,0) 100%)',
+      filter: 'brightness(1.06) contrast(1.05) saturate(1.05)',
+    });
+    gsap.set(strip.img, { opacity: 0, y: 26, scale: 0.985 });
+    tl.to(strip.img, { opacity: 1, y: 0, scale: 1, duration: 1.1, ease: E.ex }, T + 9.42);
+    tl.to(strip.img, { y: -8, duration: 4.0, ease: E.sine }, T + 9.95);
+    lightSweep(s, tl, T + 10.35, { x: 0, w: 1200, y: 400, h: 430, rot: -6, dur: 1.3, dist: 2200 });
+
+    const ptB = proofTag(s, '真实录屏 · 桌宠形象墙', 792);
+    gsap.set(ptB, { opacity: 0 });
+    tl.to(ptB, { opacity: 1, duration: 0.8, ease: E.q }, T + 10.55);
+
+    tl.to([cap, capSub, strip.img, ptB], { opacity: 0, y: -18, duration: 0.45, ease: 'power2.in' }, T + 14.05);
+
+    /* ---------- C：Windows 上活下来 + 材质特写 ---------- */
+    const hero2 = heroBlock(s, 120, 272, ['在 Windows 上活下来，', '比画出来难。'], { size: 'xs', w: 1000 });
+    reveal(tl, T + 14.55, hero2, { stagger: 0.1 });
+
+    const sglow = mk('div');
+    abs(sglow, 1130, 90, 860, 860);
+    sglow.style.cssText += 'border-radius:50%;pointer-events:none;'
+      + 'background:radial-gradient(circle,rgba(99,210,232,.16) 0%,rgba(80,140,255,.06) 46%,rgba(0,0,0,0) 74%);'
+      + 'filter:blur(16px)';
+    s.appendChild(sglow);
+    gsap.set(sglow, { opacity: 0 });
+    tl.to(sglow, { opacity: 1, duration: 1.8, ease: E.sine }, T + 14.4);
+
+    const sph = floatSprite(s, 'pet_sphere', 1286, 244, 448, {
+      ar: 1, t0: T + 14.4, rate: 1,
+      mask: 'radial-gradient(circle closest-side at 50% 50%, #000 86%, rgba(0,0,0,0) 100%)',
+      filter: 'brightness(1.05) contrast(1.06) saturate(1.06)',
+    });
+    gsap.set(sph.img, { opacity: 0, scale: 0.9 });
+    tl.to(sph.img, { opacity: 1, scale: 1, duration: 1.4, ease: E.ex }, T + 14.45);
+    tl.to(sph.img, { scale: 1.045, duration: 6.0, ease: 'sine.inOut' }, T + 15.95);
+    lightSweep(s, tl, T + 17.1, { x: 900, w: 1000, y: 120, h: 820, rot: -20, dur: 1.25, dist: 1300 });
+  }
 
   tl.set(s, { opacity: 1 }, T).set(s, { opacity: 0 }, T + dur);
   master.add(tl, 0);
@@ -1336,12 +1465,21 @@ async function boot() {
 
   let p = 0;
   const info = [];
+  let plateMark = 0;
   for (const [fn, dur, k] of plan) {
     const cap = [];
     const origAdd = master.add.bind(master);
     master.add = function (tl) { cap.push(tl); return this; };
     fn(0, dur);
     master.add = origAdd;
+    // 场景里登记的帧序列是「场景内时间」，这里换算成全片绝对时间
+    // （v3 漏了这一步，证据层实际一直停在第一帧）
+    for (let i = plateMark; i < plates.length; i++) {
+      const pl = plates[i];
+      pl.start = p + pl.start / k;
+      pl.rate *= k;
+    }
+    plateMark = plates.length;
     const tl = cap[0];
     if (k !== 1) tl.timeScale(k);
     const real = dur / k;
@@ -1377,13 +1515,12 @@ async function boot() {
     streams.push({ x0: 150, x1: 1650, y: 760, from: info[ci].start + 2.6 / info[ci].k, to: info[ci].start + 18.5 / info[ci].k, amp: 4, count: 28 });
   }
 
-  // 转场
+  // 转场（v4 更克制：短切为主，只在三个落点用光扫）
   info.slice(1).forEach((it, i) => {
     const b = it.start;
     const prev = info[i].fn.name;
-    if (prev === 'sceneAnchor' || prev === 'sceneASR') sweep(b - 0.45, prev === 'sceneAnchor');
-    else if (prev === 'sceneCapture') wipe(b - 0.45, { dur: 1.0 });
-    else wipe(b - 0.45, { dur: 0.9 });
+    if (prev === 'sceneAnchor' || prev === 'sceneASR' || prev === 'sceneWidget') sweep(b - 0.5, prev === 'sceneAnchor');
+    else wipe(b - 0.42, { dur: 0.62 });
   });
 
   master.totalDuration(p);
@@ -1401,6 +1538,9 @@ window.__seek = async (t) => {
   hudTC.textContent = `T+ ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}:${String(ff).padStart(2, '0')}`;
   drawFX(t);
   applyGL(t);
+  // 颗粒逐帧位移：静态噪点看得出来是贴图，动起来才像胶片
+  const gf = Math.round(t * FPS);
+  grainEl.style.backgroundPosition = `${(gf * 37) % 220}px ${(gf * 61) % 220}px`;
   const ps = [];
   for (const p of plates) if (t >= p.start - 1.0 && t <= p.start + 40) ps.push(paintPlate(p, t));
   await Promise.all(ps);

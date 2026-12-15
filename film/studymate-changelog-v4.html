@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>同砚 StudyMate · 改动清单 v3 → v4</title>
+<style>
+  :root{--ink:#050b09;--mint:#7be3b4;--warn:#e8765f;--text:#e7f1ea;--muted:#93a89e;--line:rgba(234,243,238,.14);
+    --sans:"Nimbus Sans","Noto Sans CJK SC",system-ui,sans-serif;--mono:"Noto Sans Mono CJK SC","DejaVu Sans Mono",monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);line-height:1.7;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1100px;margin:0 auto;padding:64px 40px 110px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:18px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .mark{width:9px;height:9px;background:var(--mint)}
+  .brand b{font-size:13px;letter-spacing:.3em}
+  header .meta{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right}
+  h1{font-size:44px;letter-spacing:-.03em;margin:44px 0 12px}
+  .lede{font-size:18px;color:#b9cdc3;max-width:840px}
+  h2{font-size:12px;letter-spacing:.3em;color:var(--mint);margin:56px 0 8px;display:flex;align-items:center;gap:14px}
+  h2::after{content:"";flex:1;height:1px;background:var(--line)}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;letter-spacing:.2em;color:rgba(234,243,238,.55);font-weight:700}
+  td.k{width:26%;color:#dcece4;font-weight:700}
+  td.t{width:120px;font-family:var(--mono);font-size:13px;color:var(--mint);white-space:nowrap}
+  code{font-family:var(--mono);font-size:12.5px;background:rgba(123,227,180,.1);color:#c8f0da;padding:2px 5px;border-radius:3px}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.14em;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
+  .done{border-color:rgba(123,227,180,.5);color:var(--mint)}
+  .todo{border-color:rgba(232,118,95,.5);color:var(--warn)}
+  ul{padding-left:20px}
+  li{font-size:15px;color:#c8d8cf;margin:5px 0}
+  .note{border-left:2px solid var(--warn);padding:4px 0 4px 14px;color:#c9d9d0;font-size:14.5px;margin:16px 0}
+  footer{margin-top:60px;border-top:1px solid var(--line);padding-top:18px;font-family:var(--mono);font-size:12px;color:rgba(234,243,238,.38);display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="mark"></div><b>同砚 STUDYMATE</b></div>
+  <div class="meta">改动清单 v3 → v4<br>主版 3:40 / 短版 1:16 · 1080p60</div>
+</header>
+
+<h1>两条新录制接进来，质感再上一档</h1>
+<p class="lede">v3 有两个需要先承认的问题：支撑三里的悬浮窗和桌宠还是动画占位；更关键的是，全片的「真实录屏」其实一直停在第一帧 —— 帧序列的时间基准按场景内时间登记，没有换算成全片绝对时间，所以每一段证据都只是第一张静帧。v4 先修这个，再把两条新录制拆成四段可合成的素材，重做支撑三，并把 60fps、调色、颗粒、声音统一到一套语言。</p>
+
+<h2>01 · 新素材用在哪（主版 3:40 时间点）</h2>
+<table>
+  <thead><tr><th style="width:120px">时间点</th><th style="width:26%">用的素材</th><th>画面与意图</th></tr></thead>
+  <tbody>
+    <tr><td class="t">157.5 – 164.9</td><td>悬浮窗演示<br><span class="tag done">裁切 380×470</span></td><td>白色悬浮窗做成一块有厚度的玻璃面板，带透视、边缘高光和贴地影，缓推进场。窗内是「笔记本 · 数据结构与算法 · 第3讲 栈与队列」的真实条目：00:14:02 重点、00:12 重点、05:03 重点、07:18 疑问，底部是「记一条…（Ctrl+Enter 保存）」。这一段替掉了 v3 的 <code>overlay</code> 弱镜头。</td></tr>
+    <tr><td class="t">157.9 – 165.0</td><td>桌宠形象展示<br><span class="tag done">裁切 380×470</span></td><td>蓝色水滴桌宠抱着小电脑的实拍抠像，站在面板右侧，做 screen 混合去底 + 冷光晕 + 接触阴影，缓慢呼吸浮动。替掉 v3 的程序化占位。<code>D+3 该复习了</code> 气泡挂在它头顶。</td></tr>
+    <tr><td class="t">165.4 – 170.0</td><td>桌宠形象展示<br><span class="tag done">12.6–16.4 s</span></td><td>形象墙：默认蛙 / 紫褶蛙 / 雨衣蛙 / 橙帽蛙 / 垂耳兔 / 圆镜兔 六款并排，横向羽化融进暗场，一道薄光扫过。讲述「同一只桌宠，六款形象可换」。</td></tr>
+    <tr><td class="t">170.4 – 178.0</td><td>桌宠形象展示<br><span class="tag done">20.4–23.4 s</span></td><td>玻璃球体材质特写（带星点的高光球），放在右半幅缓慢放大，作为「这是真渲染出来的」的物证，左侧配三个 Windows 坑与渲染数据。</td></tr>
+    <tr><td class="t">58.3 – 63.2</td><td>短版同素材</td><td>短版只用「悬浮窗 + 桌宠」这一拍（1.5 倍速重剪）：面板 58.3 入场、桌宠 58.5、气泡 59.1、三个坑 59.3 起、数据条 60.3。形象墙与球体留给主版。</td></tr>
+  </tbody>
+</table>
+<p class="note">两条素材实测都是 1920×1080 / 60fps：悬浮窗演示 101.0 s（6060 帧），桌宠形象展示 34.0 s（2040 帧）。所有裁切都按桌面底色（顶部约 9,21,17、底部 4,10,8）先扣掉黑位再交给页面做屏幕混合，否则暗场里会留下一块比背景亮半档的方块。</p>
+
+<h2>02 · 修</h2>
+<table>
+  <thead><tr><th style="width:26%">问题</th><th>处理</th></tr></thead>
+  <tbody>
+    <tr><td class="k"><span class="tag done">修</span>证据层没在播放</td><td>v3 里 <code>evCard({t0})</code> 记的是场景内时间，而 <code>paintPlate()</code> 拿全片绝对时间算帧号，于是每张卡都停在第一帧。v4 在 <code>boot()</code> 里按「场景起点 + 场景内时间 / 时间缩放」换算，并把播放速率乘上时间缩放，短版重剪也不会跑帧。全片录屏因此第一次真正动了起来 —— 这是这一版观感变化最大的地方。</td></tr>
+    <tr><td class="k"><span class="tag done">修</span>混合失效</td><td>桌面素材用 <code>mix-blend-mode: screen</code> 去底，但父级只要有 transform 就会形成独立混合组，screen 会退化成 source-over（表现为一块黑方块）。改为把位移/缩放全部落在 <code>&lt;img&gt;</code> 上，父级保持无变换。</td></tr>
+    <tr><td class="k"><span class="tag done">修</span>遮罩半径算错</td><td><code>radial-gradient</code> 默认按最远角取半径，百分比遮罩根本没到 0，四角留下方框。改成 <code>closest-side</code>。</td></tr>
+    <tr><td class="k"><span class="tag done">修</span>首帧黑场</td><td>证据卡在时间轴到达前显示的是第 1 帧，个别素材第 1 帧是黑场（如 <code>ppt_open</code>）。初始 src 改为对齐 <code>offset</code>。</td></tr>
+  </tbody>
+</table>
+
+<h2>03 · 支撑三重构（156 – 178 s）</h2>
+<table>
+  <thead><tr><th style="width:26%">段落</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td class="k">A · 悬浮窗是真的</td><td>左侧标题「它住在屏幕角落，却知道你在干什么。」+ 一句解释；右侧玻璃面板 + 桌宠 + D+3 气泡；底下一行出处标签「真实录屏 · 悬浮层叠在课程窗口上」。8.9 s 处整体左移淡出。</td></tr>
+    <tr><td class="k">B · 形象可换</td><td>「同一只桌宠，六款形象可换。」一条形象墙横贯版心，薄光扫过；出处标签换成「真实录屏 · 桌宠形象墙」。</td></tr>
+    <tr><td class="k">C · Windows 上活下来</td><td>「在 Windows 上活下来，比画出来难。」三个坑（置顶被抢 / 独占全屏盖不住 / 会被截进课件）逐条上；右侧球体材质特写；底部数据条 7 draw call / 9,414 三角面 / 1.5 s / 500 ms。</td></tr>
+  </tbody>
+</table>
+
+<h2>04 · 合成与镜头</h2>
+<table>
+  <thead><tr><th style="width:26%">手法</th><th>用在哪</th></tr></thead>
+  <tbody>
+    <tr><td class="k"><span class="tag done">新增</span>透视</td><td>悬浮窗面板包在 <code>perspective:1900px</code> 的容器里，从 rotationY −14° / z −90 推到 −2°，全程带轻微 rotationX。</td></tr>
+    <tr><td class="k"><span class="tag done">新增</span>反射与高光</td><td>面板内保留一条随角度变化的冷光扫带；边缘 1px 内高光 + 外扩冷色辉光；球体靠素材本身的高光，不再叠加假的镜面。</td></tr>
+    <tr><td class="k"><span class="tag done">新增</span>接触阴影</td><td>面板下方一团模糊椭圆压地，桌宠与球体用屏幕混合自然带出外围光晕。</td></tr>
+    <tr><td class="k"><span class="tag done">新增</span>镜头运动</td><td>面板 1.5 s 入场后继续以 0.6 px/s 上浮 + 缓慢推近；球体 6 s 内 scale 1 → 1.045；场景内三处薄光扫（面板入场、形象墙、球体）。</td></tr>
+  </tbody>
+</table>
+
+<h2>05 · 转场与调色</h2>
+<table>
+  <tbody>
+    <tr><td class="k"><span class="tag done">收紧</span>wipe</td><td>斜切双板从 0.9–1.0 s 缩到 0.62 s，暗板宽度 78% → 64%，光边 30% → 13%、透明度降低：从「幕布切换」变成「一道边光划过去」。</td></tr>
+    <tr><td class="k"><span class="tag done">减少</span>光扫</td><td>全片只在三个落点保留横向光扫（点一之后、支撑二之后、支撑三之后），其余一律短切。</td></tr>
+    <tr><td class="k"><span class="tag done">新增</span>统一调色层</td><td>一层 <code>mix-blend-mode:soft-light</code> 的冷暗部／暖高光渐变压在所有场景之上，把冷暖两套材质拉进同一条曲线。</td></tr>
+    <tr><td class="k"><span class="tag done">新增</span>颗粒</td><td>颗粒层提到 HUD 之上（v3 被场景盖住，几乎不可见），并按帧位移（<code>background-position</code> 每帧偏移），从「贴图噪点」变成会动的胶片颗粒。</td></tr>
+  </tbody>
+</table>
+
+<h2>06 · 声音</h2>
+<table>
+  <tbody>
+    <tr><td class="k"><span class="tag done">新增</span>落点</td><td>主版在 157.7 / 159.2 / 165.9 / 170.9 各加一发 UI 轻击，165.4 加一道短促气声，对上「面板入场 / 桌宠入场 / 形象墙 / 球体」四个动作；短版对应 57.7 / 58.9 / 61.3 与 58.6。</td></tr>
+    <tr><td class="k"><span class="tag done">保持</span>无旁白</td><td>仍然完全没有配音或 TTS；只有和弦垫、96 BPM 稀疏脉冲、反向吸气、UI 轻击、软限幅。母带 <code>I=−16 LUFS / TP=−1.5</code>。</td></tr>
+  </tbody>
+</table>
+
+<h2>07 · 帧率</h2>
+<table>
+  <tbody>
+    <tr><td class="k">输出</td><td>两条片子都是 1080p60，逐帧渲染（13,200 帧 / 4,580 帧），没有用插帧。</td></tr>
+    <tr><td class="k">素材</td><td>19 段旧素材全部按 60fps 重抽（原本 30fps 的片段用复制帧补齐），4 段新素材本来就是 60fps，因此全片没有混帧率。</td></tr>
+    <tr><td class="k">码流</td><td>x264 <code>crf 17 / high@4.2 / keyint 120</code>，拼接后混入音轨。</td></tr>
+  </tbody>
+</table>
+
+<h2>08 · 没有变的部分</h2>
+<ul>
+  <li>叙事骨架没动：动机引子 → 三个主要亮点（点回那一秒 / 整页原图 PPT / 四轮复习）→ 六条创新点做支撑（读窗口、三级字幕与本地 ASR、整页原图组卷、可回溯检索与强制引用、有状态四轮复习、桌宠与 Windows 层级解法）→ 工程底座 → 边界 → 收尾。六条一条没少。</li>
+  <li>边界口径没动：不说自动答题或代刷、不说全平台、不报准确率、不说「完全离线」、不说零误差；桌面端、数据留本机、图片只本地 OCR、提问与检索文字会发 DeepSeek。</li>
+  <li>硬数字仍然只用在附件里有出处的那些（7 draw call、9,414 三角面、334,412 B、1.5 s、500 ms、275 MB、249 MB、68 种、17890、86 个 RPC、13 版迁移、36 条建表、覆盖率 ≥60%、15 s 宽限等），没有新造数字。</li>
+  <li>时长不变：主版 220.0 s，短版 76.33 s；章节编号仍是 00–10 共 11 段。</li>
+</ul>
+
+<h2>09 · 这一版没做到的</h2>
+<table>
+  <thead><tr><th style="width:26%">项</th><th>现状</th></tr></thead>
+  <tbody>
+    <tr><td class="k"><span class="tag todo">未做</span>真·景深</td><td>没有逐像素虚化。景深感来自体积光、暗角、模糊底图与接触阴影，属于「看起来像」而非光学景深。</td></tr>
+    <tr><td class="k"><span class="tag todo">未做</span>桌宠骨骼动画</td><td>用的是录制里的待机动作，没有骨骼绑定，也没有换形象后的逐款动作；形象墙只做静态展示。</td></tr>
+    <tr><td class="k"><span class="tag todo">未做</span>真实配乐</td><td>音乐仍是程序化合成（D 小调垫 + 脉冲），没有版权曲库授权，也没有实录乐器。</td></tr>
+    <tr><td class="k"><span class="tag todo">未做</span>悬浮窗内的高亮动效</td><td>窗内文字是录屏原样，没有对其中的时间码做逐条高亮；只做了整块面板的光扫与推近。</td></tr>
+    <tr><td class="k"><span class="tag todo">限制</span>裁切分辨率</td><td>悬浮窗在 1080p 录屏里只有约 334×400 px，放大到 496 宽使用（约 1.5 倍），边缘靠锐化与颗粒托住，凑近看不如原生高清素材。</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  <span>同砚 StudyMate · v4 · 1080p60</span>
+  <span>主版 220.0 s / 短版 76.33 s</span>
+</footer>
+</div>
+</body>
+</html>

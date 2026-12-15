@@ -80,7 +80,7 @@ for (const t of samples) {
     document.querySelectorAll('.scene').forEach((scene) => {
       const st = getComputedStyle(scene);
       if (st.opacity === '0') return;
-      scene.querySelectorAll('.hero, .sub, .kinetic, .chapter, .pill').forEach((el) => {
+      scene.querySelectorAll('.hero .ln > span, .sub, .kinetic .kc, .chapter, .pill').forEach((el) => {
         const r = el.getBoundingClientRect();
         let op = 1, p = el;
         while (p && p !== document.body) { op *= parseFloat(getComputedStyle(p).opacity || '1'); p = p.parentElement; }

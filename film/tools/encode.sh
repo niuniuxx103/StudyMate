@@ -11,9 +11,9 @@ for d in "$@"; do
   i=$((i+1))
   n=$(ls "$d" | wc -l)
   echo "→ 段 $i: $d ($n 帧)"
-  ffmpeg -v error -y -framerate 30 -i "$d/%05d.jpg" \
-    -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -profile:v high -level 4.1 \
-    -x264-params "keyint=60:min-keyint=30:ref=4" \
+  ffmpeg -v error -y -framerate 60 -i "$d/%05d.jpg" \
+    -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -profile:v high -level 4.2 \
+    -x264-params "keyint=120:min-keyint=60:ref=4" \
     "out/seg-$MODE-$i.mp4"
   echo "file '$PWD/out/seg-$MODE-$i.mp4'" >> "$LIST"
 done

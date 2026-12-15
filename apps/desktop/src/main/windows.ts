@@ -2,7 +2,9 @@ import { app, BrowserWindow, screen } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadPetPosition, savePetPosition } from './pet-store';
+import { contentProtectionEnabled, getWorkbenchSettings } from './workbench-store';
 import { log } from './logger';
+import { keepTopmost, startFullscreenYield } from './topmost';
 import { BRAND } from '../shared/brand';
 
 let workbench: BrowserWindow | null = null;
@@ -492,7 +494,7 @@ export async function ensureBubbleWindow(): Promise<BrowserWindow> {
     });
     bubbleWin.setAlwaysOnTop(true, 'screen-saver');
     bubbleWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    bubbleWin.setContentProtection(true);
+    bubbleWin.setContentProtection(contentProtectionEnabled());
     bubbleWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     bubbleLoad = loadPage(bubbleWin, 'bubble.html').then(() => undefined);
     log('window', '气泡窗口已创建', { width: BUBBLE_WIDTH, height: BUBBLE_HEIGHT });
@@ -659,12 +661,30 @@ export function createWorkbench(options: { showOnReady?: boolean } = {}): Browse
   });
 
   // 工作台不进入屏幕采集，避免盖在视频上时污染课件截帧
-  // （CC_DISABLE_CONTENT_PROTECTION=1 仅用于开场录屏/自动化验收）
-  if (process.env.CC_DISABLE_CONTENT_PROTECTION !== '1') workbench.setContentProtection(true);
+  // 例外：CC_DISABLE_CONTENT_PROTECTION=1，或设置里打开了「允许录屏与截图」
+  workbench.setContentProtection(contentProtectionEnabled());
 
   workbench.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   void loadPage(workbench, 'index.html');
   return workbench;
+}
+
+/**
+ * 设置里切换「允许录屏与截图」后立刻生效：不重启，直接改现有窗口的采集亲和性。
+ * 说明：只影响屏幕采集里的可见性，不改变窗口显示与交互。
+ */
+export function applyContentProtection(): boolean {
+  const protect = contentProtectionEnabled();
+  for (const win of [workbench, overlay, consentWin, bubbleWin, noteWin, aiWin, splash]) {
+    if (!win || win.isDestroyed()) continue;
+    try {
+      win.setContentProtection(protect);
+    } catch {
+      /* 个别窗口不支持时跳过 */
+    }
+  }
+  log('window', protect ? '已恢复禁止截屏保护' : '已允许录屏与截图');
+  return protect;
 }
 
 export function showWorkbench() {
@@ -760,6 +780,7 @@ export function createSplashWindow(
 
   splash.setAlwaysOnTop(true, splashTopmostLevel);
   splash.setIgnoreMouseEvents(true, { forward: true });
+  splash.setContentProtection(contentProtectionEnabled());
   splash.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   splash.once('ready-to-show', () => {
@@ -923,7 +944,7 @@ export function createOverlay(): BrowserWindow {
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   // 桌宠常驻置顶，必须排除在屏幕采集之外，否则会印在每一张课件截图上
-  if (process.env.CC_DISABLE_CONTENT_PROTECTION !== '1') overlay.setContentProtection(true);
+  overlay.setContentProtection(contentProtectionEnabled());
 
   overlay.on('close', (event) => {
     if (!quitting) {
@@ -935,6 +956,10 @@ export function createOverlay(): BrowserWindow {
 
   overlay.once('ready-to-show', () => {
     overlay?.showInactive();
+    // Windows 上 setAlwaysOnTop 只是 HWND_TOPMOST，会被后激活的置顶窗口压下去；
+    // 看门狗负责爬回来，全屏侦测负责让位。
+    keepTopmost(overlay);
+    startFullscreenYield(() => overlay);
     // 默认整窗穿透，渲染进程检测到指针进入桌宠/面板后再开启命中
     overlay?.setIgnoreMouseEvents(true, { forward: true });
     log('window', '桌宠已显示（穿透模式）', {
@@ -957,6 +982,9 @@ export function showOverlay() {
   releasePetWindowHidden();
   win.showInactive();
   win.setIgnoreMouseEvents(true, { forward: true });
+  // show 之后置顶位会落到本轮置顶窗口的末尾，必须补一次
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.moveTop();
 }
 
 export function toggleOverlayVisible() {
@@ -1215,7 +1243,7 @@ export function createConsentWindow(): BrowserWindow {
 
   consentWin.setAlwaysOnTop(true, 'screen-saver');
   consentWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  if (process.env.CC_DISABLE_CONTENT_PROTECTION !== '1') consentWin.setContentProtection(true);
+  if (contentProtectionEnabled()) consentWin.setContentProtection(true);
 
   consentWin.on('close', (event) => {
     if (!quitting) {
@@ -1297,4 +1325,5 @@ export function hideConsentWindow() {
     consentWin.hide();
   }
 }
+
 

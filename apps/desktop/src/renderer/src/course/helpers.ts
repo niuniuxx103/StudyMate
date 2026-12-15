@@ -25,6 +25,55 @@ const DROP_LABELS: Record<string, string> = {
   'missing-file': '文件缺失'
 };
 
+/** 桌面客户端没有播放器时间轴。字段缺失时，只要课程平台是桌面端就视为不可靠。 */
+export function courseTimeReliable(course?: { platform?: string | null; timeReliable?: boolean } | null) {
+  if (!course) return true;
+  if (typeof course.timeReliable === 'boolean') return course.timeReliable;
+  return course.platform !== 'bilibili_desktop';
+}
+
+/** 来源芯片：消息已标记不可靠时整条按不可靠处理，不再看当前在播课程。 */
+export function refTimeReliable(
+  ref: { timeReliable?: boolean } | null | undefined,
+  message?: { timeReliable?: boolean } | null
+) {
+  if (message?.timeReliable === false) return false;
+  if (typeof ref?.timeReliable === 'boolean') return ref.timeReliable;
+  if (typeof message?.timeReliable === 'boolean') return message.timeReliable;
+  return true;
+}
+
+/**
+ * 只剥视频语境里的时间码。IP、钟点、比例、URL 原样保留。
+ * 与 services/core/src/p2.mjs 的 stripVideoClocks 保持同一套规则。
+ */
+const VIDEO_CLOCK = /(?<![\d.])\d{1,2}:\d{2}(?::\d{2})?(?!\d)/.source;
+const VIDEO_SPAN = `${VIDEO_CLOCK}(?:\\s*[-–—~到至]\\s*${VIDEO_CLOCK})?`;
+
+export function stripVideoClocks(text: string) {
+  const urls: string[] = [];
+  let s = String(text || '').replace(/https?:\/\/[^\s]+/gi, (url) => {
+    urls.push(url);
+    return `\uE000${urls.length - 1}\uE001`;
+  });
+  s = s.replace(new RegExp(`[（(]\\s*(?:见\\s*)?${VIDEO_SPAN}\\s*[)）]`, 'g'), '');
+  s = s.replace(new RegExp(`\\[\\s*${VIDEO_SPAN}\\s*\\]`, 'g'), '');
+  s = s.replace(
+    new RegExp(`(这段|视频|讲到这里|第\\s*\\d+\\s*分(?:钟)?)\\s*(?:[在于见]\\s*)?${VIDEO_SPAN}(?:\\s*处)?\\s*`, 'g'),
+    '$1'
+  );
+  s = s.replace(new RegExp(`见\\s*${VIDEO_SPAN}(?:\\s*处)?\\s*`, 'g'), '');
+  s = s.replace(new RegExp(`(?:在|于)\\s*${VIDEO_SPAN}\\s*处\\s*`, 'g'), '');
+  s = s.replace(/\uE000(\d+)\uE001/g, (_, index) => urls[Number(index)]);
+  s = s.replace(/[ \t]{2,}/g, ' ');
+  s = s.replace(/[ \t]+([，。！？、；])/g, '$1');
+  return s.trim();
+}
+
+export function displayAnswer(text: string, timeReliable?: boolean) {
+  return timeReliable === false ? stripVideoClocks(text) : text;
+}
+
 export function formatMs(ms?: number | null) {
   if (ms === null || ms === undefined || Number.isNaN(ms)) return '—';
   const total = Math.max(0, Math.floor(ms / 1000));

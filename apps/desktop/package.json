@@ -1,6 +1,6 @@
 {
   "name": "@cc/desktop",
-  "version": "0.6.42",
+  "version": "0.6.43",
   "private": true,
   "main": "out/main/index.js",
   "scripts": {

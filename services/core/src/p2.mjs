@@ -25,6 +25,14 @@ const SYSTEM_CHAT = `你是这门课程的 AI 助教。回答要求：
 4. 先给结论再展开，避免空泛客套。
 5. 不要声称"看过视频/图片"；图片内容只来自本地 OCR 文本。`;
 
+/** 桌面客户端没有可靠时间轴：禁止把分秒写进回答 */
+const SYSTEM_CHAT_DESKTOP = `你是这门课程的 AI 助教。回答要求：
+1. 优先依据给出的课程资料作答；资料没有的内容可以补充通用知识，但要先写"课程资料未覆盖"，再明确写"以下是通用知识"，不要编造课程内容。
+2. 引用规则：资料中的来源编号形如 [S1]；每个结论必须在句末标注至少一个 [S#]。引用知识点时只标注 [kp:编号] 和「第几段」。不要写具体时间，不要写分和秒，不要写「见某分某秒」。来源编号必须来自资料，不得编造。
+3. 用中文，条理清晰，可以使用 Markdown（标题、列表、表格）；代码必须放在带语言标注的围栏代码块里。
+4. 先给结论再展开，避免空泛客套。
+5. 不要声称"看过视频/图片"；图片内容只来自本地 OCR 文本。`;
+
 const SYSTEM_CHAT_GENERAL = `你是"${BRAND}"学习助手，面向学生提供通用问答与学习建议。要求：
 1. 当前没有课程上下文，按通用知识回答；不要声称看过课程、视频或图片。
 2. 用中文，条理清晰，可以使用 Markdown（标题、列表、表格）；代码必须放在带语言标注的围栏代码块里。
@@ -33,6 +41,48 @@ const SYSTEM_CHAT_GENERAL = `你是"${BRAND}"学习助手，面向学生提供�
 
 /** 提示词版本：随回答落库，便于 A/B 与问题回溯 */
 const PROMPT_VERSION = 'chat-v2';
+
+export function courseTimeReliable(course) {
+  return course?.platform !== 'bilibili_desktop';
+}
+
+/**
+ * 只剥视频语境里的时间码。IP、钟点、比例、URL 原样保留。
+ * 与 apps/desktop/src/renderer/src/course/helpers.ts 保持同一套规则。
+ * 钟点本体：前面不能是点分数字，后面不能再接数字（否则会吃掉 127.0.0.1:17890）。
+ */
+const VIDEO_CLOCK = /(?<![\d.])\d{1,2}:\d{2}(?::\d{2})?(?!\d)/.source;
+const VIDEO_SPAN = `${VIDEO_CLOCK}(?:\\s*[-–—~到至]\\s*${VIDEO_CLOCK})?`;
+
+export function stripVideoClocks(text) {
+  const urls = [];
+  let s = String(text || '').replace(/https?:\/\/[^\s]+/gi, (url) => {
+    urls.push(url);
+    return `\uE000${urls.length - 1}\uE001`;
+  });
+  s = s.replace(new RegExp(`[（(]\\s*(?:见\\s*)?${VIDEO_SPAN}\\s*[)）]`, 'g'), '');
+  s = s.replace(new RegExp(`\\[\\s*${VIDEO_SPAN}\\s*\\]`, 'g'), '');
+  // 尾部 \s* 要把被删片段后面的空格一起吃掉，否则中文里会留一格（“讲到这里 才收尾”）
+  s = s.replace(
+    new RegExp(`(这段|视频|讲到这里|第\\s*\\d+\\s*分(?:钟)?)\\s*(?:[在于见]\\s*)?${VIDEO_SPAN}(?:\\s*处)?\\s*`, 'g'),
+    '$1'
+  );
+  s = s.replace(new RegExp(`见\\s*${VIDEO_SPAN}(?:\\s*处)?\\s*`, 'g'), '');
+  s = s.replace(new RegExp(`(?:在|于)\\s*${VIDEO_SPAN}\\s*处\\s*`, 'g'), '');
+  s = s.replace(/\uE000(\d+)\uE001/g, (_, index) => urls[Number(index)]);
+  s = s.replace(/[ \t]{2,}/g, ' ');
+  s = s.replace(/[ \t]+([，。！？、；])/g, '$1');
+  return s.trim();
+}
+
+/** 桌面端知识点标题/摘要写入前调用。剥完不能是空串，纯时间则退回 fallback。 */
+export function kpTextForStore(text, fallback) {
+  const next = stripVideoClocks(text).trim();
+  if (next) return next;
+  const safe = String(fallback ?? '').trim();
+  if (!safe) throw new Error('知识点文本剥离后为空');
+  return safe;
+}
 /** 课程上下文注入预算（字符），约 1.5 字/token */
 const CHAT_CONTEXT_CHARS = Number(process.env.CC_CHAT_CONTEXT_CHARS || 3200);
 /** RAG 开关：off 时退回原来的字面 bigram 加权重排 */
@@ -340,13 +390,14 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
   }
 
   /** 该时间段内的板书帧与课件页（OCR 文本），作为知识点生成的事实来源 */
-  function visualContext(courseId, block) {
+  function visualContext(courseId, block, reliable = true) {
     const lines = [];
     const boards = store.listBoardFrames ? store.listBoardFrames(courseId) : [];
     for (const b of boards) {
       if (b.lastMs < block.startMs - 2000 || b.firstMs > block.endMs + 2000) continue;
       if (b.ocrText && b.ocrText.trim()) {
-        lines.push(`[b:${b.segmentNo} ${clockOf(b.firstMs)}] ${String(b.ocrText).slice(0, 400)}`);
+        const mark = reliable ? ` ${clockOf(b.firstMs)}` : '';
+        lines.push(`[b:${b.segmentNo}${mark}] ${String(b.ocrText).slice(0, 400)}`);
       }
       if (lines.length >= 6) break;
     }
@@ -354,7 +405,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
     for (const s of slides) {
       if (s.lastMs < block.startMs - 2000 || s.firstMs > block.endMs + 2000) continue;
       if (s.titleText && s.titleText.trim()) {
-        lines.push(`[s:${s.pageNo} ${clockOf(s.firstMs)}] ${String(s.titleText).slice(0, 200)}`);
+        const mark = reliable ? ` ${clockOf(s.firstMs)}` : '';
+        lines.push(`[s:${s.pageNo}${mark}] ${String(s.titleText).slice(0, 200)}`);
       }
       if (lines.length >= 8) break;
     }
@@ -363,8 +415,10 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
 
   async function generateBlock(course, block, key) {
     const text = blockText(block);
-    const visual = visualContext(course.id, block);
-    const prompt = `课程：${course.title}\n时间：${clockOf(block.startMs)} - ${clockOf(block.endMs)}\n字幕：\n${text}${
+    const reliable = courseTimeReliable(course);
+    const visual = visualContext(course.id, block, reliable);
+    const when = reliable ? `时间：${clockOf(block.startMs)} - ${clockOf(block.endMs)}\n` : '';
+    const prompt = `课程：${course.title}\n${when}字幕：\n${text}${
       visual ? `\n\n板书 / 课件 OCR：\n${visual}` : ''
     }`;
     let result = null;
@@ -498,9 +552,18 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
           continue;
         }
         const kp = generated.kp;
+        const seq = allKps.length + inserted + 1;
+        let kpTitle = kp.title;
+        let kpSummary = kp.summary;
+        if (!courseTimeReliable(course)) {
+          kpTitle = kpTextForStore(kp.title, `第${seq}段`);
+          if (kp.summary != null && String(kp.summary).trim()) {
+            kpSummary = kpTextForStore(kp.summary, kpTitle);
+          }
+        }
         const hash = crypto
           .createHash('sha256')
-          .update(`${courseId}|${block.startMs}|${kp.title}|${(kp.points || []).join('|')}`)
+          .update(`${courseId}|${block.startMs}|${kpTitle}|${(kp.points || []).join('|')}`)
           .digest('hex')
           .slice(0, 32);
         const dup = store.findKnowledgePointByHash(courseId, hash);
@@ -511,12 +574,11 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
           continue;
         }
         try {
-          const seq = allKps.length + inserted + 1;
           const saved = store.addKnowledgePoint({
             courseId,
             seq,
-            title: kp.title,
-            summary: kp.summary,
+            title: kpTitle,
+            summary: kpSummary,
             points: kp.points,
             spans: [[Math.max(0, block.startMs - 500), block.endMs]],
             codeText: kp.codeText,
@@ -592,12 +654,17 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
     const matched = scored[0]?.score > 0;
     const picked = (matched ? scored.filter((s) => s.score > 0).slice(0, 5) : scored.slice(0, 3)).map((s) => s.kp);
 
-    const header = `课程：${course?.title || '未命名'}（时长 ${clockOf(Number(course?.durationSec || 0) * 1000)}，共 ${kps.length} 个知识点）`;
+    const reliable = courseTimeReliable(course);
+    const header = reliable
+      ? `课程：${course?.title || '未命名'}（时长 ${clockOf(Number(course?.durationSec || 0) * 1000)}，共 ${kps.length} 个知识点）`
+      : `课程：${course?.title || '未命名'}（共 ${kps.length} 个知识点）`;
     const blocks = [];
     let used = header.length;
     let truncated = false;
-    for (const kp of picked) {
-      let block = `[kp:${kp.id}] ${clockOf(kp.startMs)}-${clockOf(kp.endMs)} ${kp.title}\n${(kp.points || [])
+    for (let index = 0; index < picked.length; index += 1) {
+      const kp = picked[index];
+      const where = reliable ? `${clockOf(kp.startMs)}-${clockOf(kp.endMs)}` : `第${index + 1}段`;
+      let block = `[kp:${kp.id}] ${where} ${kp.title}\n${(kp.points || [])
         .map((p) => `- ${p}`)
         .join('\n')}`;
       if (block.length > KP_BLOCK_CHARS) {
@@ -619,13 +686,19 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
         limit: 80
       });
       const text = cues.map((c) => c.text).join('').slice(0, 1200);
-      if (text) blocks.push(`[字幕片段 ${clockOf(anchorMs || 0)} 附近]\n${text}`);
+      const near = reliable ? ` ${clockOf(anchorMs || 0)} 附近` : '';
+      if (text) blocks.push(`[字幕片段${near}]\n${text}`);
     }
 
     const context = [header, ...blocks].join('\n\n').slice(0, budgetChars);
     return {
       context,
-      refs: picked.map((kp) => ({ kpId: kp.id, title: kp.title, startMs: kp.startMs })),
+      refs: picked.map((kp) => ({
+        kpId: kp.id,
+        title: kp.title,
+        startMs: kp.startMs,
+        timeReliable: reliable
+      })),
       chars: context.length,
       budgetChars,
       injected: true,
@@ -682,7 +755,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
         kpId: ref.kpId,
         title: ref.title,
         startMs: ref.startMs,
-        endMs: ref.startMs
+        endMs: ref.startMs,
+        timeReliable: ref.timeReliable
       }))
     };
   }
@@ -754,6 +828,9 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
       })
       .join('\n\n');
 
+    const boundCourse = (thread.courseId ? store.getCourseById(thread.courseId) : null) || course;
+    const timeReliable = courseTimeReliable(boundCourse);
+
     let userMessage;
     if (regenerateMessageId) {
       userMessage = store.getChatMessage(thread.id, Number(regenerateMessageId));
@@ -765,7 +842,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
         role: 'user',
         content: question,
         anchorMs,
-        images: imageRows
+        images: imageRows,
+        timeReliable
       });
     }
 
@@ -796,7 +874,7 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
         role: 'system',
         content:
           useContext && course
-            ? `${SYSTEM_CHAT}\n\n${context || '课程资料：（暂无资料）'}`
+            ? `${courseTimeReliable(course) ? SYSTEM_CHAT : SYSTEM_CHAT_DESKTOP}\n\n${context || '课程资料：（暂无资料）'}`
             : SYSTEM_CHAT_GENERAL
       },
       ...history,
@@ -839,7 +917,14 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
         pendingDelta = '';
         streamEmits += 1;
         streamChars += delta.length;
-        emit(EVENTS.CHAT_DELTA, { requestId, threadId: thread.id, courseId, delta, done: false });
+        emit(EVENTS.CHAT_DELTA, {
+          requestId,
+          threadId: thread.id,
+          courseId,
+          delta,
+          done: false,
+          timeReliable
+        });
       };
       const queueDelta = (delta) => {
         pendingDelta += String(delta || '');
@@ -870,10 +955,12 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
             /* 校验失败不影响回答落库 */
           }
         }
+        const answer = result.content;
         const assistant = store.addChatMessage({
           threadId: thread.id,
           role: 'assistant',
-          content: result.content,
+          content: answer,
+          timeReliable,
           anchorMs,
           refs,
           model: result.model,
@@ -901,7 +988,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
           threadId: thread.id,
           courseId,
           delta: '',
-          text: result.content,
+          text: answer,
+          timeReliable,
           done: true,
           refs,
           promptVersion: PROMPT_VERSION,

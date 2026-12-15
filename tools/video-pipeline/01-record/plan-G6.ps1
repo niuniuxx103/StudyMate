@@ -1,0 +1,12 @@
+# G6 记得住 · 重录（镜 31-33）
+Wait 2200
+Hover 901 332 500
+Hover 870 400 350
+Hover 830 470 350
+Hover 803 534 1200
+Wait 1600
+WheelN 2
+Wait 2500
+Hover 900 940 600
+Hover 1500 1010 600
+Wait 2000

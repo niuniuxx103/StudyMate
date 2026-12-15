@@ -32,7 +32,7 @@ import {
 import { clip, sampleReady, stripBilibili, type SampleData } from './sample';
 import { notify, persist, state, subscribe } from './store';
 
-const APP_VERSION = '6.38';
+const APP_VERSION = '0.6.43';
 const nowSec = () => Math.round(Date.now() / 1000);
 
 let sample: SampleData | null = null;

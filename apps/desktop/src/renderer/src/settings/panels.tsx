@@ -360,6 +360,20 @@ export function DataPanel({ model }: { model: SettingsModel }) {
         <SettingsBadge tone="idle">保留</SettingsBadge>
       </SettingsRow>
       <SettingsRow
+        label="允许录屏与截图"
+        desc="关闭时窗口带系统级采集排除（WDA_EXCLUDEFROMCAPTURE），录屏、截图里它不会出现，只会露出背后的桌面；要演示、录课或做自动化验收时打开。"
+      >
+        <Segmented
+          ariaLabel="允许录屏与截图"
+          value={model.allowScreenCapture ? 'on' : 'off'}
+          onChange={(value) => model.pickAllowScreenCapture(value === 'on')}
+          options={[
+            { value: 'off', label: '不出现' },
+            { value: 'on', label: '允许' }
+          ]}
+        />
+      </SettingsRow>
+      <SettingsRow
         label="复习计划"
         desc="清空所有课程的复习计划、轮次、题目、作答与导图记录；清空后只有重新生成结构化笔记的课程才会再次进入。"
       >

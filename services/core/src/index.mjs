@@ -658,7 +658,11 @@ async function dispatch(ws, msg) {
     }
     case METHODS.KP_LIST: {
       if (!store || !params.courseId) return makeResponse(msg.id, null, makeError('NO_COURSE', '缺少 courseId'));
-      return makeResponse(msg.id, store.listKnowledgePoints(params.courseId));
+      const course = store.getCourseById(params.courseId);
+      return makeResponse(msg.id, {
+        kps: store.listKnowledgePoints(params.courseId),
+        coursePlatform: course?.platform || null
+      });
     }
     case METHODS.KP_REBUILD: {
       if (!p2) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));

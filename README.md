@@ -84,16 +84,16 @@ MV3 扩展（background + content）      Electron 主进程（窗口 / 托盘 /
 
 | 文件 | 大小 | 说明 |
 |---|---|---|
-| [StudyMate-0.6.42-setup.exe](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.42/StudyMate-0.6.42-setup.exe) | 275 MB | 安装版，含 249 MB 离线语音模型 |
-| [StudyMate-0.6.42-portable-win-x64.zip](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.42/StudyMate-0.6.42-portable-win-x64.zip) | 321 MB | 免安装，解压后直接运行 `StudyMate.exe` |
-| [StudyMate-extension-0.2.18.zip](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.42/StudyMate-extension-0.2.18.zip) | 0.1 MB | 浏览器扩展（走网页端通路时才需要） |
+| [StudyMate-0.6.43-setup.exe](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.43/StudyMate-0.6.43-setup.exe) | 275 MB | 安装版，含 249 MB 离线语音模型 |
+| [StudyMate-0.6.43-portable-win-x64.zip](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.43/StudyMate-0.6.43-portable-win-x64.zip) | 321 MB | 免安装，解压后直接运行 `StudyMate.exe` |
+| [StudyMate-extension-0.2.18.zip](https://github.com/niuniuxx103/StudyMate/releases/download/v0.6.43/StudyMate-extension-0.2.18.zip) | 0.1 MB | 浏览器扩展（走网页端通路时才需要） |
 
 下载后按四步：
 
-1. 运行 `StudyMate-0.6.42-setup.exe`；如果被 SmartScreen 拦下：更多信息 → 仍要运行（安装包未做代码签名）
+1. 运行 `StudyMate-0.6.43-setup.exe`；如果被 SmartScreen 拦下：更多信息 → 仍要运行（安装包未做代码签名）
 2. 设置 → 服务 → 模型密钥，粘贴 DeepSeek 密钥，点「测试连接」
 3. 打开 B 站桌面客户端的课程视频，**打开字幕（CC）**，点悬浮窗上的「开始伴学」
-4. 想核对文件完整性：在 [Release 页](https://github.com/niuniuxx103/StudyMate/releases/tag/v0.6.42) 的正文末尾有 SHA256 校验值
+4. 想核对文件完整性：在 [Release 页](https://github.com/niuniuxx103/StudyMate/releases/tag/v0.6.43) 的正文末尾有 SHA256 校验值
 
 没有密钥时界面可以正常浏览，但对话、知识点、笔记与复习会停用。
 

@@ -265,6 +265,51 @@ body {
   opacity: 0;
 }
 
+/* 工作台在 /app/ 下，官站在同域名根目录：给一条固定的小入口，随时能回官网 */
+.web-home-link {
+  position: fixed;
+  left: 18px;
+  bottom: 16px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border: 1px solid rgba(227, 192, 138, 0.28);
+  border-radius: 999px;
+  background: rgba(9, 16, 18, 0.62);
+  color: rgba(238, 244, 243, 0.72);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.web-home-link:hover {
+  border-color: rgba(227, 192, 138, 0.5);
+  background: rgba(9, 16, 18, 0.82);
+  color: #f0d6ae;
+}
+
+/* 浅色主题（荷塘 / 月夜）改用浅底胶囊；基本主题（LaserCollection 深色）保持暗玻璃 */
+body:not(:has(.shell.basic-skin)) .web-home-link {
+  border-color: rgba(47, 158, 99, 0.24);
+  background: rgba(255, 255, 255, 0.72);
+  color: #3f5b4c;
+}
+
+body:not(:has(.shell.basic-skin)) .web-home-link:hover {
+  border-color: rgba(47, 158, 99, 0.42);
+  color: #226b4a;
+}
+
+@media (max-width: 720px) {
+  .web-home-link {
+    display: none;
+  }
+}
+
 .momo-dock-canvas .moling-canvas {
   width: 100% !important;
   height: 100% !important;

@@ -20,6 +20,7 @@ export interface SettingsModel {
   backgroundTheme: WorkbenchSettings['backgroundTheme'];
   splashEnabled: boolean;
   splashBacking: boolean;
+  allowScreenCapture: boolean;
   reviewMsg: string | null;
   pickSpeechMode: (mode: SpeechMode) => void;
   changeBubbleTarget: (delta: number) => void;
@@ -28,5 +29,6 @@ export interface SettingsModel {
   pickBackgroundTheme: (theme: WorkbenchSettings['backgroundTheme']) => void;
   pickSplashEnabled: (enabled: boolean) => void;
   pickSplashBacking: (enabled: boolean) => void;
+  pickAllowScreenCapture: (enabled: boolean) => void;
   clearReview: () => void;
 }

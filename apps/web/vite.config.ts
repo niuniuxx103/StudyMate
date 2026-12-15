@@ -90,7 +90,7 @@ export default defineConfig({
     ]
   },
   build: {
-    outDir: 'dist',
+    outDir: 'dist/app',
     emptyOutDir: true,
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 4096,

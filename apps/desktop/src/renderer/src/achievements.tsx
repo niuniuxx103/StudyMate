@@ -2044,24 +2044,35 @@ function seekUrl(url: string, ms: number) {
   }
 }
 
-function RecentKnowledge({ courseId, pageUrl }: { courseId: number | null; pageUrl: string | null }) {
+function RecentKnowledge({
+  courseId,
+  pageUrl
+}: {
+  courseId: number | null;
+  pageUrl: string | null;
+}) {
   const [items, setItems] = useState<KnowledgePoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
+  /** null：还没拿到这门课的平台，先不显示时间，避免沿用上一门课或当前在播课 */
+  const [reliable, setReliable] = useState<boolean | null>(null);
 
   useEffect(() => {
     let alive = true;
     setItems([]);
     setMsg('');
+    setReliable(null);
     if (!courseId) return;
     setLoading(true);
     void (async () => {
       try {
         const list = await window.cc.kpList(courseId);
         if (!alive) return;
-        const sorted = [...(list || [])].sort((a, b) => b.startMs - a.startMs).slice(0, 30);
+        const rows = Array.isArray(list?.kps) ? list.kps : [];
+        const sorted = [...rows].sort((a, b) => b.startMs - a.startMs).slice(0, 30);
         setItems(sorted);
+        setReliable(list?.coursePlatform ? list.coursePlatform !== 'bilibili_desktop' : null);
       } catch (err) {
         if (alive) setMsg(`读取知识点失败：${String(err)}`);
       } finally {
@@ -2075,7 +2086,7 @@ function RecentKnowledge({ courseId, pageUrl }: { courseId: number | null; pageU
 
   async function copy(kp: KnowledgePoint) {
     const summary = kp.summary || kp.points?.[0] || '';
-    const content = `${formatMs(kp.startMs)} · ${kp.title}\n${summary}`;
+    const content = reliable ? `${formatMs(kp.startMs)} · ${kp.title}\n${summary}` : `${kp.title}\n${summary}`;
     try {
       await navigator.clipboard.writeText(content);
       setCopied(kp.id);
@@ -2086,6 +2097,7 @@ function RecentKnowledge({ courseId, pageUrl }: { courseId: number | null; pageU
   }
 
   async function jump(kp: KnowledgePoint) {
+    if (!reliable) return;
     if (!pageUrl) {
       setMsg('当前没有打开视频页面，无法跳转；可先复制知识点。');
       return;
@@ -2106,7 +2118,11 @@ function RecentKnowledge({ courseId, pageUrl }: { courseId: number | null; pageU
         <span className="badge badge-idle">{items.length ? `${items.length} 条` : loading ? '读取中' : '暂无'}</span>
       </div>
       <p className="muted">
-        按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。
+        {reliable === false
+          ? '展示最近生成的知识点。桌面端播放位置不够准，这里不显示时间，也不按时间跳转。'
+          : reliable
+            ? '按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。'
+            : '正在确认这门课的播放位置是否可跳转。'}
       </p>
       {items.length ? (
         <ul className="achievement-kps">
@@ -2114,14 +2130,18 @@ function RecentKnowledge({ courseId, pageUrl }: { courseId: number | null; pageU
             const summary = kp.summary || kp.points?.[0] || '';
             return (
               <li key={kp.id} className="achievement-kp">
-                <div className="achievement-kp-time">{formatMs(kp.startMs)}</div>
+                <div className="achievement-kp-time">
+                  {reliable === false ? '这段' : reliable ? formatMs(kp.startMs) : ''}
+                </div>
                 <div className="achievement-kp-main">
                   <div className="achievement-kp-title">{kp.title}</div>
                   {summary ? <div className="achievement-kp-summary">{summary}</div> : null}
                   <div className="achievement-kp-meta">
-                    <span>
-                      {formatMs(kp.startMs)} - {formatMs(kp.endMs)}
-                    </span>
+                    {reliable ? (
+                      <span>
+                        {formatMs(kp.startMs)} - {formatMs(kp.endMs)}
+                      </span>
+                    ) : null}
                     {kp.tags?.length ? <span>{kp.tags.join(' · ')}</span> : null}
                     <span>#{kp.seq}</span>
                   </div>
@@ -2130,6 +2150,7 @@ function RecentKnowledge({ courseId, pageUrl }: { courseId: number | null; pageU
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copy(kp)}>
                     {copied === kp.id ? '已复制' : '复制'}
                   </button>
+                  {reliable ? (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -2139,6 +2160,7 @@ function RecentKnowledge({ courseId, pageUrl }: { courseId: number | null; pageU
                   >
                     跳视频
                   </button>
+                  ) : null}
                 </div>
               </li>
             );

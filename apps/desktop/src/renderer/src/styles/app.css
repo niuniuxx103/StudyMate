@@ -4184,6 +4184,41 @@ button.review-day:focus-visible {
   gap: 8px;
 }
 
+/* 追问额度：先说清“最多还剩几个问题”，比一路追问到底更没压力 */
+.feyn-budget {
+  margin-right: auto;
+  color: var(--feyn-ink-2);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.62;
+  letter-spacing: 0.02em;
+}
+
+.feyn-budget.is-tight {
+  opacity: 0.82;
+}
+
+.feyn-budget.is-done {
+  color: var(--feyn-accent, var(--feyn-ink));
+  opacity: 0.92;
+}
+
+/* 收尾气泡：不是提问，就别再挂“缺口”和“接着讲” */
+.feyn-wrap-tag {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.5;
+  opacity: 0.56;
+}
+
+.feyn-msg.is-wrap .feyn-bubble {
+  opacity: 0.94;
+}
+
 /* “讲完了”是文字级次要操作：无边框、欠亮，悬停或展开时提亮 */
 .feyn-done {
   padding: 4px 2px;

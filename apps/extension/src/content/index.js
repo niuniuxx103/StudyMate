@@ -281,6 +281,32 @@
     });
   }
 
+  /**
+   * 一键跳转（精确版）：设置 currentTime 是绝对时间，与播放倍速无关；
+   * seeked 当下比对 currentTime 是否命中，三次仍不落定则报错，绝不把旧帧当结果。
+   */
+  function startSeekTo(arg) {
+    const raw = Number((arg && (arg.timeMs != null ? arg.timeMs : arg.fromSec != null ? arg.fromSec * 1000 : NaN)) || NaN);
+    if (!Number.isFinite(raw) || raw < 0) return { ok: false, reason: 'bad-time' };
+    const video = findVideo();
+    if (!video) return { ok: false, reason: 'no-video' };
+    const target = raw / 1000;
+    const settleMs = Math.max(100, Number((arg && arg.settleMs) || SEEK_DEFAULTS.settleMs));
+    (async () => {
+      if (video.paused) {
+        try { await video.play(); } catch { /* 允许暂停态跳转，只是截帧可能带控制层 */ }
+      }
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (await seekTo(video, target, settleMs)) {
+          postSeek('done', { timeMs: Math.round(target * 1000), currentSec: Number(video.currentTime.toFixed(3)) });
+          return;
+        }
+        await sleep(400);
+      }
+      postSeek('error', { reason: 'seek-unsettled', timeMs: Math.round(target * 1000) });
+    })();
+    return { ok: true, started: true };
+  }
   async function runSeekSample(cfg, task) {
     const video = findVideo();
     if (!video) {
@@ -367,6 +393,10 @@
     if (msg.command === 'danmaku.set') {
       const ok = setDanmaku(Boolean(msg.args && msg.args.on));
       sendResponse({ ok });
+      return;
+    }
+    if (msg.command === 'page.seek.to') {
+      sendResponse(startSeekTo(msg.args));
       return;
     }
     if (msg.command === 'page.seek.sample') {

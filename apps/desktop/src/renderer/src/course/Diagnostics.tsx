@@ -328,7 +328,12 @@ export function Diagnostics({
             <ul className="course-kp-list">
               {kps.slice(0, 12).map((kp) => (
                 <li key={kp.id}>
-                  <span className="mono">{formatMs(kp.startMs)}</span>
+                  <span className="mono">
+                    {formatMs(kp.startMs)}
+                    {p1?.course?.platform === 'bilibili_desktop' || p1?.course?.timeReliable === false
+                      ? ' 推算'
+                      : ''}
+                  </span>
                   <span className="ellipsis">{kp.title || kp.summary || `知识点 ${kp.seq}`}</span>
                 </li>
               ))}

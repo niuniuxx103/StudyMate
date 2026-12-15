@@ -23,6 +23,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <HashRouter>
       <App />
       <MomoDock />
+      <a className="web-home-link" href="../" title="返回 StudyMate 官网">
+        ← 官网首页
+      </a>
     </HashRouter>
   </React.StrictMode>
 );

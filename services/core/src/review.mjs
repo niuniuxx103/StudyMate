@@ -1745,6 +1745,46 @@ export function createReview({ store, pack, llm, log = () => {} }) {
 
   const FEYNMAN_GAP_TYPES = new Set(['concept', 'logic', 'condition', 'example']);
   const FEYNMAN_STRUCTURES = new Set(['what', 'why', 'how', 'pitfall']);
+  /** 一轮费曼最多问这么多次（含开场），到点就收尾：够判断薄弱点，又不会把人问烦。 */
+  const FEYNMAN_MAX_TURNS = 3;
+  const GAVE_UP_RE = /(不会|不知道|不清楚|不懂|没学过|没听懂|记不清|忘了|跳过|说不好|讲不清|答不上来)/;
+
+  /** 老师这句话是不是明确表示“这块我不会”，用来立刻停止追问。 */
+  function teacherGaveUp(text) {
+    const value = String(text || '').trim();
+    if (!value || value.length > 60) return false;
+    return GAVE_UP_RE.test(value);
+  }
+
+  /** 本轮已问到哪：次数、问过的缺口/角度、老师已覆盖的结构点、是否已经收尾。 */
+  function feynmanSession(threadId) {
+    const messages = threadMessages(threadId);
+    const userMessages = messages.filter((msg) => msg.role === 'user');
+    const assistant = messages.filter((msg) => msg.role === 'assistant');
+    const askedGaps = [];
+    const askedTypes = [];
+    const covered = new Set();
+    let wrapped = false;
+    let focusKpId = null;
+    for (const msg of assistant) {
+      const refs = msg.refs || {};
+      if (refs.gap) askedGaps.push(String(refs.gap).slice(0, 40));
+      if (refs.gapType) askedTypes.push(String(refs.gapType));
+      if (refs.wrap) wrapped = true;
+      if (!focusKpId && refs.focusKpId != null) focusKpId = Number(refs.focusKpId);
+      if (Array.isArray(refs.hits)) for (const hit of refs.hits) covered.add(String(hit));
+    }
+    return {
+      messages,
+      turns: userMessages.length,
+      lastTeacher: userMessages.length ? String(userMessages[userMessages.length - 1].content || '') : '',
+      askedGaps,
+      askedTypes,
+      covered,
+      wrapped,
+      focusKpId
+    };
+  }
 
   function feynmanFocus(course, threadId = null) {
     const kps = activeKps(course.id);
@@ -1780,27 +1820,57 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     return { context: ctx?.context || '', weak };
   }
 
-  function feynmanSystem(course, round, focus, material, weak) {
+  const FEYNMAN_GAP_LABEL = {
+    concept: '概念/是什么',
+    logic: '因果/为什么',
+    condition: '条件/什么时候不成立',
+    example: '例子/怎么用'
+  };
+
+  function feynmanSystem(course, round, focus, material, weak, plan = {}) {
     const focusLine = focus
       ? `本轮聚焦：[kp:${focus.id}] ${focus.title}\n摘要：${focus.summary}\n要点：${focus.points.slice(0, 3).join('；')}`
       : '本轮还没有可用知识点。';
     const weakLine = weak.length ? `历史易错：${weak.map((item) => item.text).join('；')}` : '历史易错：（无）';
+    const maxTurns = FEYNMAN_MAX_TURNS;
+    const turns = Number(plan.turns || 0);
+    const mustWrap = Boolean(plan.mustWrap);
+    const askedTypes = (plan.askedTypes || []).filter((item) => FEYNMAN_GAP_LABEL[item]);
+    const askedTypesText = askedTypes.length
+      ? [...new Set(askedTypes)].map((item) => FEYNMAN_GAP_LABEL[item]).join('、')
+      : '（还没有问过）';
+    const askedGaps = (plan.askedGaps || []).slice(-4);
+    const askedGapsText = askedGaps.length ? askedGaps.map((item, index) => `${index + 1}. ${item}`).join('\n') : '（无）';
+    const covered = [...(plan.covered || [])].filter((item) => FEYNMAN_STRUCTURES.has(item));
+    const coveredText = covered.length ? covered.join('、') : '（老师还没展开）';
+    const wrapRule = mustWrap
+      ? '【本次必须收尾】不要再提问，reply 里不要出现问号。用 1–2 句结束：先说出你从老师刚才那段里真正听懂的一个点（用他的话），再说哪一点你会当成待复习，语气平和，不要替老师总结整节。wrap 必须填 true。'
+      : '【本次只问一个问题】wrap 必须填 false，reply 只能有 1 个问号，不要连问。';
     return (
       `你是正在学习「${course.title}」的学生，用户是你的老师。这是第 ${round.round_no} 轮复习。\n` +
       `${focusLine}\n${weakLine}\n` +
-      '你只扮演学生：用大白话追问 1 个具体疑问，不替老师总结、不讲课、不一次问多个问题。\n' +
-      '优先追问材料里最容易被讲漏的点：概念边界、成立条件、因果链、例子；如果老师已经讲清楚，就追问下一层“为什么”或“什么时候不成立”。\n' +
+      `【提问额度】本轮最多问 ${maxTurns} 次，老师已经讲了 ${turns} 次。\n` +
+      `【已经问过的角度】${askedTypesText}；【已经问过的具体缺口】\n${askedGapsText}\n` +
+      `【老师已经讲到的】${coveredText}\n` +
+      '【怎么问】\n' +
+      '1. 一次只问一个点，一句话问完，不要连问、不要反问多个层面。\n' +
+      '2. 整轮要覆盖四个角度：是什么、为什么、什么时候不成立、怎么用/会错在哪；优先问这一轮还没覆盖的角度，其次问老师这句话里最明显的漏点。\n' +
+      '3. 不重复：同一个角度不问第二遍，同一个缺口不换个说法再问，老师刚讲过的细节不再追问。\n' +
+      '4. 像同学请教，不像考官：不评价、不纠正语气、不施压；老师讲得对就先认可再问下一层。\n' +
+      '5. 老师如果说“不会 / 不知道 / 跳过 / 忘了”，立刻停止追问这一点，用一句“那这块我先记下来”收住，不要再逼问。\n' +
       '材料只用于理解课程，不要照读原文；原文是 ASR 转写，可能有同音错字。\n' +
       '只输出一个 JSON 对象，不要代码块、不要多余文字。字段如下：\n' +
-      '{"reply":"你作为学生接下来说的话（1–2 句，只问一个具体问题）",' +
+      '{"reply":"你作为学生接下来说的话（1–2 句，最多一个问号）",' +
       '"gapType":"concept|logic|condition|example",' +
       '"gap":"对方讲解里最具体的缺口，12–30 字，必须指向这句话里的某个点",' +
       '"quoted":"触发这个缺口的老师原话短句",' +
       '"targets":["被追问的知识点或要点"],' +
-      '"hits":["what","why","how","pitfall"]}\n' +
+      '"hits":["what","why","how","pitfall"],' +
+      '"wrap":false}\n' +
       'gapType 只能选：concept=概念没定义，logic=因果没接上，condition=漏了条件，example=例子不成立。\n' +
       'quoted 必须逐字来自老师最近一句话（至少 6 个字），不要编造；targets 只能取给定知识点标题或要点。\n' +
       'hits 表示老师这句话真正讲到了哪几个结构点：what=是什么，why=为什么，how=怎么用，pitfall=易错点；按语义判断，不要按字数。\n' +
+      `${wrapRule}\n` +
       `【课程材料】\n${material || '（暂无原文）'}`
     );
   }
@@ -1823,8 +1893,12 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     const parsed = extractJsonObject(content);
     if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) {
       const gapType = FEYNMAN_GAP_TYPES.has(String(parsed.gapType)) ? String(parsed.gapType) : 'logic';
+      const reply = clean(parsed.reply, 500);
+      // 带了问号就不算收尾，否则统计轮次和“已问角度”会错位。
+      const wrap = parsed.wrap === true && !/[?？]/.test(reply);
       return {
-        reply: clean(parsed.reply, 500),
+        reply,
+        wrap,
         gapType,
         gap: clean(parsed.gap, 80),
         quoted: clean(parsed.quoted, 120),
@@ -1850,12 +1924,21 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     };
     return {
       reply: clean(text, 500),
+      wrap: false,
       gapType,
       gap: gaps[gapType],
       quoted: '',
       targets: [],
       hits: []
     };
+  }
+
+  /** 本地收尾语：模型还在追问、或老师已经讲了上限时兜底，保证不再问。 */
+  function feynmanWrapText(course, focus, session) {
+    const kpTitle = focus?.title || activeKps(course.id)[0]?.title || '这一节';
+    const last = clean(session?.lastTeacher || '', 60).replace(/\s+/g, ' ');
+    const heard = last ? `你讲的「${last.slice(0, 24)}」我先记下了` : '你刚才这段我先记下了';
+    return `好，那这块先不硬啃了——${heard}；「${kpTitle}」我标成待复习，回头自己再顺一遍。点「讲完了」，我把这轮接进导图。`;
   }
 
   function fallbackOpening(course, focus = null) {
@@ -1898,7 +1981,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       try {
         const result = await llm.jsonChat({
           messages: [
-            { role: 'system', content: feynmanSystem(course, round, focus, context, weak) },
+            { role: 'system', content: feynmanSystem(course, round, focus, context, weak, { turns: 0, mustWrap: false }) },
             { role: 'user', content: '（开始：请向老师提出第一个问题）' }
           ],
           maxTokens: 350,
@@ -1933,6 +2016,8 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         quoted: opening.quoted,
         targets: opening.targets,
         hits: opening.hits,
+        wrap: false,
+        focusKpId: focus?.id ?? null,
         from: 'opening'
       }
     });
@@ -1954,18 +2039,38 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     if (!retrySame) store.addChatMessage({ threadId: state.thread.id, role: 'user', content: text });
     const course = courseRow(task.course_id);
     const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
-    const focus = feynmanFocus(course, state.thread.id);
+    const session = feynmanSession(state.thread.id);
+    const sessionKp = session.focusKpId ? activeKps(course.id).find((kp) => Number(kp.id) === Number(session.focusKpId)) : null;
+    const focus = sessionKp || feynmanFocus(course, state.thread.id);
     const { context, weak } = feynmanContext(course, focus);
+    // 已经问满额度，或老师明确说不会：这一条必须是收尾，不再发问。
+    const gaveUp = teacherGaveUp(text);
+    const mustWrap = session.wrapped || session.turns >= FEYNMAN_MAX_TURNS || gaveUp;
+    const plan = {
+      turns: session.turns,
+      mustWrap,
+      gaveUp,
+      askedGaps: session.askedGaps,
+      askedTypes: session.askedTypes,
+      covered: [...session.covered]
+    };
     let reply = null;
     let used = null;
-    if (llm?.keyInfo?.().ready) {
+    // 已经收过尾了：老师还在补充，就只点头，不再发问，也不再调模型。
+    if (session.wrapped) {
+      reply = parseFeynmanReply(
+        JSON.stringify({ reply: '嗯，这条我也记下了。这一轮不再追问，点「讲完了」我把薄弱点接进导图。', wrap: true }),
+        text
+      );
+    }
+    if (!reply && llm?.keyInfo?.().ready) {
       const history = threadMessages(state.thread.id).slice(-10).map((msg) => ({
         role: msg.role === 'assistant' ? 'assistant' : 'user',
         content: msg.content
       }));
       try {
         const messages = [
-          { role: 'system', content: feynmanSystem(course, round, focus, context, weak) },
+          { role: 'system', content: feynmanSystem(course, round, focus, context, weak, plan) },
           ...history
         ];
         let result = await llm.chat({ messages, maxTokens: 450, temperature: 0.5 });
@@ -2023,12 +2128,31 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         : '老师，能再举一个具体例子吗？我想确认自己有没有理解偏。';
       reply = parseFeynmanReply(plain, text);
     }
+    if (mustWrap) {
+      // 模型没按规矩收尾（还在问、或者干脆答不上）时，用本地收尾语替换，保证“不会一直问”。
+      if (!reply.wrap) {
+        const wrapped = parseFeynmanReply(JSON.stringify({ reply: feynmanWrapText(course, focus, session), wrap: true }), text);
+        reply = {
+          ...wrapped,
+          gapType: reply.gapType,
+          gap: reply.gap,
+          targets: reply.targets,
+          hits: reply.hits
+        };
+      }
+      reply.wrap = true;
+      reply.quoted = '';
+    }
     log('review', '费曼追问完成', {
       courseId: course.id,
       focusKpId: focus?.id || null,
+      turns: session.turns,
       promptTokens: used?.usage?.promptTokens ?? null,
       ms: used?.ms ?? null,
       gapType: reply.gapType,
+      wrap: Boolean(reply.wrap),
+      mustWrap,
+      gaveUp,
       quotedPresent: Boolean(reply.quoted),
       quotedInTeacher: reply.quoted ? normalizeText(text).includes(normalizeText(reply.quoted).slice(0, 6)) : false,
       targets: reply.targets.length,
@@ -2045,10 +2169,20 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         quoted: reply.quoted,
         targets: reply.targets,
         hits: reply.hits,
-        from: 'followup'
+        wrap: Boolean(reply.wrap),
+        focusKpId: focus?.id ?? null,
+        from: reply.wrap ? 'wrap' : 'followup'
       }
     });
-    return { ok: true, message: saved, threadId: state.thread.id, messages: threadMessages(state.thread.id) };
+    return {
+      ok: true,
+      wrap: Boolean(reply.wrap),
+      turns: session.turns,
+      maxTurns: FEYNMAN_MAX_TURNS,
+      message: saved,
+      threadId: state.thread.id,
+      messages: threadMessages(state.thread.id)
+    };
   }
 
   async function feynmanFinish({ taskId, today = dateKeyOf() }) {
@@ -2263,6 +2397,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         ...base,
         threadId: state.thread.id,
         messages: state.messages,
+        maxTurns: FEYNMAN_MAX_TURNS,
         kps: activeKps(course.id).map((kp) => ({
           id: kp.id,
           title: kp.title,
@@ -2505,7 +2640,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
       if (!task) return { ok: false, message: '任务不存在' };
       const state = await ensureFeynman(task);
-      return { ok: true, threadId: state.thread.id, messages: state.messages };
+      return { ok: true, threadId: state.thread.id, messages: state.messages, maxTurns: FEYNMAN_MAX_TURNS };
     },
     feynmanMessage,
     feynmanFinish,

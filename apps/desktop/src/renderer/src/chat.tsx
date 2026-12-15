@@ -12,6 +12,7 @@ import { COURSE_NAME_MAX, CourseName } from './course-name';
 import { MoonBackground } from './moon-background';
 import { PondBackground } from './pond-background';
 import type { ChatImageResult, ChatMessage, ChatRef, ChatThreadRow, Snapshot, WorkbenchSettings } from './env';
+import { courseTimeReliable, displayAnswer, refTimeReliable } from './course/helpers';
 import { Markdown, MarkdownStream } from './markdown';
 import { themeSpec } from './theme';
 import './styles/chat.css';
@@ -244,14 +245,18 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
   const lowCoverage = Boolean(subtitle && subtitle.segments > 0 && (subtitle.coverageRatio ?? 1) < 0.6);
   const coverageRanges = (() => {
     if (!lowCoverage || !subtitle) return '';
+    const reliable = courseTimeReliable(snapshot?.p1?.course);
     const raw = snapshot?.p1?.capture?.coverage || [];
-    const parts = raw
-      .slice(0, 3)
-      .map(([start, end]) => `${clockLabel(start)}–${clockLabel(end)}`);
-    if (!parts.length) parts.push(`${clockLabel(subtitle.firstMs)}–${clockLabel(subtitle.lastMs)}`);
+    const parts = reliable
+      ? raw.slice(0, 3).map(([start, end]) => `${clockLabel(start)}–${clockLabel(end)}`)
+      : [];
+    if (!parts.length && reliable) {
+      parts.push(`${clockLabel(subtitle.firstMs)}–${clockLabel(subtitle.lastMs)}`);
+    }
     const pct = Math.round((subtitle.coverageRatio ?? 0) * 100);
-    const more = raw.length > 3 ? ` 等 ${raw.length} 段` : '';
-    return `字幕仅覆盖 ${parts.join('、')}${more}（${pct}%），区间外可能缺字幕依据`;
+    const more = reliable && raw.length > 3 ? ` 等 ${raw.length} 段` : '';
+    const where = parts.length ? `${parts.join('、')}${more}` : '';
+    return `字幕仅覆盖 ${where}（${pct}%），区间外可能缺字幕依据`;
   })();
 
   /** 三档会话栏：完全收起 / 64px 图标条 / 展开 */
@@ -308,8 +313,20 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
     setThreads(res?.threads || []);
   }
 
-  /** 打开某条来源对应的视频时间点；没有打开视频时只保留提示 */
-  function openSource(ref: ChatRef) {
+  /** 浏览器来源打开带时间的视频页。桌面端没有可靠时间轴，不带 t=，也不打开桌面协议地址。 */
+  function openSource(ref: ChatRef, message: ChatMessage) {
+    if (!refTimeReliable(ref, message)) {
+      const home = snapshot?.p1?.course?.url || '';
+      if (!home.startsWith('https://')) return;
+      try {
+        const url = new URL(home);
+        url.searchParams.delete('t');
+        void window.cc.openExternal(url.toString());
+      } catch {
+        /* 没有可打开的网页主页 */
+      }
+      return;
+    }
     const pageUrl = snapshot?.page?.url;
     if (!pageUrl) return;
     try {
@@ -1123,25 +1140,28 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
                     <div className="msg-user-text">{message.content}</div>
                   ) : (
                     <div className="msg-md">
-                      <Markdown source={message.content} />
+                      <Markdown source={displayAnswer(message.content, message.timeReliable)} />
                     </div>
                   )}
                   {message.role === 'assistant' && message.refs?.length ? (
                     <div className="msg-sources">
                       <span className="msg-sources-label">来源</span>
-                      {message.refs.slice(0, 4).map((ref, index) => (
+                      {message.refs.slice(0, 4).map((ref, index) => {
+                        const reliable = refTimeReliable(ref, message);
+                        return (
                         <button
                           key={`${ref.sourceId || 'S'}-${index}`}
                           type="button"
                           className={`source-chip ${ref.kind === 'transcript' ? 'is-transcript' : 'is-kp'}`}
-                          title={`${ref.title} · ${clockLabel(ref.startMs)}${snapshot?.page?.url ? '（点击定位视频）' : '（当前没有打开视频页面）'}`}
-                          onClick={() => openSource(ref)}
+                          title={reliable ? `${ref.title} · ${clockLabel(ref.startMs)}${snapshot?.page?.url ? '（点击定位视频）' : '（当前没有打开视频页面）'}` : '这段内容在视频里'}
+                          onClick={() => openSource(ref, message)}
                         >
                           <span className="source-kind">{ref.kind === 'transcript' ? '字幕' : 'KP'}</span>
                           <span className="source-title">{ref.title}</span>
-                          <span className="source-time">{clockLabel(ref.startMs)}</span>
+                          {reliable ? <span className="source-time">{clockLabel(ref.startMs)}</span> : null}
                         </button>
-                      ))}
+                        );
+                      })}
                       {message.refs.length > 4 ? (
                         <span className="source-more">+{message.refs.length - 4}</span>
                       ) : null}
@@ -1164,7 +1184,11 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
                         <button
                           type="button"
                           title="复制回答"
-                          onClick={() => void navigator.clipboard?.writeText(message.content)}
+                          onClick={() =>
+                            void navigator.clipboard?.writeText(
+                              displayAnswer(message.content, message.timeReliable)
+                            )
+                          }
                         >
                           <Icon name="copy" size={13} />
                           复制
@@ -1187,7 +1211,13 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
                 <div className="msg-avatar">AI</div>
                 <div className="msg-body">
                   <div className="msg-md">
-                    {liveStream.text ? <MarkdownStream source={liveStream.text} /> : <span className="typing">正在思考</span>}
+                    {liveStream.text ? (
+                      <MarkdownStream
+                        source={displayAnswer(liveStream.text, liveStream.timeReliable)}
+                      />
+                    ) : (
+                      <span className="typing">正在思考</span>
+                    )}
                     <span className="stream-cursor" />
                   </div>
                   {liveStream.error ? (

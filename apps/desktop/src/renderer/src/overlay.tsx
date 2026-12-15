@@ -5,6 +5,7 @@ import ReactDOM from 'react-dom/client';
 import type { KnowledgePoint, Snapshot } from './env';
 import { resolveSkin } from './pet-skins';
 import { COURSE_NAME_MAX, truncateCourseName } from './course-name';
+import { courseTimeReliable } from './course/helpers';
 import { formatTime, useSnapshot } from './use-snapshot';
 import { ACTIVE_LINES, END_LINES, IDLE_LINES, kpLines, pick } from './pet-chatter';
 import { createParticleSystem, type ParticleSystem } from './particles';
@@ -716,7 +717,7 @@ function Overlay() {
     void window.cc
       .kpList(courseId)
       .then((list) => {
-        if (alive) setKps(Array.isArray(list) ? list : []);
+        if (alive) setKps(Array.isArray(list?.kps) ? list.kps : []);
       })
       .catch(() => {
         if (alive) setKps([]);
@@ -1428,8 +1429,9 @@ function Overlay() {
     if (!cid) return false;
     try {
       const list = await window.cc.kpList(cid);
-      if (!Array.isArray(list)) return false;
-      const hit = list.find((kp) => kp.id === kpId);
+      const kps = list?.kps;
+      if (!Array.isArray(kps)) return false;
+      const hit = kps.find((kp) => kp.id === kpId);
       return Boolean(hit && hit.state === 'active');
     } catch {
       return false;
@@ -1523,7 +1525,9 @@ function Overlay() {
               recent.map((kp) => (
                 <div className={`pet-kp ${focusKp === kp.id ? 'is-focus' : ''}`} key={kp.id} data-kp-id={kp.id}>
                   <div className="pet-kp-head">
-                    <span className="pet-kp-time">{kpTime(kp.startMs)}</span>
+                    <span className="pet-kp-time">
+                      {courseTimeReliable(snapshot?.p1?.course) ? kpTime(kp.startMs) : '这段'}
+                    </span>
                     <span className="pet-kp-title">{kp.title}</span>
                   </div>
                   {(kp.points || []).slice(0, 2).map((point, index) => (

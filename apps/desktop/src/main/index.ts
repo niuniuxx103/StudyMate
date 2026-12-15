@@ -25,6 +25,7 @@ import {
   hideAiWindow,
   hideBubbleWindow,
   hideFloatWindow,
+  applyContentProtection,
   getPetSide,
   getWorkbench,
   hideConsentWindow,
@@ -1560,7 +1561,13 @@ function registerIpc() {
 
   ipcMain.handle('cc:ui.settings', async () => getWorkbenchSettings());
 
-  ipcMain.handle('cc:ui.settings.set', async (_event, patch: Record<string, unknown>) => setWorkbenchSettings(patch || {}));
+  ipcMain.handle('cc:ui.settings.set', async (_event, patch: Record<string, unknown>) => {
+    const before = getWorkbenchSettings().allowScreenCapture;
+    const next = setWorkbenchSettings(patch || {});
+    // 「允许录屏与截图」切换后立即生效，不用重启
+    if (next.allowScreenCapture !== before) applyContentProtection();
+    return next;
+  });
 
   ipcMain.handle('cc:open-external', async (_event, target: string) => {
     const url = String(target || '');

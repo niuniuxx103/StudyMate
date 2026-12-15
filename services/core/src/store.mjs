@@ -247,8 +247,9 @@ export function createStore({ db, log = () => {} }) {
     setThreadContextOff: db.prepare('UPDATE chat_thread SET context_off = ?, updated_at = ? WHERE id = ?'),
     insMessage: db.prepare(`
       INSERT INTO chat_message (thread_id, role, content, anchor_ms, refs_json, model,
-                                tokens_in, tokens_out, request_id, images_json, latency_ms, prompt_version, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                tokens_in, tokens_out, request_id, images_json, latency_ms, prompt_version,
+                                time_reliable, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `),
     messagesOf: db.prepare(`
       SELECT * FROM chat_message WHERE thread_id = ? ORDER BY id DESC LIMIT ?
@@ -1106,6 +1107,7 @@ export function createStore({ db, log = () => {} }) {
       tokensOut: row.tokens_out == null ? null : Number(row.tokens_out),
       latencyMs: row.latency_ms == null ? null : Number(row.latency_ms),
       promptVersion: row.prompt_version || null,
+      timeReliable: row.time_reliable == null ? true : Number(row.time_reliable) !== 0,
       images: row.images_json ? JSON.parse(row.images_json) : [],
       createdAt: Number(row.created_at) * 1000
     };
@@ -1167,7 +1169,8 @@ export function createStore({ db, log = () => {} }) {
     requestId = null,
     images = [],
     latencyMs = null,
-    promptVersion = null
+    promptVersion = null,
+    timeReliable = true
   }) {
     const ts = nowSec();
     const imageRefs = (images || []).map((img) => ({
@@ -1189,6 +1192,7 @@ export function createStore({ db, log = () => {} }) {
       imageRefs.length ? JSON.stringify(imageRefs) : null,
       latencyMs == null ? null : Math.round(latencyMs),
       promptVersion,
+      timeReliable ? 1 : 0,
       ts
     );
     q.touchThread.run(ts, threadId);

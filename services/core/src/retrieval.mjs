@@ -318,16 +318,23 @@ export function assembleContext(store, courseId, question, { anchorMs = null, bu
   const hits = search(store, courseId, question, { anchorMs, limit: 10, log });
   if (!hits.length) return null;
 
-  const header = `课程：${course.title || '未命名'}（时长 ${clockOf(course.durationSec ? Number(course.durationSec) * 1000 : course.totalDurationMs)}，共 ${kps.length} 个知识点）`;
+  const reliable = course.platform !== 'bilibili_desktop';
+  const header = reliable
+    ? `课程：${course.title || '未命名'}（时长 ${clockOf(course.durationSec ? Number(course.durationSec) * 1000 : course.totalDurationMs)}，共 ${kps.length} 个知识点）`
+    : `课程：${course.title || '未命名'}（共 ${kps.length} 个知识点）`;
   const blocks = [];
   const sources = [];
   let used = header.length;
   for (const hit of hits) {
     const sourceId = `S${sources.length + 1}`;
-    const label =
-      hit.source === 'kp'
+    const seg = `第${sources.length + 1}段`;
+    const label = reliable
+      ? hit.source === 'kp'
         ? `[${sourceId}] [kp:${hit.kpId}] [${clockOf(hit.startMs)}–${clockOf(hit.endMs)}] ${hit.kpTitle || ''}`
-        : `[${sourceId}] [字幕 ${clockOf(hit.startMs)}–${clockOf(hit.endMs)}]`;
+        : `[${sourceId}] [字幕 ${clockOf(hit.startMs)}–${clockOf(hit.endMs)}]`
+      : hit.source === 'kp'
+        ? `[${sourceId}] [kp:${hit.kpId}] ${seg} ${hit.kpTitle || ''}`
+        : `[${sourceId}] [字幕 ${seg}]`;
     const block = `${label}\n${truncateText(hit.text, MAX_BLOCK_CHARS)}`;
     if (used + block.length + 2 > budgetChars) break;
     blocks.push(block);
@@ -337,7 +344,8 @@ export function assembleContext(store, courseId, question, { anchorMs = null, bu
       kpId: hit.kpId == null ? null : Number(hit.kpId),
       title: hit.source === 'kp' ? hit.kpTitle || `知识点 #${hit.kpId}` : '课程原话',
       startMs: Number(hit.startMs || 0),
-      endMs: Number(hit.endMs || 0)
+      endMs: Number(hit.endMs || 0),
+      timeReliable: reliable
     });
     used += block.length + 2;
   }
@@ -350,7 +358,8 @@ export function assembleContext(store, courseId, question, { anchorMs = null, bu
     kpId: source.kpId,
     title: source.title,
     startMs: source.startMs,
-    endMs: source.endMs
+    endMs: source.endMs,
+    timeReliable: source.timeReliable
   }));
   return {
     context,

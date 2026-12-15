@@ -71,6 +71,9 @@ export interface P1Status {
     suppressUntil: number | null;
     sceneConfidence: number | null;
     source?: 'auto' | 'manual';
+    platform?: string | null;
+    /** false 表示这门课的时间点不能当成分秒展示或跳转 */
+    timeReliable?: boolean;
   } | null;
   session: {
     id: number;
@@ -172,6 +175,8 @@ export interface ChatRef {
   title: string;
   startMs: number;
   endMs?: number | null;
+  /** 桌面客户端为 false：界面不展示时间码、不按时间跳转 */
+  timeReliable?: boolean;
 }
 
 export interface ChatMessage {
@@ -188,6 +193,8 @@ export interface ChatMessage {
   images?: ChatImageRef[];
   refs?: ChatRef[] | null;
   promptVersion?: string | null;
+  /** 0/false：桌面端课程，展示时剥视频时间码。缺省视为可靠 */
+  timeReliable?: boolean;
 }
 
 export interface ChatThreadRow {
@@ -222,6 +229,7 @@ export interface BridgeState {
       done: boolean;
       error: string | null;
       errorCode: string | null;
+      timeReliable?: boolean;
     } | null;
   };
 }
@@ -526,7 +534,8 @@ export function connectCore(endpoint: { port: number; token: string }) {
             text: '',
             done: false,
             error: null,
-            errorCode: null
+            errorCode: null,
+            timeReliable: typeof p.timeReliable === 'boolean' ? p.timeReliable : undefined
           };
         }
         // 增量协议：中间事件只带 delta，直接追加；兼容旧版仍回传全量 text 的情况
@@ -539,6 +548,7 @@ export function connectCore(endpoint: { port: number; token: string }) {
         if (p.done && !state.chat.streaming.text) {
           state.chat.streaming.text = String(p.text || '');
         }
+        if (typeof p.timeReliable === 'boolean') state.chat.streaming.timeReliable = p.timeReliable;
         state.chat.streaming.done = Boolean(p.done);
         state.chat.streaming.error = p.error ? String(p.error) : null;
         state.chat.streaming.errorCode = p.errorCode ? String(p.errorCode) : null;

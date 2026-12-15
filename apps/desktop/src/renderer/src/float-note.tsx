@@ -5,6 +5,7 @@ import ReactDOM from 'react-dom/client';
 import type { KnowledgePoint } from './env';
 import { runSandDissolve } from './dissolve';
 import { createParticleSystem, type ParticleSystem } from './particles';
+import { courseTimeReliable } from './course/helpers';
 import { formatTime, useSnapshot } from './use-snapshot';
 
 type Filter = 'all' | 'key' | 'question' | 'review';
@@ -244,7 +245,8 @@ function FloatNote() {
   }
 
   function seek(note: KnowledgePoint) {
-    void window.cc.command('page.seek.sample', { timeMs: note.startMs });
+    if (!courseTimeReliable(snapshot?.p1?.course)) return;
+    void window.cc.command('page.seek.to', { timeMs: note.startMs });
   }
 
   return (
@@ -286,9 +288,13 @@ function FloatNote() {
           notes.map((note) => (
             <article className="float-note-card" key={note.id}>
               <div className="float-note-top">
-                <button className="float-time" type="button" title="跳转到这个时间" onClick={() => seek(note)}>
-                  {formatTime(Number(note.startMs || 0) / 1000)}
-                </button>
+                {courseTimeReliable(snapshot?.p1?.course) ? (
+                  <button className="float-time" type="button" title="跳转到这个时间" onClick={() => seek(note)}>
+                    {formatTime(Number(note.startMs || 0) / 1000)}
+                  </button>
+                ) : (
+                  <span className="float-time">这段</span>
+                )}
                 <span className={`float-kind is-${note.noteKind || 'key'}`}>
                   {KIND_LABEL[(note.noteKind as NoteKind) || 'key']}
                 </span>

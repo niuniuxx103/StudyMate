@@ -199,6 +199,9 @@ test('桌面客户端采集不走授权窗，结束后也不补弹', () => {
   const p1 = makeP1();
   const started = p1.desktopStart({ title: 'springboot(2026)从入门到精通' });
   assert.equal(started.ok, true);
+  assert.equal(started.course.platform, 'bilibili_desktop');
+  assert.equal(started.course.timeReliable, false);
+  assert.equal(p1.status().course.timeReliable, false);
   assert.equal(p1.status().ask, null, '桌面采集没有授权询问');
 
   p1.desktopStop('no-window');
@@ -214,4 +217,167 @@ test('桌面客户端采集不走授权窗，结束后也不补弹', () => {
     duration: 3600
   });
   assert.equal(p1.status().ask, null, '桌面结束后 tick 不应补 ask');
+});
+
+test('桌面端提问不把时间码交给模型，浏览器来源仍标记时间可用', async () => {
+  const { openDatabase } = await import('../src/db.mjs');
+  const { createStore } = await import('../src/store.mjs');
+  const { createP2 } = await import('../src/p2.mjs');
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const prompts = [];
+  const llm = {
+    keyInfo: () => ({ ready: true }),
+    chatStream: async ({ messages }) => {
+      prompts.push(messages.map((item) => item.content).join('\n'));
+      return {
+        content: '从两端一起找（见 12:34），也可以看 [03:20]。',
+        model: 'test',
+        usage: { promptTokens: 1, cachedTokens: 0, completionTokens: 1 },
+        costCny: 0,
+        priceVersion: 't',
+        estimated: false
+      };
+    }
+  };
+  const p2 = createP2({ store, llm });
+  const p1 = createP1({ store, dataDir: os.tmpdir() });
+
+  const started = p1.desktopStart({ title: '桌面算法课', aid: 123 });
+  assert.equal(started.ok, true);
+  const desktopId = started.courseId;
+  store.addTranscriptSegments(desktopId, null, [
+    { startMs: 200000, endMs: 206000, text: '双向广搜从两端一起找', source: 'official_sub' }
+  ]);
+  store.addKnowledgePoint({
+    courseId: desktopId,
+    seq: 1,
+    title: '双向广搜',
+    summary: '从两端一起找',
+    points: ['两端同时扩展'],
+    spans: [[200000, 240000]],
+    contentHash: 'desk-kp-1'
+  });
+
+  const desk = await p2.chatSend({ courseId: desktopId, message: '双向广搜怎么找' });
+  assert.equal(desk.ok, true);
+  assert.ok(desk.refs.length > 0);
+  assert.ok(desk.refs.every((ref) => ref.timeReliable === false && ref.startMs === 200000));
+  assert.equal(/\d{1,2}:\d{2}/.test(prompts.at(-1) || ''), false, prompts.at(-1));
+
+  let saved = null;
+  for (let i = 0; i < 20 && !saved; i += 1) {
+    saved = store.listChatMessages(desk.thread.id, 10).find((item) => item.role === 'assistant');
+    if (!saved) await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+  assert.ok(saved, '回答应落库');
+  const rawAnswer = '从两端一起找（见 12:34），也可以看 [03:20]。';
+  assert.equal(saved.content, rawAnswer);
+  assert.equal(saved.timeReliable, false);
+  const row = db.prepare('SELECT content, time_reliable FROM chat_message WHERE id = ?').get(saved.id);
+  assert.equal(row.content, rawAnswer);
+  assert.equal(row.time_reliable, 0);
+  const { stripVideoClocks } = await import('../src/p2.mjs');
+  assert.equal(stripVideoClocks(saved.content), '从两端一起找，也可以看。');
+  const kept = db.prepare('SELECT start_ms FROM knowledge_point WHERE course_id = ?').get(desktopId);
+  assert.equal(kept.start_ms, 200000);
+
+  const web = store.upsertCourse({
+    fingerprint: 'fp-web-time',
+    platform: 'bilibili',
+    title: '网页算法课',
+    url: 'https://www.bilibili.com/video/BV1web',
+    totalDurationMs: 600000
+  });
+  store.addTranscriptSegments(web.id, null, [
+    { startMs: 10000, endMs: 16000, text: '网页里可以直接跳到那一秒', source: 'official_sub' }
+  ]);
+  store.addKnowledgePoint({
+    courseId: web.id,
+    seq: 1,
+    title: '时间跳转',
+    summary: '点一下就到',
+    points: ['使用播放器时间'],
+    spans: [[10000, 16000]],
+    contentHash: 'web-kp-1'
+  });
+  const webSent = await p2.chatSend({ courseId: web.id, message: '怎么跳转' });
+  assert.equal(webSent.ok, true);
+  assert.ok(webSent.refs.every((ref) => ref.timeReliable === true));
+  let webSaved = null;
+  for (let i = 0; i < 20 && !webSaved; i += 1) {
+    webSaved = store.listChatMessages(webSent.thread.id, 10).find((item) => item.role === 'assistant');
+    if (!webSaved) await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+  assert.equal(webSaved?.content, rawAnswer);
+  assert.equal(webSaved?.timeReliable, true);
+});
+
+test('stripVideoClocks 保留 IP、钟点、比例和 URL', async () => {
+  const { stripVideoClocks, kpTextForStore } = await import('../src/p2.mjs');
+  const cases = [
+    ['127.0.0.1:17890', '127.0.0.1:17890'],
+    ['明天 10:30 开会', '明天 10:30 开会'],
+    ['画幅 16:9', '画幅 16:9'],
+    ['https://example.com/watch?t=12:34', 'https://example.com/watch?t=12:34'],
+    ['（12:34-13:05）', ''],
+    ['这段在 3:20 处讲了 IOC', '这段讲了 IOC'],
+    // 剥完不能留空格：中文里多一格很显眼
+    ['那一页他讲到这里 12:34 才收尾', '那一页他讲到这里才收尾'],
+    ['第 12 分钟 03:20 讲到公式', '第 12 分钟讲到公式'],
+    ['引用 [kp:743] [20:11–21:30] 两处', '引用 [kp:743] 两处'],
+    ['在 3:20 处讲了 IOC', '讲了 IOC']
+  ];
+  for (const [input, expected] of cases) {
+    assert.equal(stripVideoClocks(input), expected, input);
+  }
+  assert.equal(cases.slice(0, 4).every(([input, expected]) => stripVideoClocks(input) === expected), true);
+  assert.equal(kpTextForStore('（12:34）', '第1段'), '第1段');
+  assert.equal(kpTextForStore('这段在 3:20 处讲了 IOC', '第1段'), '这段讲了 IOC');
+  assert.throws(() => kpTextForStore('（12:34）', '  '), /剥离后为空/);
+});
+
+test('历史桌面端对话按课程回填 time_reliable，正文保持原文', async () => {
+  const { openDatabase, migrate } = await import('../src/db.mjs');
+  const { createStore } = await import('../src/store.mjs');
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const desk = store.upsertCourse({
+    fingerprint: 'fp-old-desk',
+    platform: 'bilibili_desktop',
+    title: '旧桌面课',
+    url: 'bilibili-desktop://window/old'
+  });
+  const web = store.upsertCourse({
+    fingerprint: 'fp-old-web',
+    platform: 'bilibili',
+    title: '旧网页课',
+    url: 'https://www.bilibili.com/video/BV1old'
+  });
+  const deskThread = store.createThread(desk.id, '旧桌面对话');
+  const webThread = store.createThread(web.id, '旧网页对话');
+  const loose = store.createThread(null, '通用对话');
+  const insert = db.prepare(`
+    INSERT INTO chat_message (thread_id, role, content, time_reliable, created_at)
+    VALUES (?, 'assistant', ?, 1, 1)
+  `);
+  const deskText = '这段在 3:20 处讲了 IOC';
+  const webText = '见 12:34 可以跳转';
+  insert.run(deskThread.id, deskText);
+  insert.run(webThread.id, webText);
+  insert.run(loose.id, '明天 10:30 开会');
+  db.exec('ALTER TABLE chat_message DROP COLUMN time_reliable');
+  db.exec('PRAGMA user_version = 13');
+  migrate(db);
+  const rows = db.prepare(`
+    SELECT thread_id, content, time_reliable FROM chat_message ORDER BY id
+  `).all();
+  assert.deepEqual(
+    rows.map((row) => [row.thread_id, row.content, row.time_reliable]),
+    [
+      [deskThread.id, deskText, 0],
+      [webThread.id, webText, 1],
+      [loose.id, '明天 10:30 开会', 1]
+    ]
+  );
 });

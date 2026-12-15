@@ -26,6 +26,11 @@ export interface WorkbenchSettings {
   splashEnabled: boolean;
   /** 开场时在角色周围加一层极淡的径向压暗，提升浅色壁纸下的可读性；默认关闭 */
   splashBacking: boolean;
+  /**
+   * 允许录屏与截图：打开后不再给窗口设 WDA_EXCLUDEFROMCAPTURE，
+   * 录屏/截图能拍到自己，用于演示、教学录制与自动化验收。默认关闭（保持隐私）。
+   */
+  allowScreenCapture: boolean;
 }
 
 const DEFAULTS: WorkbenchSettings = {
@@ -37,7 +42,8 @@ const DEFAULTS: WorkbenchSettings = {
   // 新装默认基本主题；老配置里显式写入的 lotus / moon 仍按原值保留
   backgroundTheme: 'basic',
   splashEnabled: true,
-  splashBacking: false
+  splashBacking: false,
+  allowScreenCapture: false
 };
 
 let cache: WorkbenchSettings | null = null;
@@ -75,7 +81,9 @@ function normalize(raw: unknown): WorkbenchSettings {
         ? data.backgroundTheme
         : DEFAULTS.backgroundTheme,
     splashEnabled: data.splashEnabled == null ? DEFAULTS.splashEnabled : Boolean(data.splashEnabled),
-    splashBacking: data.splashBacking == null ? DEFAULTS.splashBacking : Boolean(data.splashBacking)
+    splashBacking: data.splashBacking == null ? DEFAULTS.splashBacking : Boolean(data.splashBacking),
+    allowScreenCapture:
+      data.allowScreenCapture == null ? DEFAULTS.allowScreenCapture : Boolean(data.allowScreenCapture)
   };
 }
 
@@ -99,4 +107,13 @@ export function setWorkbenchSettings(patch: Partial<WorkbenchSettings>): Workben
     log('workbench', '界面设置写入失败', { message: String(err).slice(0, 160) });
   }
   return next;
+}
+
+/**
+ * 当前是否要给窗口加"禁止截屏"保护（WDA_EXCLUDEFROMCAPTURE）。
+ * 优先级：环境变量 CC_DISABLE_CONTENT_PROTECTION=1（临时、只影响本次进程）> 设置里的开关。
+ */
+export function contentProtectionEnabled(): boolean {
+  if (process.env.CC_DISABLE_CONTENT_PROTECTION === '1') return false;
+  return !getWorkbenchSettings().allowScreenCapture;
 }

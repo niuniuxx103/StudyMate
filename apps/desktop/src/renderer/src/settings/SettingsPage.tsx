@@ -29,6 +29,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
   const [backgroundTheme, setBackgroundTheme] = useState<WorkbenchSettings['backgroundTheme']>('basic');
   const [splashEnabled, setSplashEnabled] = useState(true);
   const [splashBacking, setSplashBacking] = useState(false);
+  const [allowScreenCapture, setAllowScreenCapture] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
         if (value?.backgroundTheme) setBackgroundTheme(value.backgroundTheme);
         if (typeof value?.splashEnabled === 'boolean') setSplashEnabled(value.splashEnabled);
         if (typeof value?.splashBacking === 'boolean') setSplashBacking(value.splashBacking);
+        if (typeof value?.allowScreenCapture === 'boolean') setAllowScreenCapture(value.allowScreenCapture);
       })
       .catch(() => {
         /* 使用默认值 */
@@ -68,8 +70,16 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     }
   }
 
-  async function pickPondMode(mode: WorkbenchSettings['pondMode']) {
-    setPondMode(mode);
+  async function pickAllowScreenCapture(enabled: boolean) {
+    setAllowScreenCapture(enabled);
+    try {
+      await window.cc.uiSettingsSet({ allowScreenCapture: enabled });
+    } catch {
+      /* 写入失败时保持本次选择，下次启动回退到已保存值 */
+    }
+  }
+
+  async function pickPondMode(mode: WorkbenchSettings['pondMode']) {    setPondMode(mode);
     // 基本主题的激光层也要即时跟随“完整 / 精简 / 关闭”
     window.dispatchEvent(new CustomEvent('cc:background-effects', { detail: mode }));
     try {
@@ -133,6 +143,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     backgroundTheme,
     splashEnabled,
     splashBacking,
+    allowScreenCapture,
     reviewMsg,
     pickSpeechMode: (mode) => void pickSpeechMode(mode),
     changeBubbleTarget: (delta) => void changeBubbleTarget(delta),
@@ -141,6 +152,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     pickBackgroundTheme: (theme) => void pickBackgroundTheme(theme),
     pickSplashEnabled: (enabled) => void pickSplashEnabled(enabled),
     pickSplashBacking: (enabled) => void pickSplashBacking(enabled),
+    pickAllowScreenCapture: (enabled) => void pickAllowScreenCapture(enabled),
     clearReview: () => void clearReview()
   };
 

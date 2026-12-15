@@ -14,6 +14,8 @@ export interface WorkbenchSettings {
   backgroundTheme: 'basic' | 'lotus' | 'moon';
   splashEnabled: boolean;
   splashBacking: boolean;
+  /** 允许录屏与截图：关闭时窗口使用系统级采集排除，录屏里会变成背后的桌面 */
+  allowScreenCapture: boolean;
 }
 
 export interface ChatImageResult {
@@ -194,6 +196,7 @@ export interface Snapshot {
       done: boolean;
       error: string | null;
       errorCode: string | null;
+      timeReliable?: boolean;
     } | null;
   };
   courseSwitch: { id: number; title: string; at: number } | null;
@@ -451,7 +454,7 @@ export interface CcApi {
   llmTest(apiKey?: string): Promise<{ ok: boolean; status?: number; message: string; detail?: string }>;
   p2Status(): Promise<P2State | null>;
   kpRebuild(courseId?: number): Promise<unknown>;
-  kpList(courseId: number): Promise<KnowledgePoint[]>;
+  kpList(courseId: number): Promise<{ kps: KnowledgePoint[]; coursePlatform: string | null }>;
   transcriptQuery(params: Record<string, unknown>): Promise<unknown>;
   usageSummary(params: { fromMs?: number; toMs?: number; courseId?: number }): Promise<UsageSummary | null>;
   chatSend(payload: {

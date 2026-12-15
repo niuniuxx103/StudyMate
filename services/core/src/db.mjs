@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -681,6 +681,21 @@ ALTER TABLE review_clue ADD COLUMN round_index INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX idx_review_clue_task_round ON review_clue(task_id, round_index, seq);
 `;
 
+/**
+ * 桌面端时间不可靠：回答正文仍存原文，用 time_reliable 标记展示时是否剥视频时间码。
+ * 默认 1（浏览器与通用对话）；已有桌面端课程会话按 thread → course 回填为 0。
+ */
+const CHAT_TIME_V14 = `
+ALTER TABLE chat_message ADD COLUMN time_reliable INTEGER NOT NULL DEFAULT 1;
+
+UPDATE chat_message SET time_reliable = 0
+WHERE thread_id IN (
+  SELECT t.id FROM chat_thread t
+  JOIN course c ON c.id = t.course_id
+  WHERE c.platform = 'bilibili_desktop'
+);
+`;
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -694,7 +709,8 @@ const MIGRATIONS = [
   { version: 10, name: 'course-trash', sql: COURSE_TRASH_V10 },
   { version: 11, name: 'review-system', sql: REVIEW_V11 },
   { version: 12, name: 'review-clue-pause', sql: REVIEW_CLUE_V12 },
-  { version: 13, name: 'review-clue-rounds', sql: REVIEW_CLUE_V13 }
+  { version: 13, name: 'review-clue-rounds', sql: REVIEW_CLUE_V13 },
+  { version: 14, name: 'chat-time-reliable', sql: CHAT_TIME_V14 }
 ];
 
 export function migrate(db, log = () => {}) {

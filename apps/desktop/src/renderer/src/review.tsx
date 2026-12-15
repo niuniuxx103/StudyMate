@@ -124,7 +124,9 @@ type FeynmanRefs = {
   quoted?: string;
   targets?: string[];
   hits?: string[];
-  from?: 'opening' | 'followup';
+  wrap?: boolean;
+  focusKpId?: number | null;
+  from?: 'opening' | 'followup' | 'wrap';
 };
 
 type ChatMessage = {
@@ -159,6 +161,7 @@ type TaskData = {
   mindmapPath?: string;
   threadId?: number;
   messages?: ChatMessage[];
+  maxTurns?: number;
   kps?: FeynmanKp[];
   notesPath?: string | null;
   summary?: { text: string; weak: string[]; rounds: { roundNo: number; status: string; score: number | null }[] };
@@ -1188,6 +1191,16 @@ function FeynmanStage({
 
   const userMessages = useMemo(() => messages.filter((message) => message.role === 'user'), [messages]);
   const assistantMessages = useMemo(() => messages.filter((message) => message.role === 'assistant'), [messages]);
+  // 本轮最多问几次：后端给值，老数据回落到 3。
+  const maxTurns = Number(data.maxTurns || 3);
+  const wrapped = useMemo(() => assistantMessages.some((message) => message.refs?.wrap), [assistantMessages]);
+  const turnsLeft = Math.max(0, maxTurns - userMessages.length);
+  const recordOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!wrapped || recordOpenedRef.current || userMessages.length === 0) return;
+    recordOpenedRef.current = true;
+    setRecordOpen(true);
+  }, [wrapped, userMessages.length]);
   const hints = useMemo(() => {
     const questions = assistantMessages
       .map((message) => message.refs?.gap || '')
@@ -1494,24 +1507,26 @@ function FeynmanStage({
             const gapType = refs?.gapType || 'logic';
             const gapLabel = GAP_LABELS[gapType] || '缺口';
             const isOpening = refs?.from === 'opening';
+            const isWrap = Boolean(refs?.wrap);
             return (
               <Fragment key={message.id}>
                 {timeMarks.has(message.id) ? <div className="feyn-time">{chatTime(message.createdAt)}</div> : null}
-                <article className={`feyn-msg is-momo is-question ${isOpening ? 'is-opening' : ''}`}>
+                <article className={`feyn-msg is-momo is-question ${isOpening ? 'is-opening' : ''} ${isWrap ? 'is-wrap' : ''}`}>
                   {showAvatar ? (
                     <img className="feyn-avatar" src={momoAvatar} alt="墨墨" />
                   ) : (
                     <span className="feyn-avatar-gap" aria-hidden />
                   )}
-                  <div className="feyn-bubble is-momo" title={!isOpening ? gapLabel : undefined}>
+                  <div className="feyn-bubble is-momo" title={isWrap ? '本轮收尾' : isOpening ? undefined : gapLabel}>
+                    {isWrap ? <span className="feyn-wrap-tag">本轮收尾</span> : null}
                     <p className="feyn-card-body">
                       {shown}
                       {stream?.id === message.id && stream.shown < stream.full.length ? (
                         <span className="feyn-caret" aria-hidden />
                       ) : null}
                     </p>
-                    {refs?.gap ? <p className="feyn-gap-text">{refs.gap}</p> : null}
-                    {!isOpening ? (
+                    {refs?.gap && !isWrap ? <p className="feyn-gap-text">{refs.gap}</p> : null}
+                    {!isOpening && !isWrap ? (
                       <div className="feyn-question-actions">
                         <button
                           type="button"
@@ -1649,7 +1664,11 @@ function FeynmanStage({
               ref={textareaRef}
               value={draft}
               rows={3}
-              placeholder="用你自己的话讲这一步；讲不清的地方，我会追问。"
+              placeholder={
+                wrapped
+                  ? '想补充就接着写；不补充直接点「讲完了」，我把这轮接进导图。'
+                  : '用你自己的话讲这一步；讲不清的地方，我会追问。'
+              }
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -1689,6 +1708,11 @@ function FeynmanStage({
             </div>
           ) : null}
           <div className="feyn-composer-foot">
+            {userMessages.length > 0 ? (
+              <span className={`feyn-budget ${wrapped ? 'is-done' : turnsLeft <= 1 ? 'is-tight' : ''}`}>
+                {wrapped ? '问完了 · 收个尾' : `还剩 ${turnsLeft} 次追问`}
+              </span>
+            ) : null}
             {userMessages.length > 0 ? (
               <button
                 type="button"

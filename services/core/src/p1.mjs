@@ -99,12 +99,23 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     };
   }
 
+  /** 桌面客户端没有播放器时间轴；浏览器来源才允许把时间码展示给用户和模型 */
+  function presentCourse(course) {
+    if (!course) return course;
+    const platform = course.platform || 'bilibili';
+    return {
+      ...course,
+      platform,
+      timeReliable: platform !== 'bilibili_desktop'
+    };
+  }
+
   function status() {
     return {
       scene: state.scene,
       ask: state.ask,
       consent: state.consent,
-      course: state.course,
+      course: presentCourse(state.course),
       session: state.session,
       capture: captureSnapshot(),
       subtitle: { ...state.subtitle, stats: subtitlesSummary() },
@@ -423,7 +434,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     return {
       ok: true,
       consent: state.consent,
-      course: state.course,
+      course: presentCourse(state.course),
       session: state.session,
       note: extra.note || null
     };
@@ -534,7 +545,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     });
     emitScene(true);
     emitCapture();
-    return { ok: true, course, session: state.session, consent: state.consent, source: 'manual' };
+    return { ok: true, course: presentCourse(course), session: state.session, consent: state.consent, source: 'manual' };
   }
 
   /** 手动结束：结束会话但不让场景判定在同一页面立刻重新弹授权 */
@@ -551,7 +562,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     return {
       ok: true,
       stopped: Boolean(result.sessionId),
-      course: state.course,
+      course: presentCourse(state.course),
       session: null,
       consent: state.consent
     };
@@ -685,7 +696,13 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
       ok: true,
       courseId: course.id,
       sessionId: state.session?.id || null,
-      course: { id: course.id, title: course.title, platform: course.platform, url: course.url },
+      course: {
+        id: course.id,
+        title: course.title,
+        platform: course.platform || 'bilibili_desktop',
+        url: course.url,
+        timeReliable: false
+      },
       reused: Boolean(existing),
       subtitle: {
         segments: transcript.length,

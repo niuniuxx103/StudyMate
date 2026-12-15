@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import type { ChatMessage } from './env';
 import { runSandDissolve } from './dissolve';
+import { displayAnswer } from './course/helpers';
 import { Markdown } from './markdown';
 import { createParticleSystem, type ParticleSystem } from './particles';
 import { useSnapshot } from './use-snapshot';
@@ -249,7 +250,11 @@ function FloatAi() {
               </span>
             ) : null}
             <div className="float-bubble">
-              {message.role === 'assistant' ? <Markdown source={message.content} /> : message.content}
+              {message.role === 'assistant' ? (
+                <Markdown source={displayAnswer(message.content, message.timeReliable)} />
+              ) : (
+                message.content
+              )}
             </div>
             {message.role === 'user' ? (
               <span className="float-avatar is-user" title="我">
@@ -264,7 +269,7 @@ function FloatAi() {
               <img src={avatarQ} alt={BRAND} draggable={false} />
             </span>
             <div className="float-bubble">
-              <Markdown source={live.text || '…'} />
+              <Markdown source={displayAnswer(live.text || '…', live.timeReliable)} />
             </div>
           </div>
         ) : null}

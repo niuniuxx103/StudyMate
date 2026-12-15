@@ -1,0 +1,380 @@
+{
+  "web": {
+    "scenario": "web",
+    "logs": [],
+    "threadClick": true,
+    "chat": {
+      "body": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n新建对话\n全部\n悬浮窗\n今天\n已结束\n网页课 · 时间戳链接验证\n本地服务已连接\n这一节讲了什么？\n19:47\nAI\n\n结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。\n\n来源\nKP\n双向广搜的搜索顺序\n26:07\n字幕\n课程原话\n32:14\n19:47\n已引用 2 条知识点 · 用时 1 秒\n复制\n重新生成\n已关联：\n算法讲解063【必备】双向广搜\n字幕仅覆盖 00:00–50:00（55%），区间外可能缺字幕依据\n上传图片\nEnter 发送 · Shift+Enter 换行\n发送\n图片仅用于本地识别，不会直接发给模型。",
+      "chips": [
+        {
+          "text": "KP\n双向广搜的搜索顺序\n26:07",
+          "title": "双向广搜的搜索顺序 · 26:07（点击定位视频）",
+          "cls": "source-chip is-kp"
+        },
+        {
+          "text": "字幕\n课程原话\n32:14",
+          "title": "课程原话 · 32:14（点击定位视频）",
+          "cls": "source-chip is-transcript"
+        }
+      ],
+      "msgText": [
+        "结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+      ],
+      "sourceLabel": "来源",
+      "bubbleStyle": {
+        "bg": "rgb(34, 37, 43)",
+        "color": "rgb(226, 223, 216)",
+        "mdColor": "rgb(38, 35, 25)",
+        "opacity": "1"
+      }
+    },
+    "chipClick": true,
+    "openedAfterChip": [
+      "https://www.bilibili.com/video/BV11w411y79P?t=1567s"
+    ],
+    "copyClick": true,
+    "copied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+    ],
+    "achievements": {
+      "text": "最近知识点\n3 条\n\n按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。\n\n16666:39\n越界时间知识点\n用于边界测试\n16666:39 - 16666:40\n边界\n#2\n复制\n跳视频\n26:07\n双向广搜的搜索顺序\n先扩展节点少的一侧\n26:07 - 29:07\n搜索\n#1\n复制\n跳视频\n00:00\n非法时间知识点\n用于非法值测试\n00:00 - 00:00\n边界\n#3\n复制\n跳视频",
+      "times": [
+        "16666:39",
+        "26:07",
+        "00:00"
+      ],
+      "metas": [
+        "16666:39 - 16666:40边界#2",
+        "26:07 - 29:07搜索#1",
+        "00:00 - 00:00边界#3"
+      ],
+      "jumpButtons": [
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        },
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        },
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        }
+      ]
+    },
+    "jumpClick": true,
+    "openedAfterJump": [
+      "https://www.bilibili.com/video/BV11w411y79P?t=1567s",
+      "https://www.bilibili.com/video/BV11w411y79P?t=999999"
+    ],
+    "kpCopyClick": true,
+    "kpCopied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。",
+      "16666:39 · 越界时间知识点\n用于边界测试"
+    ]
+  },
+  "desktop": {
+    "scenario": "desktop",
+    "logs": [],
+    "threadClick": true,
+    "chat": {
+      "body": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n新建对话\n全部\n悬浮窗\n今天\n已结束\n桌面客户端课 · 时间戳降级验证\n本地服务已连接\n这一节讲了什么？\n19:48\nAI\n\n结论：这一段讲了双向广搜的展开顺序（桌面客户端没有可靠时间轴，回答里不应出现分秒）。\n\n来源\nKP\n双向广搜的搜索顺序\n字幕\n课程原话\n19:48\n已引用 2 条知识点 · 用时 1 秒\n复制\n重新生成\n已关联：\n算法讲解069【必备】从递归入手三维动态规划\n字幕仅覆盖 （55%），区间外可能缺字幕依据\n上传图片\nEnter 发送 · Shift+Enter 换行\n发送\n图片仅用于本地识别，不会直接发给模型。",
+      "chips": [
+        {
+          "text": "KP\n双向广搜的搜索顺序",
+          "title": "这段内容在视频里",
+          "cls": "source-chip is-kp"
+        },
+        {
+          "text": "字幕\n课程原话",
+          "title": "这段内容在视频里",
+          "cls": "source-chip is-transcript"
+        }
+      ],
+      "msgText": [
+        "结论：这一段讲了双向广搜的展开顺序（桌面客户端没有可靠时间轴，回答里不应出现分秒）。"
+      ],
+      "sourceLabel": "来源",
+      "bubbleStyle": {
+        "bg": "rgb(34, 37, 43)",
+        "color": "rgb(226, 223, 216)",
+        "mdColor": "rgb(38, 35, 25)",
+        "opacity": "1"
+      }
+    },
+    "chipClick": true,
+    "openedAfterChip": [],
+    "copyClick": true,
+    "copied": [
+      "**结论**：这一段讲了双向广搜的展开顺序（桌面客户端没有可靠时间轴，回答里不应出现分秒）。"
+    ],
+    "achievements": {
+      "text": "最近知识点\n3 条\n\n展示最近生成的知识点。桌面端播放位置不够准，这里不显示时间，也不按时间跳转。\n\n这段\n越界时间知识点\n用于边界测试\n边界\n#2\n复制\n这段\n双向广搜的搜索顺序\n先扩展节点少的一侧\n搜索\n#1\n复制\n这段\n非法时间知识点\n用于非法值测试\n边界\n#3\n复制",
+      "times": [
+        "这段",
+        "这段",
+        "这段"
+      ],
+      "metas": [
+        "边界#2",
+        "搜索#1",
+        "边界#3"
+      ],
+      "jumpButtons": []
+    },
+    "jumpClick": false,
+    "openedAfterJump": [],
+    "kpCopyClick": true,
+    "kpCopied": [
+      "**结论**：这一段讲了双向广搜的展开顺序（桌面客户端没有可靠时间轴，回答里不应出现分秒）。",
+      "越界时间知识点\n用于边界测试"
+    ]
+  },
+  "nopage": {
+    "scenario": "nopage",
+    "logs": [],
+    "threadClick": true,
+    "chat": {
+      "body": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n新建对话\n全部\n悬浮窗\n今天\n已结束\n网页课 · 时间戳链接验证\n本地服务已连接\n这一节讲了什么？\n19:48\nAI\n\n结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。\n\n来源\nKP\n双向广搜的搜索顺序\n26:07\n字幕\n课程原话\n32:14\n19:48\n已引用 2 条知识点 · 用时 1 秒\n复制\n重新生成\n已关联：\n算法讲解063【必备】双向广搜\n字幕仅覆盖 00:00–50:00（55%），区间外可能缺字幕依据\n上传图片\nEnter 发送 · Shift+Enter 换行\n发送\n图片仅用于本地识别，不会直接发给模型。",
+      "chips": [
+        {
+          "text": "KP\n双向广搜的搜索顺序\n26:07",
+          "title": "双向广搜的搜索顺序 · 26:07（当前没有打开视频页面）",
+          "cls": "source-chip is-kp"
+        },
+        {
+          "text": "字幕\n课程原话\n32:14",
+          "title": "课程原话 · 32:14（当前没有打开视频页面）",
+          "cls": "source-chip is-transcript"
+        }
+      ],
+      "msgText": [
+        "结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+      ],
+      "sourceLabel": "来源",
+      "bubbleStyle": {
+        "bg": "rgb(34, 37, 43)",
+        "color": "rgb(226, 223, 216)",
+        "mdColor": "rgb(38, 35, 25)",
+        "opacity": "1"
+      }
+    },
+    "chipClick": true,
+    "openedAfterChip": [],
+    "copyClick": true,
+    "copied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+    ],
+    "achievements": {
+      "text": "最近知识点\n3 条\n\n按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。\n\n16666:39\n越界时间知识点\n用于边界测试\n16666:39 - 16666:40\n边界\n#2\n复制\n跳视频\n26:07\n双向广搜的搜索顺序\n先扩展节点少的一侧\n26:07 - 29:07\n搜索\n#1\n复制\n跳视频\n00:00\n非法时间知识点\n用于非法值测试\n00:00 - 00:00\n边界\n#3\n复制\n跳视频",
+      "times": [
+        "16666:39",
+        "26:07",
+        "00:00"
+      ],
+      "metas": [
+        "16666:39 - 16666:40边界#2",
+        "26:07 - 29:07搜索#1",
+        "00:00 - 00:00边界#3"
+      ],
+      "jumpButtons": [
+        {
+          "disabled": true,
+          "title": "当前没有打开视频页面"
+        },
+        {
+          "disabled": true,
+          "title": "当前没有打开视频页面"
+        },
+        {
+          "disabled": true,
+          "title": "当前没有打开视频页面"
+        }
+      ]
+    },
+    "jumpClick": false,
+    "openedAfterJump": [],
+    "kpCopyClick": true,
+    "kpCopied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。",
+      "16666:39 · 越界时间知识点\n用于边界测试"
+    ]
+  },
+  "nocourse": {
+    "scenario": "nocourse",
+    "logs": [],
+    "threadClick": true,
+    "chat": {
+      "body": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n新建对话\n全部\n悬浮窗\n今天\n已结束\n无课程会话\n本地服务已连接\n这一节讲了什么？\n19:48\nAI\n\n结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。\n\n来源\nKP\n双向广搜的搜索顺序\n26:07\n字幕\n课程原话\n32:14\n19:48\n已引用 2 条知识点 · 用时 1 秒\n复制\n重新生成\n未关联课程 · 通用问答\n字幕仅覆盖 00:00–50:00（55%），区间外可能缺字幕依据\n上传图片\nEnter 发送 · Shift+Enter 换行\n发送\n图片仅用于本地识别，不会直接发给模型。",
+      "chips": [
+        {
+          "text": "KP\n双向广搜的搜索顺序\n26:07",
+          "title": "双向广搜的搜索顺序 · 26:07（点击定位视频）",
+          "cls": "source-chip is-kp"
+        },
+        {
+          "text": "字幕\n课程原话\n32:14",
+          "title": "课程原话 · 32:14（点击定位视频）",
+          "cls": "source-chip is-transcript"
+        }
+      ],
+      "msgText": [
+        "结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+      ],
+      "sourceLabel": "来源",
+      "bubbleStyle": {
+        "bg": "rgb(34, 37, 43)",
+        "color": "rgb(226, 223, 216)",
+        "mdColor": "rgb(38, 35, 25)",
+        "opacity": "1"
+      }
+    },
+    "chipClick": true,
+    "openedAfterChip": [
+      "https://www.bilibili.com/video/BV11w411y79P?t=1567s"
+    ],
+    "copyClick": true,
+    "copied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+    ],
+    "achievements": null,
+    "jumpClick": false,
+    "openedAfterJump": [
+      "https://www.bilibili.com/video/BV11w411y79P?t=1567s"
+    ],
+    "kpCopyClick": false,
+    "kpCopied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+    ]
+  },
+  "badtime": {
+    "scenario": "badtime",
+    "logs": [],
+    "threadClick": true,
+    "chat": {
+      "body": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n新建对话\n全部\n悬浮窗\n今天\n已结束\n网页课 · 时间戳链接验证\n本地服务已连接\n这一节讲了什么？\n19:48\nAI\n\n结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。\n\n来源\nKP\n正常时间\n26:07\nKP\n越界时间\n16666:39\nKP\n负时间\n00:00\nKP\nNaN 时间\n00:00\n19:48\n已引用 4 条知识点 · 用时 1 秒\n复制\n重新生成\n已关联：\n算法讲解063【必备】双向广搜\n字幕仅覆盖 00:00–50:00（55%），区间外可能缺字幕依据\n上传图片\nEnter 发送 · Shift+Enter 换行\n发送\n图片仅用于本地识别，不会直接发给模型。",
+      "chips": [
+        {
+          "text": "KP\n正常时间\n26:07",
+          "title": "正常时间 · 26:07（点击定位视频）",
+          "cls": "source-chip is-kp"
+        },
+        {
+          "text": "KP\n越界时间\n16666:39",
+          "title": "越界时间 · 16666:39（点击定位视频）",
+          "cls": "source-chip is-kp"
+        },
+        {
+          "text": "KP\n负时间\n00:00",
+          "title": "负时间 · 00:00（点击定位视频）",
+          "cls": "source-chip is-kp"
+        },
+        {
+          "text": "KP\nNaN 时间\n00:00",
+          "title": "NaN 时间 · 00:00（点击定位视频）",
+          "cls": "source-chip is-kp"
+        }
+      ],
+      "msgText": [
+        "结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+      ],
+      "sourceLabel": "来源",
+      "bubbleStyle": {
+        "bg": "rgb(34, 37, 43)",
+        "color": "rgb(226, 223, 216)",
+        "mdColor": "rgb(38, 35, 25)",
+        "opacity": "1"
+      }
+    },
+    "chipClick": true,
+    "openedAfterChip": [
+      "https://www.bilibili.com/video/BV11w411y79P?t=1567s"
+    ],
+    "copyClick": true,
+    "copied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。"
+    ],
+    "achievements": {
+      "text": "最近知识点\n3 条\n\n按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。\n\n16666:39\n越界时间知识点\n用于边界测试\n16666:39 - 16666:40\n边界\n#2\n复制\n跳视频\n26:07\n双向广搜的搜索顺序\n先扩展节点少的一侧\n26:07 - 29:07\n搜索\n#1\n复制\n跳视频\n00:00\n非法时间知识点\n用于非法值测试\n00:00 - 00:00\n边界\n#3\n复制\n跳视频",
+      "times": [
+        "16666:39",
+        "26:07",
+        "00:00"
+      ],
+      "metas": [
+        "16666:39 - 16666:40边界#2",
+        "26:07 - 29:07搜索#1",
+        "00:00 - 00:00边界#3"
+      ],
+      "jumpButtons": [
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        },
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        },
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        }
+      ]
+    },
+    "jumpClick": true,
+    "openedAfterJump": [
+      "https://www.bilibili.com/video/BV11w411y79P?t=1567s",
+      "https://www.bilibili.com/video/BV11w411y79P?t=999999"
+    ],
+    "kpCopyClick": true,
+    "kpCopied": [
+      "**结论**：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。",
+      "16666:39 · 越界时间知识点\n用于边界测试"
+    ]
+  },
+  "mobile": {
+    "scenario": "mobile-web",
+    "logs": [],
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "scrollW": 390,
+      "bodyScrollW": 390
+    },
+    "chat": {
+      "chips": [
+        {
+          "text": "KP\n双向广搜的搜索顺序\n26:07",
+          "title": "双向广搜的搜索顺序 · 26:07（点击定位视频）"
+        },
+        {
+          "text": "字幕\n课程原话\n32:14",
+          "title": "课程原话 · 32:14（点击定位视频）"
+        }
+      ],
+      "body": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n新建对话\n全部\n悬浮窗\n今天\n已结束\n网页课 · 时间戳链接验证\n本地服务已连接\n这一节讲了什么？\n19:48\nAI\n\n结论：这一段在 26:07 讲了双向广搜的展开顺序。\n\n依据：26:07–29:07 的字幕。\n\n来源\nKP\n双向广搜的搜索顺序\n26:07\n字幕\n课程原话\n32:14\n19:48\n已引用 2 条知识点 · 用时 1 秒\n复制\n重新生成\n已关联：\n算法讲解063【必备】双向广搜\n字幕仅覆盖 00:00–50:00（55%），区间外可能缺字幕依据\n上传图片\nEnter 发送 · Shift+Enter 换行\n发送\n图片仅用于本地识别，不会直接发给模型。"
+    },
+    "opened": [
+      "https://www.bilibili.com/video/BV11w411y79P?t=1567s"
+    ],
+    "achievements": {
+      "scrollW": 390,
+      "text": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n资料\n\n当前课程：算法讲解063【必备】双向广搜 · 生成与最近知识点都在这里\n\n全部课程\n当前课程\n回收站\n去对话\n最近视频\n0 个\n刷新\n\n只显示最近 5 个采集过的视频；换到下一个视频后仍可在这里补生成 PPT 与结构化笔记，数据不会随切换丢失。\n\n还没有采集过视频。\n\n学习产出\n未生成\n\n生成结果为 Word 文档，保存在本机课程库。已生成且知识点未变化时直接打开，不重复调用模型。\n\n课件 PPT\n尚未生成 · 还没有课件页\n生成课件 PPT\n学习资料包\n尚未生成 · Word：结构化笔记 / 学习计划 / 复习计划\n生成学习资料包\n产物文件夹\n课件、笔记、计划、复习都在同一课程目录下\n打开产物文件夹\n最近知识点\n3 条\n\n按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。\n\n16666:39\n越界时间知识点\n用于边界测试\n16666:39 - 16666:40\n边界\n#2\n复制\n跳视频\n26:07\n双向广搜的搜索顺序\n先扩展节点少的一侧\n26:07 - 29:07\n搜索\n#1\n复制\n跳视频\n00:00\n非法时间知识点\n用于非法值测试\n00:00 - 00:00\n边界\n#3\n复制\n跳视频",
+      "jump": [
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        },
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        },
+        {
+          "disabled": false,
+          "title": "在浏览器中定位到该时间点"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,68 @@
+[
+  {
+    "case": "https://www.bilibili.com/video/BV11w411y79P?t=1567s",
+    "status": 412,
+    "err": null,
+    "data": {
+      "title": "出错啦! - bilibili.com",
+      "url": "https://www.bilibili.com/video/BV11w411y79P?t=1567s",
+      "hasVideo": false,
+      "currentTime": null,
+      "duration": null,
+      "readyState": null,
+      "paused": null,
+      "bodyText": "错误号: 412\n验证成功，请刷新页面\n由于触发哔哩哔哩安全风控策略，该次访问请求被拒绝。\nThe request was rejected because of the bilibili security control policy.\n当前时间：2026/12/15 19:38:32\n当前URL：https://www.bilibili.com/video/BV11w411y79P?t=1567s\nIP地址：115.190.22.21\n用户ID："
+    },
+    "logs": [
+      "Failed to load resource: the server responded with a status of 412 ()"
+    ]
+  },
+  {
+    "case": "https://www.bilibili.com/video/BV11w411y79P?t=1567",
+    "status": 200,
+    "err": null,
+    "data": {
+      "title": "算法讲解063【必备】双向广搜_哔哩哔哩_bilibili",
+      "url": "https://www.bilibili.com/video/BV11w411y79P/?t=1567",
+      "hasVideo": true,
+      "currentTime": 1567,
+      "duration": 4339,
+      "readyState": 4,
+      "paused": true,
+      "bodyText": "首页\n番剧\n直播\n游戏中心\n会员购\n漫画\n赛事\n下载客户端\n登录\n大会员\n消息\n动态\n收藏\n历史\n创作中心\n投稿\n算法讲解063【必备】双向广搜\n2.2万\n236\n2023-10-08 22:18:35\n未经作者授权，禁止转载\n关注\n登录 免费享高清视频\n试看30秒\n0:26:07 / 1:12:19\n章节 ·双向广搜用途2，两侧展开再整合\n自动\n倍速\n字幕\n1人正在看\n请先登录或注册\n弹幕礼仪\n发送\n639\n650\n340\n53\n稿件举报\n记笔记\n代码、资料：https://github.com/algorithmzuo\n学习\n算法\n编程\n双向广搜\n必备\n重要\n讲解\n数据结构\n题目\nbfs\n"
+    },
+    "logs": []
+  },
+  {
+    "case": "https://www.bilibili.com/video/BV11w411y79P?t=NaN",
+    "status": 200,
+    "err": null,
+    "data": {
+      "title": "算法讲解063【必备】双向广搜_哔哩哔哩_bilibili",
+      "url": "https://www.bilibili.com/video/BV11w411y79P/?t=NaN",
+      "hasVideo": true,
+      "currentTime": 0,
+      "duration": 4339,
+      "readyState": 4,
+      "paused": true,
+      "bodyText": "首页\n番剧\n直播\n游戏中心\n会员购\n漫画\n赛事\n下载客户端\n登录\n大会员\n消息\n动态\n收藏\n历史\n创作中心\n投稿\n算法讲解063【必备】双向广搜\n2.2万\n236\n2023-10-08 22:18:35\n未经作者授权，禁止转载\n老师好\n关注\n登录 免费享高清视频\n试看30秒\n0:00:00 / 1:12:19\n章节 ·开篇提醒\n自动\n倍速\n字幕\n1人正在看\n请先登录或注册\n弹幕礼仪\n发送\n639\n650\n340\n53\n稿件举报\n记笔记\n代码、资料：https://github.com/algorithmzuo\n学习\n算法\n编程\n双向广搜\n重要\n数据结构\n必备\n讲解\n题目\nbfs\n左程云\n 发消"
+    },
+    "logs": []
+  },
+  {
+    "case": "https://www.bilibili.com/video/BV11w411y79P?t=999999s",
+    "status": 200,
+    "err": null,
+    "data": {
+      "title": "算法讲解063【必备】双向广搜_哔哩哔哩_bilibili",
+      "url": "https://www.bilibili.com/video/BV11w411y79P/?t=999999s",
+      "hasVideo": true,
+      "currentTime": 0,
+      "duration": 4339,
+      "readyState": 4,
+      "paused": true,
+      "bodyText": "首页\n番剧\n直播\n游戏中心\n会员购\n漫画\n赛事\n下载客户端\n登录\n大会员\n消息\n动态\n收藏\n历史\n创作中心\n投稿\n算法讲解063【必备】双向广搜\n2.2万\n236\n2023-10-08 22:18:35\n未经作者授权，禁止转载\n老师好\n关注\n登录 免费享高清视频\n试看30秒\n0:00:00 / 1:12:19\n章节 ·开篇提醒\n自动\n倍速\n字幕\n1人正在看\n请先登录或注册\n弹幕礼仪\n发送\n639\n650\n340\n53\n稿件举报\n记笔记\n代码、资料：https://github.com/algorithmzuo\n学习\n算法\n编程\n双向广搜\n数据结构\n题目\n重要\n讲解\n必备\nbfs\n左程云\n 发消"
+    },
+    "logs": []
+  }
+]

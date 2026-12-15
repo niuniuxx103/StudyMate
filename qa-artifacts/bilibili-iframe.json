@@ -1,0 +1,40 @@
+[
+  {
+    "name": "iframe-s",
+    "status": 200,
+    "data": {
+      "title": "External Player - 哔哩哔哩嵌入式外链播放器",
+      "url": "https://player.bilibili.com/player.html?bvid=BV11w411y79P&t=1567s&autoplay=0",
+      "hasVideo": true,
+      "currentTime": 8.410974,
+      "duration": 16.741587,
+      "body": "关注\n分享\n更多\n00:09 / 00:17\n请先登录或注册\n发送\n自动\n倍速\n进入哔哩哔哩，观看更高清"
+    },
+    "logs": [
+      "Failed to load resource: the server responded with a status of 412 ()",
+      "Failed to load resource: the server responded with a status of 412 ()",
+      "Failed to load resource: the server responded with a status of 412 ()",
+      "Failed to load resource: the server responded with a status of 412 ()",
+      "Failed to load resource: the server responded with a status of 404 ()",
+      "Failed to load resource: the server responded with a status of 404 ()",
+      "Access to XMLHttpRequest at 'https://bvc.bilivideo.com/pbp/data?bvid=BV11w411y79P&r=loader' from origin 'https://player.bilibili.com' has been blocked",
+      "Failed to load resource: net::ERR_FAILED",
+      "@bilibili/bili-user-fingerprint(report): report is not found"
+    ]
+  },
+  {
+    "name": "iframe-plain",
+    "status": 200,
+    "data": {
+      "title": "External Player - 哔哩哔哩嵌入式外链播放器",
+      "url": "https://player.bilibili.com/player.html?bvid=BV11w411y79P&t=1567&autoplay=0",
+      "hasVideo": true,
+      "currentTime": 1567,
+      "duration": 4339,
+      "body": "算法讲解063【必备】双向广搜\n左程云\n关注\n639\n78\n分享\n更多\n0:26:07 / 1:12:19\n一起去哔哩哔哩发送弹幕吧！\n自动\n倍速\n进入哔哩哔哩，观看更高清"
+    },
+    "logs": [
+      "@bilibili/bili-user-fingerprint(report): report is not found"
+    ]
+  }
+]

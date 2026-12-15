@@ -1,0 +1,86 @@
+{
+  "chips": [
+    "KP\n正常 26:07\n26:07",
+    "KP\n越界 999999999ms\n16666:39",
+    "KP\n负值 -5000ms\n00:00",
+    "KP\nNaN\n00:00"
+  ],
+  "clicks": [
+    {
+      "index": 0,
+      "chip": "KP\n正常 26:07\n26:07",
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=1567s"
+    },
+    {
+      "index": 1,
+      "chip": "KP\n越界 999999999ms\n16666:39",
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=999999s"
+    },
+    {
+      "index": 2,
+      "chip": "KP\n负值 -5000ms\n00:00",
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=0s"
+    },
+    {
+      "index": 3,
+      "chip": "KP\nNaN\n00:00",
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=0s"
+    }
+  ],
+  "achs": {
+    "times": [
+      "16666:39",
+      "26:07",
+      "00:00",
+      "00:00",
+      "00:00",
+      "00:00"
+    ],
+    "metas": [
+      "16666:39 - 16666:40#2",
+      "26:07 - 29:07#1",
+      "00:00 - 00:00#6",
+      "00:00 - 00:00#3",
+      "00:00 - 00:00#4",
+      "00:00 - 00:00#5"
+    ],
+    "buttons": 6
+  },
+  "jumpClicks": [
+    {
+      "index": 0,
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=999999"
+    },
+    {
+      "index": 1,
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=1567"
+    },
+    {
+      "index": 2,
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=0"
+    },
+    {
+      "index": 3,
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=0"
+    },
+    {
+      "index": 4,
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=NaN"
+    },
+    {
+      "index": 5,
+      "ok": true,
+      "opened": "https://www.bilibili.com/video/BV11w411y79P?t=NaN"
+    }
+  ],
+  "logs": []
+}

@@ -1,0 +1,97 @@
+{
+  "data": {
+    "body": "StudyMate\n导航\n对话\n资料\n复习\n课程\n用量\n设置\n«\n课程\n\n打开 B 站课程，或手动开始一段伴学。\n\n刷新\n等待课程页面\n算法讲解063【必备】双向广搜\n\n左程云\n\n1\n采集课件与字幕\n\n整段官方字幕，课件按画面变化去重，跳过静态画面和重复页。\n\n开始后自动\n2\n生成知识点\n\n每条带视频时间点，点一下就能回到原片核对。\n\n约 2 分钟\n3\n生成课件与资料包\n\n图片版 PPT、复习提纲与练习题，课后还能改。\n\n学完后生成\n仍然开始\n\n音频、画面和字幕只在本机处理，不上传。可以随时在课程页结束伴学。\n\n高级诊断\n服务正常 · 已允许 · 规则 web\n← 官网首页",
+    "buttons": [
+      {
+        "t": "«",
+        "disabled": false
+      },
+      {
+        "t": "刷新",
+        "disabled": false
+      },
+      {
+        "t": "仍然开始",
+        "disabled": false
+      },
+      {
+        "t": "自动",
+        "disabled": false
+      },
+      {
+        "t": "手动开启",
+        "disabled": false
+      },
+      {
+        "t": "手动关闭",
+        "disabled": false
+      },
+      {
+        "t": "自动",
+        "disabled": false
+      },
+      {
+        "t": "手动开启",
+        "disabled": false
+      },
+      {
+        "t": "手动关闭",
+        "disabled": false
+      },
+      {
+        "t": "开启语音转写",
+        "disabled": false
+      },
+      {
+        "t": "刷新状态",
+        "disabled": false
+      },
+      {
+        "t": "允许采集",
+        "disabled": true
+      },
+      {
+        "t": "暂不",
+        "disabled": true
+      },
+      {
+        "t": "本次不再询问",
+        "disabled": true
+      },
+      {
+        "t": "手动开始",
+        "disabled": false
+      },
+      {
+        "t": "结束伴学",
+        "disabled": true
+      },
+      {
+        "t": "截屏自检",
+        "disabled": false
+      },
+      {
+        "t": "显示弹幕",
+        "disabled": true
+      },
+      {
+        "t": "生成知识点",
+        "disabled": false
+      },
+      {
+        "t": "资料文件夹",
+        "disabled": false
+      },
+      {
+        "t": "打开日志",
+        "disabled": false
+      },
+      {
+        "t": "打开数据目录",
+        "disabled": false
+      }
+    ],
+    "rail": []
+  },
+  "logs": []
+}

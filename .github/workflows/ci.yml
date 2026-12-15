@@ -20,7 +20,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.5'
+          # 用最新的 22.x：node:sqlite 在早期 22.x 上还要 --experimental-sqlite，
+          # 固定成 22.5 会让 core 测试直接起不来
+          node-version: '22'
           cache: npm
 
       - run: npm ci

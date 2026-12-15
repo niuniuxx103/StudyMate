@@ -1,7 +1,7 @@
 # 同砚 · StudyMate 主站（静态页）
 
-纯静态页面：`index.html` + `styles/`（4 个 CSS）+ `assets/`（`site.js`、`mark.svg`），没有后端，也不请求任何第三方资源。
-所有画面、图表、海报都是 CSS/SVG/Canvas 画的，目录里不含截图。
+纯静态页面：`index.html` + `styles/`（4 个 CSS）+ `assets/`（`site.js`、`mark.svg`、`workbench.jpg`、`og-cover.png`），没有后端，也不请求任何第三方资源。
+除工作台截图与分享图外，画面、图表、海报都由 CSS/SVG/Canvas 绘制。
 
 ## 部署
 
@@ -19,7 +19,7 @@ cd apps/web/dist && python3 -m http.server 8080
 | --- | --- | --- |
 | 首屏 | `#top` | WebGL 墨流 + CSS 3D 课件/知识点/纸页 |
 | 问题 | `#problem` | 滚动叙事：一维的流 → 打上坐标 |
-| 工作台 | `#workbench` | 四个切面共用一个时间点，可拖时间轴 |
+| 工作台 | `#workbench` | 真实工作台截图（月夜主题）+ 四个切面说明 |
 | 三处不同 | `#difference` | 可回溯、图片保真、有状态的复习 |
 | 五步流程 | `#pipeline` | 抓帧 → 字幕 → 知识点 → 组卷 → 复习 |
 | 成果物 | `#artifacts` | 米纸区：知识点、课件、笔记、四轮计划 |
@@ -37,4 +37,4 @@ cd apps/web/dist && python3 -m http.server 8080
 ## 关于数据
 
 页面里的课程名、时间码、知识点都是示意内容，不含课程库、密钥、日志或个人路径。
-`assets/` 里没有用户数据，只有交互脚本与站点图标。
+`assets/workbench.jpg` 截自 Web 工作台（样本数据），不含本机路径与个人信息；`assets/og-cover.png` 是 1200×630 分享图。

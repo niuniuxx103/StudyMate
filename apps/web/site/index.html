@@ -9,6 +9,11 @@
 <meta property="og:title" content="同砚 StudyMate · 在你旁边，一起看网课">
 <meta property="og:description" content="把一节课沉淀成带时间锚点的知识点、整页保真的课件、笔记与四轮复习。">
 <meta property="og:type" content="website">
+<meta property="og:image" content="./assets/og-cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="./assets/og-cover.png">
 <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./styles/base.css">
 <link rel="stylesheet" href="./styles/hero.css">
@@ -264,94 +269,12 @@
         <p class="section-sub reveal">画面、字幕、知识点、产物，都锚在同一个视频时间点上。点一下，回到原片核对。</p>
       </header>
 
-      <div class="bench reveal" data-tilt>
-        <div class="bench-window">
-          <div class="bench-titlebar">
-            <span class="win-mark"></span>
-            <span class="bench-app">同砚 StudyMate</span>
-            <span class="bench-crumb">课程库 / 算法设计与分析</span>
-            <span class="bench-controls"><i></i><i></i><i></i></span>
-          </div>
-
-          <div class="bench-body">
-            <aside class="bench-side">
-              <p class="side-label">课程库</p>
-              <div class="side-course is-on"><b>算法设计与分析</b><span>18 页 · 12 个重点</span></div>
-              <div class="side-course"><b>Spring Boot 实战</b><span>24 页 · 9 个重点</span></div>
-              <div class="side-course"><b>概率论 · 第 3 章</b><span>11 页 · 7 个重点</span></div>
-              <p class="side-label side-label-2">系列</p>
-              <div class="side-series"><i></i>算法讲解 066—070</div>
-              <div class="side-series"><i></i>期末冲刺</div>
-            </aside>
-
-            <div class="bench-main">
-              <div class="screen">
-                <div class="screen-grid"></div>
-                <div class="screen-slide">
-                  <span class="slide-tag">第 17 页</span>
-                  <p class="slide-eq">dp[j] = max(dp[j], dp[j−w[i]] + v[i])</p>
-                  <p class="slide-note">一维滚动数组：容量从大到小更新，避免同一件物品被重复选择。</p>
-                </div>
-                <div class="screen-sub">
-                  <span class="sub-time">27:12</span>
-                  <p>把二维表压成一维之前，先想清楚哪一行已经没用了。</p>
-                </div>
-                <div class="screen-status"><i></i>采集中 · 清晰度通过</div>
-              </div>
-
-              <div class="scrub" id="scrub">
-                <button class="play" type="button" aria-label="播放/暂停示意"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.4 12 8l-7 4.6V3.4Z" fill="currentColor"/></svg></button>
-                <div class="scrub-track" role="slider" aria-label="视频时间轴" aria-valuemin="0" aria-valuemax="2910" aria-valuenow="1632" tabindex="0">
-                  <i class="scrub-load"></i>
-                  <i class="scrub-now"></i>
-                  <b class="scrub-pin" style="left:18%"></b>
-                  <b class="scrub-pin" style="left:42%"></b>
-                  <b class="scrub-pin" style="left:67%"></b>
-                  <b class="scrub-pin" style="left:86%"></b>
-                  <span class="scrub-tip">27:12</span>
-                </div>
-                <span class="scrub-time"><b>27:12</b> / 48:30</span>
-              </div>
-
-              <div class="bench-statusbar">
-                <span><i class="st-mint"></i>采集 · 满屏判定通过</span>
-                <span><i class="st-mint"></i>字幕 · 官方 zh-CN</span>
-                <span><i class="st-mint"></i>知识点 · 12</span>
-                <span><i class="st-paper"></i>课件 · 18 页</span>
-              </div>
-            </div>
-
-            <aside class="bench-panel">
-              <div class="panel-head">
-                <b>本节课重点</b>
-                <span>按时间排序</span>
-              </div>
-              <button class="kp-row is-on" type="button" data-time="27:12" data-sub="把二维表压成一维之前，先想清楚哪一行已经没用了。">
-                <span class="kp-time">27:12</span>
-                <span class="kp-body"><b>状态压缩：什么时候能省掉一维</b><i>先看转移是否只依赖上一行</i></span>
-              </button>
-              <button class="kp-row" type="button" data-time="12:08" data-sub="状态定义要能覆盖所有子问题，又不能重复计算。">
-                <span class="kp-time">12:08</span>
-                <span class="kp-body"><b>状态定义：从子问题出发</b><i>维度是约束，不是装饰</i></span>
-              </button>
-              <button class="kp-row" type="button" data-time="31:40" data-sub="初始化决定了边界，边界错了，转移再对也没用。">
-                <span class="kp-time">31:40</span>
-                <span class="kp-body"><b>初始化与边界</b><i>空集、零容量、不可达</i></span>
-              </button>
-              <button class="kp-row" type="button" data-time="41:55" data-sub="空间压缩之后，遍历顺序就是正确性的一部分。">
-                <span class="kp-time">41:55</span>
-                <span class="kp-body"><b>遍历顺序为什么反过来</b><i>一维数组的更新方向</i></span>
-              </button>
-              <div class="panel-foot">
-                <span><i></i>回答带引用与时间点</span>
-                <span>材料不足时拒答</span>
-              </div>
-            </aside>
-          </div>
-        </div>
-        <div class="bench-glow" aria-hidden="true"></div>
-        <p class="bench-hint" aria-hidden="true">界面示意 · 悬停右侧重点，画面回到对应时间</p>
-      </div>
+      <figure class="bench-shot reveal">
+        <a class="bench-shot-open" href="./assets/workbench.jpg" target="_blank" rel="noreferrer" data-cursor="看大图" aria-label="在新标签页查看工作台截图原图">
+          <img src="./assets/workbench.jpg" width="2880" height="1800" alt="StudyMate 工作台资料页：最近采集的课程、字幕与知识点统计，以及生成课件与笔记的入口" loading="lazy" decoding="async">
+        </a>
+        <figcaption><span><i></i>真实界面截图 · 月夜主题</span><span>资料页 · 样本数据 · 点开看大图</span></figcaption>
+      </figure>
 
       <div class="bench-notes">
         <div class="note-cell reveal"><span>画面</span><p>满屏判定 + 清晰度门，重复页用 256 位 dHash 去掉。</p></div>

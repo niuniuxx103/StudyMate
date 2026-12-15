@@ -875,6 +875,70 @@
   letter-spacing: 0.08em;
 }
 
+.bench-shot {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ink-1);
+  box-shadow:
+    0 50px 110px -70px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+}
+
+.bench-shot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(123, 227, 180, 0.5), rgba(123, 227, 180, 0.06) 46%, transparent);
+  pointer-events: none;
+}
+
+.bench-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bench-shot-open {
+  display: block;
+  cursor: zoom-in;
+}
+
+.bench-shot figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.015);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.bench-shot figcaption span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.bench-shot figcaption i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 4px rgba(123, 227, 180, 0.1);
+}
+
 .bench-notes {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

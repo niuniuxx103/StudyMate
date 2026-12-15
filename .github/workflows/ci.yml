@@ -28,10 +28,23 @@ jobs:
       - run: npm ci
 
       - name: core tests
-        run: npm run test:core
+        run: |
+          set -o pipefail
+          npm run test:core 2>&1 | tee /tmp/core-tests.log
 
       - name: build web
         run: npm run build:web
 
       - name: typecheck
         run: npm run typecheck
+
+      # 失败时把测试日志的关键几行提升成注解，方便在 PR 页面上直接看到原因
+      - name: 失败摘要
+        if: failure()
+        run: |
+          if [ -f /tmp/core-tests.log ]; then
+            tail -60 /tmp/core-tests.log
+            grep -nE 'not ok|✖|Error: |error:' /tmp/core-tests.log | tail -8 | while IFS= read -r line; do
+              printf '::error::%s\n' "$line"
+            done
+          fi

@@ -1,6 +1,16 @@
 /** 墨墨（伴学）协议类型：与 src/index.js 保持一一对应。 */
 
 export declare const PROTOCOL_VERSION: number;
+
+/** 截图判重统一口径；采集、本机服务与组卷共用，禁止各自硬编码 */
+export declare const DEDUPE_DEFAULTS: {
+  readonly sameThreshold: number;
+  readonly changeThreshold: number;
+  readonly confirmMin: number;
+  readonly confirmMaxFrames: number;
+  readonly pendingWindowMs: number;
+};
+export declare function hammingHex(a: string, b: string): number;
 export declare const WS_PORT: number;
 export declare const WS_PATH: string;
 export declare const WS_URL: string;

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -794,6 +794,113 @@ function addReviewTaskScore(db) {
   }
 }
 
+/**
+ * v15 数据地基：截图指标 / 会话归属 / 系列身份。
+ * - slide 补 session_id 与画质指纹，事后可以解释“这张图为什么被判废”，也能按会话区分页；
+ * - page_key 由采集端带会话命名空间（s<sessionId>:pN），新一集从 p1 重新开始；
+ * - course 补 canonical_key 与身份解释字段，历史数据只回填标注，不拆分、不改 fingerprint；
+ * - course_identity 记录同一个 canonical key 对应过哪些课程，冲突时保留多行。
+ */
+const IDENTITY_V15 = `
+CREATE INDEX IF NOT EXISTS idx_slide_course_session ON slide(course_id, session_id, page_no);
+
+CREATE INDEX IF NOT EXISTS idx_course_canonical ON course(canonical_key);
+CREATE INDEX IF NOT EXISTS idx_course_mixed ON course(mixed_suspected);
+
+CREATE TABLE IF NOT EXISTS course_identity (
+  id              INTEGER PRIMARY KEY,
+  canonical_key   TEXT NOT NULL,
+  course_id       INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  layer           TEXT NOT NULL
+                  CHECK (layer IN ('bvid','aid_cid','season_episode','title_episode','title_duration','title')),
+  confidence      REAL NOT NULL,
+  episode_no      INTEGER,
+  bvid            TEXT,
+  aid             INTEGER,
+  cid             INTEGER,
+  season_id       TEXT,
+  duration_bucket INTEGER,
+  first_seen_at   INTEGER NOT NULL,
+  last_seen_at    INTEGER NOT NULL,
+  UNIQUE (canonical_key, course_id)
+);
+CREATE INDEX IF NOT EXISTS idx_course_identity_course ON course_identity(course_id);
+CREATE INDEX IF NOT EXISTS idx_course_identity_key ON course_identity(canonical_key);
+`;
+
+const IDENTITY_V15_SLIDE_COLUMNS = [
+  ['session_id', 'INTEGER REFERENCES session(id) ON DELETE SET NULL'],
+  ['laplacian', 'REAL'],
+  ['unique_colors', 'INTEGER'],
+  ['dominant_ratio', 'REAL'],
+  ['content_bbox_json', 'TEXT'],
+  ['edge_count', 'INTEGER'],
+  ['quality_reason', 'TEXT']
+];
+
+const IDENTITY_V15_COURSE_COLUMNS = [
+  ['canonical_key', 'TEXT'],
+  ['course_identity', "TEXT NOT NULL DEFAULT 'unknown'"],
+  ['series_key', 'TEXT'],
+  ['episode_no', 'INTEGER'],
+  ['media_kind', 'TEXT'],
+  ['identity_confidence', 'REAL'],
+  ['identity_source', 'TEXT'],
+  ['identity_conflict', 'INTEGER NOT NULL DEFAULT 0'],
+  ['mixed_suspected', 'INTEGER NOT NULL DEFAULT 0']
+];
+
+/** 只补缺列：同一份库被重复执行、或列已由更新版本建好时都不报错 */
+function addColumnsIfMissing(db, table, columns) {
+  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name));
+  for (const [name, ddl] of columns) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
+  }
+}
+
+/** v15 用函数式迁移：先补缺列再建表/索引，重复执行安全 */
+function applyIdentityV15(db) {
+  addColumnsIfMissing(db, 'slide', IDENTITY_V15_SLIDE_COLUMNS);
+  addColumnsIfMissing(db, 'course', IDENTITY_V15_COURSE_COLUMNS);
+  db.exec(IDENTITY_V15);
+}
+
+/** 回滚时只删确实存在的列：停在被单条分支升到 v15 的库可能还没有这些列 */
+function dropColumnsIfExists(db, table, columns) {
+  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name));
+  for (const name of columns) {
+    if (existing.has(name)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${name}`);
+  }
+}
+
+/** v15 数据地基回滚：只拆新增的列/表，不触碰任何历史行（列内容随列一起丢弃） */
+function applyRollbackV15(db) {
+  db.exec('DROP INDEX IF EXISTS idx_slide_course_session');
+  dropColumnsIfExists(db, 'slide', [
+    'session_id',
+    'laplacian',
+    'unique_colors',
+    'dominant_ratio',
+    'content_bbox_json',
+    'edge_count',
+    'quality_reason'
+  ]);
+  db.exec('DROP INDEX IF EXISTS idx_course_canonical');
+  db.exec('DROP INDEX IF EXISTS idx_course_mixed');
+  db.exec('DROP TABLE IF EXISTS course_identity');
+  dropColumnsIfExists(db, 'course', [
+    'canonical_key',
+    'course_identity',
+    'series_key',
+    'episode_no',
+    'media_kind',
+    'identity_confidence',
+    'identity_source',
+    'identity_conflict',
+    'mixed_suspected'
+  ]);
+}
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -809,19 +916,98 @@ const MIGRATIONS = [
   { version: 12, name: 'review-clue-pause', sql: REVIEW_CLUE_V12 },
   { version: 13, name: 'review-clue-rounds', sql: REVIEW_CLUE_V13 },
   { version: 14, name: 'chat-time-reliable', sql: CHAT_TIME_V14 },
-  { version: 15, name: 'review-inference-m1', sql: REVIEW_INFER_V15, run: addReviewTaskScore }
+  { version: 15, name: 'review-inference-m1', sql: REVIEW_INFER_V15, run: addReviewTaskScore },
+  // 合并说明：review 与 data 两条分支都曾叫 v15。保留 review 为 15，数据地基顺延为 16，
+  // 这样 v14 旧库按 15→16 顺序一次升到位；两条迁移都写成幂等，重复执行安全。
+  { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 }
 ];
+
+/** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
+export const KEY_TABLES = [
+  'course',
+  'session',
+  'slide',
+  'transcript_segment',
+  'knowledge_point',
+  'kp_span',
+  'course_identity'
+];
+
+export function tableRowCounts(db, tables = KEY_TABLES) {
+  const exists = new Set(
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name)
+  );
+  const out = {};
+  for (const table of tables) {
+    out[table] = exists.has(table) ? Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n || 0) : null;
+  }
+  return out;
+}
+
+/** 迁移前备份：WAL 落盘后整文件拷贝，失败不阻断升级（只记日志） */
+function backupDatabase(db, file, version, log) {
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const target = `${file}.v${version}-${stamp}.bak`;
+    fs.copyFileSync(file, target);
+    log('db', '迁移前已备份数据库', { from: version, backup: target });
+    return target;
+  } catch (err) {
+    log('db', '迁移前备份失败，继续升级', { message: String(err.message || err) });
+    return null;
+  }
+}
+
+/**
+ * 回滚 v15：只拆新增列/表，历史行数不变。仅允许在最新版本上回滚。
+ * 回滚后 canonical_key / session_id 等新字段内容随列丢弃，旧字段与数据保持原样。
+ */
+export function rollbackV15(db, log = () => {}) {
+  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  if (current < 15) return { from: current, to: current, rolledBack: false };
+  // 合并后数据地基是 v16，复习推理是 v15；两者都允许回滚数据地基，只拆本分支的对象。
+  if (current > SCHEMA_VERSION) throw new Error(`rollbackV15: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  const countsBefore = tableRowCounts(db);
+  db.exec('BEGIN');
+  try {
+    applyRollbackV15(db);
+    db.exec('PRAGMA user_version = 14');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  const countsAfter = tableRowCounts(db);
+  log('db', '已回滚到 v14', { countsBefore, countsAfter });
+  return { from: current, to: 14, rolledBack: true, countsBefore, countsAfter };
+}
 
 export function migrate(db, log = () => {}) {
   const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
   const applied = [];
+  // 合并兼容：review 与 data 两条分支都曾把 user_version 写成 15。若本机库停在 15，
+  // 它可能只跑过数据地基（没有 review_infer_*），这里幂等补跑一遍复习推理对象。
+  if (current === 15) {
+    db.exec('BEGIN');
+    try {
+      db.exec(REVIEW_INFER_V15);
+      addReviewTaskScore(db);
+      db.exec('COMMIT');
+      log('db', '补齐合并前单分支 v15 的复习推理对象');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
   for (const migration of MIGRATIONS) {
     if (migration.version <= current) continue;
     db.exec('BEGIN');
     try {
-      db.exec(migration.sql);
+      if (migration.sql) db.exec(migration.sql);
       // 少量迁移需要条件判断（例如 SQLite 不支持 ADD COLUMN IF NOT EXISTS）
       if (typeof migration.run === 'function') migration.run(db);
+      if (typeof migration.apply === 'function') migration.apply(db);
       db.exec(`PRAGMA user_version = ${migration.version}`);
       db.exec('COMMIT');
       applied.push(migration.name);
@@ -845,6 +1031,20 @@ export function openDatabase({ file, log = () => {} } = {}) {
     PRAGMA busy_timeout = 5000;
     PRAGMA page_size = 4096;
   `);
+  const from = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  // 只对已有的旧库做备份与行数核对；新库没有历史数据可保护
+  const countsBefore = from > 0 ? tableRowCounts(db) : null;
+  const backupPath = from > 0 && from < SCHEMA_VERSION ? backupDatabase(db, file, from, log) : null;
+  const startedAt = Date.now();
   const result = migrate(db, log);
-  return { db, file, migration: result };
+  const durationMs = Date.now() - startedAt;
+  const countsAfter = result.applied.length ? tableRowCounts(db) : countsBefore;
+  if (result.applied.length) {
+    log('db', '迁移耗时与行数核对', { from: result.from, to: result.to, durationMs, countsBefore, countsAfter });
+  }
+  return {
+    db,
+    file,
+    migration: { ...result, durationMs, backupPath, countsBefore, countsAfter }
+  };
 }

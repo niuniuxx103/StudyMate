@@ -76,6 +76,22 @@ function memoryStore() {
     getCourseById(id) {
       return courses.get(id) || null;
     },
+    /* v15 系列身份：内存桩只保持与真实 store 同名同签名，供 p1 走同一条链路 */
+    coursesByCanonical(canonicalKey) {
+      return [...courses.values()].filter((c) => c.canonicalKey === canonicalKey);
+    },
+    setCourseIdentity(courseId, identity) {
+      const course = courses.get(courseId);
+      if (!course) return null;
+      const next = {
+        ...course,
+        canonicalKey: identity.canonicalKey,
+        courseIdentity: identity.layer,
+        episodeNo: identity.episodeNo ?? null
+      };
+      courses.set(courseId, next);
+      return next;
+    },
     recentDesktopCourses() {
       return [];
     },

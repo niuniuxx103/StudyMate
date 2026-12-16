@@ -27,6 +27,7 @@ import {
   makeError
 } from '@cc/shared';
 import { openDatabase, SCHEMA_VERSION } from './db.mjs';
+import { backfillIdentity } from './identity.mjs';
 import { createStore } from './store.mjs';
 import { createP1 } from './p1.mjs';
 import { createP2 } from './p2.mjs';
@@ -1238,6 +1239,8 @@ function initDatabase() {
   const opened = openDatabase({ file: DB_FILE, log });
   db = opened.db;
   store = createStore({ db, log });
+  // 历史课程身份只回填标注，不拆分：canonical_key 为空的行在启动时补齐
+  const identityBackfill = backfillIdentity({ db, log });
   llm = makeLlm({ log });
   p2 = createP2({
     store,
@@ -1273,8 +1276,10 @@ function initDatabase() {
   log('db', 'ready', {
     file: DB_FILE,
     schema: opened.migration.to,
+    durationMs: opened.migration.durationMs,
+    counts: store.counts(),
     recovered,
-    counts: store.counts()
+    identityBackfill
   });
 }
 

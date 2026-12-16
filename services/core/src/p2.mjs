@@ -574,6 +574,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
           continue;
         }
         try {
+          // 知识点配帧：按视频时间点找覆盖它的课件页，让 knowledge_point.slide_id 真正连上
+          const frame = store.slideAt(courseId, block.startMs);
           const saved = store.addKnowledgePoint({
             courseId,
             seq,
@@ -581,6 +583,7 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
             summary: kpSummary,
             points: kp.points,
             spans: [[Math.max(0, block.startMs - 500), block.endMs]],
+            slideId: frame?.id ?? null,
             codeText: kp.codeText,
             tags: kp.tags,
             contentHash: hash

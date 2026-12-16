@@ -3,6 +3,8 @@
  * 桌面端、扩展、本地服务三侧只允许从这里取常量，禁止各自硬编码。
  */
 
+export { DEDUPE_DEFAULTS, hammingHex } from './dedupe.js';
+
 export const PROTOCOL_VERSION = 1;
 
 /**

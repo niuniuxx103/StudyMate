@@ -25,10 +25,39 @@ function parsePages(value) {
   }
 }
 
+/** 单个 JSON 字段（内容包围盒等）；坏数据按 null 处理 */
+function parseJson(value) {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
 export function createStore({ db, log = () => {} }) {
   const q = {
     courseByFp: db.prepare('SELECT * FROM course WHERE fingerprint = ?'),
     courseById: db.prepare('SELECT * FROM course WHERE id = ?'),
+    /** 系列身份：同 canonical key 可能对应多条课程（历史合并 / 冲突另建） */
+    coursesByCanonical: db.prepare(
+      'SELECT * FROM course WHERE canonical_key = ? ORDER BY last_seen_at DESC, id DESC LIMIT 20'
+    ),
+    setCourseIdentity: db.prepare(`
+      UPDATE course SET canonical_key = ?, course_identity = ?, series_key = ?, episode_no = ?,
+             media_kind = ?, identity_confidence = ?, identity_source = ?, identity_conflict = ?
+      WHERE id = ?
+    `),
+    insCourseIdentity: db.prepare(`
+      INSERT INTO course_identity (canonical_key, course_id, layer, confidence, episode_no, bvid, aid, cid,
+                                   season_id, duration_bucket, first_seen_at, last_seen_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(canonical_key, course_id) DO UPDATE SET
+        layer = excluded.layer,
+        confidence = excluded.confidence,
+        episode_no = excluded.episode_no,
+        last_seen_at = excluded.last_seen_at
+    `),
     insCourse: db.prepare(`
       INSERT INTO course (fingerprint, platform, title, up_name, zone, url, total_duration_ms,
                           auto_policy, suppress_until, scene_confidence, scene_reason, source,
@@ -79,19 +108,39 @@ export function createStore({ db, log = () => {} }) {
     openSession: db.prepare('SELECT * FROM session WHERE course_id = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1'),
 
     slides: db.prepare('SELECT * FROM slide WHERE course_id = ? ORDER BY page_no'),
+    slidesOfSession: db.prepare('SELECT * FROM slide WHERE course_id = ? AND session_id IS ? ORDER BY page_no'),
     slidePages: db.prepare("SELECT * FROM slide WHERE course_id = ? AND page_type = 'slide' ORDER BY page_no"),
     maxPage: db.prepare('SELECT COALESCE(MAX(page_no), 0) AS page FROM slide WHERE course_id = ?'),
     slideByKey: db.prepare('SELECT * FROM slide WHERE course_id = ? AND page_key = ? LIMIT 1'),
     slideByNo: db.prepare('SELECT * FROM slide WHERE course_id = ? AND page_no = ? LIMIT 1'),
     slideById: db.prepare('SELECT * FROM slide WHERE id = ?'),
+    /** 知识点配图：优先取覆盖该时间点的课件页，其次取最近一页（供 p2 传 slideId） */
+    slideCovering: db.prepare(`
+      SELECT * FROM slide
+      WHERE course_id = ? AND page_type = 'slide' AND first_ms <= ? AND last_ms >= ?
+      ORDER BY first_ms DESC LIMIT 1
+    `),
+    slideNearest: db.prepare(`
+      SELECT * FROM slide
+      WHERE course_id = ? AND page_type = 'slide'
+      ORDER BY ABS(first_ms - ?) ASC LIMIT 1
+    `),
     insSlide: db.prepare(`
-      INSERT INTO slide (course_id, page_no, first_ms, last_ms, seen_count, phash, image_path,
-                         width, height, quality_note, page_type, page_key, title_text, ink_score, created_at)
-      VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO slide (course_id, session_id, page_no, first_ms, last_ms, seen_count, phash, image_path,
+                         width, height, quality_note, page_type, page_key, title_text, ink_score,
+                         laplacian, unique_colors, dominant_ratio, content_bbox_json, edge_count, quality_reason,
+                         created_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `),
     updSlideImage: db.prepare(`
       UPDATE slide SET image_path = ?, width = ?, height = ?, phash = ?, ink_score = ?,
-             last_ms = ?, seen_count = seen_count + 1
+             last_ms = ?, seen_count = seen_count + 1,
+             laplacian = COALESCE(?, laplacian),
+             unique_colors = COALESCE(?, unique_colors),
+             dominant_ratio = COALESCE(?, dominant_ratio),
+             content_bbox_json = COALESCE(?, content_bbox_json),
+             edge_count = COALESCE(?, edge_count),
+             quality_reason = COALESCE(?, quality_reason)
       WHERE id = ?
     `),
     touchSlide: db.prepare('UPDATE slide SET last_ms = ?, seen_count = seen_count + 1 WHERE id = ?'),
@@ -359,6 +408,16 @@ export function createStore({ db, log = () => {} }) {
       sceneConfidence: row.scene_confidence == null ? null : Number(row.scene_confidence),
       sceneReason: row.scene_reason,
       source: row.source || 'auto',
+      deletedAt: row.deleted_at == null ? null : Number(row.deleted_at) * 1000,
+      canonicalKey: row.canonical_key || null,
+      courseIdentity: row.course_identity || 'unknown',
+      seriesKey: row.series_key || null,
+      episodeNo: row.episode_no == null ? null : Number(row.episode_no),
+      mediaKind: row.media_kind || null,
+      identityConfidence: row.identity_confidence == null ? null : Number(row.identity_confidence),
+      identitySource: row.identity_source || null,
+      identityConflict: Boolean(row.identity_conflict),
+      mixedSuspected: Boolean(row.mixed_suspected),
       rev: Number(row.rev || 0),
       createdAt: Number(row.created_at) * 1000,
       lastSeenAt: Number(row.last_seen_at) * 1000
@@ -369,6 +428,7 @@ export function createStore({ db, log = () => {} }) {
     return {
       id: Number(row.id),
       courseId: Number(row.course_id),
+      sessionId: row.session_id == null ? null : Number(row.session_id),
       pageNo: Number(row.page_no),
       firstMs: Number(row.first_ms),
       lastMs: Number(row.last_ms),
@@ -378,10 +438,18 @@ export function createStore({ db, log = () => {} }) {
       width: row.width == null ? null : Number(row.width),
       height: row.height == null ? null : Number(row.height),
       qualityNote: row.quality_note,
+      qualityReason: row.quality_reason || null,
       pageType: row.page_type || 'slide',
       pageKey: row.page_key || null,
       titleText: row.title_text || null,
       inkScore: row.ink_score == null ? null : Number(row.ink_score),
+      quality: {
+        laplacian: row.laplacian == null ? null : Number(row.laplacian),
+        uniqueColors: row.unique_colors == null ? null : Number(row.unique_colors),
+        dominantRatio: row.dominant_ratio == null ? null : Number(row.dominant_ratio),
+        edgeCount: row.edge_count == null ? null : Number(row.edge_count),
+        contentBbox: parseJson(row.content_bbox_json)
+      },
       createdAt: row.created_at == null ? null : Number(row.created_at)
     };
   }
@@ -454,6 +522,49 @@ export function createStore({ db, log = () => {} }) {
 
   function getCourseById(id) {
     return rowToCourse(q.courseById.get(id));
+  }
+
+  /* ---------------- 系列身份（v15） ---------------- */
+
+  /** 同 canonical key 的课程，最近的在前；用于判断复用还是另建 */
+  function coursesByCanonical(canonicalKey) {
+    if (!canonicalKey) return [];
+    return q.coursesByCanonical.all(canonicalKey).map(rowToCourse);
+  }
+
+  /**
+   * 写课程身份解释字段。identity 来自 services/core/src/identity.mjs 的 resolveIdentity。
+   * 历史课程（backfill）也走这里，避免两套写入口。
+   */
+  function setCourseIdentity(courseId, identity = {}, { conflict = false, source = 'capture' } = {}) {
+    if (!identity.canonicalKey) return getCourseById(courseId);
+    const ts = nowSec();
+    q.setCourseIdentity.run(
+      identity.canonicalKey,
+      identity.layer || 'unknown',
+      identity.titleKey || null,
+      identity.episodeNo == null ? null : identity.episodeNo,
+      identity.mediaKind || null,
+      identity.confidence == null ? null : identity.confidence,
+      source,
+      conflict ? 1 : 0,
+      courseId
+    );
+    q.insCourseIdentity.run(
+      identity.canonicalKey,
+      courseId,
+      identity.layer || 'title',
+      identity.confidence == null ? 0 : identity.confidence,
+      identity.episodeNo == null ? null : identity.episodeNo,
+      identity.bvid || null,
+      identity.aid == null ? null : identity.aid,
+      identity.cid == null ? null : identity.cid,
+      identity.seasonId || null,
+      identity.durationBucket == null ? null : identity.durationBucket,
+      ts,
+      ts
+    );
+    return getCourseById(courseId);
   }
 
   /** 最近采集过的桌面视频：只查最近 N 条，不删除任何历史数据 */
@@ -542,8 +653,13 @@ export function createStore({ db, log = () => {} }) {
     return row ? rowToSlide(row) : null;
   }
 
-  function findSimilarSlideRaw(courseId, phash, maxDistance, hamming) {
-    for (const row of q.slides.all(courseId)) {
+  /**
+   * 同课程内找相似页。传 sessionId 时只在本会话内比较：
+   * 跨会话（新一集）的相似页必须算新页，不能被上一集吞掉。
+   */
+  function findSimilarSlideRaw(courseId, phash, maxDistance, hamming, sessionId = null) {
+    const rows = q.slidesOfSession.all(courseId, sessionId == null ? null : Number(sessionId));
+    for (const row of rows) {
       if (hamming(row.phash, phash) <= maxDistance) return rowToSlide(row);
     }
     return null;
@@ -551,6 +667,7 @@ export function createStore({ db, log = () => {} }) {
 
   function addSlide({
     courseId,
+    sessionId = null,
     firstMs,
     lastMs,
     phash,
@@ -561,11 +678,14 @@ export function createStore({ db, log = () => {} }) {
     pageType = 'slide',
     pageKey = null,
     titleText = null,
-    inkScore = null
+    inkScore = null,
+    quality = null
   }) {
     const page = Number(q.maxPage.get(courseId).page) + 1;
+    const metrics = quality || {};
     const res = q.insSlide.run(
       courseId,
+      sessionId,
       page,
       Math.round(firstMs),
       Math.round(lastMs),
@@ -578,16 +698,51 @@ export function createStore({ db, log = () => {} }) {
       pageKey,
       titleText,
       inkScore,
+      metrics.laplacian == null ? null : Number(metrics.laplacian),
+      metrics.uniqueColors == null ? null : Number(metrics.uniqueColors),
+      metrics.dominantRatio == null ? null : Number(metrics.dominantRatio),
+      metrics.contentBbox == null ? null : JSON.stringify(metrics.contentBbox),
+      metrics.edgeCount == null ? null : Number(metrics.edgeCount),
+      metrics.reason || null,
       nowSec()
     );
     return { ...rowToSlide({ ...q.slides.all(courseId).find((s) => Number(s.id) === Number(res.lastInsertRowid)) }) };
   }
 
-  /** 同页出现更完整的一帧：覆盖图片路径，保留页号 */
-  function updateSlideImage(id, { imagePath, width, height, phash = null, inkScore = null, lastMs = null }) {
-    q.updSlideImage.run(imagePath, width, height, phash, inkScore, lastMs == null ? null : Math.round(lastMs), id);
+  /** 同页出现更完整的一帧：覆盖图片路径，保留页号；画质指标随新图一起更新 */
+  function updateSlideImage(id, { imagePath, width, height, phash = null, inkScore = null, lastMs = null, quality = null }) {
+    const metrics = quality || {};
+    q.updSlideImage.run(
+      imagePath,
+      width,
+      height,
+      phash,
+      inkScore,
+      lastMs == null ? null : Math.round(lastMs),
+      metrics.laplacian == null ? null : Number(metrics.laplacian),
+      metrics.uniqueColors == null ? null : Number(metrics.uniqueColors),
+      metrics.dominantRatio == null ? null : Number(metrics.dominantRatio),
+      metrics.contentBbox == null ? null : JSON.stringify(metrics.contentBbox),
+      metrics.edgeCount == null ? null : Number(metrics.edgeCount),
+      metrics.reason || null,
+      id
+    );
     const row = q.slideById.get(id);
     return row ? rowToSlide(row) : null;
+  }
+
+  /**
+   * 知识点配帧：返回覆盖该视频时间点的课件页；没有正好覆盖的就取最近一页（2 分钟内）。
+   * 只用于把 knowledge_point.slide_id 真正连上，不改组卷口径。
+   */
+  function slideAt(courseId, ms, { toleranceMs = 120000 } = {}) {
+    const at = Math.max(0, Math.round(Number(ms) || 0));
+    const covering = q.slideCovering.get(courseId, at, at);
+    if (covering) return rowToSlide(covering);
+    const nearest = q.slideNearest.get(courseId, at);
+    if (!nearest) return null;
+    if (Math.abs(Number(nearest.first_ms) - at) > toleranceMs) return null;
+    return rowToSlide(nearest);
   }
 
   function getSlideByNo(courseId, pageNo) {
@@ -1393,6 +1548,8 @@ export function createStore({ db, log = () => {} }) {
     upsertCourse,
     getCourse,
     getCourseById,
+    coursesByCanonical,
+    setCourseIdentity,
     recentDesktopCourses,
     recentDesktopTotal,
     setCourseDuration,
@@ -1405,6 +1562,7 @@ export function createStore({ db, log = () => {} }) {
     listSlidePages,
     findSlideByPageKey,
     findSimilarSlideRaw,
+    slideAt,
     addSlide,
     updateSlideImage,
     getSlideByNo,

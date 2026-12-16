@@ -212,7 +212,7 @@ test('第 4 轮完成：清理复习数据，保留笔记、打卡与完成记�
   db.close();
 });
 
-test('线索接口不下发真假判定但下发理由；点错只给温和提示，逐轮点对才完成任务', async () => {
+test('线索接口不泄露成立与否；点错只给温和提示，逐轮点对才完成任务', async () => {
   const { db, review } = fresh();
   const cutoff = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
   db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.enroll_after', ?, ?)").run(
@@ -233,9 +233,7 @@ test('线索接口不下发真假判定但下发理由；点错只给温和提�
   const first = data.clues[0];
   assert.equal('is_valid' in first, false, '接口不能返回线索真假');
   assert.equal('valid' in first, false, '接口不能返回线索真假');
-  // 0.6.44 起：理由要随线索下发（悬停可看），但真假判定仍然只留在 core。
-  assert.equal(typeof first.reason, 'string', '接口要下发线索理由');
-  assert.ok(first.reason.length > 0, '理由不能为空');
+  assert.equal('reason' in first, false, '接口不能返回线索理由');
 
   const firstRound = db
     .prepare('SELECT id, is_valid FROM review_clue WHERE task_id = ? AND round_index = 0 ORDER BY seq')

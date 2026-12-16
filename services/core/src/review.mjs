@@ -1395,7 +1395,6 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         seq: Number(row.seq),
         roundIndex: Number(row.round_index || 0),
         text: row.text,
-        reason: row.reason || null,
         kpId: row.kp_id == null ? null : Number(row.kp_id),
         solved: solved.has(Number(row.id))
       })),
@@ -1409,7 +1408,6 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       chain: chainRows.map((row) => ({
         id: Number(row.id),
         text: row.text,
-        reason: row.reason || null,
         roundIndex: Number(row.round_index || 0),
         chainIndex: row.chain_index == null ? null : Number(row.chain_index),
         seq: Number(row.seq)

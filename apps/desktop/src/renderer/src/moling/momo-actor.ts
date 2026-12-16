@@ -20,6 +20,9 @@ import mouthInfoJson from '../../../../resources/brand/momo/mouth.json';
 /** 与产品球场同尺度：1 世界单位 = 117 CSS px。GLB 自身高 1.0，正好铺满 117px。 */
 const BALL_PX = 117;
 
+/** 桌宠着色模式：legacy 为线上现状，v2 为 toon 质感版；默认 legacy，可一键切回。 */
+export type MomoRenderMode = 'legacy' | 'v2';
+
 const CFG = {
   EYE_SEP: 0.335,
   EYE_MID: new THREE.Vector2(-0.015, 0.505),
@@ -107,6 +110,21 @@ interface MomoUniforms {
   uGrain: THREE.IUniform<number>;
   uGrainTex: THREE.IUniform<THREE.Texture>;
   uGrainScale: THREE.IUniform<number>;
+  /** 0 = legacy（线上现状），1 = v2 toon */
+  uV2: THREE.IUniform<number>;
+  uRampSteps: THREE.IUniform<number>;
+  uRim2Color: THREE.IUniform<THREE.Color>;
+  uRim2: THREE.IUniform<number>;
+  uV2Gain: THREE.IUniform<number>;
+  uOutlineCol: THREE.IUniform<THREE.Color>;
+  uOutlineWidth: THREE.IUniform<number>;
+  uShadowCol: THREE.IUniform<THREE.Color>;
+  uShadowOpacity: THREE.IUniform<number>;
+  uAlbedo: THREE.IUniform<THREE.Texture | null>;
+  uAlbedoOn: THREE.IUniform<number>;
+  uAO: THREE.IUniform<THREE.Texture | null>;
+  uAOOn: THREE.IUniform<number>;
+  uResolution: THREE.IUniform<THREE.Vector2>;
 }
 
 function makeGrainTexture() {
@@ -164,13 +182,40 @@ function makeUniforms(): MomoUniforms {
     lidR: { value: 0 },
     uTint: { value: new THREE.Vector3(1, 1, 1) },
     uSkin: { value: new THREE.Color('#243a3d') },
-    uEyeGlow: { value: 0.16 }
+    uEyeGlow: { value: 0.16 },
+    uV2: { value: 0 },
+    // 三档 toon：暗部 / 中间调 / 亮部；数值即分界处的档位数
+    uRampSteps: { value: 3 },
+    uRim2Color: { value: new THREE.Color('#bfeefc') },
+    uRim2: { value: 1.15 },
+    uV2Gain: { value: 0.94 },
+    uOutlineCol: { value: new THREE.Color('#05080b') },
+    // 描边宽度按 CSS px 记（117px 球基准），着色器里换算成设备像素，屏幕空间恒定
+    uOutlineWidth: { value: 1.35 },
+    uShadowCol: { value: new THREE.Color('#03060a') },
+    uShadowOpacity: { value: 0.46 },
+    uAlbedo: { value: null },
+    uAlbedoOn: { value: 0 },
+    uAO: { value: null },
+    uAOOn: { value: 0 },
+    uResolution: { value: new THREE.Vector2(180, 180) }
   };
 }
 
-function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
+/** v2 需要一张 1×1 白图占位，让 three 生成 vMapUv/vUv，后续换真 albedo 不用改 shader */
+function makeWhiteTexture() {
+  const data = new Uint8Array([255, 255, 255, 255]);
+  const tex = new THREE.DataTexture(data, 1, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
+    // 1×1 白图：只为让 three 生成 vMapUv（albedo 到货后直接换 uAlbedo，不改 shader）
+    map: whiteTex,
     roughness: 0.3,
     metalness: 0,
     clearcoat: 0,
@@ -202,6 +247,8 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
       'uniform vec3 uBlue; uniform vec3 uBlueDark; uniform vec3 uBlueLight; uniform vec3 uBlueRim;\n' +
       'uniform float uBlueY0; uniform float uBlueY1; uniform float uBlueGlow; uniform float uHandPrim;\n' +
       'uniform vec3 uHandCol; uniform vec3 uHandSeam; uniform vec3 uHandEdge; uniform float uTone; uniform float uHandV2; uniform float uHandV3; uniform float uHandFix;\n' +
+      'uniform float uV2; uniform float uRampSteps; uniform vec3 uRim2Color; uniform float uRim2; uniform float uV2Gain;\n' +
+      'uniform sampler2D uAlbedo; uniform float uAlbedoOn; uniform sampler2D uAO; uniform float uAOOn;\n' +
       NOISE_GLSL +
       sh.fragmentShader
         .replace(
@@ -280,6 +327,14 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
         }
         // 产品后期走 ACES，暗部会被压暗；按参考 demo 的直接输出做线性补偿
         if (uHandPrim < 0.5) inkCol *= uTone;
+        // 2K albedo / AO 到货后从这里接管底色（材质名不变，仅换贴图源；legacy 不受影响）
+        if (uV2 > 0.5 && uAlbedoOn > 0.5) {
+          vec3 alb = texture2D(uAlbedo, vMapUv).rgb;
+          inkCol = mix(inkCol, alb * uTone, 0.88);
+        }
+        if (uV2 > 0.5 && uAOOn > 0.5) {
+          inkCol *= mix(1.0, texture2D(uAO, vMapUv).r, 0.70);
+        }
         diffuseColor.rgb = inkCol;
       `
         )
@@ -366,10 +421,208 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
         }
         #include <dithering_fragment>
       `
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          /* glsl */ `
+        if (uV2 > 0.5) {
+          // v2：跳过物理光照，用视角无关的主光方向做三档 toon；
+          // 档位分界用 fwidth 过渡 1px，128px 小尺寸下也不会锯齿
+          vec3 Nw = normalize(transpose(mat3(viewMatrix)) * normalize(vNormal));
+          // 主光方向与场景 key 光一致；不用 half-lambert，否则正面全落在亮档、分色看不出来
+          vec3 Lk = normalize(vec3(-0.59, 0.56, 0.53));
+          float ndl = clamp(dot(Nw, Lk), 0.0, 1.0);
+          float x = ndl * uRampSteps;
+          float rw = clamp(fwidth(x) * 1.9, 0.03, 0.38);
+          float band = (floor(x) + smoothstep(1.0 - rw, 1.0 + rw, fract(x))) / uRampSteps;
+          vec3 base = diffuseColor.rgb;
+          // 3 档硬分色：把连续 ramp 收成 0 / 0.5 / 1 三档，暗部偏冷、亮部回正
+          float lv = clamp(floor(band * uRampSteps + 0.5) / (uRampSteps - 1.0), 0.0, 1.0);
+          vec3 v2Col = base * mix(vec3(0.34, 0.44, 0.62), vec3(0.99, 0.98, 0.96), lv);
+          float spec = pow(clamp(dot(Nw, normalize(Lk + vec3(0.25, 0.15, 1.0))), 0.0, 1.0), 26.0);
+          v2Col += vec3(0.20, 0.26, 0.30) * spec * smoothstep(0.55, 1.0, band);
+          // 背光边缘光：从右后上方来的冷光，只出现在轮廓内侧
+          float rimF = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+          float back = clamp(dot(Nw, normalize(vec3(0.52, 0.38, -0.76))), 0.0, 1.0);
+          v2Col += uRim2Color * rimF * back * uRim2;
+          // 轮廓内侧压一道暗边，让剪影更"收"，也压住底色发灰
+          v2Col *= mix(0.74, 1.0, smoothstep(0.0, 0.22, abs(dot(normalize(vNormal), normalize(vViewPosition)))));
+          v2Col += base * vec3(0.08, 0.11, 0.14) * smoothstep(0.0, 1.0, Nw.y * 0.5 + 0.5);
+          // 保留星点/水光等既有自发光，压到 0.6 免得盖过 toon 分色
+          v2Col += totalEmissiveRadiance * 0.6;
+          gl_FragColor = vec4(v2Col * uV2Gain, diffuseColor.a);
+        } else {
+          #include <opaque_fragment>
+        }
+      `
         );
   };
-  mat.customProgramCacheKey = () => 'momo-body-v6';
+  mat.customProgramCacheKey = () => 'momo-body-v7';
   return mat;
+}
+
+/**
+ * v2 反向外壳描边：把 Body + Hand 合成一份「剪影几何」，在裁剪空间沿法线外扩固定像素。
+ * 合成成一份是为了让描边只多 1 个 draw call；顶点位置每帧从源几何同步，形变（呼吸/摆臂）跟着走。
+ */
+interface OutlineHull {
+  mesh: THREE.Mesh;
+  sync(): void;
+}
+
+const OUTLINE_VERT = /* glsl */ `
+  uniform vec2 uResolution;
+  uniform float uWidthPx;
+  void main() {
+    vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec3 nView = normalize(normalMatrix * normal);
+    vec2 dir = (projectionMatrix * vec4(nView, 0.0)).xy;
+    float len = length(dir);
+    dir = len > 1e-5 ? dir / len : vec2(0.0, 1.0);
+    // 除以 w 之前先在裁剪空间外扩，宽度只跟像素有关，不随距离/缩放变粗
+    clip.xy += dir * (uWidthPx * 2.0 / uResolution) * clip.w;
+    gl_Position = clip;
+  }
+`;
+
+const OUTLINE_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  void main() {
+    gl_FragColor = vec4(uColor, 1.0);
+  }
+`;
+
+function buildOutlineHull(
+  body: THREE.Mesh,
+  hand: THREE.Mesh | null,
+  MU: MomoUniforms,
+  canvas: HTMLCanvasElement
+): OutlineHull {
+  const parts = hand ? [body, hand] : [body];
+  const slices = parts.map((part) => {
+    const geo = part.geometry;
+    const index = geo.index;
+    const count = index ? index.count : (geo.attributes.position as THREE.BufferAttribute).count;
+    return { geo, count };
+  });
+  const total = slices.reduce((n, s) => n + s.count, 0);
+  const positions = new Float32Array(total * 3);
+  const normals = new Float32Array(total * 3);
+
+  const write = (geo: THREE.BufferGeometry, offset: number) => {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const nor = geo.attributes.normal as THREE.BufferAttribute;
+    const index = geo.index;
+    let o = offset * 3;
+    const read = (i: number) => {
+      positions[o] = pos.getX(i);
+      positions[o + 1] = pos.getY(i);
+      positions[o + 2] = pos.getZ(i);
+      normals[o] = nor.getX(i);
+      normals[o + 1] = nor.getY(i);
+      normals[o + 2] = nor.getZ(i);
+      o += 3;
+    };
+    if (index) {
+      for (let i = 0; i < index.count; i += 1) read(index.getX(i));
+    } else {
+      for (let i = 0; i < pos.count; i += 1) read(i);
+    }
+  };
+
+  let cursor = 0;
+  const ranges = slices.map((slice) => {
+    const start = cursor;
+    cursor += slice.count;
+    write(slice.geo, start);
+    return { geo: slice.geo, start };
+  });
+
+  const geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 2);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uResolution: MU.uResolution,
+      uWidthPx: { value: 2 },
+      uColor: MU.uOutlineCol
+    },
+    vertexShader: OUTLINE_VERT,
+    fragmentShader: OUTLINE_FRAG,
+    side: THREE.BackSide,
+    transparent: false,
+    depthWrite: true,
+    depthTest: true
+  });
+  const scratch = new THREE.Vector2();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  mesh.onBeforeRender = (renderer) => {
+    renderer.getDrawingBufferSize(scratch);
+    mat.uniforms.uResolution.value.copy(scratch);
+    // uOutlineWidth 以「117px 球基准」的 CSS px 记，换算成当前绘制缓冲的设备像素
+    const cssH = canvas.clientHeight || 180;
+    mat.uniforms.uWidthPx.value = MU.uOutlineWidth.value * (scratch.y / cssH);
+  };
+
+  return {
+    mesh,
+    sync() {
+      for (const range of ranges) write(range.geo, range.start);
+      posAttr.needsUpdate = true;
+    }
+  };
+}
+
+/** v2 脚下接触阴影：软椭圆，贴在球底下方，只在轮廓外露出 */
+function makeShadowAlphaTexture() {
+  const N = 64;
+  const data = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y += 1) {
+    for (let x = 0; x < N; x += 1) {
+      const dx = (x + 0.5) / N * 2 - 1;
+      const dy = ((y + 0.5) / N * 2 - 1) * 1.6;
+      const r = Math.min(1, Math.hypot(dx, dy));
+      const a = 1 - r;
+      const v = Math.round(255 * a * a * (3 - 2 * a));
+      const i = (y * N + x) * 4;
+      // alphaMap 取绿通道，所以衰减要写进 g
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, N, N);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildContactShadow(MU: MomoUniforms): THREE.Mesh {
+  const alpha = makeShadowAlphaTexture();
+  const mat = new THREE.MeshBasicMaterial({
+    color: MU.uShadowCol.value,
+    alphaMap: alpha,
+    transparent: true,
+    opacity: MU.uShadowOpacity.value,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.FrontSide
+  });
+  mat.userData.alphaTex = alpha;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+  mesh.scale.set(0.74, 0.26, 1);
+  mesh.position.set(0, -0.585, -0.55);
+  mesh.renderOrder = 9;
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
@@ -749,6 +1002,25 @@ interface MomoAssets {
   scene: THREE.Group;
   faceTex: Record<string, THREE.Texture>;
   atlas: THREE.Texture;
+  albedo: THREE.Texture | null;
+  ao: THREE.Texture | null;
+}
+
+/**
+ * 2K albedo / AO 由 3D 建模侧烘焙后交付到 resources/brand/momo/v2/。
+ * 目录为空时这里拿到空表，v2 继续用 GLB 顶点色，不影响构建。
+ */
+const V2_TEXTURES = import.meta.glob('../../../../resources/brand/momo/v2/*.{png,jpg,webp}', {
+  eager: true,
+  query: '?url',
+  import: 'default'
+}) as Record<string, string>;
+
+function pickV2Texture(pattern: RegExp): string | null {
+  for (const [file, url] of Object.entries(V2_TEXTURES)) {
+    if (pattern.test(file)) return url;
+  }
+  return null;
 }
 
 /** GLB 与眼嘴贴图按 URL 只加载一次；切换形象时克隆几何，避免重复解码造成空白帧。 */
@@ -788,7 +1060,13 @@ function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): P
     );
     const atlas = await loadTex(mouthAtlasUrl);
     atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
-    return { scene, faceTex, atlas };
+    // 贴图未到货时保持 null；到货后按文件名里的 albedo / ao 自动挂上，不改材质名
+    const albedoUrl = pickV2Texture(/albedo|basecolor|base_color/i);
+    const aoUrl = pickV2Texture(/(^|[^a-z])ao([^a-z]|$)|occlusion/i);
+    const albedo = albedoUrl ? await loadTex(albedoUrl) : null;
+    const ao = aoUrl ? await loadTex(aoUrl) : null;
+    if (ao) ao.colorSpace = THREE.NoColorSpace;
+    return { scene, faceTex, atlas, albedo, ao };
   })();
   assetPromises.set(url, pending);
   return pending;
@@ -813,7 +1091,9 @@ export function createMomoActor(
   handStyle: 'current' | 'v2' | 'v3' | 'm' | 'm2' = 'current',
   glbUrlOverride?: string,
   /** 预览用：不按表情走映射，直接钉死脸层键与嘴型格，方便看单张贴图效果 */
-  faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean }
+  faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean },
+  /** 着色模式：legacy = 线上现状（默认），v2 = toon 分色 + 描边 + 接触阴影 */
+  renderMode: MomoRenderMode = 'legacy'
 ): MolingActor {
   const MU = makeUniforms();
   // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
@@ -853,6 +1133,11 @@ export function createMomoActor(
   let handMesh: THREE.Mesh | null = null;
   let bodyMat: THREE.MeshPhysicalMaterial | null = null;
   let handMat: THREE.MeshPhysicalMaterial | null = null;
+  const whiteTex = makeWhiteTexture();
+  let outline: OutlineHull | null = null;
+  let contactShadow: THREE.Mesh | null = null;
+  let mode: MomoRenderMode = renderMode;
+  let effectsOn = true;
   const deforms: DeformTarget[] = [];
   let bodyRest: Float32Array | null = null;
   let handRest: Float32Array | null = null;
@@ -1238,7 +1523,7 @@ export function createMomoActor(
           return;
         }
         const isHand = Boolean(mesh.material && (mesh.material as THREE.Material).name === 'Hand');
-        const mat = bodyMaterial(MU, isHand);
+        const mat = bodyMaterial(MU, isHand, whiteTex);
         mesh.material = mat;
         mesh.frustumCulled = false;
         const target = prepareRest(mesh.geometry);
@@ -1261,6 +1546,23 @@ export function createMomoActor(
       MU.uYMax.value = bb.max.y;
       bodyGroup.add(gltf);
       bodyGroup.updateMatrixWorld(true);
+
+      // v2 资源：描边外壳（Body+Hand 合成 1 份几何）与脚下接触阴影
+      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, handMesh, MU, canvas);
+      bodyGroup.add(outline.mesh);
+      contactShadow = buildContactShadow(MU);
+      scene.add(contactShadow);
+
+      // 2K albedo / AO 到货后自动接管（文件名含 albedo / ao 即可）
+      if (assets.albedo) {
+        MU.uAlbedo.value = assets.albedo;
+        MU.uAlbedoOn.value = 1;
+      }
+      if (assets.ao) {
+        MU.uAO.value = assets.ao;
+        MU.uAOOn.value = 1;
+      }
+      applyRenderMode(mode);
 
       mouthMat = mouthMaterial(MU, assets.atlas);
       for (const key of FACE_KEYS) {
@@ -1298,6 +1600,21 @@ export function createMomoActor(
       }
       pos.needsUpdate = true;
     }
+    // 描边是独立几何，形变后必须同步，否则边缘会和身体错开
+    if (mode === 'v2') outline?.sync();
+  }
+
+  function applyRenderMode(next: MomoRenderMode) {
+    mode = next;
+    MU.uV2.value = next === 'v2' ? 1 : 0;
+    applyEffects();
+  }
+
+  /** 基准用：单独关掉描边/阴影，量「几何剪影」是否真的没动 */
+  function applyEffects() {
+    const on = effectsOn && mode === 'v2';
+    if (outline) outline.mesh.visible = on;
+    if (contactShadow) contactShadow.visible = on;
   }
 
   function update(dt: number, t: number, view: ActorView) {
@@ -1401,6 +1718,14 @@ export function createMomoActor(
   function dispose() {
     disposed = true;
     scene.remove(root);
+    if (contactShadow) {
+      scene.remove(contactShadow);
+      contactShadow.geometry.dispose();
+      const shadowMat = contactShadow.material as THREE.MeshBasicMaterial;
+      shadowMat.alphaMap?.dispose();
+      shadowMat.dispose();
+      contactShadow = null;
+    }
     scene.remove(hemi);
     scene.remove(key);
     scene.remove(rim);
@@ -1426,6 +1751,12 @@ export function createMomoActor(
     mouthMat?.dispose();
     bodyMat?.dispose();
     handMat?.dispose();
+    if (outline) {
+      outline.mesh.geometry.dispose();
+      (outline.mesh.material as THREE.Material).dispose();
+      outline = null;
+    }
+    whiteTex.dispose();
     MU.uGrainTex.value.dispose();
   }
 
@@ -1442,6 +1773,18 @@ export function createMomoActor(
       applyExpression(expr);
     },
     setTalking,
+    setRenderMode(next) {
+      applyRenderMode(next);
+    },
+    setEffects(on: boolean) {
+      effectsOn = on;
+      applyEffects();
+    },
+    renderMode: () => mode,
+    /** 基准/预览用：绕 Y 轴（yaw）与 X 轴（pitch）转模型，灯光与相机保持不动 */
+    setOrbit(yawDeg: number, pitchDeg = 0) {
+      root.rotation.set(THREE.MathUtils.degToRad(pitchDeg), THREE.MathUtils.degToRad(yawDeg), 0);
+    },
     update,
     ready,
     seamDebug,

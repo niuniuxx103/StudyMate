@@ -37,6 +37,13 @@ export interface MolingActor {
   ready?: Promise<void>;
   /** 验证用：测量 Body 与 Hand 两个 primitive 当前/静止状态下的接缝最近距离 */
   seamDebug?(): { gapNow: number; gapRest: number; bodyDelta: number; handDelta: number } | null;
+  /** 桌宠着色模式切换（只有 3D 墨墨实现）；legacy 与 v2 共用同一套程序，切换不重编译 */
+  setRenderMode?(mode: 'legacy' | 'v2'): void;
+  renderMode?(): 'legacy' | 'v2';
+  /** 基准用：关掉描边与接触阴影，只留本体剪影 */
+  setEffects?(on: boolean): void;
+  /** 基准用：绕 Y/X 轴转模型，灯光与相机不动 */
+  setOrbit?(yawDeg: number, pitchDeg?: number): void;
   dispose(): void;
 }
 

@@ -83,5 +83,22 @@ export interface MolingHandle {
   seamDebug?(): { gapNow: number; gapRest: number; bodyDelta: number; handDelta: number } | null;
   /** 验证用：临时忽略系统「减少动态效果」设置，强制播放呼吸/待机动画 */
   motion?(on: boolean): void;
+  /** 着色模式：legacy（线上现状，默认）/ v2（toon 质感版），切换即时生效 */
+  setRenderMode?(mode: 'legacy' | 'v2'): void;
+  renderMode?(): 'legacy' | 'v2';
+  /** 基准用：关掉描边与接触阴影，只量本体剪影 */
+  setEffects?(on: boolean): void;
+  /** 基准用：绕 Y/X 轴转模型，灯光与相机保持不动（8 角度回归） */
+  orbit?(yawDeg: number, pitchDeg?: number): void;
+  /** 基准用：渲染当前帧并导出 PNG dataURL（同任务内渲染后立刻读像素） */
+  snapshot?(): string;
+  /** 基准用：连续渲染并 gl.finish() 取中位耗时，同时回读 draw call / 三角形 */
+  measure?(frames?: number): {
+    gpuMs: number;
+    calls: number;
+    triangles: number;
+    frames: number;
+    drawSize: { width: number; height: number };
+  };
   dispose(): void;
 }

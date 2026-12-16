@@ -29,6 +29,15 @@ const talkParam = params.get('talk');
 const actionOnce = params.get('once') === '1';
 const talkText = params.get('text') ?? '你好呀，我是墨墨，今天我们把这一章的重点过一遍。';
 const talkMs = Number(params.get('ms') ?? '4200') || 4200;
+/** 着色模式：默认 legacy；mode=v2 打开 toon 版（A/B 基准脚本按这个切） */
+const renderMode: 'legacy' | 'v2' = params.get('mode') === 'v2' ? 'v2' : 'legacy';
+/** 基准脚本用：把 117px 球精确渲染到 size 像素（128/256/512） */
+const outSize = Number(params.get('size') ?? '0') || 0;
+const pixelRatio = outSize > 0 ? outSize / 117 : undefined;
+/** 基准脚本用：固定 8 个取景角度（灯光与相机不动，只转模型） */
+const yaw = Number(params.get('yaw') ?? '0') || 0;
+const pitch = Number(params.get('pitch') ?? '0') || 0;
+const clearBg = params.get('bg') === 'clear';
 const faceOverride =
   eyesParam || mouthParam || hideBook
     ? {
@@ -72,9 +81,12 @@ function Single() {
           faceStyle,
           handStyle,
           glbUrl,
-          faceOverride
+          faceOverride,
+          renderMode,
+          pixelRatio
         });
         handle.setExpression((expression as MolingExpression) || 'idle');
+        if (yaw || pitch) handle.orbit?.(yaw, pitch);
         handle.pause(true);
         for (let i = 0; i < 120; i += 1) handle.step(1000 / 24);
         if (action) {
@@ -100,7 +112,7 @@ function Single() {
   }, []);
 
   return (
-    <div className="single">
+    <div className="single" style={clearBg ? { background: 'transparent' } : undefined}>
       <div className="stage" ref={stageRef} />
     </div>
   );

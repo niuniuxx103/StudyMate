@@ -425,6 +425,8 @@ export interface BubbleGenerateResult {
 }
 
 export interface CcApi {
+  /** 运行环境：缺省是 Electron 桌面端；Web 适配层显式声明 web */
+  runtime?: 'desktop' | 'web';
   bootstrap(): Promise<Snapshot>;
   onState(cb: (snapshot: Snapshot) => void): () => void;
   onConsentReset(cb: () => void): () => void;

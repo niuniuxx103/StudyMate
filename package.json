@@ -25,7 +25,9 @@
     "smoke": "npm run smoke -w @cc/desktop --",
     "probe": "node tools/ws-probe.mjs",
     "icon": "node tools/make-capture-icons.mjs",
-    "p1:test": "node tools/p1/run-all.mjs"
+    "p1:test": "node tools/p1/run-all.mjs",
+    "test:shared": "node --test packages/shared/test/*.test.mjs",
+    "check:web": "node tools/check-web-renderer.mjs"
   },
   "devDependencies": {
     "electron-builder": "^26.18.0",

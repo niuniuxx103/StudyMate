@@ -5,6 +5,7 @@
  * 这里用「真实知识点 + 真实字幕片段」做检索式作答：回答里引用的每一条都能在
  * 导出的 sample.json 里找到出处（kpId / 时间点），不编造课程里没有的内容。
  */
+import { formatTimecode } from '@cc/shared/time';
 import { clip, stripBilibili, type SampleData, type SampleKp } from './sample';
 
 const STOP = new Set(['这节', '这一', '什么', '怎么', '为什', '可以', '我们', '老师', '一下', '这个', '那个', '以及', '还是']);
@@ -28,8 +29,7 @@ function scoreKp(kp: SampleKp, grams: string[]) {
 }
 
 function timeLabel(ms: number) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return formatTimecode(ms);
 }
 
 export interface Reply {

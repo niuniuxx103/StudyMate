@@ -1,7 +1,9 @@
+import { TIME_JUMP_ACTIONS, resolveTimeJump } from '@cc/shared/time';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { NavLink } from 'react-router-dom';
 import { dirOfCourse, findUnregisteredDirs } from './library-model';
 import { COURSE_NAME_MAX, CourseName } from './course-name';
+import { formatMsClamped, videoDurationMs, courseTimeReliable } from './course/helpers';
 import type {
   KnowledgePoint,
   LibraryArtifact,
@@ -50,12 +52,9 @@ function buildReason(reason?: string, error?: string) {
   return reason ? `生成失败：${reason}` : '生成失败';
 }
 
+/** 时长展示统一走共享时间格式化：非法值「—」，超过 1 小时补小时位 */
 export function formatMs(ms?: number) {
-  if (!ms || ms < 0) return '00:00';
-  const total = Math.floor(ms / 1000);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return formatMsClamped(ms, null);
 }
 
 /** 课程库：按 bvid+P（取不到则 fingerprint）在索引层归并，不改库存课程行 */
@@ -2034,45 +2033,49 @@ function ProductsCard({
   );
 }
 
-function seekUrl(url: string, ms: number) {
-  try {
-    const target = new URL(url);
-    target.searchParams.set('t', String(Math.max(0, Math.floor(ms / 1000))));
-    return target.toString();
-  } catch {
-    return null;
-  }
-}
-
 function RecentKnowledge({
   courseId,
-  pageUrl
+  pageUrl,
+  courseUrl,
+  durationMs,
+  coursePlatform,
+  fallbackTimeReliable
 }: {
   courseId: number | null;
   pageUrl: string | null;
+  courseUrl: string | null;
+  durationMs: number | null;
+  coursePlatform: string | null;
+  fallbackTimeReliable: boolean;
 }) {
   const [items, setItems] = useState<KnowledgePoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
-  /** null：还没拿到这门课的平台，先不显示时间，避免沿用上一门课或当前在播课 */
-  const [reliable, setReliable] = useState<boolean | null>(null);
+  /** 平台未知时沿用当前课程的可靠性，避免一直卡在「正在确认」 */
+  const [reliable, setReliable] = useState<boolean>(fallbackTimeReliable);
 
   useEffect(() => {
     let alive = true;
     setItems([]);
     setMsg('');
-    setReliable(null);
+    setReliable(fallbackTimeReliable);
     if (!courseId) return;
     setLoading(true);
     void (async () => {
       try {
-        const list = await window.cc.kpList(courseId);
+        const payload = await window.cc.kpList(courseId);
         if (!alive) return;
-        const rows = Array.isArray(list?.kps) ? list.kps : [];
+        /** 兼容两种形状：{ kps, coursePlatform } 与直接返回数组 */
+        const rows = Array.isArray(payload)
+          ? (payload as KnowledgePoint[])
+          : Array.isArray(payload?.kps)
+            ? payload.kps
+            : [];
+        const platform = Array.isArray(payload) ? coursePlatform : payload?.coursePlatform ?? coursePlatform;
         const sorted = [...rows].sort((a, b) => b.startMs - a.startMs).slice(0, 30);
         setItems(sorted);
-        setReliable(list?.coursePlatform ? list.coursePlatform !== 'bilibili_desktop' : null);
+        setReliable(platform ? platform !== 'bilibili_desktop' : fallbackTimeReliable);
       } catch (err) {
         if (alive) setMsg(`读取知识点失败：${String(err)}`);
       } finally {
@@ -2082,11 +2085,30 @@ function RecentKnowledge({
     return () => {
       alive = false;
     };
-  }, [courseId]);
+  }, [courseId, coursePlatform, fallbackTimeReliable]);
+
+  function targetOf(kp: KnowledgePoint) {
+    return resolveTimeJump({
+      pageUrl,
+      courseUrl,
+      startMs: kp.startMs,
+      durationMs,
+      timeReliable: reliable
+    });
+  }
+
+  /** 行内只放一句短说明，完整解释放在悬停提示与操作后的提示里 */
+  function actionNote(target: ReturnType<typeof resolveTimeJump>) {
+    if (target.action === TIME_JUMP_ACTIONS.SEEK) return '';
+    if (target.action === TIME_JUMP_ACTIONS.DISABLED) return '没有可用时间点';
+    if (target.action === TIME_JUMP_ACTIONS.OPEN_COURSE) return '当前没有视频页面，可打开课程页';
+    return reliable ? '当前没有视频页面，可复制时间码' : '桌面客户端课程：只能复制时间码';
+  }
 
   async function copy(kp: KnowledgePoint) {
     const summary = kp.summary || kp.points?.[0] || '';
-    const content = reliable ? `${formatMs(kp.startMs)} · ${kp.title}\n${summary}` : `${kp.title}\n${summary}`;
+    const timecode = formatMsClamped(kp.startMs, durationMs);
+    const content = `${reliable && timecode !== '—' ? `${timecode} · ` : ''}${kp.title}\n${summary}`;
     try {
       await navigator.clipboard.writeText(content);
       setCopied(kp.id);
@@ -2096,19 +2118,36 @@ function RecentKnowledge({
     }
   }
 
+  /** 降级动作：复制时间码；复制成功后再提示下一句（例如去桌面客户端看原片） */
+  async function copyTimecode(kp: KnowledgePoint) {
+    const target = targetOf(kp);
+    try {
+      await navigator.clipboard.writeText(target.timecode);
+      setCopied(kp.id);
+      window.setTimeout(() => setCopied(null), 1400);
+      setMsg(target.hint || `已复制时间码 ${target.timecode}`);
+    } catch {
+      setMsg('复制失败，请检查剪贴板权限');
+    }
+  }
+
   async function jump(kp: KnowledgePoint) {
-    if (!reliable) return;
-    if (!pageUrl) {
-      setMsg('当前没有打开视频页面，无法跳转；可先复制知识点。');
+    const target = targetOf(kp);
+    if (target.action === TIME_JUMP_ACTIONS.SEEK || target.action === TIME_JUMP_ACTIONS.OPEN_COURSE) {
+      if (!target.url) {
+        setMsg(target.hint || '这条知识点没有可打开的视频地址');
+        return;
+      }
+      const res = await window.cc.openExternal(target.url);
+      if (!res?.ok) setMsg(res?.message || target.hint || '打开失败，可改为复制时间码');
+      else if (target.hint) setMsg(target.hint);
       return;
     }
-    const url = seekUrl(pageUrl, kp.startMs);
-    if (!url) {
-      setMsg('当前页面地址不支持时间跳转');
+    if (target.action === TIME_JUMP_ACTIONS.COPY) {
+      await copyTimecode(kp);
       return;
     }
-    const res = await window.cc.openExternal(url);
-    if (!res?.ok) setMsg(res?.message || '打开视频失败');
+    setMsg(target.hint);
   }
 
   return (
@@ -2119,48 +2158,56 @@ function RecentKnowledge({
       </div>
       <p className="muted">
         {reliable === false
-          ? '展示最近生成的知识点。桌面端播放位置不够准，这里不显示时间，也不按时间跳转。'
-          : reliable
+          ? '这些知识点来自 B 站桌面客户端，播放位置不够准：这里不按时间跳转，可复制时间码，原片请在 Windows 桌面客户端打开。'
+          : pageUrl
             ? '按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。'
-            : '正在确认这门课的播放位置是否可跳转。'}
+            : '按视频时间倒序，展示最近生成的知识点。当前没有打开视频页面，可打开课程页或复制时间码。'}
       </p>
       {items.length ? (
         <ul className="achievement-kps">
           {items.map((kp) => {
             const summary = kp.summary || kp.points?.[0] || '';
+            const target = targetOf(kp);
+            const note = actionNote(target);
+            const timecode = formatMsClamped(kp.startMs, durationMs);
+            const endcode = formatMsClamped(kp.endMs, durationMs);
             return (
               <li key={kp.id} className="achievement-kp">
-                <div className="achievement-kp-time">
-                  {reliable === false ? '这段' : reliable ? formatMs(kp.startMs) : ''}
-                </div>
+                <div className="achievement-kp-time">{reliable === false ? '这段' : timecode}</div>
                 <div className="achievement-kp-main">
                   <div className="achievement-kp-title">{kp.title}</div>
                   {summary ? <div className="achievement-kp-summary">{summary}</div> : null}
                   <div className="achievement-kp-meta">
                     {reliable ? (
                       <span>
-                        {formatMs(kp.startMs)} - {formatMs(kp.endMs)}
+                        {timecode} - {endcode}
                       </span>
                     ) : null}
                     {kp.tags?.length ? <span>{kp.tags.join(' · ')}</span> : null}
                     <span>#{kp.seq}</span>
+                    {note ? <span>{note}</span> : null}
                   </div>
                 </div>
                 <div className="achievement-kp-actions">
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copy(kp)}>
                     {copied === kp.id ? '已复制' : '复制'}
                   </button>
-                  {reliable ? (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    disabled={!pageUrl}
-                    title={pageUrl ? '在浏览器中定位到该时间点' : '当前没有打开视频页面'}
-                    onClick={() => void jump(kp)}
-                  >
-                    跳视频
-                  </button>
-                  ) : null}
+                  {target.action === TIME_JUMP_ACTIONS.SEEK || target.action === TIME_JUMP_ACTIONS.OPEN_COURSE ? (
+                    <button type="button" className="btn btn-ghost btn-sm" title={target.title} onClick={() => void jump(kp)}>
+                      {target.action === TIME_JUMP_ACTIONS.SEEK ? '跳视频' : '打开课程页'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={!target.canAct}
+                      title={target.title}
+                      aria-label={target.title}
+                      onClick={() => void copyTimecode(kp)}
+                    >
+                      复制时间码
+                    </button>
+                  )}
                 </div>
               </li>
             );
@@ -2168,9 +2215,11 @@ function RecentKnowledge({
         </ul>
       ) : (
         <p className="muted">
-          {courseId
-            ? '暂无知识点。字幕积累后会自动生成，也可以在“课程”页手动触发。'
-            : '还没有课程上下文。开启伴学后，这里会列出最近生成的知识点。'}
+          {loading
+            ? '正在读取这门课的知识点…'
+            : courseId
+              ? '暂无知识点。字幕积累后会自动生成，也可以在“课程”页手动触发。'
+              : '还没有课程上下文。开启伴学后，这里会列出最近生成的知识点。'}
         </p>
       )}
       {msg ? <div className="notice">{msg}</div> : null}
@@ -2275,7 +2324,14 @@ export function AchievementsPage({ snapshot }: { snapshot: Snapshot | null }) {
       ) : (
         <>
           <ProductsCard courseId={currentCourseId} enabled={Boolean(currentCourseId)} job={snapshot?.pet?.job ?? null} />
-          <RecentKnowledge courseId={currentCourseId} pageUrl={pageUrl} />
+          <RecentKnowledge
+            courseId={currentCourseId}
+            pageUrl={pageUrl}
+            courseUrl={snapshot?.p1?.course?.url || null}
+            durationMs={videoDurationMs(snapshot?.page ?? null, snapshot?.p2)}
+            coursePlatform={snapshot?.p1?.course?.platform ?? null}
+            fallbackTimeReliable={courseTimeReliable(snapshot?.p1?.course)}
+          />
         </>
       )}
     </div>

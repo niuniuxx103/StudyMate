@@ -76,11 +76,18 @@ function emitNow() {
   }
 }
 
+/** 桌面客户端课程的时间点不可靠：与桌面端 core 下发的 message.timeReliable 保持一致 */
+function timeReliableOf(data: SampleData, courseId: number | null | undefined) {
+  const course = courseOf(data, courseId ?? null);
+  return course ? course.platform !== 'bilibili_desktop' : true;
+}
+
 /** 首次访问时把真实样本里的对话/复习状态落到本地。 */
 function seed(data: SampleData) {
   if (!state.chat.threads.length && data.chats.threads.length) {
     state.chat.threads = data.chats.threads.map((thread) => ({ ...thread }));
     for (const [threadId, messages] of Object.entries(data.chats.messages)) {
+      const threadCourseId = data.chats.threads.find((thread) => String(thread.id) === threadId)?.courseId ?? null;
       state.chat.messages[threadId] = messages.map((message) => ({
         id: message.id,
         threadId: message.threadId,
@@ -92,7 +99,9 @@ function seed(data: SampleData) {
         tokensIn: message.tokensIn ?? null,
         tokensOut: message.tokensOut ?? null,
         latencyMs: message.latencyMs ?? null,
-        refs: message.refs ?? null
+        refs: message.refs ?? null,
+        /** 保留桌面课程标记，避免 Web 端把「这段」显示成可跳转的时间码 */
+        timeReliable: timeReliableOf(data, threadCourseId)
       }));
     }
     const maxId = Math.max(
@@ -101,6 +110,19 @@ function seed(data: SampleData) {
       ...Object.values(state.chat.messages).flatMap((list) => list.map((message) => message.id))
     );
     state.chat.nextId = maxId + 1;
+  }
+  /** 旧版本 localStorage 没有 timeReliable：按线程所属课程补齐，避免桌面课程继续显示时间码 */
+  for (const thread of state.chat.threads) {
+    const reliable = timeReliableOf(data, thread.courseId);
+    const list = state.chat.messages[String(thread.id)] || [];
+    let changed = false;
+    for (const message of list) {
+      if (message.timeReliable === undefined) {
+        message.timeReliable = reliable;
+        changed = true;
+      }
+    }
+    if (changed) state.chat.messages[String(thread.id)] = list;
   }
   if (state.selectedCourseId == null) {
     state.selectedCourseId = data.review.plans[0]?.courseId ?? data.courses[0]?.id ?? null;
@@ -203,7 +225,10 @@ function p1View(data: SampleData) {
           autoPolicy: 'manual',
           suppressUntil: null,
           sceneConfidence: null,
-          source: 'manual' as const
+          source: 'manual' as const,
+          /** 保留桌面课程标记：渲染层据此隐藏/降级时间码 */
+          platform: course.platform ?? null,
+          timeReliable: course.platform !== 'bilibili_desktop'
         }
       : null,
     session: session
@@ -378,7 +403,8 @@ function stopStreaming(finalize: boolean) {
       tokensIn: Math.round(active.text.length * 0.4),
       tokensOut: Math.round(active.text.length * 1.2),
       latencyMs: 900,
-      refs: active.refs || []
+      refs: active.refs || [],
+      timeReliable: timeReliableOf(sample!, threadRow(active.threadId)?.courseId ?? currentCourseId(sample!))
     };
     appendMessage(active.threadId, message);
     touchThread(active.threadId, active.text);
@@ -432,7 +458,8 @@ function streamReply(payload: {
         tokensIn: reply.tokensIn,
         tokensOut: reply.tokensOut,
         latencyMs: 900 + Math.round(reply.content.length * 2),
-        refs: reply.refs
+        refs: reply.refs,
+        timeReliable: timeReliableOf(data, payload.courseId)
       };
       appendMessage(payload.threadId, message);
       touchThread(payload.threadId, reply.content);
@@ -558,6 +585,8 @@ function openBlobHtml(html: string) {
 /* ------------------------------- 对外 API ------------------------------- */
 
 const api = {
+  /** 渲染层据此隐藏只有 Electron 才能提供的采集入口（不伪造桌面能力） */
+  runtime: 'web' as const,
   async bootstrap() {
     const data = await ready();
     return buildSnapshot(data);
@@ -698,7 +727,12 @@ const api = {
   },
   async kpList(courseId: number) {
     const data = await ready();
-    return noteRows(data, Number(courseId)) as never;
+    const id = Number(courseId);
+    /** 与桌面端契约一致：{ kps, coursePlatform }，不是裸数组 */
+    return {
+      kps: noteRows(data, id) as never,
+      coursePlatform: courseOf(data, id)?.platform ?? null
+    };
   },
   async transcriptQuery(params: Record<string, unknown>) {
     const data = await ready();

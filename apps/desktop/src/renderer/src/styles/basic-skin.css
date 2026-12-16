@@ -1377,3 +1377,126 @@ body:has(.shell.basic-skin) {
     inset 0 1px 0 var(--cal-edge-light),
     0 18px 40px -34px rgba(0, 0, 0, 0.65);
 }
+
+/* ---------- AI 回复卡片的深色正文 ---------- */
+
+/**
+ * chat.css 里 AI 回复是「象牙白纸页」，正文选择器带 4~5 个类；
+ * 上面那组主题规则只有 3 个类，会被更具体的选择器盖掉，导致基本主题深底深字（约 1.02:1）。
+ * 这里用与 chat.css 同等或更高的优先级重设，正文 #e9e6de 对面板底 #22252b 约 11:1，
+ * 次要文字也保持在 4.5:1 以上。
+ */
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-md {
+  color: #e9e6de;
+  text-shadow: none;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-heading,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-h1,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-h2,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-h3 {
+  color: #f2f0eb;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md strong {
+  color: #fbf6ea;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md a {
+  color: #e4ba63;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-inline-code {
+  border-color: #43484f;
+  background: #2b2f36;
+  color: #ecd9b4;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-quote {
+  border-left-color: var(--cc-primary);
+  background: rgba(255, 255, 255, 0.045);
+  color: #cfccc4;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-hr {
+  border-top-color: #3a3f47;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-table-wrap {
+  border-color: #3a3f47;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-table th,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-table td {
+  border-color: #3a3f47;
+  color: #e0ddd6;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .md-table th {
+  background: #2a2e35;
+  color: #efede8;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-sources {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: #3a3f47;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-chip {
+  background: #262a30;
+  border-color: #5c6169;
+  color: #e9e6de;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-chip:hover {
+  background: #2f343b;
+  border-color: #8c9199;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-kind {
+  color: #e4ba63;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-time,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-more,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-sources-label {
+  color: #a8a9ae;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-foot {
+  border-top-color: rgba(255, 255, 255, 0.08);
+  color: #a8a9ae;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-time,
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-meta {
+  color: #a8a9ae;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-actions button {
+  background: #262a30;
+  border-color: #5c6169;
+  color: #c9c5bb;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .msg-actions button:hover {
+  background: #2f343b;
+  border-color: #8c9199;
+  color: #e4ba63;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .stream-cursor {
+  background: #e4ba63;
+}
+
+/* 来源芯片降级说明：跟随基本主题的深色玻璃 */
+.shell.basic-skin .chat-source-notice {
+  border-color: #3a3f47;
+  background: rgba(255, 255, 255, 0.05);
+  color: #d8d5cd;
+}
+
+.shell.basic-skin .chat-source-notice button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}

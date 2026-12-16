@@ -1,0 +1,2066 @@
+From e5a6b049cb2c714fcce86f5aa256eb9f64ecf28d Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 00:47:05 +0800
+Subject: [PATCH] =?UTF-8?q?feat(data):=20v15=20=E6=95=B0=E6=8D=AE=E5=9C=B0?=
+ =?UTF-8?q?=E5=9F=BA=EF=BC=88=E6=88=AA=E5=9B=BE=E6=8C=87=E6=A0=87/?=
+ =?UTF-8?q?=E4=BC=9A=E8=AF=9D=E5=BD=92=E5=B1=9E/=E7=B3=BB=E5=88=97?=
+ =?UTF-8?q?=E8=BA=AB=E4=BB=BD/=E5=88=A4=E9=87=8D=E5=8F=A3=E5=BE=84?=
+ =?UTF-8?q?=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- db：SCHEMA_VERSION 15；slide 补 session_id、laplacian、unique_colors、
+  dominant_ratio、content_bbox_json、edge_count、quality_reason；course 补
+  canonical_key、course_identity、series_key、episode_no、media_kind、
+  identity_confidence、identity_source、identity_conflict、mixed_suspected；
+  新增 course_identity 台账；迁移函数式补缺列，重复执行安全。
+- db：openDatabase 升级前 WAL checkpoint + 备份 + 升级前后关键表行数核对，
+  返回 migrateMs/durationMs；新增 rollbackV15 可回滚到 v14。
+- identity：新增 services/core/src/identity.mjs，canonical 分层
+  bvid > aid+cid > season+集数 > 标题+集数 > 标题+时长桶 > 标题；
+  同名按 5% 时长差 / 6 小时间隔不自动合并（强媒体 id 不拆）；
+  启动时幂等回填历史课程，只标注 mixed_suspected，不拆分。
+- p1：desktopStart 按身份复用或另建课程；slide.report 写 session_id 与画质
+  指标；模糊判重收敛到 DEDUPE_DEFAULTS 且只在当前会话内比较。
+- capture：pageTracker 增加会话命名空间（s<sessionId>:pN），新一集从 p1
+  重新开始；pipeline / SlideStore / deck / core 共用 @cc/shared 的
+  DEDUPE_DEFAULTS，hammingHex 单实现。
+- p2：自动知识点按时间点找课件页并写 slideId。
+- 测试：新增 v15-data-foundation（10 例），覆盖 pageKey 隔离、身份分层、
+  判重口径、指标落库与迁移回滚/重跑/备份。
+---
+ .../desktop/src/main/desktop-client/driver.ts |  21 +
+ packages/capture/package.json                 |   5 +-
+ packages/capture/src/hash.js                  |  21 +-
+ packages/capture/src/index.d.ts               |   3 +
+ packages/capture/src/page-signals.js          |  23 +-
+ packages/capture/src/pipeline.js              |  13 +-
+ packages/capture/src/store.js                 |   7 +-
+ packages/shared/src/dedupe.js                 |  42 ++
+ packages/shared/src/index.d.ts                |  10 +
+ packages/shared/src/index.js                  |   2 +
+ services/core/src/db.mjs                      | 180 +++++++-
+ services/core/src/deck.mjs                    |   4 +-
+ services/core/src/identity.mjs                | 342 +++++++++++++++
+ services/core/src/index.mjs                   |   7 +-
+ services/core/src/p1.mjs                      | 172 ++++++--
+ services/core/src/p2.mjs                      |   3 +
+ services/core/src/store.mjs                   | 178 +++++++-
+ services/core/test/p1-ask-flow.test.mjs       |  16 +
+ .../core/test/v15-data-foundation.test.mjs    | 410 ++++++++++++++++++
+ 19 files changed, 1382 insertions(+), 77 deletions(-)
+ create mode 100644 packages/shared/src/dedupe.js
+ create mode 100644 services/core/src/identity.mjs
+ create mode 100644 services/core/test/v15-data-foundation.test.mjs
+
+diff --git a/apps/desktop/src/main/desktop-client/driver.ts b/apps/desktop/src/main/desktop-client/driver.ts
+index 4523569..9051cf2 100644
+--- a/apps/desktop/src/main/desktop-client/driver.ts
++++ b/apps/desktop/src/main/desktop-client/driver.ts
+@@ -800,6 +800,8 @@ export class DesktopCaptureDriver {
+     }
+     this.courseId = Number(result.courseId) || null;
+     this.sessionId = Number(result.sessionId) || null;
++    // 页键按会话命名空间隔离：新一集首页从 p1 重新开始，不会命中上一集的 p1
++    this.tracker.setNamespace(this.sessionId ? `s${this.sessionId}` : '');
+     this.hwnd = hwnd;
+     await this.loadCues();
+     this.applySubtitleSnapshot(result.subtitle);
+@@ -1480,6 +1482,7 @@ export class DesktopCaptureDriver {
+         width: entry?.width || bitmap.width,
+         height: entry?.height || bitmap.height,
+         quality: 'ok',
++        metrics: this.slideMetrics(result),
+         timeMs
+       });
+       log('capture', '桌面客户端新增课件页', { pageNo: result.pageNo, file: absolute });
+@@ -1497,6 +1500,7 @@ export class DesktopCaptureDriver {
+         imagePath: absolute,
+         width: entry?.width || bitmap.width,
+         height: entry?.height || bitmap.height,
++        metrics: this.slideMetrics(result),
+         timeMs
+       });
+       log('capture', '同页书写更完整，已替换课件图', { pageNo: result.pageNo, ink: result.inkScore });
+@@ -1538,6 +1542,23 @@ export class DesktopCaptureDriver {
+     }
+   }
+ 
++  /** 截图指标随帧上报：本机服务据此解释“为什么这张图被判废”，也是阈值回归的依据 */
++  private slideMetrics(result: PipelineResult) {
++    const metrics = result.metrics;
++    if (!metrics) return undefined;
++    const signals = result.signals;
++    const bbox = signals?.bbox;
++    return {
++      laplacian: metrics.laplacian,
++      uniqueColors: metrics.uniqueColors,
++      dominantRatio: metrics.dominantRatio,
++      edgeCount: signals?.edgeCount ?? null,
++      contentBbox: bbox
++        ? { width: bbox.width, height: bbox.height, coverage: signals?.coverage ?? null }
++        : null
++    };
++  }
++
+   private async report(payload: Record<string, unknown>) {
+     const res = await requestCore('slide.report', payload, 5000);
+     if (res && res.error) log('capture', 'slide.report 失败', res.error);
+diff --git a/packages/capture/package.json b/packages/capture/package.json
+index 30534c1..9e68091 100644
+--- a/packages/capture/package.json
++++ b/packages/capture/package.json
+@@ -4,5 +4,8 @@
+   "private": true,
+   "type": "module",
+   "main": "src/index.js",
+-  "types": "src/index.d.ts"
++  "types": "src/index.d.ts",
++  "dependencies": {
++    "@cc/shared": "*"
++  }
+ }
+diff --git a/packages/capture/src/hash.js b/packages/capture/src/hash.js
+index ac34818..59d624b 100644
+--- a/packages/capture/src/hash.js
++++ b/packages/capture/src/hash.js
+@@ -6,6 +6,7 @@
+  * - 裁剪完整性（斜切/撕裂/边框）见 integrity.js
+  */
+ import { cropIntegrity } from './integrity.js';
++import { hammingHex } from '@cc/shared';
+ 
+ /** RGBA → 灰度 */
+ export function toGray(bitmap) {
+@@ -65,25 +66,9 @@ export function dhash(bitmap, cols = 9, rows = 8) {
+   return hex;
+ }
+ 
+-function popcount(n) {
+-  let c = 0;
+-  while (n) {
+-    n &= n - 1;
+-    c++;
+-  }
+-  return c;
+-}
+-
+-/** 两个 dHash 的汉明距离；长度不同或非法输入返回 Infinity */
++/** 两个 dHash 的汉明距离；实现与本地服务共用 @cc/shared，只有一套位运算 */
+ export function hammingDistance(a, b) {
+-  if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return Infinity;
+-  let d = 0;
+-  for (let i = 0; i < a.length; i++) {
+-    const x = parseInt(a[i], 16) ^ parseInt(b[i], 16);
+-    if (Number.isNaN(x)) return Infinity;
+-    d += popcount(x);
+-  }
+-  return d;
++  return hammingHex(a, b);
+ }
+ 
+ /** 拉普拉斯方差（越大越清晰）；在缩放后的灰度图上算，控制成本 */
+diff --git a/packages/capture/src/index.d.ts b/packages/capture/src/index.d.ts
+index 2b8e045..504152a 100644
+--- a/packages/capture/src/index.d.ts
++++ b/packages/capture/src/index.d.ts
+@@ -81,6 +81,8 @@ export interface PageTracker {
+     signals?: PageSignals;
+   };
+   reset(): void;
++  /** 切到新的采集会话命名空间（如 s<sessionId>），页面计数同时归零 */
++  setNamespace(namespace: string): void;
+   debug(): unknown;
+ }
+ 
+@@ -105,6 +107,7 @@ export interface PipelineResult {
+   reason?: string;
+   timeMs: number;
+   metrics?: { laplacian: number; uniqueColors: number; dominantRatio: number };
++  signals?: PageSignals;
+ }
+ 
+ export declare function encodePng(bitmap: Bitmap): Buffer;
+diff --git a/packages/capture/src/page-signals.js b/packages/capture/src/page-signals.js
+index 2195474..cdd9012 100644
+--- a/packages/capture/src/page-signals.js
++++ b/packages/capture/src/page-signals.js
+@@ -634,6 +634,11 @@ export function pageTextRelation(current, pageText) {
+ export function createPageTracker(options = {}) {
+   const opts = { ...PAGE_SIGNAL_DEFAULTS, ...options };
+   const state = {
++    /**
++     * 页键命名空间：同一次采集会话一个值（桌面端用 s<sessionId>），
++     * 保证新一集从 p1 重新开始，不会和上一集的 p1 命中同一条记录。
++     */
++    namespace: String(options.namespace || ''),
+     pages: [],
+     current: null,
+     pending: null,
+@@ -645,6 +650,10 @@ export function createPageTracker(options = {}) {
+     seq: 0
+   };
+ 
++  function keyPrefix() {
++    return state.namespace ? `${state.namespace}:` : '';
++  }
++
+   function qualityOf(sig) {
+     return sig.inkScore - (sig.selection || 0) * 0.6;
+   }
+@@ -722,7 +731,7 @@ export function createPageTracker(options = {}) {
+ 
+   function createPage(sig, timeMs) {
+     const page = {
+-      key: `p${state.pages.length + 1}`,
++      key: `${keyPrefix()}p${state.pages.length + 1}`,
+       text: normalizeText(sig.titleText),
+       rawText: sig.titleText,
+       example: exampleKey(sig.titleText),
+@@ -905,6 +914,7 @@ export function createPageTracker(options = {}) {
+     return { mode: 'slide', action: 'pending', inkScore: sig.inkScore, signals: sig };
+   }
+ 
++  /** 只清空页面状态，保留当前命名空间（停会时用） */
+   function reset() {
+     state.pages = [];
+     state.current = null;
+@@ -916,6 +926,15 @@ export function createPageTracker(options = {}) {
+     state.seq = 0;
+   }
+ 
++  /**
++   * 切到新的采集会话命名空间：页面计数同时归零，新一集首页重新从 p1 开始。
++   * 传空串回到旧的全局 p1 口径（仅自测/兼容用）。
++   */
++  function setNamespace(namespace) {
++    state.namespace = String(namespace || '');
++    reset();
++  }
++
+   function debug() {
+     return {
+       pages: state.pages.map((p) => ({
+@@ -932,5 +951,5 @@ export function createPageTracker(options = {}) {
+     };
+   }
+ 
+-  return { push, reset, debug, options: opts, state };
++  return { push, reset, setNamespace, debug, options: opts, state };
+ }
+diff --git a/packages/capture/src/pipeline.js b/packages/capture/src/pipeline.js
+index c371b32..a2fdeab 100644
+--- a/packages/capture/src/pipeline.js
++++ b/packages/capture/src/pipeline.js
+@@ -9,14 +9,15 @@
+  */
+ import { dhash, hammingDistance, qualityGate, contentStats, laplacianVariance } from './hash.js';
+ import { analyzePage } from './page-signals.js';
++import { DEDUPE_DEFAULTS } from '@cc/shared';
+ 
+ export const PIPELINE_DEFAULTS = {
+-  /** 旧路径：256 位 dHash（17×16）下的同页阈值，约 4% 位差 */
+-  sameThreshold: 10,
+-  changeThreshold: 20,
+-  confirmMin: 2,
+-  confirmMaxFrames: 3,
+-  pendingWindowMs: 6000,
++  /** 旧路径：256 位 dHash（17×16）下的同页阈值，与全仓判重口径共用 DEDUPE_DEFAULTS */
++  sameThreshold: DEDUPE_DEFAULTS.sameThreshold,
++  changeThreshold: DEDUPE_DEFAULTS.changeThreshold,
++  confirmMin: DEDUPE_DEFAULTS.confirmMin,
++  confirmMaxFrames: DEDUPE_DEFAULTS.confirmMaxFrames,
++  pendingWindowMs: DEDUPE_DEFAULTS.pendingWindowMs,
+   /** dHash 采样尺寸 */
+   hashCols: 17,
+   hashRows: 16
+diff --git a/packages/capture/src/store.js b/packages/capture/src/store.js
+index 14d022c..320912d 100644
+--- a/packages/capture/src/store.js
++++ b/packages/capture/src/store.js
+@@ -1,10 +1,11 @@
+ /**
+- * 课件页仓库：同课程内全局判重（汉明距离 ≤ 6），命中只延长 last_ms。
++ * 课件页仓库：同课程内全局判重（汉明距离 ≤ DEDUPE_DEFAULTS.sameThreshold）。
+  * 文件：{root}/courses/{courseId}/slides/NNN_SSSSSS.png + slides.index.json
+  * 数据库 slide 表由 core 负责；这里的 index.json 是文件侧清单，用于崩溃后自检与组卷。
+  */
+ import fs from 'node:fs';
+ import path from 'node:path';
++import { DEDUPE_DEFAULTS } from '@cc/shared';
+ import { encodePng } from './png.js';
+ import { hammingDistance } from './hash.js';
+ 
+@@ -76,8 +77,8 @@ export class SlideStore {
+     };
+   }
+ 
+-  /** 命中返回 {pageNo, hamming, slide}，否则 null */
+-  match(courseId, phash, threshold = 10) {
++  /** 命中返回 {pageNo, hamming, slide}，否则 null；阈值与全仓判重口径一致 */
++  match(courseId, phash, threshold = DEDUPE_DEFAULTS.sameThreshold) {
+     let best = null;
+     for (const slide of this.read(courseId).slides) {
+       const d = hammingDistance(slide.phash, phash);
+diff --git a/packages/shared/src/dedupe.js b/packages/shared/src/dedupe.js
+new file mode 100644
+index 0000000..e55095d
+--- /dev/null
++++ b/packages/shared/src/dedupe.js
+@@ -0,0 +1,42 @@
++/**
++ * 截图判重统一口径（v15）。
++ *
++ * 采集换页（pipeline / SlideStore）、本机服务 slide.report 兜底、组卷批处理
++ * 四处原先各写一套：10 / 10 / 10 / 精确相等。这里收敛成一套可配置值，
++ * 任何一处要调阈值都只改这里，并由 packages/shared 的测试与 core 的测试共同校验。
++ *
++ * 阈值依据：dHash 17×16 = 256 位，汉明距离 10 ≈ 3.9% 位差。
++ * 同页书写/光标/选中高亮带来的变化通常 < 4%，真正换页 ≥ 8%；
++ * 11–16 只作为人工复核区间，不自动合并。
++ */
++export const DEDUPE_DEFAULTS = Object.freeze({
++  /** 判为同一页的汉明距离上限（256 位 dHash） */
++  sameThreshold: 10,
++  /** 旧路径上“疑似新页”的距离上限：连续 confirmMin 帧确认后才落页 */
++  changeThreshold: 20,
++  /** 新页确认所需连续帧数 */
++  confirmMin: 2,
++  /** 候选帧窗口上限 */
++  confirmMaxFrames: 3,
++  /** 候选帧有效期 */
++  pendingWindowMs: 6000
++});
++
++/**
++ * 两个十六进制 dHash 的汉明距离；长度不同或非法输入返回 Infinity。
++ * 采集侧（capture/hash.js）直接复用这一实现，避免两套位运算。
++ */
++export function hammingHex(a, b) {
++  if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return Infinity;
++  let d = 0;
++  for (let i = 0; i < a.length; i += 1) {
++    const x = parseInt(a[i], 16) ^ parseInt(b[i], 16);
++    if (Number.isNaN(x)) return Infinity;
++    let v = x;
++    while (v) {
++      v &= v - 1;
++      d += 1;
++    }
++  }
++  return d;
++}
+diff --git a/packages/shared/src/index.d.ts b/packages/shared/src/index.d.ts
+index 87d72ac..a156b67 100644
+--- a/packages/shared/src/index.d.ts
++++ b/packages/shared/src/index.d.ts
+@@ -1,6 +1,16 @@
+ /** 墨墨（伴学）协议类型：与 src/index.js 保持一一对应。 */
+ 
+ export declare const PROTOCOL_VERSION: number;
++
++/** 截图判重统一口径；采集、本机服务与组卷共用，禁止各自硬编码 */
++export declare const DEDUPE_DEFAULTS: {
++  readonly sameThreshold: number;
++  readonly changeThreshold: number;
++  readonly confirmMin: number;
++  readonly confirmMaxFrames: number;
++  readonly pendingWindowMs: number;
++};
++export declare function hammingHex(a: string, b: string): number;
+ export declare const WS_PORT: number;
+ export declare const WS_PATH: string;
+ export declare const WS_URL: string;
+diff --git a/packages/shared/src/index.js b/packages/shared/src/index.js
+index 6295cf3..82ae4c4 100644
+--- a/packages/shared/src/index.js
++++ b/packages/shared/src/index.js
+@@ -3,6 +3,8 @@
+  * 桌面端、扩展、本地服务三侧只允许从这里取常量，禁止各自硬编码。
+  */
+ 
++export { DEDUPE_DEFAULTS, hammingHex } from './dedupe.js';
++
+ export const PROTOCOL_VERSION = 1;
+ 
+ /**
+diff --git a/services/core/src/db.mjs b/services/core/src/db.mjs
+index 68b66c1..50b15fb 100644
+--- a/services/core/src/db.mjs
++++ b/services/core/src/db.mjs
+@@ -7,7 +7,7 @@ import fs from 'node:fs';
+ import path from 'node:path';
+ import { DatabaseSync } from 'node:sqlite';
+ 
+-export const SCHEMA_VERSION = 14;
++export const SCHEMA_VERSION = 15;
+ 
+ const BASE_SCHEMA = `
+ -- 元信息
+@@ -696,6 +696,102 @@ WHERE thread_id IN (
+ );
+ `;
+ 
++/**
++ * v15 数据地基：截图指标 / 会话归属 / 系列身份。
++ * - slide 补 session_id 与画质指纹，事后可以解释“这张图为什么被判废”，也能按会话区分页；
++ * - page_key 由采集端带会话命名空间（s<sessionId>:pN），新一集从 p1 重新开始；
++ * - course 补 canonical_key 与身份解释字段，历史数据只回填标注，不拆分、不改 fingerprint；
++ * - course_identity 记录同一个 canonical key 对应过哪些课程，冲突时保留多行。
++ */
++const IDENTITY_V15 = `
++CREATE INDEX IF NOT EXISTS idx_slide_course_session ON slide(course_id, session_id, page_no);
++
++CREATE INDEX IF NOT EXISTS idx_course_canonical ON course(canonical_key);
++CREATE INDEX IF NOT EXISTS idx_course_mixed ON course(mixed_suspected);
++
++CREATE TABLE IF NOT EXISTS course_identity (
++  id              INTEGER PRIMARY KEY,
++  canonical_key   TEXT NOT NULL,
++  course_id       INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
++  layer           TEXT NOT NULL
++                  CHECK (layer IN ('bvid','aid_cid','season_episode','title_episode','title_duration','title')),
++  confidence      REAL NOT NULL,
++  episode_no      INTEGER,
++  bvid            TEXT,
++  aid             INTEGER,
++  cid             INTEGER,
++  season_id       TEXT,
++  duration_bucket INTEGER,
++  first_seen_at   INTEGER NOT NULL,
++  last_seen_at    INTEGER NOT NULL,
++  UNIQUE (canonical_key, course_id)
++);
++CREATE INDEX IF NOT EXISTS idx_course_identity_course ON course_identity(course_id);
++CREATE INDEX IF NOT EXISTS idx_course_identity_key ON course_identity(canonical_key);
++`;
++
++const IDENTITY_V15_SLIDE_COLUMNS = [
++  ['session_id', 'INTEGER REFERENCES session(id) ON DELETE SET NULL'],
++  ['laplacian', 'REAL'],
++  ['unique_colors', 'INTEGER'],
++  ['dominant_ratio', 'REAL'],
++  ['content_bbox_json', 'TEXT'],
++  ['edge_count', 'INTEGER'],
++  ['quality_reason', 'TEXT']
++];
++
++const IDENTITY_V15_COURSE_COLUMNS = [
++  ['canonical_key', 'TEXT'],
++  ['course_identity', "TEXT NOT NULL DEFAULT 'unknown'"],
++  ['series_key', 'TEXT'],
++  ['episode_no', 'INTEGER'],
++  ['media_kind', 'TEXT'],
++  ['identity_confidence', 'REAL'],
++  ['identity_source', 'TEXT'],
++  ['identity_conflict', 'INTEGER NOT NULL DEFAULT 0'],
++  ['mixed_suspected', 'INTEGER NOT NULL DEFAULT 0']
++];
++
++/** 只补缺列：同一份库被重复执行、或列已由更新版本建好时都不报错 */
++function addColumnsIfMissing(db, table, columns) {
++  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name));
++  for (const [name, ddl] of columns) {
++    if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
++  }
++}
++
++/** v15 用函数式迁移：先补缺列再建表/索引，重复执行安全 */
++function applyIdentityV15(db) {
++  addColumnsIfMissing(db, 'slide', IDENTITY_V15_SLIDE_COLUMNS);
++  addColumnsIfMissing(db, 'course', IDENTITY_V15_COURSE_COLUMNS);
++  db.exec(IDENTITY_V15);
++}
++
++/** v15 回滚：只拆新增的列/表，不触碰任何历史行（列内容随列一起丢弃） */
++const ROLLBACK_V15 = `
++DROP INDEX IF EXISTS idx_slide_course_session;
++ALTER TABLE slide DROP COLUMN session_id;
++ALTER TABLE slide DROP COLUMN laplacian;
++ALTER TABLE slide DROP COLUMN unique_colors;
++ALTER TABLE slide DROP COLUMN dominant_ratio;
++ALTER TABLE slide DROP COLUMN content_bbox_json;
++ALTER TABLE slide DROP COLUMN edge_count;
++ALTER TABLE slide DROP COLUMN quality_reason;
++
++DROP INDEX IF EXISTS idx_course_canonical;
++DROP INDEX IF EXISTS idx_course_mixed;
++DROP TABLE IF EXISTS course_identity;
++ALTER TABLE course DROP COLUMN canonical_key;
++ALTER TABLE course DROP COLUMN course_identity;
++ALTER TABLE course DROP COLUMN series_key;
++ALTER TABLE course DROP COLUMN episode_no;
++ALTER TABLE course DROP COLUMN media_kind;
++ALTER TABLE course DROP COLUMN identity_confidence;
++ALTER TABLE course DROP COLUMN identity_source;
++ALTER TABLE course DROP COLUMN identity_conflict;
++ALTER TABLE course DROP COLUMN mixed_suspected;
++`;
++
+ const MIGRATIONS = [
+   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
+   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
+@@ -710,9 +806,70 @@ const MIGRATIONS = [
+   { version: 11, name: 'review-system', sql: REVIEW_V11 },
+   { version: 12, name: 'review-clue-pause', sql: REVIEW_CLUE_V12 },
+   { version: 13, name: 'review-clue-rounds', sql: REVIEW_CLUE_V13 },
+-  { version: 14, name: 'chat-time-reliable', sql: CHAT_TIME_V14 }
++  { version: 14, name: 'chat-time-reliable', sql: CHAT_TIME_V14 },
++  { version: 15, name: 'capture-metrics-identity', apply: applyIdentityV15 }
++];
++
++/** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
++export const KEY_TABLES = [
++  'course',
++  'session',
++  'slide',
++  'transcript_segment',
++  'knowledge_point',
++  'kp_span',
++  'course_identity'
+ ];
+ 
++export function tableRowCounts(db, tables = KEY_TABLES) {
++  const exists = new Set(
++    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name)
++  );
++  const out = {};
++  for (const table of tables) {
++    out[table] = exists.has(table) ? Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n || 0) : null;
++  }
++  return out;
++}
++
++/** 迁移前备份：WAL 落盘后整文件拷贝，失败不阻断升级（只记日志） */
++function backupDatabase(db, file, version, log) {
++  try {
++    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
++    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
++    const target = `${file}.v${version}-${stamp}.bak`;
++    fs.copyFileSync(file, target);
++    log('db', '迁移前已备份数据库', { from: version, backup: target });
++    return target;
++  } catch (err) {
++    log('db', '迁移前备份失败，继续升级', { message: String(err.message || err) });
++    return null;
++  }
++}
++
++/**
++ * 回滚 v15：只拆新增列/表，历史行数不变。仅允许在最新版本上回滚。
++ * 回滚后 canonical_key / session_id 等新字段内容随列丢弃，旧字段与数据保持原样。
++ */
++export function rollbackV15(db, log = () => {}) {
++  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
++  if (current < 15) return { from: current, to: current, rolledBack: false };
++  if (current > 15) throw new Error(`rollbackV15: 当前版本 ${current}，只支持回滚最新版本 v15`);
++  const countsBefore = tableRowCounts(db);
++  db.exec('BEGIN');
++  try {
++    db.exec(ROLLBACK_V15);
++    db.exec('PRAGMA user_version = 14');
++    db.exec('COMMIT');
++  } catch (err) {
++    db.exec('ROLLBACK');
++    throw err;
++  }
++  const countsAfter = tableRowCounts(db);
++  log('db', '已回滚到 v14', { countsBefore, countsAfter });
++  return { from: current, to: 14, rolledBack: true, countsBefore, countsAfter };
++}
++
+ export function migrate(db, log = () => {}) {
+   const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+   const applied = [];
+@@ -720,7 +877,8 @@ export function migrate(db, log = () => {}) {
+     if (migration.version <= current) continue;
+     db.exec('BEGIN');
+     try {
+-      db.exec(migration.sql);
++      if (migration.apply) migration.apply(db);
++      else db.exec(migration.sql);
+       db.exec(`PRAGMA user_version = ${migration.version}`);
+       db.exec('COMMIT');
+       applied.push(migration.name);
+@@ -744,6 +902,20 @@ export function openDatabase({ file, log = () => {} } = {}) {
+     PRAGMA busy_timeout = 5000;
+     PRAGMA page_size = 4096;
+   `);
++  const from = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
++  // 只对已有的旧库做备份与行数核对；新库没有历史数据可保护
++  const countsBefore = from > 0 ? tableRowCounts(db) : null;
++  const backupPath = from > 0 && from < SCHEMA_VERSION ? backupDatabase(db, file, from, log) : null;
++  const startedAt = Date.now();
+   const result = migrate(db, log);
+-  return { db, file, migration: result };
++  const durationMs = Date.now() - startedAt;
++  const countsAfter = result.applied.length ? tableRowCounts(db) : countsBefore;
++  if (result.applied.length) {
++    log('db', '迁移耗时与行数核对', { from: result.from, to: result.to, durationMs, countsBefore, countsAfter });
++  }
++  return {
++    db,
++    file,
++    migration: { ...result, durationMs, backupPath, countsBefore, countsAfter }
++  };
+ }
+diff --git a/services/core/src/deck.mjs b/services/core/src/deck.mjs
+index 0e1396f..58c19c8 100644
+--- a/services/core/src/deck.mjs
++++ b/services/core/src/deck.mjs
+@@ -11,10 +11,12 @@ import crypto from 'node:crypto';
+ import PptxGenJS from 'pptxgenjs';
+ import sharp from 'sharp';
+ import { BRAND } from './brand.mjs';
++import { DEDUPE_DEFAULTS } from '@cc/shared';
+ 
+ const DECK_KIND = 'slides_pptx';
+ const BLUR_THRESHOLD = 100;
+-const DUP_THRESHOLD = 10;
++/** 与采集 / slide.report 共用同一套判重阈值，避免组卷与采集各判一套 */
++const DUP_THRESHOLD = DEDUPE_DEFAULTS.sameThreshold;
+ /** 内容包围盒判据：与背景差 > 18 视为内容像素 */
+ const CONTENT_THRESHOLD = 18;
+ /** 包围盒右/下边界同时不到该比例，说明只截到了画面左上角一块，判为废页 */
+diff --git a/services/core/src/identity.mjs b/services/core/src/identity.mjs
+new file mode 100644
+index 0000000..2333b5c
+--- /dev/null
++++ b/services/core/src/identity.mjs
+@@ -0,0 +1,342 @@
++/**
++ * 课程身份（v15 数据地基）。
++ *
++ * 现状：桌面端的课程唯一标识是窗口标题（p1.desktopFingerprint），
++ * 同名系列的不同集会命中同一条 course，把两集内容合并；标题一变又会拆成两门课。
++ *
++ * 这里把身份拆成可解释的分层 canonical key，优先级：
++ *   bvid > aid+cid > season+集数 > 标题+集数 > 标题+时长桶 > 标题
++ * 强媒体 id（bvid / aid+cid / season+集数）视为稳定身份，重复观看一律续用同一课程；
++ * 标题类身份在「时长差 > 5%」或「会话间隔 > 6 小时」时不再自动合并，另建课程并标记冲突。
++ *
++ * 历史数据只标注、不拆分：canonical_key 为空时由 backfillIdentity 幂等回填，
++ * 命中多重证据的课程标 mixed_suspected。
++ */
++
++/** 时长差容忍：超过 5% 视为不是同一集 */
++export const IDENTITY_DURATION_TOLERANCE = 0.05;
++/** 会话间隔：超过 6 小时的不同次采集不再自动合并 */
++export const IDENTITY_GAP_MS = 6 * 60 * 60 * 1000;
++/** 标题+时长桶的桶宽：10 分钟 */
++export const DURATION_BUCKET_MS = 10 * 60 * 1000;
++
++const CN_DIGIT = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
++const CN_UNIT = { 十: 10, 百: 100, 千: 1000 };
++
++/** 中文数字转整数：支持「十二」「二十三」「一百零五」这类常见集数写法 */
++export function chineseToNumber(text) {
++  const s = String(text || '').trim();
++  if (!s) return null;
++  if (/^\d+$/.test(s)) return Number(s);
++  let total = 0;
++  let section = 0;
++  let digit = 0;
++  for (const ch of s) {
++    if (CN_DIGIT[ch] != null) {
++      digit = CN_DIGIT[ch];
++    } else if (CN_UNIT[ch] != null) {
++      const unit = CN_UNIT[ch];
++      section += (digit || 1) * unit;
++      digit = 0;
++    } else {
++      return null;
++    }
++  }
++  total = section + digit;
++  return total > 0 ? total : null;
++}
++
++function stripNoise(text) {
++  return String(text || '')
++    // 全角转半角数字
++    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
++    // 站点后缀、清晰度与常见营销词
++    .replace(/[-_|·—]?\s*哔哩哔哩.*$/i, '')
++    .replace(/\b(?:1080p|720p|4k|8k|高清|超清|蓝光|完整版|合集)\b/gi, '')
++    .trim();
++}
++
++/**
++ * 标题归一化：去掉集数标记、标点与空白，只留作品名。
++ * 归一化结果直接参与 canonical key，必须稳定，不能依赖 OCR 之外的随机因素。
++ */
++export function normalizeTitle(rawTitle) {
++  const cleaned = stripNoise(rawTitle)
++    .replace(/[\s\u3000]+/g, '')
++    .replace(/[【】\[\]（）()「」『』<>《》"'“”‘’]/g, '')
++    .replace(/[,.，。:：;；!！?？~～、\/\\+*_—\-|]/g, '')
++    .toLowerCase();
++  // 去掉集数标记本身，保留作品名（"线性代数第3讲" → "线性代数"）
++  const withoutEpisode = cleaned
++    .replace(/第[0-9一二三四五六七八九十百零〇两]{1,6}[集讲课节期回话篇]/g, '')
++    .replace(/(?:^|[^a-z])(?:ep|e|p|part)[0-9]{1,4}/g, '')
++    .replace(/[\(（][0-9]{1,3}[\)）]/g, '');
++  return (withoutEpisode || cleaned).slice(0, 120);
++}
++
++/**
++ * 解析集数。返回 { episode, marker }，解析不到返回 { episode: null, marker: null }。
++ * 只认明确写法，避免把「第2章 第3节」这类章节数字当成集数（取最后一个“集/讲/课/期/回/话”）。
++ */
++export function parseEpisode(rawTitle) {
++  const text = stripNoise(rawTitle);
++  const patterns = [
++    { re: /第\s*([0-9]{1,4}|[一二三四五六七八九十百零〇两]{1,6})\s*[集讲课期回话]/g, kind: 'cn-episode' },
++    { re: /(?:^|[^a-z])(?:ep|part|e)\s*[\.\-_]?\s*([0-9]{1,4})(?![0-9])/gi, kind: 'ep' },
++    { re: /(?:^|[^a-z])p\s*[\.\-_]?\s*([0-9]{1,4})(?![0-9])/gi, kind: 'p' },
++    { re: /[\(（]\s*([0-9]{1,3})\s*[\)）]\s*$/g, kind: 'paren' },
++    { re: /(?:^|[\s\-—_|])([0-9]{1,3})\s*$/g, kind: 'tail' }
++  ];
++  for (const { re, kind } of patterns) {
++    let last = null;
++    for (const m of text.matchAll(re)) last = m;
++    if (!last) continue;
++    const value = chineseToNumber(last[1]);
++    if (value && value > 0 && value <= 999) {
++      return { episode: value, marker: `${kind}:${last[1]}` };
++    }
++  }
++  return { episode: null, marker: null };
++}
++
++/** 从标题/URL 里取 BV 号 */
++export function extractBvid(text) {
++  const m = String(text || '').match(/BV[0-9A-Za-z]{10}/);
++  return m ? m[0] : null;
++}
++
++/** 从标题/URL 里取 av 号 */
++export function extractAvid(text) {
++  const m = String(text || '').match(/(?:^|[^0-9a-z])av(\d{1,12})(?![0-9])/i);
++  return m ? Number(m[1]) : null;
++}
++
++/** 时长桶：10 分钟一档；没有时长返回 null */
++export function durationBucket(durationMs) {
++  const ms = Number(durationMs) || 0;
++  if (ms <= 0) return null;
++  return Math.floor(ms / DURATION_BUCKET_MS);
++}
++
++/**
++ * 解析课程身份。
++ * @param {{title?:string, url?:string, aid?:number|null, cid?:number|null, bvid?:string|null,
++ *          seasonId?:string|null, episode?:number|null, durationMs?:number|null}} input
++ */
++export function resolveIdentity(input = {}) {
++  const title = String(input.title || '').trim();
++  const url = String(input.url || '');
++  const bvid = input.bvid || extractBvid(url) || extractBvid(title);
++  const aid = Number(input.aid) || extractAvid(url) || null;
++  const cid = Number(input.cid) || null;
++  const seasonId = input.seasonId == null || input.seasonId === '' ? null : String(input.seasonId);
++  const parsed = input.episode != null ? { episode: Number(input.episode), marker: 'payload' } : parseEpisode(title);
++  const episode = parsed.episode;
++  const titleKey = normalizeTitle(title);
++  const bucket = durationBucket(input.durationMs);
++
++  const base = {
++    titleKey,
++    episodeNo: episode,
++    marker: parsed.marker,
++    durationBucket: bucket,
++    bvid: bvid || null,
++    aid,
++    cid,
++    seasonId
++  };
++
++  if (bvid) {
++    return { ...base, canonicalKey: `bvid:${bvid}`, layer: 'bvid', confidence: 1, stable: true, mediaKind: 'video' };
++  }
++  if (aid) {
++    return {
++      ...base,
++      canonicalKey: cid ? `av:${aid}:${cid}` : `av:${aid}`,
++      layer: 'aid_cid',
++      confidence: cid ? 0.98 : 0.95,
++      stable: true,
++      mediaKind: 'video'
++    };
++  }
++  if (seasonId && episode != null) {
++    return {
++      ...base,
++      canonicalKey: `season:${seasonId}:ep${episode}`,
++      layer: 'season_episode',
++      confidence: 0.9,
++      stable: true,
++      mediaKind: 'season'
++    };
++  }
++  if (titleKey && episode != null) {
++    return {
++      ...base,
++      canonicalKey: `title:${titleKey}:ep${episode}`,
++      layer: 'title_episode',
++      confidence: 0.75,
++      stable: false,
++      mediaKind: 'title'
++    };
++  }
++  if (titleKey && bucket != null) {
++    return {
++      ...base,
++      canonicalKey: `title:${titleKey}:dur${bucket}`,
++      layer: 'title_duration',
++      confidence: 0.55,
++      stable: false,
++      mediaKind: 'title'
++    };
++  }
++  if (titleKey) {
++    return {
++      ...base,
++      canonicalKey: `title:${titleKey}`,
++      layer: 'title',
++      confidence: 0.35,
++      stable: false,
++      mediaKind: 'title'
++    };
++  }
++  return { ...base, canonicalKey: null, layer: null, confidence: 0, stable: false, mediaKind: 'unknown' };
++}
++
++/**
++ * 同名（同 canonical key）候选课程是否要另建一条。
++ * - 稳定媒体身份（bvid / aid+cid / season+集数）不拆，重复观看一律续用；
++ * - 时长差 > 5% 一律视为不是同一集（所有标题类身份）；
++ * - 会话间隔 > 6 小时只对「标题」「标题+时长桶」生效：这两层才是真正的同名不可分辨，
++ *   已经解析出集数的「标题+集数」按集数区分，同集重看不该被拆成两门课。
++ * @param {{stable:boolean, totalDurationMs?:number|null, lastSeenAt?:number|null, layer?:string}} prev
++ * @param {{stable:boolean, durationMs?:number|null, nowMs?:number, layer?:string}} next
++ */
++export function identityConflicts(prev, next) {
++  if (!prev) return false;
++  if (prev.stable || next.stable) return false;
++  const prevMs = Number(prev.totalDurationMs) || 0;
++  const nextMs = Number(next.durationMs) || 0;
++  if (prevMs > 0 && nextMs > 0) {
++    const diff = Math.abs(prevMs - nextMs) / Math.max(prevMs, nextMs);
++    if (diff > IDENTITY_DURATION_TOLERANCE) return true;
++  }
++  const layer = next.layer || prev.layer || '';
++  const gapSensitive = layer === 'title' || layer === 'title_duration';
++  if (!gapSensitive) return false;
++  const lastSeen = Number(prev.lastSeenAt) || 0;
++  const nowMs = Number(next.nowMs) || Date.now();
++  if (lastSeen > 0 && nowMs - lastSeen > IDENTITY_GAP_MS) return true;
++  return false;
++}
++
++/**
++ * 历史课程是否疑似把多集合并成了一门课（只标注，不拆分）。
++ * 证据：① 跨两次以上会话且间隔 ≥ 6 小时；② 同一 page_key 对应了不同 phash；
++ * ③ 后出现的页把视频时间轴拉回到前面（新一集从 0 开始）。
++ */
++export function detectMixed({ sessions = [], slides = [] } = {}) {
++  const reasons = [];
++  const starts = sessions
++    .map((s) => Number(s.started_at ?? s.startedAt ?? 0))
++    .filter((n) => n > 0)
++    .sort((a, b) => a - b);
++  if (starts.length >= 2) {
++    const gapMs = (starts[starts.length - 1] - starts[0]) * (starts[0] > 1e12 ? 1 : 1000);
++    if (gapMs >= IDENTITY_GAP_MS) reasons.push('session-gap');
++  }
++  const byKey = new Map();
++  let restart = false;
++  let maxFirst = 0;
++  for (const slide of slides) {
++    const key = slide.page_key ?? slide.pageKey ?? null;
++    const hash = slide.phash ?? null;
++    if (key) {
++      const seen = byKey.get(key);
++      if (seen && hash && seen !== hash) {
++        if (!reasons.includes('page-key-collision')) reasons.push('page-key-collision');
++      } else if (!seen) {
++        byKey.set(key, hash);
++      }
++    }
++    const first = Number(slide.first_ms ?? slide.firstMs ?? 0);
++    if (first > 0) {
++      if (maxFirst > 0 && first < maxFirst - 5 * 60 * 1000) restart = true;
++      if (first > maxFirst) maxFirst = first;
++    }
++  }
++  if (restart) reasons.push('timeline-restart');
++  return { mixed: reasons.length > 0, reasons };
++}
++
++/**
++ * 幂等回填历史课程身份（只标注，不拆分、不改 fingerprint）。
++ * 返回扫描/回填/疑似合并数量，便于在启动日志里核对。
++ */
++export function backfillIdentity({ db, log = () => {}, nowSec = Math.floor(Date.now() / 1000) }) {
++  const rows = db
++    .prepare('SELECT * FROM course WHERE canonical_key IS NULL ORDER BY id')
++    .all();
++  if (!rows.length) return { scanned: 0, filled: 0, mixed: 0, mixedRatio: 0 };
++
++  const updCourse = db.prepare(`
++    UPDATE course SET canonical_key = ?, course_identity = ?, series_key = ?, episode_no = ?,
++           media_kind = ?, identity_confidence = ?, identity_source = ?
++    WHERE id = ?
++  `);
++  const updMixed = db.prepare('UPDATE course SET mixed_suspected = ? WHERE id = ?');
++  const insIdentity = db.prepare(`
++    INSERT INTO course_identity (canonical_key, course_id, layer, confidence, episode_no, bvid, aid, cid,
++                                 season_id, duration_bucket, first_seen_at, last_seen_at)
++    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++    ON CONFLICT(canonical_key, course_id) DO UPDATE SET
++      layer = excluded.layer, confidence = excluded.confidence, last_seen_at = excluded.last_seen_at
++  `);
++  const sessionsOf = db.prepare('SELECT started_at FROM session WHERE course_id = ? ORDER BY started_at');
++  const slidesOf = db.prepare('SELECT page_key, phash, first_ms FROM slide WHERE course_id = ? ORDER BY id');
++
++  let filled = 0;
++  let mixed = 0;
++  for (const row of rows) {
++    const identity = resolveIdentity({
++      title: row.title,
++      url: row.url,
++      seasonId: row.season_id,
++      durationMs: row.total_duration_ms
++    });
++    if (!identity.canonicalKey) continue;
++    updCourse.run(
++      identity.canonicalKey,
++      identity.layer,
++      identity.titleKey || null,
++      identity.episodeNo,
++      identity.mediaKind,
++      identity.confidence,
++      'backfill',
++      row.id
++    );
++    insIdentity.run(
++      identity.canonicalKey,
++      row.id,
++      identity.layer,
++      identity.confidence,
++      identity.episodeNo,
++      identity.bvid,
++      identity.aid,
++      identity.cid,
++      identity.seasonId,
++      identity.durationBucket,
++      Number(row.created_at) || nowSec,
++      Number(row.last_seen_at) || nowSec
++    );
++    const mixedResult = detectMixed({ sessions: sessionsOf.all(row.id), slides: slidesOf.all(row.id) });
++    if (mixedResult.mixed) {
++      mixed += 1;
++      updMixed.run(1, row.id);
++      log('db', '历史课程疑似合并多集，已标注', { courseId: row.id, reasons: mixedResult.reasons });
++    }
++    filled += 1;
++  }
++  const ratio = filled ? Math.round((mixed / filled) * 1000) / 1000 : 0;
++  log('db', '课程身份回填完成', { scanned: rows.length, filled, mixed, mixedRatio: ratio });
++  return { scanned: rows.length, filled, mixed, mixedRatio: ratio };
++}
+diff --git a/services/core/src/index.mjs b/services/core/src/index.mjs
+index cf09735..b3404b3 100644
+--- a/services/core/src/index.mjs
++++ b/services/core/src/index.mjs
+@@ -27,6 +27,7 @@ import {
+   makeError
+ } from '@cc/shared';
+ import { openDatabase, SCHEMA_VERSION } from './db.mjs';
++import { backfillIdentity } from './identity.mjs';
+ import { createStore } from './store.mjs';
+ import { createP1 } from './p1.mjs';
+ import { createP2 } from './p2.mjs';
+@@ -1238,6 +1239,8 @@ function initDatabase() {
+   const opened = openDatabase({ file: DB_FILE, log });
+   db = opened.db;
+   store = createStore({ db, log });
++  // 历史课程身份只回填标注，不拆分：canonical_key 为空的行在启动时补齐
++  const identityBackfill = backfillIdentity({ db, log });
+   llm = makeLlm({ log });
+   p2 = createP2({
+     store,
+@@ -1273,8 +1276,10 @@ function initDatabase() {
+   log('db', 'ready', {
+     file: DB_FILE,
+     schema: opened.migration.to,
++    durationMs: opened.migration.durationMs,
++    counts: store.counts(),
+     recovered,
+-    counts: store.counts()
++    identityBackfill
+   });
+ }
+ 
+diff --git a/services/core/src/p1.mjs b/services/core/src/p1.mjs
+index 049066c..a06b390 100644
+--- a/services/core/src/p1.mjs
++++ b/services/core/src/p1.mjs
+@@ -3,11 +3,12 @@
+  * 只做决策与落库，不做截图（截图在桌面主进程，几何判定也在那里）。
+  */
+ import crypto from 'node:crypto';
+-import { EVENTS, CONSENT_ACTIONS, CONSENT_STATES } from '@cc/shared';
++import { EVENTS, CONSENT_ACTIONS, CONSENT_STATES, DEDUPE_DEFAULTS, hammingHex } from '@cc/shared';
+ import { judgeScene, decideConsent, SCENE_DEFAULTS, RULES_VERSION } from './scene.mjs';
+ import { advanceCoverage, mergeIntervals } from './coverage.mjs';
+ import { coverageOf } from './subtitle.mjs';
+ import { BRAND } from './brand.mjs';
++import { resolveIdentity, identityConflicts } from './identity.mjs';
+ 
+ const DISMISS_TTL_MS = 10 * 60 * 1000;
+ 
+@@ -579,6 +580,28 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+     return crypto.createHash('sha256').update(key).digest('hex');
+   }
+ 
++  /**
++   * 冲突另建时的指纹：canonical key + 第几次拆分。
++   * 同一 canonical key 下已有课程但被判为「不是同一集」时使用，保证 fingerprint 唯一且可重放。
++   */
++  function desktopSplitFingerprint(canonicalKey, attempt = 0) {
++    return crypto.createHash('sha256').update(`bilibili_desktop|split|${canonicalKey}|${attempt}`).digest('hex');
++  }
++
++  /** 同 canonical key 下选一条可续用的课程；标题类身份按 5% 时长差 / 6 小时间隔判冲突 */
++  function pickCanonicalCourse(identity, { durationMs, nowMs = Date.now() } = {}) {
++    const candidates = identity.canonicalKey ? store.coursesByCanonical(identity.canonicalKey) : [];
++    for (const course of candidates) {
++      const prevStable = ['bvid', 'aid_cid', 'season_episode'].includes(course.courseIdentity);
++      const conflict = identityConflicts(
++        { stable: prevStable, totalDurationMs: course.totalDurationMs, lastSeenAt: course.lastSeenAt, layer: course.courseIdentity },
++        { stable: identity.stable, durationMs, nowMs, layer: identity.layer }
++      );
++      if (!conflict) return { course, conflict: false };
++    }
++    return { course: null, conflict: candidates.length > 0 };
++  }
++
+   function desktopUrl(title, aid, cid) {
+     if (aid) return `https://www.bilibili.com/video/av${aid}${cid ? `?cid=${cid}` : ''}`;
+     return `bilibili-desktop://window/${encodeURIComponent(String(title || '').trim())}`;
+@@ -608,10 +631,15 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+     store.ensureJob(course.id, 'slides');
+   }
+ 
+-  /** 重启后只收到 tickLocal 时，按标题/ aid 找回已有课程与未结束会话 */
++  /** 重启后只收到 tickLocal 时，按标题/ aid / canonical key 找回已有课程与未结束会话 */
+   function adoptDesktopCourse(page) {
+     const fp = desktopFingerprint(page.title, page.aid);
+-    const course = store.getCourse(fp);
++    let course = store.getCourse(fp);
++    if (!course) {
++      // 冲突另建过的课程指纹不再等于标题指纹，按身份兜底找回最近一次采集
++      const identity = resolveIdentity({ title: page.title, aid: page.aid, cid: page.cid, url: page.url });
++      course = identity.canonicalKey ? store.coursesByCanonical(identity.canonicalKey)[0] || null : null;
++    }
+     if (!course) return null;
+     state.course = course;
+     const existing = store.openSessionOf(course.id);
+@@ -635,37 +663,92 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+     }
+     const aid = Number(payload.aid) || null;
+     const cid = Number(payload.cid) || null;
+-    const fingerprint = desktopFingerprint(title, aid);
++    const durationMs = payload.durationMs == null ? null : Number(payload.durationMs);
++    const seasonId = payload.seasonId == null || payload.seasonId === '' ? null : String(payload.seasonId);
+     const url = desktopUrl(title, aid, cid);
+-    const existing = store.getCourse(fingerprint);
++    const identity = resolveIdentity({ title, aid, cid, url, seasonId, durationMs });
++    const nowMs = Date.now();
++
++    // 1) 旧指纹：同标题 / av 号续采（软删由 upsertCourse 恢复），但同名不同集要按身份拆开
++    const fingerprint = desktopFingerprint(title, aid);
++    const legacy = store.getCourse(fingerprint);
++    const legacyStable = Boolean(legacy) && ['bvid', 'aid_cid', 'season_episode'].includes(legacy.courseIdentity);
++    const legacyUsable =
++      Boolean(legacy) &&
++      !legacy.deletedAt &&
++      !identityConflicts(
++        {
++          stable: legacyStable,
++          totalDurationMs: legacy.totalDurationMs,
++          lastSeenAt: legacy.lastSeenAt,
++          layer: legacy.courseIdentity
++        },
++        { stable: identity.stable, durationMs, nowMs, layer: identity.layer }
++      );
++
++    // 2) canonical key：同一集（时长接近、强媒体 id 相同）直接续用；否则视为冲突，另建课程
++    let target = legacyUsable ? legacy : null;
++    let conflict = false;
++    if (!target) {
++      const picked = pickCanonicalCourse(identity, { durationMs, nowMs });
++      target = picked.course;
++      conflict = picked.conflict || Boolean(legacy);
++    }
+ 
+     // 同一时刻只保留一个桌面采集会话；换课时先收尾旧会话
+-    if (state.session && state.session.courseId !== (existing && existing.id)) {
++    if (state.session && state.session.courseId !== (target && target.id)) {
+       endSession('desktop_switch');
+     }
+ 
+-    const course = store.upsertCourse({
+-      fingerprint,
+-      platform: 'bilibili_desktop',
+-      title,
+-      upName: null,
+-      zone: null,
+-      url,
+-      totalDurationMs: payload.durationMs == null ? null : Number(payload.durationMs),
+-      sceneConfidence: 1,
+-      sceneReason: 'desktop_client',
+-      source: 'manual'
+-    });
++    let course = target;
++    if (course) {
++      course = store.upsertCourse({
++        fingerprint: course.fingerprint,
++        platform: 'bilibili_desktop',
++        title,
++        upName: null,
++        zone: null,
++        url,
++        totalDurationMs: durationMs,
++        sceneConfidence: 1,
++        sceneReason: 'desktop_client',
++        source: 'manual'
++      });
++    } else {
++      // 首次采集沿用旧指纹（与历史数据、重启恢复保持连续）；
++      // 只有判为「同名不同集」时才派生拆分母指纹，保证两集不再落到同一条记录。
++      let fp = fingerprint;
++      if (conflict) {
++        fp = desktopSplitFingerprint(identity.canonicalKey || title, 0);
++        for (let attempt = 1; store.getCourse(fp) && attempt <= 50; attempt += 1) {
++          fp = desktopSplitFingerprint(identity.canonicalKey || title, attempt);
++        }
++      }
++      course = store.upsertCourse({
++        fingerprint: fp,
++        platform: 'bilibili_desktop',
++        title,
++        upName: null,
++        zone: null,
++        url,
++        totalDurationMs: durationMs,
++        sceneConfidence: 1,
++        sceneReason: 'desktop_client',
++        source: 'manual'
++      });
++    }
+     if (!course) {
+       return { ok: false, error: { code: 'COURSE_FAILED', message: '课程创建失败' } };
+     }
++    course = store.setCourseIdentity(course.id, identity, { source: 'capture', conflict }) || course;
++    const reused = Boolean(target);
+ 
+     state.course = course;
+     state.scene = desktopScene(course);
+     state.manualStopped = null;
+     state.ask = null;
+     state.settled = null;
+-    state.dismissed.delete(fingerprint);
++    state.dismissed.delete(course.fingerprint);
+     state.consent = { state: CONSENT_STATES.ALLOWED, source: 'desktop_toggle', suppressUntil: null };
+ 
+     if (!state.session) {
+@@ -684,13 +767,13 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+     emitCapture();
+     // 字幕覆盖：桌面端据此决定优先字幕轨还是补 ASR，并记录本节课走的路径
+     const transcript = store.allTranscript(course.id);
+-    const durationMs = Number(course.totalDurationMs) || 0;
++    const courseDurationMs = Number(course.totalDurationMs) || 0;
+     // 覆盖率只统计字幕轨（UP 主上传/智能字幕），ASR 不算“已有字幕”，
+     // 否则上一轮 ASR 全覆盖会让新会话误判为字幕优先而不再转写。
+     const subtitleRows = transcript.filter(
+       (s) => s.source === 'official_sub' || s.source === 'ai_sub'
+     );
+-    const cov = coverageOf(subtitleRows, durationMs);
++    const cov = coverageOf(subtitleRows, courseDurationMs);
+     const count = (src) => transcript.filter((s) => s.source === src).length;
+     return {
+       ok: true,
+@@ -701,14 +784,19 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+         title: course.title,
+         platform: course.platform || 'bilibili_desktop',
+         url: course.url,
+-        timeReliable: false
++        timeReliable: false,
++        canonicalKey: course.canonicalKey || null,
++        identityLayer: course.courseIdentity || null,
++        episodeNo: course.episodeNo,
++        identityConflict: Boolean(course.identityConflict),
++        mixedSuspected: Boolean(course.mixedSuspected)
+       },
+-      reused: Boolean(existing),
++      reused,
+       subtitle: {
+         segments: transcript.length,
+         coveredMs: cov.coveredMs,
+         coverage: cov.ratio,
+-        durationMs: durationMs || null,
++        durationMs: courseDurationMs || null,
+         official: count('official_sub'),
+         ai: count('ai_sub'),
+         asr: count('asr')
+@@ -744,6 +832,19 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+     if (!course) return { ok: false, error: { code: 'NO_COURSE', message: '课程不存在' } };
+     const next = Number(payload.totalMs) || 0;
+     const updated = next > 0 ? store.setCourseDuration(courseId, next) : course;
++    // 时长变长后重新解析身份：标题+时长桶这一层要跟着新时长走，
++    // 否则同一集下次开播会因桶位变化被判成另一门课。
++    if (updated && next > 0) {
++      const identity = resolveIdentity({
++        title: updated.title,
++        url: updated.url,
++        seasonId: updated.seasonId,
++        durationMs: updated.totalDurationMs
++      });
++      if (identity.canonicalKey && identity.canonicalKey !== updated.canonicalKey) {
++        store.setCourseIdentity(courseId, identity, { source: 'progress' });
++      }
++    }
+     return { ok: true, courseId, totalDurationMs: updated?.totalDurationMs ?? null };
+   }
+ 
+@@ -829,24 +930,30 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+ 
+   /**
+    * 桌面端上报一帧结果。
+-   * payload: {action:'new'|'same'|'dropped', pageNo?, phash?, imagePath?, width?, height?, timeMs?, reason?, metrics?}
++   * payload: {action:'new'|'same'|'dropped', pageNo?, pageKey?, phash?, imagePath?, width?, height?,
++   *           timeMs?, reason?, quality?, metrics?}
++   * metrics: {laplacian, uniqueColors, dominantRatio, contentBbox, edgeCount}，来自采集侧质量门。
+    */
+   function slideReport(payload = {}) {
+     if (!state.course) return { ok: false, error: { code: 'NO_COURSE', message: '当前没有课程' } };
+     const courseId = state.course.id;
++    const sessionId = state.session?.id || null;
+     const timeMs = Math.round(Number(payload.timeMs || (state.page?.currentTime || 0) * 1000));
+     const action = payload.action;
++    const quality = payload.metrics
++      ? { ...payload.metrics, reason: payload.quality && payload.quality !== 'ok' ? payload.quality : null }
++      : payload.quality && payload.quality !== 'ok'
++        ? { reason: payload.quality }
++        : null;
+     let stored = null;
+ 
+     if (action === 'new') {
+       const byKey = payload.pageKey ? store.findSlideByPageKey(courseId, payload.pageKey) : null;
++      // 模糊判重只在当前采集会话内做；跨会话的相似页是新一集的首页，不能被上一集吞掉。
+       const dup =
+         byKey ||
+         (payload.phash
+-          ? store.findSimilarSlideRaw(courseId, payload.phash, 0, (a, b) => {
+-              // 只做"完全相同哈希"的兜底；模糊判重由桌面端流水线负责（需位图）
+-              return a === b ? 0 : 64;
+-            })
++          ? store.findSimilarSlideRaw(courseId, payload.phash, DEDUPE_DEFAULTS.sameThreshold, hammingHex, sessionId)
+           : null);
+       if (dup) {
+         store.touchSlide(dup.id, timeMs);
+@@ -854,6 +961,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+       } else {
+         stored = store.addSlide({
+           courseId,
++          sessionId,
+           firstMs: timeMs,
+           lastMs: timeMs,
+           phash: payload.phash,
+@@ -864,7 +972,8 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+           pageType: payload.pageType || 'slide',
+           pageKey: payload.pageKey || null,
+           titleText: payload.titleText || null,
+-          inkScore: payload.inkScore == null ? null : Number(payload.inkScore)
++          inkScore: payload.inkScore == null ? null : Number(payload.inkScore),
++          quality
+         });
+         store.recordDedupe({ courseId, kind: 'slide', hash: payload.phash, refId: stored.id });
+         store.recordBlock({
+@@ -887,7 +996,8 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
+           height: payload.height || slide.height,
+           phash: payload.phash || slide.phash,
+           inkScore: payload.inkScore == null ? null : Number(payload.inkScore),
+-          lastMs: timeMs
++          lastMs: timeMs,
++          quality
+         });
+       }
+       state.capture = { ...state.capture, last: stored || state.capture.last, lastAt: Date.now(), active: true };
+diff --git a/services/core/src/p2.mjs b/services/core/src/p2.mjs
+index 7d55682..8c71234 100644
+--- a/services/core/src/p2.mjs
++++ b/services/core/src/p2.mjs
+@@ -574,6 +574,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
+           continue;
+         }
+         try {
++          // 知识点配帧：按视频时间点找覆盖它的课件页，让 knowledge_point.slide_id 真正连上
++          const frame = store.slideAt(courseId, block.startMs);
+           const saved = store.addKnowledgePoint({
+             courseId,
+             seq,
+@@ -581,6 +583,7 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
+             summary: kpSummary,
+             points: kp.points,
+             spans: [[Math.max(0, block.startMs - 500), block.endMs]],
++            slideId: frame?.id ?? null,
+             codeText: kp.codeText,
+             tags: kp.tags,
+             contentHash: hash
+diff --git a/services/core/src/store.mjs b/services/core/src/store.mjs
+index 6fb98e6..1466904 100644
+--- a/services/core/src/store.mjs
++++ b/services/core/src/store.mjs
+@@ -25,10 +25,39 @@ function parsePages(value) {
+   }
+ }
+ 
++/** 单个 JSON 字段（内容包围盒等）；坏数据按 null 处理 */
++function parseJson(value) {
++  if (!value) return null;
++  try {
++    return JSON.parse(value);
++  } catch {
++    return null;
++  }
++}
++
+ export function createStore({ db, log = () => {} }) {
+   const q = {
+     courseByFp: db.prepare('SELECT * FROM course WHERE fingerprint = ?'),
+     courseById: db.prepare('SELECT * FROM course WHERE id = ?'),
++    /** 系列身份：同 canonical key 可能对应多条课程（历史合并 / 冲突另建） */
++    coursesByCanonical: db.prepare(
++      'SELECT * FROM course WHERE canonical_key = ? ORDER BY last_seen_at DESC, id DESC LIMIT 20'
++    ),
++    setCourseIdentity: db.prepare(`
++      UPDATE course SET canonical_key = ?, course_identity = ?, series_key = ?, episode_no = ?,
++             media_kind = ?, identity_confidence = ?, identity_source = ?, identity_conflict = ?
++      WHERE id = ?
++    `),
++    insCourseIdentity: db.prepare(`
++      INSERT INTO course_identity (canonical_key, course_id, layer, confidence, episode_no, bvid, aid, cid,
++                                   season_id, duration_bucket, first_seen_at, last_seen_at)
++      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++      ON CONFLICT(canonical_key, course_id) DO UPDATE SET
++        layer = excluded.layer,
++        confidence = excluded.confidence,
++        episode_no = excluded.episode_no,
++        last_seen_at = excluded.last_seen_at
++    `),
+     insCourse: db.prepare(`
+       INSERT INTO course (fingerprint, platform, title, up_name, zone, url, total_duration_ms,
+                           auto_policy, suppress_until, scene_confidence, scene_reason, source,
+@@ -79,19 +108,39 @@ export function createStore({ db, log = () => {} }) {
+     openSession: db.prepare('SELECT * FROM session WHERE course_id = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1'),
+ 
+     slides: db.prepare('SELECT * FROM slide WHERE course_id = ? ORDER BY page_no'),
++    slidesOfSession: db.prepare('SELECT * FROM slide WHERE course_id = ? AND session_id IS ? ORDER BY page_no'),
+     slidePages: db.prepare("SELECT * FROM slide WHERE course_id = ? AND page_type = 'slide' ORDER BY page_no"),
+     maxPage: db.prepare('SELECT COALESCE(MAX(page_no), 0) AS page FROM slide WHERE course_id = ?'),
+     slideByKey: db.prepare('SELECT * FROM slide WHERE course_id = ? AND page_key = ? LIMIT 1'),
+     slideByNo: db.prepare('SELECT * FROM slide WHERE course_id = ? AND page_no = ? LIMIT 1'),
+     slideById: db.prepare('SELECT * FROM slide WHERE id = ?'),
++    /** 知识点配图：优先取覆盖该时间点的课件页，其次取最近一页（供 p2 传 slideId） */
++    slideCovering: db.prepare(`
++      SELECT * FROM slide
++      WHERE course_id = ? AND page_type = 'slide' AND first_ms <= ? AND last_ms >= ?
++      ORDER BY first_ms DESC LIMIT 1
++    `),
++    slideNearest: db.prepare(`
++      SELECT * FROM slide
++      WHERE course_id = ? AND page_type = 'slide'
++      ORDER BY ABS(first_ms - ?) ASC LIMIT 1
++    `),
+     insSlide: db.prepare(`
+-      INSERT INTO slide (course_id, page_no, first_ms, last_ms, seen_count, phash, image_path,
+-                         width, height, quality_note, page_type, page_key, title_text, ink_score, created_at)
+-      VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++      INSERT INTO slide (course_id, session_id, page_no, first_ms, last_ms, seen_count, phash, image_path,
++                         width, height, quality_note, page_type, page_key, title_text, ink_score,
++                         laplacian, unique_colors, dominant_ratio, content_bbox_json, edge_count, quality_reason,
++                         created_at)
++      VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     `),
+     updSlideImage: db.prepare(`
+       UPDATE slide SET image_path = ?, width = ?, height = ?, phash = ?, ink_score = ?,
+-             last_ms = ?, seen_count = seen_count + 1
++             last_ms = ?, seen_count = seen_count + 1,
++             laplacian = COALESCE(?, laplacian),
++             unique_colors = COALESCE(?, unique_colors),
++             dominant_ratio = COALESCE(?, dominant_ratio),
++             content_bbox_json = COALESCE(?, content_bbox_json),
++             edge_count = COALESCE(?, edge_count),
++             quality_reason = COALESCE(?, quality_reason)
+       WHERE id = ?
+     `),
+     touchSlide: db.prepare('UPDATE slide SET last_ms = ?, seen_count = seen_count + 1 WHERE id = ?'),
+@@ -359,6 +408,16 @@ export function createStore({ db, log = () => {} }) {
+       sceneConfidence: row.scene_confidence == null ? null : Number(row.scene_confidence),
+       sceneReason: row.scene_reason,
+       source: row.source || 'auto',
++      deletedAt: row.deleted_at == null ? null : Number(row.deleted_at) * 1000,
++      canonicalKey: row.canonical_key || null,
++      courseIdentity: row.course_identity || 'unknown',
++      seriesKey: row.series_key || null,
++      episodeNo: row.episode_no == null ? null : Number(row.episode_no),
++      mediaKind: row.media_kind || null,
++      identityConfidence: row.identity_confidence == null ? null : Number(row.identity_confidence),
++      identitySource: row.identity_source || null,
++      identityConflict: Boolean(row.identity_conflict),
++      mixedSuspected: Boolean(row.mixed_suspected),
+       rev: Number(row.rev || 0),
+       createdAt: Number(row.created_at) * 1000,
+       lastSeenAt: Number(row.last_seen_at) * 1000
+@@ -369,6 +428,7 @@ export function createStore({ db, log = () => {} }) {
+     return {
+       id: Number(row.id),
+       courseId: Number(row.course_id),
++      sessionId: row.session_id == null ? null : Number(row.session_id),
+       pageNo: Number(row.page_no),
+       firstMs: Number(row.first_ms),
+       lastMs: Number(row.last_ms),
+@@ -378,10 +438,18 @@ export function createStore({ db, log = () => {} }) {
+       width: row.width == null ? null : Number(row.width),
+       height: row.height == null ? null : Number(row.height),
+       qualityNote: row.quality_note,
++      qualityReason: row.quality_reason || null,
+       pageType: row.page_type || 'slide',
+       pageKey: row.page_key || null,
+       titleText: row.title_text || null,
+       inkScore: row.ink_score == null ? null : Number(row.ink_score),
++      quality: {
++        laplacian: row.laplacian == null ? null : Number(row.laplacian),
++        uniqueColors: row.unique_colors == null ? null : Number(row.unique_colors),
++        dominantRatio: row.dominant_ratio == null ? null : Number(row.dominant_ratio),
++        edgeCount: row.edge_count == null ? null : Number(row.edge_count),
++        contentBbox: parseJson(row.content_bbox_json)
++      },
+       createdAt: row.created_at == null ? null : Number(row.created_at)
+     };
+   }
+@@ -456,6 +524,49 @@ export function createStore({ db, log = () => {} }) {
+     return rowToCourse(q.courseById.get(id));
+   }
+ 
++  /* ---------------- 系列身份（v15） ---------------- */
++
++  /** 同 canonical key 的课程，最近的在前；用于判断复用还是另建 */
++  function coursesByCanonical(canonicalKey) {
++    if (!canonicalKey) return [];
++    return q.coursesByCanonical.all(canonicalKey).map(rowToCourse);
++  }
++
++  /**
++   * 写课程身份解释字段。identity 来自 services/core/src/identity.mjs 的 resolveIdentity。
++   * 历史课程（backfill）也走这里，避免两套写入口。
++   */
++  function setCourseIdentity(courseId, identity = {}, { conflict = false, source = 'capture' } = {}) {
++    if (!identity.canonicalKey) return getCourseById(courseId);
++    const ts = nowSec();
++    q.setCourseIdentity.run(
++      identity.canonicalKey,
++      identity.layer || 'unknown',
++      identity.titleKey || null,
++      identity.episodeNo == null ? null : identity.episodeNo,
++      identity.mediaKind || null,
++      identity.confidence == null ? null : identity.confidence,
++      source,
++      conflict ? 1 : 0,
++      courseId
++    );
++    q.insCourseIdentity.run(
++      identity.canonicalKey,
++      courseId,
++      identity.layer || 'title',
++      identity.confidence == null ? 0 : identity.confidence,
++      identity.episodeNo == null ? null : identity.episodeNo,
++      identity.bvid || null,
++      identity.aid == null ? null : identity.aid,
++      identity.cid == null ? null : identity.cid,
++      identity.seasonId || null,
++      identity.durationBucket == null ? null : identity.durationBucket,
++      ts,
++      ts
++    );
++    return getCourseById(courseId);
++  }
++
+   /** 最近采集过的桌面视频：只查最近 N 条，不删除任何历史数据 */
+   function recentDesktopCourses(limit = 5) {
+     const cap = Math.max(1, Math.min(50, Number(limit) || 5));
+@@ -542,8 +653,13 @@ export function createStore({ db, log = () => {} }) {
+     return row ? rowToSlide(row) : null;
+   }
+ 
+-  function findSimilarSlideRaw(courseId, phash, maxDistance, hamming) {
+-    for (const row of q.slides.all(courseId)) {
++  /**
++   * 同课程内找相似页。传 sessionId 时只在本会话内比较：
++   * 跨会话（新一集）的相似页必须算新页，不能被上一集吞掉。
++   */
++  function findSimilarSlideRaw(courseId, phash, maxDistance, hamming, sessionId = null) {
++    const rows = q.slidesOfSession.all(courseId, sessionId == null ? null : Number(sessionId));
++    for (const row of rows) {
+       if (hamming(row.phash, phash) <= maxDistance) return rowToSlide(row);
+     }
+     return null;
+@@ -551,6 +667,7 @@ export function createStore({ db, log = () => {} }) {
+ 
+   function addSlide({
+     courseId,
++    sessionId = null,
+     firstMs,
+     lastMs,
+     phash,
+@@ -561,11 +678,14 @@ export function createStore({ db, log = () => {} }) {
+     pageType = 'slide',
+     pageKey = null,
+     titleText = null,
+-    inkScore = null
++    inkScore = null,
++    quality = null
+   }) {
+     const page = Number(q.maxPage.get(courseId).page) + 1;
++    const metrics = quality || {};
+     const res = q.insSlide.run(
+       courseId,
++      sessionId,
+       page,
+       Math.round(firstMs),
+       Math.round(lastMs),
+@@ -578,18 +698,53 @@ export function createStore({ db, log = () => {} }) {
+       pageKey,
+       titleText,
+       inkScore,
++      metrics.laplacian == null ? null : Number(metrics.laplacian),
++      metrics.uniqueColors == null ? null : Number(metrics.uniqueColors),
++      metrics.dominantRatio == null ? null : Number(metrics.dominantRatio),
++      metrics.contentBbox == null ? null : JSON.stringify(metrics.contentBbox),
++      metrics.edgeCount == null ? null : Number(metrics.edgeCount),
++      metrics.reason || null,
+       nowSec()
+     );
+     return { ...rowToSlide({ ...q.slides.all(courseId).find((s) => Number(s.id) === Number(res.lastInsertRowid)) }) };
+   }
+ 
+-  /** 同页出现更完整的一帧：覆盖图片路径，保留页号 */
+-  function updateSlideImage(id, { imagePath, width, height, phash = null, inkScore = null, lastMs = null }) {
+-    q.updSlideImage.run(imagePath, width, height, phash, inkScore, lastMs == null ? null : Math.round(lastMs), id);
++  /** 同页出现更完整的一帧：覆盖图片路径，保留页号；画质指标随新图一起更新 */
++  function updateSlideImage(id, { imagePath, width, height, phash = null, inkScore = null, lastMs = null, quality = null }) {
++    const metrics = quality || {};
++    q.updSlideImage.run(
++      imagePath,
++      width,
++      height,
++      phash,
++      inkScore,
++      lastMs == null ? null : Math.round(lastMs),
++      metrics.laplacian == null ? null : Number(metrics.laplacian),
++      metrics.uniqueColors == null ? null : Number(metrics.uniqueColors),
++      metrics.dominantRatio == null ? null : Number(metrics.dominantRatio),
++      metrics.contentBbox == null ? null : JSON.stringify(metrics.contentBbox),
++      metrics.edgeCount == null ? null : Number(metrics.edgeCount),
++      metrics.reason || null,
++      id
++    );
+     const row = q.slideById.get(id);
+     return row ? rowToSlide(row) : null;
+   }
+ 
++  /**
++   * 知识点配帧：返回覆盖该视频时间点的课件页；没有正好覆盖的就取最近一页（2 分钟内）。
++   * 只用于把 knowledge_point.slide_id 真正连上，不改组卷口径。
++   */
++  function slideAt(courseId, ms, { toleranceMs = 120000 } = {}) {
++    const at = Math.max(0, Math.round(Number(ms) || 0));
++    const covering = q.slideCovering.get(courseId, at, at);
++    if (covering) return rowToSlide(covering);
++    const nearest = q.slideNearest.get(courseId, at);
++    if (!nearest) return null;
++    if (Math.abs(Number(nearest.first_ms) - at) > toleranceMs) return null;
++    return rowToSlide(nearest);
++  }
++
+   function getSlideByNo(courseId, pageNo) {
+     const row = q.slideByNo.get(courseId, pageNo);
+     return row ? rowToSlide(row) : null;
+@@ -1393,6 +1548,8 @@ export function createStore({ db, log = () => {} }) {
+     upsertCourse,
+     getCourse,
+     getCourseById,
++    coursesByCanonical,
++    setCourseIdentity,
+     recentDesktopCourses,
+     recentDesktopTotal,
+     setCourseDuration,
+@@ -1405,6 +1562,7 @@ export function createStore({ db, log = () => {} }) {
+     listSlidePages,
+     findSlideByPageKey,
+     findSimilarSlideRaw,
++    slideAt,
+     addSlide,
+     updateSlideImage,
+     getSlideByNo,
+diff --git a/services/core/test/p1-ask-flow.test.mjs b/services/core/test/p1-ask-flow.test.mjs
+index 3fe68cb..85c7fed 100644
+--- a/services/core/test/p1-ask-flow.test.mjs
++++ b/services/core/test/p1-ask-flow.test.mjs
+@@ -76,6 +76,22 @@ function memoryStore() {
+     getCourseById(id) {
+       return courses.get(id) || null;
+     },
++    /* v15 系列身份：内存桩只保持与真实 store 同名同签名，供 p1 走同一条链路 */
++    coursesByCanonical(canonicalKey) {
++      return [...courses.values()].filter((c) => c.canonicalKey === canonicalKey);
++    },
++    setCourseIdentity(courseId, identity) {
++      const course = courses.get(courseId);
++      if (!course) return null;
++      const next = {
++        ...course,
++        canonicalKey: identity.canonicalKey,
++        courseIdentity: identity.layer,
++        episodeNo: identity.episodeNo ?? null
++      };
++      courses.set(courseId, next);
++      return next;
++    },
+     recentDesktopCourses() {
+       return [];
+     },
+diff --git a/services/core/test/v15-data-foundation.test.mjs b/services/core/test/v15-data-foundation.test.mjs
+new file mode 100644
+index 0000000..78a4236
+--- /dev/null
++++ b/services/core/test/v15-data-foundation.test.mjs
+@@ -0,0 +1,410 @@
++/**
++ * v15 数据地基回归：
++ * - 系列身份分层与冲突判定（5% 时长 / 6 小时间隔）；
++ * - pageKey 会话命名空间：第二集首页不会被第一集吞掉（含跨会话哈希兜底）；
++ * - 判重口径统一：采集 / 文件清单 / 本机服务 / 组卷共用 DEDUPE_DEFAULTS；
++ * - 截图指标与会话归属落库，知识点按时间点连上 slide_id；
++ * - v15 迁移可回滚、可重跑、升级前后行数一致、旧库升级有备份、历史只标注不拆分。
++ *
++ * 运行：node --test services/core/test/v15-data-foundation.test.mjs
++ */
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import test from 'node:test';
++
++import { DEDUPE_DEFAULTS } from '@cc/shared';
++import { createPageTracker, SlideStore, PIPELINE_DEFAULTS } from '@cc/capture';
++
++import { openDatabase, rollbackV15, tableRowCounts } from '../src/db.mjs';
++import { createStore } from '../src/store.mjs';
++import { createP1 } from '../src/p1.mjs';
++import {
++  backfillIdentity,
++  detectMixed,
++  identityConflicts,
++  normalizeTitle,
++  parseEpisode,
++  resolveIdentity
++} from '../src/identity.mjs';
++
++function tmpDir(prefix = 'cc-v15-') {
++  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
++}
++
++function bitmapOf(width = 8, height = 8, rgba = [250, 250, 250, 255]) {
++  const data = Buffer.alloc(width * height * 4);
++  for (let i = 0; i < width * height; i += 1) data.set(rgba, i * 4);
++  return { width, height, data };
++}
++
++/** 构造一份与 analyzePage 同形的页面信号，避免单测依赖真实截图 */
++function fakeSignals({ title, ink = 0.2, grayFill = 0 }) {
++  return {
++    ok: true,
++    slide: true,
++    kind: 'full-white',
++    region: { x: 0, y: 0, width: 64, height: 36 },
++    railScore: 0,
++    canvas: { x: 0, y: 0, width: 64, height: 36 },
++    letterbox: { top: 0, bottom: 0 },
++    contentHeight: 36,
++    thumbHash: `thumb-${title}`,
++    layoutHash: `layout-${title}`,
++    headerHash: `header-${title}`,
++    inkScore: ink,
++    coverage: 0.6,
++    bbox: { width: 0.9, height: 0.8 },
++    colors: { white: 0.85, green: 0, dark: 0.1, skin: 0, colorful: 0 },
++    selection: 0,
++    gray: new Uint8Array(96 * 54).fill(grayFill),
++    edge: new Uint8Array(96 * 54).fill(grayFill > 0 ? 1 : 0),
++    edgeCount: grayFill > 0 ? 120 : 0,
++    titleText: title
++  };
++}
++
++test('系列身份：五层 canonical key 与优先级', () => {
++  const cases = [
++    [{ title: '【线性代数】第2讲 矩阵', bvid: 'BV1xx411c7mD', durationMs: 3600000 }, 'bvid:BV1xx411c7mD', 'bvid'],
++    [{ title: '第2讲 矩阵', aid: 123, cid: 456, durationMs: 3600000 }, 'av:123:456', 'aid_cid'],
++    [{ title: '第2讲 矩阵', aid: 123, durationMs: 3600000 }, 'av:123', 'aid_cid'],
++    [{ title: '第2讲 矩阵', seasonId: 'season-9', durationMs: 3600000 }, 'season:season-9:ep2', 'season_episode'],
++    [{ title: '线性代数 第2讲', durationMs: 3600000 }, 'title:线性代数:ep2', 'title_episode'],
++    [{ title: '线性代数', durationMs: 3600000 }, 'title:线性代数:dur6', 'title_duration'],
++    [{ title: '线性代数 零基础', durationMs: null }, 'title:线性代数零基础', 'title']
++  ];
++  for (const [input, key, layer] of cases) {
++    const identity = resolveIdentity(input);
++    assert.equal(identity.canonicalKey, key, `canonicalKey for ${input.title}`);
++    assert.equal(identity.layer, layer, `layer for ${input.title}`);
++  }
++});
++
++test('系列身份：集数解析与标题归一化', () => {
++  assert.equal(parseEpisode('线性代数 第12讲 特征值').episode, 12);
++  assert.equal(parseEpisode('高等数学 第十二集').episode, 12);
++  assert.equal(parseEpisode('操作系统 EP03 进程调度').episode, 3);
++  assert.equal(parseEpisode('编译原理 P7').episode, 7);
++  assert.equal(parseEpisode('数据结构（4）').episode, 4);
++  assert.equal(parseEpisode('线性代数').episode, null);
++  assert.equal(normalizeTitle('【线性代数】第2讲 - 哔哩哔哩'), '线性代数');
++  assert.equal(normalizeTitle('线性代数 第2讲 矩阵'), '线性代数矩阵');
++});
++
++test('系列身份：同名不同集按 5% 时长 / 6 小时间隔拆，稳定媒体 id 不拆', () => {
++  const base = { stable: false, layer: 'title', totalDurationMs: 3600000, lastSeenAt: 0 };
++  const hour = 60 * 60 * 1000;
++  const now = Date.now();
++
++  // 时长差 > 5%
++  assert.equal(identityConflicts(base, { stable: false, layer: 'title', durationMs: 3000000, nowMs: now }), true);
++  // 时长差 <= 5% 且同次学习
++  assert.equal(identityConflicts(base, { stable: false, layer: 'title', durationMs: 3500000, nowMs: now }), false);
++  // 间隔 > 6 小时：标题层拆
++  assert.equal(
++    identityConflicts({ ...base, lastSeenAt: now - 7 * hour }, { stable: false, layer: 'title', durationMs: 3600000, nowMs: now }),
++    true
++  );
++  // 已解析出集数时不按间隔拆（同一集重看不该变两门课）
++  assert.equal(
++    identityConflicts(
++      { ...base, layer: 'title_episode', lastSeenAt: now - 7 * hour },
++      { stable: false, layer: 'title_episode', durationMs: 3600000, nowMs: now }
++    ),
++    false
++  );
++  // 稳定媒体 id 一律续用
++  assert.equal(
++    identityConflicts(
++      { stable: true, layer: 'bvid', lastSeenAt: now - 30 * hour },
++      { stable: true, layer: 'bvid', durationMs: 1000, nowMs: now }
++    ),
++    false
++  );
++});
++
++test('pageKey 命名空间：换会话后从 p1 重新开始，文件不互相覆盖', () => {
++  const rootDir = tmpDir('cc-pagekey-');
++  const store = new SlideStore({ rootDir });
++  const tracker = createPageTracker();
++
++  tracker.setNamespace('s1');
++  const a1 = tracker.push({ bitmap: bitmapOf(), signals: fakeSignals({ title: '第一节 课程绪论导学' }), timeMs: 1000 });
++  const a2 = tracker.push({ bitmap: bitmapOf(), signals: fakeSignals({ title: '第一节 课程绪论导学' }), timeMs: 3000 });
++  assert.equal(a2.action, 'new');
++  assert.equal(a2.pageKey, 's1:p1');
++  const saved1 = store.add({
++    courseId: 1,
++    bitmap: bitmapOf(),
++    phash: 'a'.repeat(64),
++    timeMs: 1000,
++    pageKey: a2.pageKey,
++    titleText: '第一节 课程绪论导学'
++  });
++
++  // 新一集：换命名空间后页号归零
++  tracker.setNamespace('s2');
++  tracker.push({ bitmap: bitmapOf(), signals: fakeSignals({ title: '第二节 矩阵运算入门', grayFill: 90 }), timeMs: 1000 });
++  const b2 = tracker.push({ bitmap: bitmapOf(), signals: fakeSignals({ title: '第二节 矩阵运算入门', grayFill: 90 }), timeMs: 3000 });
++  assert.equal(b2.action, 'new');
++  assert.equal(b2.pageKey, 's2:p1');
++  const saved2 = store.add({
++    courseId: 1,
++    bitmap: bitmapOf(8, 8, [10, 10, 10, 255]),
++    phash: 'b'.repeat(64),
++    timeMs: 1000,
++    pageKey: b2.pageKey,
++    titleText: '第二节 矩阵运算入门'
++  });
++
++  assert.notEqual(saved1.absolutePath, saved2.absolutePath);
++  assert.equal(store.list(1).length, 2);
++  assert.ok(store.findByKey(1, 's1:p1'), '第一集首页仍在');
++  assert.ok(store.findByKey(1, 's2:p1'), '第二集首页独立存在');
++  assert.equal(store.findByKey(1, 's1:p1').phash, 'a'.repeat(64));
++  assert.equal(a1.action, 'pending');
++});
++
++test('判重口径统一：采集、文件清单、本机服务、组卷共用一套阈值', () => {
++  assert.equal(PIPELINE_DEFAULTS.sameThreshold, DEDUPE_DEFAULTS.sameThreshold);
++  assert.equal(PIPELINE_DEFAULTS.changeThreshold, DEDUPE_DEFAULTS.changeThreshold);
++  assert.equal(DEDUPE_DEFAULTS.sameThreshold, 10);
++
++  const store = new SlideStore({ rootDir: tmpDir('cc-dedupe-') });
++  store.add({ courseId: 2, bitmap: bitmapOf(), phash: '0'.repeat(64), timeMs: 1000 });
++  // 10 位差命中默认阈值，11 位差不再命中
++  assert.ok(store.match(2, `${'1'.repeat(10)}${'0'.repeat(54)}`));
++  assert.equal(store.match(2, `${'1'.repeat(11)}${'0'.repeat(53)}`), null);
++
++  // 组卷侧只允许引用同一常量，不允许再写死 10
++  const deckSource = fs.readFileSync(new URL('../src/deck.mjs', import.meta.url), 'utf8');
++  assert.match(deckSource, /const DUP_THRESHOLD = DEDUPE_DEFAULTS\.sameThreshold;/);
++});
++
++test('截图指标与会话归属落库，知识点按时间点连上 slide_id', () => {
++  const { db } = openDatabase({ file: ':memory:' });
++  const store = createStore({ db });
++  const course = store.upsertCourse({
++    fingerprint: 'fp-metrics',
++    platform: 'bilibili_desktop',
++    title: '线性代数 第1讲',
++    url: 'bilibili-desktop://window/metrics'
++  });
++  const sessionId = store.beginSession({ courseId: course.id, mode: 'text_only', slideEnabled: 1 });
++  const slide = store.addSlide({
++    courseId: course.id,
++    sessionId,
++    firstMs: 1000,
++    lastMs: 5000,
++    phash: 'c'.repeat(64),
++    imagePath: '/tmp/ep1/p1.png',
++    width: 1280,
++    height: 800,
++    pageKey: `s${sessionId}:p1`,
++    quality: {
++      laplacian: 88.5,
++      uniqueColors: 41,
++      dominantRatio: 0.31,
++      edgeCount: 1234,
++      contentBbox: { width: 0.91, height: 0.83, coverage: 0.62 },
++      reason: 'ok'
++    }
++  });
++
++  assert.equal(slide.sessionId, sessionId);
++  assert.equal(slide.quality.laplacian, 88.5);
++  assert.equal(slide.quality.uniqueColors, 41);
++  assert.deepEqual(slide.quality.contentBbox, { width: 0.91, height: 0.83, coverage: 0.62 });
++  const row = db.prepare('SELECT session_id, laplacian, edge_count, quality_reason FROM slide WHERE id = ?').get(slide.id);
++  assert.deepEqual({ ...row }, { session_id: sessionId, laplacian: 88.5, edge_count: 1234, quality_reason: 'ok' });
++
++  // 覆盖该时间点 → 命中；离得太远 → 不硬配
++  assert.equal(store.slideAt(course.id, 2000)?.id, slide.id);
++  assert.equal(store.slideAt(course.id, 600000), null);
++
++  const kp = store.addKnowledgePoint({
++    courseId: course.id,
++    seq: 1,
++    title: '矩阵的定义',
++    points: ['矩阵是数表'],
++    spans: [[1500, 3000]],
++    slideId: store.slideAt(course.id, 1500).id,
++    contentHash: 'kp-hash-1'
++  });
++  assert.equal(kp.slideId, slide.id);
++  assert.equal(db.prepare('SELECT slide_id FROM knowledge_point WHERE id = ?').get(kp.id).slide_id, slide.id);
++});
++
++test('同名系列第二集不会被第一集吞掉（课程与 slide 都不覆盖）', () => {
++  const { db } = openDatabase({ file: ':memory:' });
++  const store = createStore({ db });
++  const p1 = createP1({ store, dataDir: os.tmpdir(), log: () => {}, emit: () => {} });
++
++  const first = p1.desktopStart({ title: '线性代数', durationMs: 3600000 });
++  assert.ok(first.ok);
++  p1.slideReport({
++    action: 'new',
++    pageKey: `s${first.sessionId}:p1`,
++    phash: 'a1'.repeat(32),
++    imagePath: '/ep1/p1.png',
++    width: 1280,
++    height: 800,
++    timeMs: 1000,
++    metrics: { laplacian: 61.2, uniqueColors: 33, dominantRatio: 0.42, edgeCount: 900 }
++  });
++  p1.desktopStop('test');
++
++  // 模拟 8 小时后再开同名课，且时长只有一半：两侧都超过合并容忍度
++  db.prepare('UPDATE course SET last_seen_at = ? WHERE id = ?').run(
++    Math.floor(Date.now() / 1000) - 8 * 3600,
++    first.courseId
++  );
++  const second = p1.desktopStart({ title: '线性代数', durationMs: 1800000 });
++  assert.ok(second.ok);
++  assert.notEqual(second.courseId, first.courseId, '同名不同集必须另建课程');
++  assert.equal(second.course.identityConflict, true);
++  p1.slideReport({
++    action: 'new',
++    pageKey: `s${second.sessionId}:p1`,
++    phash: 'b2'.repeat(32),
++    imagePath: '/ep2/p1.png',
++    width: 1280,
++    height: 800,
++    timeMs: 1000
++  });
++
++  const ep1Slides = store.listSlides(first.courseId);
++  assert.equal(ep1Slides.length, 1);
++  assert.equal(ep1Slides[0].imagePath, '/ep1/p1.png', '第一集首页没有被覆盖');
++  assert.equal(ep1Slides[0].pageKey, `s${first.sessionId}:p1`);
++  const ep2Slides = store.listSlides(second.courseId);
++  assert.equal(ep2Slides.length, 1);
++  assert.equal(ep2Slides[0].pageKey, `s${second.sessionId}:p1`);
++  assert.equal(ep2Slides[0].sessionId, second.sessionId);
++
++  const identityRows = db.prepare('SELECT canonical_key, course_id FROM course_identity ORDER BY id').all();
++  assert.equal(identityRows.length, 2, '两个 canonical key 各记一条身份');
++});
++
++test('同一课程内跨会话不按哈希吞页（新一集首页仍落新行）', () => {
++  const { db } = openDatabase({ file: ':memory:' });
++  const store = createStore({ db });
++  const p1 = createP1({ store, dataDir: os.tmpdir(), log: () => {}, emit: () => {} });
++
++  const first = p1.desktopStart({ title: '概率论', durationMs: 3600000 });
++  p1.slideReport({ action: 'new', pageKey: `s${first.sessionId}:p1`, phash: '0'.repeat(64), imagePath: '/p1.png', timeMs: 1000 });
++  p1.desktopStop('test');
++
++  const again = p1.desktopStart({ title: '概率论', durationMs: 3600000 });
++  assert.equal(again.courseId, first.courseId, '同一集（时长一致、间隔很短）续用课程');
++  // 与上一会话首页只差 10 位：旧实现会按哈希兜底并进上一页
++  p1.slideReport({
++    action: 'new',
++    pageKey: `s${again.sessionId}:p1`,
++    phash: `${'1'.repeat(10)}${'0'.repeat(54)}`,
++    imagePath: '/p1-again.png',
++    timeMs: 1000
++  });
++
++  const slides = store.listSlides(first.courseId);
++  assert.equal(slides.length, 2, '跨会话相似页必须落新行');
++  assert.deepEqual(
++    slides.map((s) => s.pageKey),
++    [`s${first.sessionId}:p1`, `s${again.sessionId}:p1`]
++  );
++});
++
++test('v15 迁移：可回滚、可重跑、行数不变、旧库升级有备份', () => {
++  const dir = tmpDir('cc-migrate-');
++  const file = path.join(dir, 'cc.db');
++  const opened = openDatabase({ file });
++  const db = opened.db;
++  const store = createStore({ db });
++  const course = store.upsertCourse({
++    fingerprint: 'fp-legacy-merged',
++    platform: 'bilibili_desktop',
++    title: '线性代数',
++    url: 'bilibili-desktop://window/legacy',
++    totalDurationMs: 3600000
++  });
++  const nowSec = Math.floor(Date.now() / 1000);
++  const insSession = db.prepare(
++    "INSERT INTO session (course_id, started_at, mode, slide_enabled) VALUES (?, ?, 'text_only', 1)"
++  );
++  insSession.run(course.id, nowSec - 9 * 3600);
++  insSession.run(course.id, nowSec - 1 * 3600);
++  const insSlide = db.prepare(`
++    INSERT INTO slide (course_id, page_no, first_ms, last_ms, seen_count, phash, image_path, page_key, created_at)
++    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
++  `);
++  // 历史合并痕迹：两次会话都把首页记成 p1，但哈希不同
++  insSlide.run(course.id, 1, 1000, 5000, 'a'.repeat(64), '/p1-1.png', 'p1', nowSec);
++  insSlide.run(course.id, 2, 1000, 5000, 'b'.repeat(64), '/p1-2.png', 'p1', nowSec);
++
++  const beforeCounts = tableRowCounts(db);
++  const rolled = rollbackV15(db);
++  assert.equal(rolled.rolledBack, true);
++  assert.equal(rolled.to, 14);
++  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 14);
++  const courseCols = db.prepare('PRAGMA table_info(course)').all().map((row) => row.name);
++  const slideCols = db.prepare('PRAGMA table_info(slide)').all().map((row) => row.name);
++  for (const name of ['canonical_key', 'course_identity', 'mixed_suspected']) assert.ok(!courseCols.includes(name));
++  for (const name of ['session_id', 'laplacian', 'quality_reason']) assert.ok(!slideCols.includes(name));
++
++  const afterRollback = tableRowCounts(db);
++  assert.equal(afterRollback.course, beforeCounts.course);
++  assert.equal(afterRollback.slide, beforeCounts.slide);
++  assert.equal(afterRollback.session, beforeCounts.session);
++  assert.equal(afterRollback.course_identity, null, '回滚后身份表被移除');
++  db.close();
++
++  // 重新打开 = 旧库升级：备份 + 行数核对 + 不拆历史
++  const reopened = openDatabase({ file });
++  assert.equal(reopened.migration.to, 15);
++  assert.equal(reopened.migration.from, 14);
++  assert.ok(reopened.migration.backupPath && fs.existsSync(reopened.migration.backupPath), '升级前必须留备份');
++  assert.ok(reopened.migration.durationMs >= 0);
++  assert.equal(reopened.migration.countsBefore.course, beforeCounts.course);
++  assert.equal(reopened.migration.countsAfter.course, beforeCounts.course);
++  assert.equal(reopened.migration.countsAfter.slide, beforeCounts.slide);
++  assert.equal(reopened.migration.countsAfter.session, beforeCounts.session);
++
++  // 幂等：再次执行迁移不应报错也不应改行数
++  const secondRun = openDatabase({ file });
++  assert.equal(secondRun.migration.applied.length, 0);
++  assert.equal(secondRun.migration.durationMs, 0);
++  assert.equal(secondRun.migration.countsAfter.slide, beforeCounts.slide);
++
++  const filled = backfillIdentity({ db: secondRun.db });
++  assert.equal(filled.scanned, 1);
++  assert.equal(filled.filled, 1);
++  assert.equal(filled.mixed, 1, '两次会话把同页记成 p1 → 标注疑似合并');
++  assert.equal(filled.mixedRatio, 1);
++
++  const legacy = secondRun.db
++    .prepare('SELECT canonical_key, course_identity, identity_source, mixed_suspected FROM course WHERE id = ?')
++    .get(course.id);
++  assert.equal(legacy.canonical_key, 'title:线性代数:dur6');
++  assert.equal(legacy.course_identity, 'title_duration');
++  assert.equal(legacy.identity_source, 'backfill');
++  assert.equal(legacy.mixed_suspected, 1);
++  assert.equal(Number(secondRun.db.prepare('SELECT COUNT(*) AS n FROM course').get().n), 1, '历史数据只标注，不拆分');
++});
++
++test('疑似合并判定：会话间隔与时间轴回退', () => {
++  const now = Math.floor(Date.now() / 1000);
++  const mixed = detectMixed({
++    sessions: [{ started_at: now - 9 * 3600 }, { started_at: now - 3600 }],
++    slides: [{ page_key: 'p1', phash: 'a', first_ms: 1000 }, { page_key: 'p1', phash: 'b', first_ms: 1000 }]
++  });
++  assert.equal(mixed.mixed, true);
++  assert.deepEqual(mixed.reasons.sort(), ['page-key-collision', 'session-gap']);
++
++  const clean = detectMixed({
++    sessions: [{ started_at: now - 600 }],
++    slides: [{ page_key: 'p1', phash: 'a', first_ms: 1000 }, { page_key: 'p2', phash: 'b', first_ms: 60000 }]
++  });
++  assert.equal(clean.mixed, false);
++});
+-- 
+2.47.3
+

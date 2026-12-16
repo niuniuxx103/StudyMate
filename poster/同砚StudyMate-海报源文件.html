@@ -2,291 +2,206 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>同砚 StudyMate｜看过的课，都算数。— 横版海报源文件</title>
+<title>同砚 StudyMate｜看过的课，都算数。— 横版品牌海报</title>
 <!--
-  同砚 StudyMate 横版宣传海报 · 可编辑源文件
-  画布：2560 × 1440（16:9），按 2560 宽设计，预览时自动等比缩放。
-  改字：直接改 HTML 文本；改色：改 :root 的 4 个品牌色。
-  导出：Chrome 无头截图 2560×1440，再缩放 1920×1080。
+  同砚 StudyMate 横版品牌海报 · 可编辑源文件 v2
+  画布 2560 × 1440（16:9）。改字直接改文本；改色改 :root。
+  主视觉：一叠被光切开的纸页 + 一条穿过去的课程时间光轨；产品 UI 退为第二层证据。
 -->
 <style>
   :root{
-    --ink:#050B09;         /* 墨绿 */
-    --mint:#7BE3B4;        /* 薄荷 */
-    --cyan:#63D2E8;        /* 冷青 */
-    --paper:#F2E6D2;       /* 米纸 */
-
-    --paper-80:rgba(242,230,210,.80);
+    --ink:#050B09;--mint:#7BE3B4;--cyan:#63D2E8;--paper:#F2E6D2;
+    --paper-86:rgba(242,230,210,.86);
     --paper-64:rgba(242,230,210,.64);
-    --paper-46:rgba(242,230,210,.46);
-    --paper-30:rgba(242,230,210,.30);
-
-    --serif:"Noto Serif CJK SC","Source Han Serif SC","Songti SC",serif;
-    --sans:"Noto Sans CJK SC","Source Han Sans SC","PingFang SC",sans-serif;
-    --mono:"Noto Sans Mono","DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace;
+    --paper-44:rgba(242,230,210,.44);
+    --paper-26:rgba(242,230,210,.26);
+    --serif:"Noto Serif CJK SC","Source Han Serif SC",serif;
+    --sans:"Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+    --mono:"Noto Sans Mono","DejaVu Sans Mono",monospace;
+    --icon-blue:#2F6BFF;
   }
-
-  html,body{margin:0;padding:0;background:var(--ink);overflow:hidden;}
+  html,body{margin:0;background:var(--ink);overflow:hidden;}
   body{-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;}
-
   #stage{position:absolute;left:0;top:0;width:2560px;height:1440px;transform-origin:0 0;
     overflow:hidden;background:var(--ink);color:var(--paper);font-family:var(--sans);}
 
-  /* ---------- 光与底 ---------- */
+  /* ---------- 底与光 ---------- */
   .bg{position:absolute;inset:0;
     background:
-      radial-gradient(1080px 760px at 74% 40%, rgba(123,227,180,.10), rgba(123,227,180,0) 64%),
-      radial-gradient(820px 640px at 97% 90%, rgba(99,210,232,.075), rgba(99,210,232,0) 62%),
-      radial-gradient(980px 760px at 8% 74%, rgba(123,227,180,.05), rgba(5,11,9,0) 62%),
-      linear-gradient(177deg,#081411 0%,#050B09 44%,#040907 100%);
-  }
-  .beam{position:absolute;inset:-12% -8%;    background:linear-gradient(103deg,
-      rgba(255,255,255,0) 31%,
-      rgba(123,227,180,.05) 43%,
-      rgba(242,230,210,.03) 46.5%,
-      rgba(255,255,255,0) 57%);
-    filter:blur(10px);transform:rotate(-1.4deg);}
-  .warm{position:absolute;left:-260px;bottom:-360px;width:1280px;height:960px;z-index:1;
-    background:radial-gradient(closest-side,rgba(242,230,210,.06),rgba(242,230,210,0) 72%);
+      radial-gradient(1000px 720px at 74% 26%, rgba(123,227,180,.10), rgba(123,227,180,0) 64%),
+      radial-gradient(780px 620px at 99% 74%, rgba(99,210,232,.075), rgba(99,210,232,0) 62%),
+      radial-gradient(900px 700px at 4% 96%, rgba(242,230,210,.055), rgba(5,11,9,0) 62%),
+      linear-gradient(174deg,#071310 0%,#050B09 44%,#040908 100%);}
+  /* 远景一束斜光，像暗房里投下来的一道光 */
+  .beam{position:absolute;left:-10%;top:-30%;width:130%;height:130%;
+    background:linear-gradient(104deg,
+      rgba(123,227,180,0) 38%,
+      rgba(123,227,180,.07) 47%,
+      rgba(242,230,210,.045) 50.4%,
+      rgba(123,227,180,0) 60%);
+    filter:blur(26px);transform:rotate(-2deg);}
+  .warm{position:absolute;left:-320px;bottom:-420px;width:1400px;height:1050px;
+    background:radial-gradient(closest-side,rgba(242,230,210,.07),rgba(242,230,210,0) 70%);
+    filter:blur(30px);}
+  .pageglow{position:absolute;left:640px;top:150px;width:1800px;height:1180px;z-index:4;
+    background:radial-gradient(closest-side,rgba(255,224,178,.11),rgba(255,224,178,.035) 56%,rgba(255,224,178,0) 78%);
     filter:blur(26px);}
   .vignette{position:absolute;inset:0;
-    background:radial-gradient(122% 98% at 52% 42%, rgba(0,0,0,0) 36%, rgba(2,5,4,.52) 76%, rgba(2,5,4,.88) 100%);}
-  .grain{position:absolute;inset:0;opacity:.052;mix-blend-mode:overlay;pointer-events:none;
+    background:radial-gradient(124% 100% at 54% 40%, rgba(0,0,0,0) 34%, rgba(2,5,4,.50) 74%, rgba(2,5,4,.9) 100%);}
+  .grain{position:absolute;inset:0;opacity:.055;mix-blend-mode:overlay;pointer-events:none;
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/></filter><rect width='220' height='220' filter='url(%23n)' opacity='.55'/></svg>");}
-  /* 四角裁切线 */
-  .marks{position:absolute;inset:0;z-index:30;pointer-events:none;}
-  .marks i{position:absolute;width:34px;height:34px;border-color:rgba(123,227,180,.26);border-style:solid;border-width:0;}
+  /* 四角裁切标 */
+  .marks{position:absolute;inset:0;z-index:40;pointer-events:none;}
+  .marks i{position:absolute;width:36px;height:36px;border-color:rgba(123,227,180,.22);border-style:solid;border-width:0;}
   .marks i:nth-child(1){left:54px;top:54px;border-left-width:1px;border-top-width:1px;}
   .marks i:nth-child(2){right:54px;top:54px;border-right-width:1px;border-top-width:1px;}
   .marks i:nth-child(3){left:54px;bottom:54px;border-left-width:1px;border-bottom-width:1px;}
   .marks i:nth-child(4){right:54px;bottom:54px;border-right-width:1px;border-bottom-width:1px;}
 
   /* ---------- 顶栏 ---------- */
-  .topbar{position:absolute;left:112px;right:112px;top:78px;height:64px;
-    display:flex;align-items:center;justify-content:space-between;z-index:20;}
-  .brand{display:flex;align-items:center;gap:18px;}
-  .seal{width:54px;height:54px;border:1.5px solid rgba(123,227,180,.55);border-radius:8px;
-    display:flex;align-items:center;justify-content:center;
-    font-family:var(--serif);font-size:31px;font-weight:700;color:var(--mint);
-    box-shadow:0 0 30px rgba(123,227,180,.10) inset;}
-  .brand-txt{display:flex;flex-direction:column;gap:6px;}
-  .brand-cn{font-family:var(--serif);font-size:39px;font-weight:700;letter-spacing:.10em;line-height:1;color:var(--paper);}
-  .brand-en{font-family:var(--sans);font-size:15px;letter-spacing:.42em;text-transform:uppercase;color:var(--paper-46);line-height:1;}
-
-  .award{display:flex;align-items:center;gap:14px;
-    padding:13px 24px;border:1px solid rgba(242,230,210,.16);border-radius:999px;
-    background:rgba(9,18,15,.5);
-    font-size:19px;letter-spacing:.05em;color:rgba(242,230,210,.64);}
-  .award .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px rgba(99,210,232,.9);}
+  .topbar{position:absolute;left:112px;right:104px;top:72px;height:72px;z-index:35;
+    display:flex;align-items:center;justify-content:space-between;}
+  .brand{display:flex;align-items:center;gap:20px;}
+  .brand .mark{width:66px;height:66px;display:block;filter:drop-shadow(0 10px 26px rgba(0,0,0,.55));}
+  .brand .txt{display:flex;flex-direction:column;gap:7px;}
+  .brand .cn{font-family:var(--serif);font-size:40px;font-weight:700;letter-spacing:.12em;line-height:1;}
+  .brand .en{font-size:14px;letter-spacing:.44em;line-height:1;color:var(--paper-44);}
+  .award{display:flex;align-items:center;gap:14px;padding:13px 24px;border-radius:999px;
+    border:1px solid rgba(242,230,210,.16);background:rgba(8,17,14,.5);
+    font-size:19px;letter-spacing:.05em;color:rgba(242,230,210,.62);}
+  .award .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);
+    box-shadow:0 0 12px rgba(99,210,232,.85);}
   .award .sep{width:1px;height:14px;background:rgba(242,230,210,.18);}
   .award b{font-weight:400;color:rgba(242,230,210,.92);}
 
-  /* ---------- 抓帧带 ---------- */
-  .strip-wrap{position:absolute;left:0;top:206px;width:2560px;height:230px;z-index:5;
-    -webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.5) 4%,#000 12%,#000 88%,rgba(0,0,0,.4) 96%,transparent 100%);
-            mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.5) 4%,#000 12%,#000 88%,rgba(0,0,0,.4) 96%,transparent 100%);}
-  .strip-label{position:absolute;left:112px;top:164px;z-index:6;display:flex;align-items:center;gap:16px;
-    font-size:17px;letter-spacing:.16em;color:rgba(242,230,210,.34);}
-  .strip-label b{font-family:var(--mono);font-weight:400;font-size:15px;letter-spacing:.10em;
-    color:rgba(123,227,180,.50);}
-  .strip-label .bar{width:40px;height:1px;background:rgba(242,230,210,.20);}
-  .strip{position:absolute;left:38px;top:34px;display:flex;gap:15px;
-    transform:perspective(2400px) rotateX(16deg) rotateZ(-1deg);transform-origin:50% 0;}
-  .frame{width:196px;height:110px;border-radius:5px;position:relative;flex:none;overflow:hidden;
-    border:1px solid rgba(242,230,210,.22);
-    background:linear-gradient(158deg,rgba(26,46,38,.78),rgba(8,16,13,.8));}
-  .frame .ln{position:absolute;height:2px;border-radius:2px;background:rgba(242,230,210,.28);}
-  .frame .blk{position:absolute;border:1px solid rgba(242,230,210,.28);border-radius:2px;}
-  .frame .tc{position:absolute;left:8px;bottom:7px;font-family:var(--mono);font-size:12px;
-    letter-spacing:.04em;color:rgba(242,230,210,.46);background:rgba(4,9,7,.6);
-    padding:1px 5px;border-radius:3px;}
-  .frame.is-now{border-color:rgba(123,227,180,.8);
-    background:linear-gradient(158deg,rgba(34,74,59,.85),rgba(10,26,21,.92));
-    box-shadow:0 0 0 1px rgba(123,227,180,.12),0 18px 44px -10px rgba(0,0,0,.9),0 0 70px rgba(123,227,180,.22);}
-  .frame.is-now .ln{background:rgba(123,227,180,.5);}
-  .frame.is-now .blk{border-color:rgba(123,227,180,.55);}
-  .frame.is-now .tc{color:#04120D;background:var(--mint);font-size:13px;}
-  .frame.is-now::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(123,227,180,.14),rgba(123,227,180,0));}
-  .playhead{position:absolute;left:0;top:0;width:1px;background:linear-gradient(180deg,rgba(123,227,180,.7),rgba(123,227,180,.25));
-    display:none;}
+  /* ---------- 主视觉：一页被时间切开的纸 ---------- */
+  .page{position:absolute;left:856px;top:132px;width:1180px;height:754px;z-index:7;
+    transform:rotate(-7deg);}
+  .half{position:absolute;top:0;height:100%;overflow:hidden;
+    background:linear-gradient(152deg,rgba(255,238,212,.44) 0%,rgba(250,232,205,.35) 48%,rgba(242,230,210,.28) 100%);
+    border:1px solid rgba(255,240,214,.44);border-top-color:rgba(255,245,226,.66);
+    box-shadow:0 50px 90px -30px rgba(0,0,0,.9);}
+  .back{position:absolute;inset:0;border-radius:2px;border:1px solid rgba(242,230,210,.26);
+    background:rgba(242,230,210,.13);}
+  .b1{transform:translate(-15px,-19px);opacity:.75;}
+  .b2{transform:translate(-28px,-35px);opacity:.5;}
+  .hl{left:0;width:calc(50% - 7px);border-radius:2px 0 0 2px;border-right:2px solid rgba(255,244,220,.55);}
+  .hr{left:calc(50% + 7px);width:calc(50% - 7px);border-radius:0 2px 2px 0;
+    transform:translate(11px,20px) rotate(.7deg);
+    border-left:2px solid rgba(255,248,232,.92);
+    box-shadow:-30px 0 44px -14px rgba(0,0,0,.65),0 50px 90px -30px rgba(0,0,0,.9);
+    background:linear-gradient(152deg,rgba(255,238,212,.34) 0%,rgba(250,232,205,.26) 48%,rgba(242,230,210,.20) 100%);}
+  .hr::after{content:"";position:absolute;right:0;bottom:0;width:96px;height:96px;
+    background:linear-gradient(315deg,rgba(250,240,222,.20),rgba(5,11,9,.55) 62%);
+    clip-path:polygon(100% 0,100% 100%,0 100%);}
+  .inner{position:absolute;left:0;top:0;width:1180px;height:754px;padding:56px 66px;box-sizing:border-box;}
+  .hr .inner{left:-597px;top:-20px;transform:rotate(-.7deg);}
+  .ph{width:34%;height:11px;border-radius:2px;
+    background:linear-gradient(90deg,rgba(242,230,210,.42),rgba(242,230,210,.06));}
+  .ps{margin-top:12px;width:21%;height:5px;border-radius:2px;background:rgba(242,230,210,.20);}
+  .pd{position:absolute;left:66px;top:196px;width:1048px;height:452px;opacity:.9;}
+  .pr{position:absolute;inset:0;
+    background-image:repeating-linear-gradient(180deg,rgba(242,230,210,.12) 0 1px,transparent 1px 46px);
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 86%,transparent 100%);
+            mask-image:linear-gradient(180deg,#000 0,#000 86%,transparent 100%);}
+  .stamp{position:absolute;right:66px;bottom:46px;font-family:var(--mono);font-size:14px;
+    letter-spacing:.16em;color:rgba(242,230,210,.34);}
 
-  /* ---------- 悬浮面板 ---------- */
-  .panel{position:absolute;border-radius:16px;
-    background:linear-gradient(158deg,rgba(19,36,30,.94) 0%,rgba(10,20,17,.95) 56%,rgba(7,14,12,.96) 100%);
-    border:1px solid rgba(123,227,180,.18);
-    box-shadow:
-      0 64px 130px -34px rgba(0,0,0,.95),
-      0 26px 54px -24px rgba(0,0,0,.75),
-      0 1px 0 rgba(242,230,210,.09) inset,
-      0 0 110px rgba(123,227,180,.055);
-    transform:perspective(2900px) rotateY(-4.6deg) rotateX(1.4deg);
-    z-index:10;}
-  .panel::before{content:"";position:absolute;inset:0;border-radius:16px;pointer-events:none;
-    background:linear-gradient(152deg,rgba(123,227,180,.11),rgba(123,227,180,0) 32%);}
+  /* 切缝：光从纸里透出来 */
+  .seam{position:absolute;left:calc(50% - 1px);top:-10px;bottom:-10px;width:2px;z-index:4;
+    background:linear-gradient(180deg,rgba(123,227,180,0),rgba(216,255,240,.8) 22%,rgba(123,227,180,.7) 72%,rgba(99,210,232,.14));
+    box-shadow:0 0 14px rgba(123,227,180,.30);}
+  .seam::after{content:"";position:absolute;left:-9px;right:-9px;top:0;bottom:0;
+    background:linear-gradient(90deg,rgba(123,227,180,0),rgba(123,227,180,.16),rgba(123,227,180,0));
+    filter:blur(6px);}
+  .seam::before{content:"";position:absolute;left:-50px;right:-50px;top:2%;height:8%;
+    background:radial-gradient(closest-side,rgba(216,255,240,.30),rgba(123,227,180,0));filter:blur(8px);}
 
-  /* A 工作台 */
-  .pa{left:1096px;top:246px;width:1304px;height:552px;padding:28px 34px;box-sizing:border-box;z-index:12;}
-  .pa-head{display:flex;align-items:center;justify-content:space-between;}
-  .live{display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:.05em;color:rgba(242,230,210,.80);}
-  .live i{width:8px;height:8px;border-radius:50%;background:var(--mint);
-    box-shadow:0 0 0 5px rgba(123,227,180,.12),0 0 16px rgba(123,227,180,.9);}
-  .save{font-family:var(--mono);font-size:15px;letter-spacing:.12em;color:rgba(242,230,210,.46);
-    border:1px solid rgba(242,230,210,.15);border-radius:999px;padding:7px 16px;}
-  .save b{color:var(--mint);font-weight:400;}
-  .pa-title{font-family:var(--serif);font-size:44px;font-weight:700;letter-spacing:.01em;
-    margin:15px 0 7px;line-height:1.16;color:#F8F0E2;}
-  .pa-sub{font-size:19px;color:var(--paper-46);letter-spacing:.04em;}
-  .stats{display:flex;margin-top:18px;}
-  .stats > div{padding-right:33px;margin-right:33px;border-right:1px solid rgba(242,230,210,.10);}
-  .stats > div:last-child{border-right:0;margin-right:0;padding-right:0;}
-  .stats .k{display:block;font-size:16px;letter-spacing:.10em;color:rgba(242,230,210,.44);margin-bottom:6px;}
-  .stats b{font-family:var(--mono);font-size:29px;font-weight:400;color:#F6EEE0;letter-spacing:.01em;}
-  .stats b i{font-family:var(--sans);font-style:normal;font-size:16px;color:rgba(242,230,210,.44);margin-left:5px;}
-  .bar{height:5px;border-radius:3px;background:rgba(242,230,210,.10);margin-top:17px;overflow:hidden;}
-  .bar i{display:block;height:100%;width:60.1%;border-radius:3px;
-    background:linear-gradient(90deg,rgba(99,210,232,.9),var(--mint));}
-  .bar-meta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:14px;
-    color:rgba(242,230,210,.36);margin-top:9px;letter-spacing:.08em;}
-  .pipe{display:flex;align-items:center;margin-top:19px;}
-  .pipe span{font-size:17px;color:rgba(242,230,210,.70);letter-spacing:.05em;
-    display:flex;align-items:center;gap:8px;}
-  .pipe span::before{content:"";width:14px;height:14px;border-radius:50%;
-    border:1px solid rgba(123,227,180,.6);background:rgba(123,227,180,.16);}
-  .pipe em{width:50px;height:1px;background:linear-gradient(90deg,rgba(123,227,180,.5),rgba(123,227,180,.2));margin:0 13px;}
-  .kp-head{display:flex;justify-content:space-between;align-items:baseline;margin-top:20px;
-    padding-bottom:10px;border-bottom:1px solid rgba(242,230,210,.10);}
-  .kp-head span:first-child{font-size:17px;letter-spacing:.10em;color:rgba(242,230,210,.48);}
-  .kp-head span:last-child{font-family:var(--mono);font-size:14px;color:rgba(242,230,210,.32);}
-  .kps{list-style:none;margin:0;padding:0;}
-  .kps li{display:flex;align-items:center;gap:18px;height:52px;border-bottom:1px solid rgba(242,230,210,.06);}
-  .kps li:last-child{border-bottom:0;}
-  .kps time{font-family:var(--mono);font-size:17px;color:var(--mint);letter-spacing:.04em;
-    background:rgba(123,227,180,.10);border:1px solid rgba(123,227,180,.28);border-radius:5px;
-    padding:5px 10px;flex:none;}
-  .kps p{margin:0;font-size:21px;color:rgba(242,230,210,.88);letter-spacing:.01em;flex:1;}
-  .kps em{font-style:normal;font-size:16px;color:rgba(242,230,210,.38);letter-spacing:.06em;display:flex;align-items:center;gap:8px;}
-  .kps em::before{content:"";width:0;height:0;border-left:7px solid rgba(242,230,210,.36);
-    border-top:4.5px solid transparent;border-bottom:4.5px solid transparent;}
-  .kps li.on{position:relative;}
-  .kps li.on::before{content:"";position:absolute;left:-20px;top:50%;width:3px;height:26px;
-    transform:translateY(-50%);background:var(--mint);border-radius:2px;box-shadow:0 0 16px rgba(123,227,180,.55);}
+  /* 切缝上的时间码 */
+  .tcs{position:absolute;inset:0;z-index:5;}
+  .t{position:absolute;left:calc(50% + 26px);display:flex;align-items:center;}
+  .t::before{content:"";width:24px;height:1px;background:rgba(123,227,180,.45);margin-left:-24px;}
+  .t b{font-family:var(--mono);font-weight:400;font-size:16px;letter-spacing:.08em;
+    color:rgba(242,230,210,.58);}
+  .t.on b{font-size:20px;color:var(--mint);}
+  .t.on::after{content:"";position:absolute;left:-30px;top:50%;width:8px;height:8px;border-radius:50%;
+    background:var(--mint);transform:translate(-50%,-50%);box-shadow:0 0 22px rgba(123,227,180,.9);}
 
-  /* C 四轮复习 */
-  .pc{left:1128px;top:822px;width:596px;height:336px;padding:26px 28px;box-sizing:border-box;z-index:14;}
-  .pc-head{display:flex;align-items:center;justify-content:space-between;}
-  .pc .eyebrow{font-size:16px;letter-spacing:.14em;color:rgba(242,230,210,.46);}
-  .pc .streak{font-family:var(--mono);font-size:14px;color:var(--cyan);letter-spacing:.06em;
-    border:1px solid rgba(99,210,232,.28);border-radius:999px;padding:5px 12px;}
-  .pc h3{font-family:var(--serif);font-size:33px;font-weight:700;margin:14px 0 20px;color:#F7EFE1;letter-spacing:.01em;}
-  .rounds{display:flex;gap:10px;}
-  .round{flex:1;border:1px solid rgba(242,230,210,.13);border-radius:9px;padding:15px 11px 14px;
-    background:rgba(255,255,255,.012);}
-  .round b{display:block;font-family:var(--mono);font-size:21px;font-weight:400;color:rgba(242,230,210,.74);letter-spacing:.03em;}
-  .round span{display:block;font-size:14px;margin-top:7px;color:rgba(242,230,210,.40);letter-spacing:.04em;}
-  .round.done{border-color:rgba(123,227,180,.32);background:rgba(123,227,180,.075);}
-  .round.done b{color:var(--mint);}
-  .round.done span{color:rgba(123,227,180,.74);}
-  .round.today{border-color:rgba(99,210,232,.6);background:rgba(99,210,232,.10);
-    box-shadow:0 0 34px rgba(99,210,232,.14);}
-  .round.today b{color:var(--cyan);}
-  .round.today span{color:rgba(242,230,210,.80);}
-  .round.locked{opacity:.6;}
-  .pc-foot{margin-top:24px;padding-top:18px;border-top:1px solid rgba(242,230,210,.09);
-    display:flex;align-items:center;justify-content:space-between;font-size:16px;color:rgba(242,230,210,.46);letter-spacing:.03em;}
-  .pc-foot b{font-weight:400;color:rgba(242,230,210,.88);}
+  /* ---------- 第二层：产品 UI ---------- */
+  .card{position:absolute;border-radius:14px;z-index:20;
+    background:linear-gradient(158deg,rgba(16,31,25,.90),rgba(8,16,13,.94));
+    border:1px solid rgba(123,227,180,.16);
+    box-shadow:0 54px 100px -30px rgba(0,0,0,.95),0 1px 0 rgba(242,230,210,.07) inset;
+    transform:perspective(2600px) rotateY(-6deg) rotateX(2deg);}
+  .card::before{content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;
+    background:linear-gradient(150deg,rgba(123,227,180,.09),rgba(123,227,180,0) 34%);}
 
-  /* B PPTX */
-  .pb{left:2104px;top:822px;width:448px;height:336px;padding:24px 26px;box-sizing:border-box;z-index:13;}
-  .pb-head{display:flex;align-items:center;justify-content:space-between;}
-  .pb .file{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:16px;color:rgba(242,230,210,.80);letter-spacing:.02em;}
-  .pb .file::before{content:"";width:9px;height:12px;border:1.4px solid var(--cyan);border-radius:2px;}
-  .pb .tag{font-family:var(--mono);font-size:13px;color:var(--cyan);border:1px solid rgba(99,210,232,.3);
-    border-radius:4px;padding:4px 8px;letter-spacing:.04em;}
-  .pb h3{font-family:var(--serif);font-size:26px;font-weight:700;margin:11px 0 14px;color:#F7EFE1;letter-spacing:.01em;}
-  .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
-  .thumb{position:relative;aspect-ratio:16/9;border-radius:3px;border:1px solid rgba(242,230,210,.16);
-    background:linear-gradient(160deg,rgba(28,48,40,.8),rgba(9,18,15,.85));overflow:hidden;}
-  .thumb .l{position:absolute;height:2px;border-radius:2px;background:rgba(242,230,210,.22);}
-  .thumb .b{position:absolute;border:1px solid rgba(242,230,210,.24);border-radius:1px;}
-  .thumb.now{border-color:rgba(123,227,180,.9);box-shadow:0 0 0 1px rgba(123,227,180,.22),0 0 26px rgba(123,227,180,.28);}
-  .thumb.now .l{background:rgba(123,227,180,.55);}
-  .thumb.now .b{border-color:rgba(123,227,180,.6);}
-  .thumb.now::after{content:"20:11";position:absolute;right:3px;bottom:3px;font-family:var(--mono);
-    font-size:9px;color:#05100C;background:var(--mint);border-radius:2px;padding:1px 3px;}
-  .pb-foot{display:flex;align-items:center;justify-content:space-between;margin-top:15px;
-    padding-top:13px;border-top:1px solid rgba(242,230,210,.09);}
-  .doc{font-size:15px;color:rgba(242,230,210,.64);letter-spacing:.02em;display:flex;align-items:center;gap:8px;}
-  .doc::before{content:"";width:10px;height:12px;border:1.3px solid rgba(242,230,210,.42);border-radius:2px;}
-  .pb-foot .order{font-family:var(--mono);font-size:11px;color:rgba(242,230,210,.32);letter-spacing:.04em;}
+  .ca{left:1806px;top:878px;width:648px;height:276px;padding:22px 26px;box-sizing:border-box;}
+  .ca-head{display:flex;align-items:center;justify-content:space-between;}
+  .live{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:.04em;color:rgba(242,230,210,.70);}
+  .live i{width:7px;height:7px;border-radius:50%;background:var(--mint);
+    box-shadow:0 0 0 4px rgba(123,227,180,.12),0 0 14px rgba(123,227,180,.9);}
+  .ca-head .tag{font-family:var(--mono);font-size:12px;letter-spacing:.10em;color:rgba(242,230,210,.38);
+    border:1px solid rgba(242,230,210,.14);border-radius:999px;padding:5px 11px;}
+  .ca h2{font-family:var(--serif);font-size:25px;font-weight:700;margin:11px 0 4px;letter-spacing:.01em;color:#F7EFE1;}
+  .ca .sub{font-size:13.5px;color:rgba(242,230,210,.40);letter-spacing:.03em;}
+  .kps{list-style:none;margin:12px 0 0;padding:0;}
+  .kps li{display:flex;align-items:center;gap:13px;height:42px;border-top:1px solid rgba(242,230,210,.07);}
+  .kps time{font-family:var(--mono);font-size:13px;color:var(--mint);background:rgba(123,227,180,.10);
+    border:1px solid rgba(123,227,180,.26);border-radius:4px;padding:3px 7px;flex:none;}
+  .kps p{margin:0;font-size:15px;color:rgba(242,230,210,.80);flex:1;letter-spacing:.01em;}
+  .kps em{font-style:normal;font-size:12px;color:rgba(242,230,210,.32);}
+  .ca-foot{margin-top:10px;padding-top:10px;border-top:1px solid rgba(242,230,210,.07);
+    display:flex;gap:18px;font-family:var(--mono);font-size:11.5px;color:rgba(242,230,210,.34);letter-spacing:.04em;}
 
-  /* 桌宠 */
-  .pet-wrap{position:absolute;left:1756px;top:938px;width:214px;height:262px;z-index:18;}
-  .pet-glow{position:absolute;left:50%;top:52%;width:340px;height:340px;transform:translate(-50%,-50%);
-    background:radial-gradient(circle,rgba(123,227,180,.20),rgba(123,227,180,0) 66%);}
-  .pet{position:relative;width:214px;height:262px;filter:drop-shadow(0 26px 32px rgba(0,0,0,.7));}
-  .pet-shadow{position:absolute;left:50%;bottom:2px;width:150px;height:16px;transform:translateX(-50%);
-    background:radial-gradient(closest-side,rgba(0,0,0,.7),rgba(0,0,0,0));filter:blur(5px);}
+  .cb{left:2160px;top:1112px;width:382px;height:190px;padding:18px 20px;box-sizing:border-box;
+    transform:perspective(2600px) rotateY(-7deg) rotateX(2deg);}
+  .cb-head{display:flex;align-items:center;justify-content:space-between;}
+  .cb-head span:first-child{font-size:14px;letter-spacing:.06em;color:rgba(242,230,210,.66);}
+  .cb-head .st{font-family:var(--mono);font-size:11px;color:var(--cyan);border:1px solid rgba(99,210,232,.26);
+    border-radius:999px;padding:3px 9px;}
+  .rnd{display:flex;gap:7px;margin-top:12px;}
+  .rnd>div{flex:1;border:1px solid rgba(242,230,210,.12);border-radius:6px;padding:8px 7px;}
+  .rnd b{display:block;font-family:var(--mono);font-size:14px;font-weight:400;color:rgba(242,230,210,.66);}
+  .rnd span{display:block;font-size:10.5px;margin-top:5px;color:rgba(242,230,210,.34);}
+  .rnd .done{border-color:rgba(123,227,180,.30);background:rgba(123,227,180,.07);}
+  .rnd .done b,.rnd .done span{color:var(--mint);}
+  .rnd .today{border-color:rgba(99,210,232,.52);background:rgba(99,210,232,.09);}
+  .rnd .today b{color:var(--cyan);}
+  .rnd .locked{opacity:.6;}
+  .cb-foot{margin-top:11px;padding-top:9px;border-top:1px solid rgba(242,230,210,.07);
+    font-family:var(--mono);font-size:10.5px;color:rgba(242,230,210,.34);letter-spacing:.02em;
+    display:flex;justify-content:space-between;}
 
-  .bubble{position:absolute;left:1726px;top:806px;width:344px;padding:18px 22px 16px;z-index:19;
-    border-radius:13px;border:1px solid rgba(123,227,180,.30);
-    background:linear-gradient(150deg,rgba(15,32,25,.97),rgba(8,16,13,.98));
-    box-shadow:0 30px 60px -18px rgba(0,0,0,.9),0 0 60px rgba(123,227,180,.07);}
-  .bubble .who{font-size:12px;letter-spacing:.20em;color:rgba(123,227,180,.74);display:flex;align-items:center;gap:8px;}
-  .bubble .who i{width:5px;height:5px;border-radius:50%;background:var(--mint);}
-  .bubble p{margin:8px 0 12px;font-size:21px;line-height:1.42;color:rgba(242,230,210,.94);letter-spacing:.01em;}
-  .bubble .answer{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:12.5px;
-    color:var(--mint);letter-spacing:.01em;padding-top:10px;border-top:1px solid rgba(123,227,180,.16);}
-  .bubble .answer i{width:0;height:0;border-left:8px solid var(--mint);border-top:5px solid transparent;border-bottom:5px solid transparent;flex:none;}
-  .bubble::after{content:"";position:absolute;left:118px;bottom:-10px;width:18px;height:18px;
-    background:rgba(8,16,13,.98);border-right:1px solid rgba(123,227,180,.30);border-bottom:1px solid rgba(123,227,180,.30);
-    transform:rotate(45deg);}
-
-  /* 标题 */
-  .title-block{position:absolute;left:112px;top:596px;width:1010px;z-index:16;}
-  .kicker{display:flex;align-items:center;gap:16px;margin-bottom:26px;}
-  .kicker .no{font-family:var(--mono);font-size:17px;letter-spacing:.10em;color:rgba(123,227,180,.72);}
-  .kicker .sep{width:54px;height:1px;background:rgba(123,227,180,.38);}
-  .kicker .cap{font-size:19px;letter-spacing:.22em;color:rgba(242,230,210,.52);}
-  .title{font-family:var(--serif);font-weight:700;font-size:194px;line-height:1.0;letter-spacing:.012em;
-    margin:0;color:#F9F1E3;text-shadow:0 26px 70px rgba(0,0,0,.6),0 0 120px rgba(242,230,210,.05);}
+  /* ---------- 标题与文案 ---------- */
+  .title-block{position:absolute;left:108px;top:716px;width:1020px;z-index:30;}
+  .title-block::before{content:"";position:absolute;left:-120px;top:-70px;width:1240px;height:700px;z-index:-1;
+    background:radial-gradient(closest-side,rgba(5,11,9,.80),rgba(5,11,9,.42) 58%,rgba(5,11,9,0) 82%);}
+  .kicker{display:flex;align-items:center;gap:16px;margin-bottom:22px;}
+  .kicker .no{font-family:var(--mono);font-size:16px;letter-spacing:.10em;color:rgba(123,227,180,.7);}
+  .kicker .sep{width:52px;height:1px;background:rgba(123,227,180,.36);}
+  .kicker .cap{font-size:18px;letter-spacing:.20em;color:rgba(242,230,210,.50);}
+  .title{font-family:var(--serif);font-weight:700;font-size:176px;line-height:1.0;letter-spacing:.012em;
+    margin:0;color:#FAF2E5;text-shadow:0 30px 80px rgba(0,0,0,.72),0 0 130px rgba(242,230,210,.05);}
   .title .l2{display:block;}
   .title .dot{color:var(--mint);}
-  .title-rule{display:flex;align-items:center;gap:14px;margin-top:22px;}
-  .title-rule i{display:block;width:286px;height:3px;border-radius:2px;
-    background:linear-gradient(90deg,rgba(123,227,180,.12),var(--mint));}
-  .title-rule u{display:block;width:11px;height:11px;border-radius:50%;background:var(--mint);
+  .title-rule{display:flex;align-items:center;gap:13px;margin-top:20px;}
+  .title-rule i{display:block;width:272px;height:3px;border-radius:2px;
+    background:linear-gradient(90deg,rgba(123,227,180,.10),var(--mint));}
+  .title-rule u{display:block;width:10px;height:10px;border-radius:50%;background:var(--mint);
     box-shadow:0 0 16px rgba(123,227,180,.9);text-decoration:none;}
-  .title-rule span{font-family:var(--mono);font-size:16px;letter-spacing:.14em;color:rgba(123,227,180,.6);}
+  .title-rule span{font-family:var(--mono);font-size:15px;letter-spacing:.14em;color:rgba(123,227,180,.58);}
 
-  .desc{margin:26px 0 0;width:1012px;font-size:32px;line-height:1.7;letter-spacing:.02em;color:rgba(242,230,210,.76);}
+  .desc{margin:22px 0 0;width:1000px;font-size:28px;line-height:1.66;letter-spacing:.02em;
+    color:rgba(242,230,210,.74);}
   .desc b{font-weight:400;color:#F8F0E2;}
   .desc .nb{white-space:nowrap;}
-  .desc .pet-line{display:block;margin-top:12px;font-size:26px;color:rgba(123,227,180,.88);letter-spacing:.06em;}
+  .desc .line2{display:block;margin-top:8px;font-size:22px;letter-spacing:.06em;color:rgba(123,227,180,.82);}
 
-  .legal{position:absolute;left:112px;bottom:66px;width:1220px;z-index:16;
-    font-size:18px;line-height:1.95;letter-spacing:.03em;color:rgba(242,230,210,.36);}
-  .legal b{font-weight:400;color:rgba(242,230,210,.56);}
-  .legal i{font-style:normal;color:rgba(123,227,180,.42);margin:0 12px;}
-
-  /* 左下时间刻度 */
-  .tick-col{position:absolute;left:66px;top:636px;height:390px;width:24px;z-index:15;}
-  /* 面板群后面的一团柔光，让 UI 像浮在一小片光里 */
-  .pool{position:absolute;left:1830px;top:660px;width:1500px;height:1020px;transform:translate(-50%,-50%);
-    background:radial-gradient(closest-side,rgba(123,227,180,.10),rgba(123,227,180,.03) 54%,rgba(123,227,180,0) 78%);
-    filter:blur(16px);z-index:1;}
-  /* 想象中的那块投影幕：暗房里唯一的冷光 */
-  .screen-glow{position:absolute;left:860px;top:60px;width:1800px;height:1080px;z-index:2;
-    border-radius:40px;
-    background:linear-gradient(158deg,rgba(123,227,180,.075),rgba(99,210,232,.045) 52%,rgba(123,227,180,.02));
-    filter:blur(64px);
-    -webkit-mask-image:radial-gradient(closest-side,#000 54%,rgba(0,0,0,.55) 78%,transparent 100%);
-            mask-image:radial-gradient(closest-side,#000 54%,rgba(0,0,0,.55) 78%,transparent 100%);}
-  .tick-col .spine{position:absolute;left:0;top:0;bottom:0;width:1px;
-    background:linear-gradient(180deg,transparent,rgba(242,230,210,.30) 12%,rgba(242,230,210,.30) 88%,transparent);}
-  .tick-col i{position:absolute;left:0;width:8px;height:1px;background:rgba(242,230,210,.34);}
-  .tick-col i.long{width:16px;background:rgba(242,230,210,.5);}
-  .tick-col .head{position:absolute;left:-4px;top:-9px;width:9px;height:9px;background:var(--mint);
-    box-shadow:0 0 14px rgba(123,227,180,.9);}
+  .legal{position:absolute;left:108px;bottom:54px;width:1280px;z-index:30;
+    font-size:17px;line-height:1.9;letter-spacing:.03em;color:rgba(242,230,210,.32);}
+  .legal b{font-weight:400;color:rgba(242,230,210,.54);}
+  .legal i{font-style:normal;color:rgba(123,227,180,.40);margin:0 11px;}
 </style>
 </head>
 <body>
@@ -294,228 +209,137 @@
 
   <div class="bg"></div>
   <div class="warm"></div>
-  <div class="screen-glow"></div>
-  <div class="pool"></div>
   <div class="beam"></div>
+  <div class="pageglow"></div>
 
-  <div class="strip-label"><span>课程帧 · 每一帧都带时间码</span><span class="bar"></span><b>02:00:00</b></div>
-
-  <!-- 抓帧带 -->
-  <div class="strip-wrap">
-    <div class="strip">
-      <div class="frame">
-        <span class="ln" style="left:14px;top:16px;width:96px"></span>
-        <span class="ln" style="left:14px;top:32px;width:136px;opacity:.7"></span>
-        <span class="ln" style="left:14px;top:44px;width:112px;opacity:.5"></span>
-        <span class="blk" style="left:14px;top:58px;width:72px;height:36px"></span>
-        <span class="blk" style="left:96px;top:58px;width:84px;height:36px"></span>
-        <span class="tc">12:40</span>
+  <!-- 主视觉：一页被时间切开的纸 -->
+  <div class="page">
+    <div class="back b2"></div>
+    <div class="back b1"></div>
+    <div class="half hl">
+      <div class="inner">
+        <div class="pr"></div>
+        <div class="ph"></div>
+        <div class="ps"></div>
+        <svg class="pd" viewBox="0 0 1048 452" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="rgba(242,230,210,.44)" stroke-width="1.2">
+            <rect x="0" y="24" width="520" height="216" rx="2"/>
+            <path d="M130 24v216M260 24v216M390 24v216M0 96h520M0 168h520"/>
+            <rect x="560" y="24" width="488" height="216" rx="2"/>
+            <path d="M682 24v216M804 24v216M926 24v216M560 96h488M560 168h488"/>
+            <rect x="0" y="292" width="1048" height="92" rx="2"/>
+            <path d="M156 292v92M330 292v92M486 292v92M640 292v92M806 292v92M940 292v92"/>
+          </g>
+          <g fill="rgba(242,230,210,.22)">
+            <rect x="16" y="46" width="74" height="6" rx="2"/><rect x="146" y="46" width="58" height="6" rx="2"/>
+            <rect x="276" y="46" width="66" height="6" rx="2"/><rect x="406" y="46" width="48" height="6" rx="2"/>
+            <rect x="16" y="118" width="58" height="6" rx="2"/><rect x="146" y="118" width="74" height="6" rx="2"/>
+            <rect x="276" y="118" width="50" height="6" rx="2"/><rect x="406" y="118" width="68" height="6" rx="2"/>
+            <rect x="16" y="190" width="66" height="6" rx="2"/><rect x="146" y="190" width="52" height="6" rx="2"/>
+            <rect x="276" y="190" width="72" height="6" rx="2"/><rect x="406" y="190" width="44" height="6" rx="2"/>
+            <rect x="576" y="46" width="52" height="6" rx="2"/><rect x="698" y="46" width="74" height="6" rx="2"/>
+            <rect x="820" y="46" width="60" height="6" rx="2"/><rect x="942" y="46" width="66" height="6" rx="2"/>
+            <rect x="576" y="118" width="66" height="6" rx="2"/><rect x="698" y="118" width="48" height="6" rx="2"/>
+            <rect x="820" y="118" width="70" height="6" rx="2"/><rect x="942" y="118" width="54" height="6" rx="2"/>
+            <rect x="576" y="190" width="44" height="6" rx="2"/><rect x="698" y="190" width="62" height="6" rx="2"/>
+            <rect x="820" y="190" width="52" height="6" rx="2"/><rect x="942" y="190" width="72" height="6" rx="2"/>
+            <rect x="20" y="322" width="96" height="6" rx="2"/><rect x="196" y="322" width="96" height="6" rx="2"/>
+            <rect x="352" y="322" width="96" height="6" rx="2"/><rect x="700" y="322" width="70" height="6" rx="2"/>
+            <rect x="870" y="322" width="44" height="6" rx="2"/>
+          </g>
+          <g stroke="rgba(123,227,180,.5)" stroke-width="1.4">
+            <path d="M16 254h180M16 272h112M196 356h150M360 356h96"/>
+            <path d="M560 254h150M560 272h96"/>
+            <path d="M1000 236l12 10-12 10" fill="none"/>
+          </g>
+        </svg>
+        <div class="stamp">第 3 章 · 内存管理</div>
       </div>
-      <div class="frame">
-        <span class="ln" style="left:14px;top:15px;width:78px"></span>
-        <span class="blk" style="left:14px;top:30px;width:166px;height:64px"></span>
-        <span class="ln" style="left:24px;top:46px;width:60px;opacity:.8"></span>
-        <span class="ln" style="left:24px;top:58px;width:98px;opacity:.55"></span>
-        <span class="ln" style="left:24px;top:70px;width:72px;opacity:.4"></span>
-        <span class="tc">15:02</span>
+    </div>
+    <div class="half hr">
+      <div class="inner">
+        <div class="pr"></div>
+        <div class="ph"></div>
+        <div class="ps"></div>
+        <svg class="pd" viewBox="0 0 1048 452" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="rgba(242,230,210,.44)" stroke-width="1.2">
+            <rect x="0" y="24" width="520" height="216" rx="2"/>
+            <path d="M130 24v216M260 24v216M390 24v216M0 96h520M0 168h520"/>
+            <rect x="560" y="24" width="488" height="216" rx="2"/>
+            <path d="M682 24v216M804 24v216M926 24v216M560 96h488M560 168h488"/>
+            <rect x="0" y="292" width="1048" height="92" rx="2"/>
+            <path d="M156 292v92M330 292v92M486 292v92M640 292v92M806 292v92M940 292v92"/>
+          </g>
+          <g fill="rgba(242,230,210,.22)">
+            <rect x="16" y="46" width="74" height="6" rx="2"/><rect x="146" y="46" width="58" height="6" rx="2"/>
+            <rect x="276" y="46" width="66" height="6" rx="2"/><rect x="406" y="46" width="48" height="6" rx="2"/>
+            <rect x="16" y="118" width="58" height="6" rx="2"/><rect x="146" y="118" width="74" height="6" rx="2"/>
+            <rect x="276" y="118" width="50" height="6" rx="2"/><rect x="406" y="118" width="68" height="6" rx="2"/>
+            <rect x="16" y="190" width="66" height="6" rx="2"/><rect x="146" y="190" width="52" height="6" rx="2"/>
+            <rect x="276" y="190" width="72" height="6" rx="2"/><rect x="406" y="190" width="44" height="6" rx="2"/>
+            <rect x="576" y="46" width="52" height="6" rx="2"/><rect x="698" y="46" width="74" height="6" rx="2"/>
+            <rect x="820" y="46" width="60" height="6" rx="2"/><rect x="942" y="46" width="66" height="6" rx="2"/>
+            <rect x="576" y="118" width="66" height="6" rx="2"/><rect x="698" y="118" width="48" height="6" rx="2"/>
+            <rect x="820" y="118" width="70" height="6" rx="2"/><rect x="942" y="118" width="54" height="6" rx="2"/>
+            <rect x="576" y="190" width="44" height="6" rx="2"/><rect x="698" y="190" width="62" height="6" rx="2"/>
+            <rect x="820" y="190" width="52" height="6" rx="2"/><rect x="942" y="190" width="72" height="6" rx="2"/>
+            <rect x="20" y="322" width="96" height="6" rx="2"/><rect x="196" y="322" width="96" height="6" rx="2"/>
+            <rect x="352" y="322" width="96" height="6" rx="2"/><rect x="700" y="322" width="70" height="6" rx="2"/>
+            <rect x="870" y="322" width="44" height="6" rx="2"/>
+          </g>
+          <g stroke="rgba(123,227,180,.5)" stroke-width="1.4">
+            <path d="M16 254h180M16 272h112M196 356h150M360 356h96"/>
+            <path d="M560 254h150M560 272h96"/>
+            <path d="M1000 236l12 10-12 10" fill="none"/>
+          </g>
+        </svg>
+        <div class="stamp">第 3 章 · 内存管理</div>
       </div>
-      <div class="frame">
-        <span class="ln" style="left:14px;top:16px;width:118px"></span>
-        <span class="blk" style="left:14px;top:34px;width:52px;height:54px"></span>
-        <span class="blk" style="left:74px;top:34px;width:52px;height:54px"></span>
-        <span class="blk" style="left:134px;top:34px;width:52px;height:54px"></span>
-        <span class="ln" style="left:14px;top:98px;width:150px;opacity:.4"></span>
-        <span class="tc">18:36</span>
-      </div>
-      <div class="frame is-now">
-        <span class="ln" style="left:14px;top:15px;width:104px"></span>
-        <span class="blk" style="left:14px;top:31px;width:76px;height:62px"></span>
-        <span class="ln" style="left:100px;top:38px;width:78px"></span>
-        <span class="ln" style="left:100px;top:50px;width:62px;opacity:.7"></span>
-        <span class="ln" style="left:100px;top:62px;width:70px;opacity:.5"></span>
-        <span class="ln" style="left:14px;top:102px;width:132px;opacity:.5"></span>
-        <span class="tc">20:11</span>
-      </div>
-      <div class="frame">
-        <span class="ln" style="left:14px;top:16px;width:88px"></span>
-        <span class="blk" style="left:14px;top:32px;width:88px;height:62px"></span>
-        <span class="ln" style="left:110px;top:40px;width:66px;opacity:.8"></span>
-        <span class="ln" style="left:110px;top:54px;width:50px;opacity:.55"></span>
-        <span class="ln" style="left:110px;top:68px;width:60px;opacity:.4"></span>
-        <span class="tc">23:47</span>
-      </div>
-      <div class="frame">
-        <span class="ln" style="left:14px;top:16px;width:120px"></span>
-        <span class="ln" style="left:14px;top:34px;width:152px;opacity:.65"></span>
-        <span class="ln" style="left:14px;top:46px;width:132px;opacity:.5"></span>
-        <span class="blk" style="left:14px;top:62px;width:164px;height:32px"></span>
-        <span class="tc">27:12</span>
-      </div>
-      <div class="frame">
-        <span class="blk" style="left:14px;top:16px;width:64px;height:44px"></span>
-        <span class="blk" style="left:86px;top:16px;width:64px;height:44px"></span>
-        <span class="ln" style="left:14px;top:70px;width:150px;opacity:.6"></span>
-        <span class="ln" style="left:14px;top:84px;width:120px;opacity:.4"></span>
-        <span class="tc">31:05</span>
-      </div>
-      <div class="frame">
-        <span class="ln" style="left:14px;top:16px;width:110px"></span>
-        <span class="ln" style="left:14px;top:30px;width:90px;opacity:.6"></span>
-        <span class="blk" style="left:14px;top:44px;width:168px;height:52px"></span>
-        <span class="tc">35:20</span>
-      </div>
-      <div class="frame">
-        <span class="blk" style="left:14px;top:14px;width:168px;height:30px"></span>
-        <span class="ln" style="left:14px;top:56px;width:150px;opacity:.6"></span>
-        <span class="ln" style="left:14px;top:70px;width:170px;opacity:.45"></span>
-        <span class="ln" style="left:14px;top:84px;width:120px;opacity:.3"></span>
-        <span class="tc">38:44</span>
-      </div>
-      <div class="frame">
-        <span class="ln" style="left:14px;top:16px;width:70px"></span>
-        <span class="blk" style="left:14px;top:32px;width:80px;height:44px"></span>
-        <span class="blk" style="left:102px;top:32px;width:80px;height:44px"></span>
-        <span class="ln" style="left:14px;top:86px;width:140px;opacity:.4"></span>
-        <span class="tc">43:05</span>
-      </div>
-      <div class="frame">
-        <span class="ln" style="left:14px;top:16px;width:132px"></span>
-        <span class="ln" style="left:14px;top:32px;width:100px;opacity:.6"></span>
-        <span class="blk" style="left:14px;top:48px;width:168px;height:46px"></span>
-        <span class="tc">51:30</span>
-      </div>
+    </div>
+    <div class="seam"></div>
+    <div class="tcs">
+      <div class="t" style="top:24%"><b>18:36</b></div>
+      <div class="t on" style="top:42%"><b>20:11</b></div>
+      <div class="t" style="top:60%"><b>27:12</b></div>
+      <div class="t" style="top:78%"><b>43:05</b></div>
     </div>
   </div>
 
-  <!-- A 工作台 -->
-  <section class="panel pa">
-    <div class="pa-head">
+  <!-- 第二层：产品界面证据 -->
+  <section class="card ca">
+    <div class="ca-head">
       <div class="live"><i></i>正在伴学 · 自动开始</div>
-      <div class="save"><b>本地</b>保存</div>
+      <div class="tag">本地保存</div>
     </div>
-    <h2 class="pa-title">操作系统 第三章 内存管理（上）</h2>
-    <div class="pa-sub">王道计算机教育 · 校园学习 · B 站客户端</div>
-
-    <div class="stats">
-      <div><span class="k">已学</span><b>1:12:18</b></div>
-      <div><span class="k">字幕</span><b>1,262<i>段</i></b></div>
-      <div><span class="k">课件</span><b>96<i>页</i></b></div>
-      <div><span class="k">知识点</span><b>30<i>个</i></b></div>
-    </div>
-    <div class="bar"><i></i></div>
-    <div class="bar-meta"><span>1:12:18</span><span>2:00:00</span></div>
-
-    <div class="pipe">
-      <span>页面识别</span><em></em><span>字幕</span><em></em><span>课件</span><em></em><span>知识点</span>
-    </div>
-
-    <div class="kp-head"><span>知识点 · 每条带时间码</span><span>30 / 30</span></div>
+    <h2>操作系统 第三章 内存管理（上）</h2>
+    <div class="sub">王道计算机教育 · B 站客户端 · 已学 1:12:18 / 2:00:00</div>
     <ul class="kps">
-      <li class="on"><time>20:11</time><p>页表与快表：一次地址变换走多远</p><em>回看</em></li>
+      <li><time>20:11</time><p>页表与快表：一次地址变换走多远</p><em>回看</em></li>
       <li><time>27:12</time><p>缺页中断发生时，系统做了什么</p><em>回看</em></li>
       <li><time>43:05</time><p>局部性原理，与配套的三种置换算法</p><em>回看</em></li>
     </ul>
+    <div class="ca-foot"><span>字幕 1,262 段</span><span>课件 96 页</span><span>知识点 30 个</span></div>
   </section>
 
-  <!-- C 四轮复习 -->
-  <section class="panel pc">
-    <div class="pc-head">
-      <span class="eyebrow">复习 · 间隔重复</span>
-      <span class="streak">连续 5 天</span>
+  <section class="card cb">
+    <div class="cb-head"><span>第 3 章 · 四轮复习</span><span class="st">连续 5 天</span></div>
+    <div class="rnd">
+      <div class="done"><b>D+1</b><span>已打卡</span></div>
+      <div class="done"><b>D+3</b><span>已打卡</span></div>
+      <div class="today"><b>D+7</b><span>今天 3 项</span></div>
+      <div class="locked"><b>D+15</b><span>待解锁</span></div>
     </div>
-    <h3>第 3 章 · 四轮复习</h3>
-    <div class="rounds">
-      <div class="round done"><b>D+1</b><span>已打卡</span></div>
-      <div class="round done"><b>D+3</b><span>已打卡</span></div>
-      <div class="round today"><b>D+7</b><span>今天 · 3 项</span></div>
-      <div class="round locked"><b>D+15</b><span>待解锁</span></div>
-    </div>
-    <div class="pc-foot"><span>今日：导图 1 · 费曼 1 · 练习 5 题</span><b>开始复习 →</b></div>
+    <div class="cb-foot"><span>课件合集.pptx · 96 页</span><span>第 3 章 笔记.docx</span></div>
   </section>
 
-  <!-- B PPTX / 笔记 -->
-  <section class="panel pb">
-    <div class="pb-head">
-      <span class="file">课件合集.pptx</span>
-      <span class="tag">96 页</span>
-    </div>
-    <h3>每一页，都是一整张原图</h3>
-    <div class="thumbs">
-      <div class="thumb"><span class="l" style="left:8px;top:10px;width:62%"></span><span class="b" style="left:8px;top:20px;width:44%;height:20px"></span><span class="l" style="left:8px;top:46px;width:52%;opacity:.5"></span></div>
-      <div class="thumb"><span class="b" style="left:8px;top:9px;width:40px;height:26px"></span><span class="l" style="left:56px;top:13px;width:42%"></span><span class="l" style="left:56px;top:23px;width:30%;opacity:.6"></span></div>
-      <div class="thumb now"><span class="l" style="left:8px;top:9px;width:52%"></span><span class="b" style="left:8px;top:18px;width:42%;height:26px"></span><span class="l" style="left:66px;top:24px;width:38%;opacity:.7"></span><span class="l" style="left:66px;top:36px;width:28%;opacity:.5"></span></div>
-      <div class="thumb"><span class="b" style="left:8px;top:9px;width:22px;height:16px"></span><span class="b" style="left:34px;top:9px;width:22px;height:16px"></span><span class="b" style="left:60px;top:9px;width:22px;height:16px"></span><span class="l" style="left:8px;top:34px;width:72%;opacity:.6"></span><span class="l" style="left:8px;top:46px;width:54%;opacity:.4"></span></div>
-      <div class="thumb"><span class="l" style="left:8px;top:10px;width:72%"></span><span class="l" style="left:8px;top:22px;width:54%;opacity:.6"></span><span class="l" style="left:8px;top:34px;width:64%;opacity:.4"></span></div>
-      <div class="thumb"><span class="b" style="left:8px;top:9px;width:84%;height:30px"></span><span class="l" style="left:8px;top:46px;width:40%;opacity:.5"></span></div>
-    </div>
-    <div class="pb-foot"><span class="doc">第 3 章 笔记.docx</span><span class="order">按首次出现时间排序</span></div>
-  </section>
-
-  <!-- 桌宠 -->
-  <div class="pet-wrap">
-    <div class="pet-glow"></div>
-    <div class="pet-shadow"></div>
-    <svg class="pet" viewBox="0 0 214 262" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="skin" x1="62" y1="26" x2="150" y2="250" gradientUnits="userSpaceOnUse">
-          <stop stop-color="#BCEA90"/><stop offset=".52" stop-color="#94D46E"/><stop offset="1" stop-color="#68AE4C"/>
-        </linearGradient>
-        <linearGradient id="belly" x1="0" y1="0" x2="0" y2="1">
-          <stop stop-color="#EDF9D2"/><stop offset="1" stop-color="#C9EC9E"/>
-        </linearGradient>
-        <radialGradient id="blush" cx=".5" cy=".5" r=".5">
-          <stop stop-color="#F59A8B" stop-opacity=".72"/><stop offset="1" stop-color="#F59A8B" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <ellipse cx="107" cy="252" rx="60" ry="9" fill="#000" opacity=".45"/>
-      <ellipse cx="80" cy="242" rx="24" ry="10" fill="#5FA347"/>
-      <ellipse cx="136" cy="242" rx="24" ry="10" fill="#5FA347"/>
-      <path d="M58 208c0-34 22-54 49-54s49 20 49 54c0 22-22 30-49 30s-49-8-49-30Z" fill="url(#skin)"/>
-      <path d="M78 212c0-24 13-36 29-36s29 12 29 36c0 17-14 22-29 22s-29-5-29-22Z" fill="url(#belly)" opacity=".8"/>
-      <ellipse cx="52" cy="212" rx="13" ry="15" fill="#8ACD64"/>
-      <ellipse cx="162" cy="212" rx="13" ry="15" fill="#8ACD64"/>
-      <circle cx="70" cy="70" r="30" fill="url(#skin)"/>
-      <circle cx="144" cy="70" r="30" fill="url(#skin)"/>
-      <path d="M40 118c0-42 28-62 67-62s67 20 67 62c0 40-30 58-67 58s-67-18-67-58Z" fill="url(#skin)"/>
-      <ellipse cx="53" cy="142" rx="17" ry="11" fill="url(#blush)"/>
-      <ellipse cx="161" cy="142" rx="17" ry="11" fill="url(#blush)"/>
-      <g stroke="#E7584A" stroke-width="8" stroke-linecap="round">
-        <rect x="37" y="78" width="64" height="50" rx="20" fill="rgba(255,255,255,.06)"/>
-        <rect x="113" y="78" width="64" height="50" rx="20" fill="rgba(255,255,255,.06)"/>
-        <path d="M101 98h12"/>
-        <path d="M37 95l-13-7"/>
-        <path d="M177 95l13-7"/>
-      </g>
-      <circle cx="69" cy="103" r="7.5" fill="#1C2A1B"/>
-      <circle cx="145" cy="103" r="7.5" fill="#1C2A1B"/>
-      <circle cx="71.4" cy="100" r="2.6" fill="#FFF" opacity=".92"/>
-      <circle cx="147.4" cy="100" r="2.6" fill="#FFF" opacity=".92"/>
-      <path d="M96 148c4 6 9 9 11 9s7-3 11-9" stroke="#3F6B2E" stroke-width="4" stroke-linecap="round"/>
-    </svg>
-  </div>
-
-  <div class="bubble">
-    <span class="who"><i></i>墨墨 · 桌宠</span>
-    <p>老师刚说的「快表」，能再讲一遍吗？</p>
-    <div class="answer"><i></i>已定位 20:11 · 点一下回原片</div>
-  </div>
-
-  <!-- 左下时间刻度 -->
-  <div class="tick-col">
-    <div class="spine"></div>
-    <div class="head"></div>
-    <i style="top:6%"></i><i class="long" style="top:20%"></i><i style="top:34%"></i>
-    <i class="long" style="top:48%"></i><i style="top:62%"></i><i class="long" style="top:76%"></i><i style="top:90%"></i>
-  </div>
-
-  <!-- 标题与文案 -->
+  <!-- 标题 -->
   <div class="title-block">
-    <div class="kicker"><span class="no">03</span><span class="sep"></span><span class="cap">第 3 章 · 内存管理（上）</span></div>
+    <div class="kicker"><span class="no">03</span><span class="sep"></span><span class="cap">一节课，被切成可回看的时间</span></div>
     <h1 class="title">看过的课，<span class="l2">都算数<span class="dot">。</span></span></h1>
     <div class="title-rule"><i></i><u></u><span>1:12:18 / 2:00:00</span></div>
     <p class="desc">
       从 B 站网课抓帧、读字幕，把一节课收成<b>能点回原片</b>的知识点、<b class="nb">整页 PPTX</b>、<b class="nb">Word 笔记</b>，和 D+1 / 3 / 7 / 15 四轮复习。
-      <span class="pet-line">桌宠在边上，随时能问。</span>
+      <span class="line2">时间码，就是每一条知识的门牌号。</span>
     </p>
   </div>
 
@@ -526,15 +350,26 @@
 
   <div class="topbar">
     <div class="brand">
-      <div class="seal">砚</div>
-      <div class="brand-txt">
-        <span class="brand-cn">同砚</span>
-        <span class="brand-en">StudyMate</span>
+      <!-- 品牌图标：圆角方框 + 深色取景角 + 蓝色水滴播放键 + 左下角箭头 -->
+      <svg class="mark" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="1" width="98" height="98" rx="24" fill="#EFECE4"/>
+        <rect x="1" y="1" width="98" height="98" rx="24" fill="none" stroke="rgba(5,11,9,.10)"/>
+        <g stroke="#1B1D1A" stroke-width="8.4" fill="none" stroke-linecap="square">
+          <path d="M29.5 42.5V28H44"/>
+          <path d="M70.5 57.5V72H56"/>
+        </g>
+        <path d="M54 25c9.6 12 14.1 19.1 14.1 25.7 0 9.5-6.3 16.3-14.1 16.3s-14.1-6.8-14.1-16.3C39.9 44.1 44.4 37 54 25Z" fill="#2F6BFF"/>
+        <path d="M49.4 41.6 61 48.8l-11.6 7.2Z" fill="#FFFFFF"/>
+        <rect x="15" y="60" width="27" height="27" rx="5.4" fill="#FFFFFF"/>
+        <path d="M21.6 82.4 35 69M26 69h9v9" stroke="#2F6BFF" stroke-width="3.2"
+              fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="txt">
+        <span class="cn">同砚</span>
+        <span class="en">STUDYMATE</span>
       </div>
     </div>
-    <div class="award">
-      <span class="dot"></span>TRAE 大学生创造力大赛<span class="sep"></span><b>学习科研</b>
-    </div>
+    <div class="award"><span class="dot"></span>TRAE 大学生创造力大赛<span class="sep"></span><b>学习科研</b></div>
   </div>
 
   <div class="marks"><i></i><i></i><i></i><i></i></div>
@@ -547,11 +382,9 @@
     var stage = document.getElementById('stage');
     function fit(){
       if (location.search.indexOf('raw=1') > -1) { stage.style.transform = 'none'; return; }
-      var s = Math.min(window.innerWidth / 2560, window.innerHeight / 1440);
-      stage.style.transform = 'scale(' + s + ')';
+      stage.style.transform = 'scale(' + Math.min(window.innerWidth/2560, window.innerHeight/1440) + ')';
     }
-    fit();
-    window.addEventListener('resize', fit);
+    fit(); window.addEventListener('resize', fit);
   })();
 </script>
 </body>

@@ -18,91 +18,153 @@
   .warn { color: #9a6400; font-weight: 600; }
   .bad { color: #b3261e; font-weight: 600; }
   figure { margin: 0 0 26px; }
-  figure img { width: 100%; max-width: 1054px; border: 1px solid #dcd6cb; background: #e7e3db; }
+  figure img { width: 100%; max-width: 1576px; border: 1px solid #dcd6cb; background: #e7e3db; }
   figcaption { font-size: 12px; color: #5d6b76; margin-top: 6px; }
   code { background: #ece6da; padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
   .card { background: #fff; border: 1px solid #dcd6cb; padding: 14px 18px; margin: 12px 0; }
+  .two { display: flex; gap: 18px; flex-wrap: wrap; }
+  .two > div { flex: 1 1 320px; }
 </style>
 </head>
 <body>
-<h1>墨墨 v2 着色 · A/B 回归评审</h1>
-<p class="meta">生成于 2026-12-16T15:13:35.775Z · 渲染器 ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)</p>
+<h1>墨墨 v2 着色 · A/B 回归评审（含 2K albedo / AO）</h1>
+<p class="meta">生成于 2026-12-16T15:48:33.338Z · 渲染器 ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)</p>
 
 <div class="card">
   <p><b>固定条件</b>：Perspective 30°, 球体 117 CSS px, 相机固定；灯光 hemi 0.72 / key 0.55 / rim 2.35 / fill 0.6 / bounce 0.42（世界固定）；表情 idle + faceStyle=ring；
   角度 0 / 45 / 90 / 135 / 180 / 225 / 270 / 315°；尺寸 128 / 256 / 512px（输出图 = 球体直径 × 1.14 留边，1 设备像素 = 1 输出像素）。</p>
-  <p><b>一键切回</b>：<code>renderMode: 'legacy' | 'v2'</code>，默认 legacy；运行期可用
-  <code>window.__moling.setRenderMode('v2')</code> 即时切换，不需要重载。</p>
+  <p><b>三列口径</b>：<code>legacy</code>（线上现状）/ <code>v2 纯程序化</code>（同一套 toon、描边、阴影，不吃贴图）/ <code>v2 带贴图</code>（2K albedo + AO）。</p>
+  <p><b>一键切回</b>：<code>renderMode: 'legacy' | 'v2'</code>（默认 legacy）+ <code>useTextures: true | false</code>；
+  运行期可用 <code>window.__moling.setRenderMode('v2')</code> 与 <code>setTextures(false)</code> 即时切换，不需要重载。</p>
+</div>
+
+<h2>贴图接入（3D 侧三个坑的落实）</h2>
+<div class="card">
+  <ul>
+    <li><b>KTX2 走 KTX2Loader</b>：<code>new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)</code>，
+        转码器放在 <code>apps/desktop/src/renderer/public/basis/</code>；albedo 主路径是
+        <code>v2/albedo_2k.ktx2</code>（154 KB），解码失败退 <code>albedo_2k.png</code>（412 KB），再失败退纯程序化。</li>
+    <li><b>GLB 不挂 KTX2Loader</b>：GLB 内嵌的那份 <code>KHR_texture_basisu</code> 在解析前就从 JSON 里摘掉再交给 GLTFLoader
+        （只删 images/textures 与材质的 baseColorTexture 引用，几何/UV/顶点色字节不动）。
+        这样同一张 2K 图不会被解两次、也不会在不挂解码器时把 <code>image/ktx2</code> 当普通图片解失败。
+        另有几何逐点一致的旧 GLB 作最后兜底，任何情况下都不会出现空模/白模。</li>
+    <li><b><code>COLOR_0</code> 不当颜色用</b>：仍只取 <code>r</code> 作接缝遮罩、<code>g</code> 作接触阴影遮罩，没有当顶点色乘进 albedo。</li>
+    <li><b><code>uTone 2.2</code> 不重复乘</b>：贴图里已烘进线性补偿，着色器改成 <code>mix(inkCol, albedo, 0.88)</code>，不再乘 <code>uTone</code>。</li>
+    <li><b>AO 不叠两次</b>：AO 已按「抬底 0.5 + 0.5×ao」合成进 albedo，贴图路径不再单独乘 AO（否则页芯会被压黑）；
+        只有 albedo 不可用时才回落到单独 AO 图。</li>
+    <li><b>书本三槽</b>：Book / BookCover / BookGold 在 v2 贴图路径下改挂同一张 atlas，常量色收白（折痕、书脊阴影、金环渐变都在图里）；
+        legacy 仍是原来那套 tuned 常量色，一像素不动。</li>
+  </ul>
 </div>
 
 <h2>硬指标</h2>
 <table>
   <thead><tr><th>指标</th><th>要求</th><th>实测</th><th>结论</th></tr></thead>
   <tbody>
-    <tr><td>轮廓 IoU（不含描边/阴影，纯几何剪影）</td><td>≥ 0.98</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
-    <tr><td>单帧 GPU 时间增量</td><td>≤ +1.5 ms</td><td>+6.20 ms（软件光栅，全帧 +3.2%）</td><td><span class="warn">待真机复核</span></td></tr>
+    <tr><td>轮廓 IoU · 带贴图（不含描边/阴影，纯几何剪影）</td><td>≥ 0.98</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>轮廓 IoU · 纯程序化</td><td>≥ 0.98</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>单帧 GPU 时间增量（带贴图）</td><td>≤ +1.5 ms</td><td>+22.80 ms（软件光栅，全帧 +11.9%）</td><td><span class="warn">待真机复核</span></td></tr>
     <tr><td>draw call 增量</td><td>≤ +2</td><td>+2</td><td><span class="ok">通过</span></td></tr>
-    <tr><td>新增资源</td><td>≤ 3 MB</td><td>0 MB（纯程序化，无贴图新增）</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>新增资源</td><td>≤ 3 MB</td><td>1.84 MB（6 个文件，含 PNG 兜底与 basis 转码器）</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>legacy 不受影响（换 GLB 后与上一版基准图比）</td><td>SSIM ≈ 1.0000</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>KTX2 加载失败降级</td><td>回落 PNG、不白模</td><td>png/近白 0.0%；png/近白 0.0%</td><td><span class="ok">通过</span></td></tr>
   </tbody>
 </table>
 <p class="meta">GPU 时间为本机软件光栅（SwiftShader）下「渲染一帧 + readPixels 同步」的中位数，用于同机相对比较；
 真实独显上的绝对值会更低，增量方向一致。</p>
 
+<h2>资源增量</h2>
+<div class="two">
+  <div>
+    <table>
+      <thead><tr><th>新增文件</th><th>体积</th></tr></thead>
+      <tbody><tr><td>MoMo_v2_2mat_toon.glb</td><td>552.6 KB</td></tr><tr><td>v2/albedo_2k.ktx2</td><td>150.5 KB</td></tr><tr><td>v2/albedo_2k.png（兜底）</td><td>412.2 KB</td></tr><tr><td>v2/ao_1k.png</td><td>193.2 KB</td></tr><tr><td>public/basis/basis_transcoder.js</td><td>56.2 KB</td></tr><tr><td>public/basis/basis_transcoder.wasm</td><td>515.0 KB</td></tr></tbody>
+      <tfoot><tr><th>合计（上限 3 MB）</th><th>1879.7 KB ≈ 1.84 MB</th></tr></tfoot>
+    </table>
+  </div>
+  <div>
+    <p class="meta">上一版 GLB（<code>MoMo_v2_2mat_sub_mc.glb</code>，327 KB）仍留在仓库里作为几何兜底，所以按「新增文件」全额计入；
+    若视为替换线上 GLB，净增是 1.52 MB。
+    KTX2 比同内容 PNG（412 KB）小 268 KB，12 级 mipmap 保证缩到 117px 时不闪。</p>
+    <p class="meta">basis 转码器（JS+WASM 569 KB）是一次性固定成本，后续任何 KTX2 资源共用。</p>
+  </div>
+</div>
+
 <h2>性能（产品默认分辨率：180 舞台 × DPR1.5 = 270px 画布）</h2>
 <table>
-  <thead><tr><th>项目</th><th>legacy</th><th>v2</th><th>增量</th></tr></thead>
+  <thead><tr><th>项目</th><th>legacy</th><th>v2 程序化</th><th>v2 带贴图</th><th>增量（贴图 vs legacy）</th></tr></thead>
   <tbody>
-    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>194.2 ms</td><td>200.4 ms</td><td>6.2 ms（+3.2%）</td></tr>
-    <tr><td>其中：只换着色器（关描边/阴影）</td><td>194.2 ms</td><td>192.1 ms</td><td>-2.1 ms</td></tr>
-    <tr><td>整帧 draw call（含 bloom 等后处理）</td><td>22</td><td>24</td><td>+2</td></tr>
-    <tr><td>整帧三角形</td><td>9428</td><td>14124</td><td>+4696</td></tr>
+    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>192.1 ms</td><td>190.4 ms</td><td>214.9 ms</td><td>22.8 ms（+11.9%）</td></tr>
+    <tr><td>其中：只换着色器（关描边/阴影）</td><td>192.1 ms</td><td>190.4 ms</td><td>206.1 ms</td><td>14.0 ms</td></tr>
+    <tr><td>整帧 draw call（含 bloom 等后处理）</td><td>22</td><td>—</td><td>24</td><td>+2</td></tr>
+    <tr><td>整帧三角形</td><td>9428</td><td>—</td><td>14124</td><td>+4696</td></tr>
   </tbody>
 </table>
-<p class="meta">沙箱无硬件 GPU，软件光栅的绝对耗时被放大约两个数量级，+6.20 ms 不能直接当作真机 GPU 时间；能闭环的是 draw call（+2）与三角形增量。
-  真机复测命令相同：<code>npm run bench:momo</code>。</p>
+<p class="meta">沙箱无硬件 GPU，软件光栅的绝对耗时被放大约两个数量级，+22.80 ms 不能直接当作真机 GPU 时间；能闭环的是 draw call（+2）与三角形增量。
+  贴图本身的采样在软件光栅下被放大得更厉害，真机增量会小于这里的数字。真机复测命令相同：<code>npm run bench:momo</code>。</p>
+
+<h2>贴图失败降级（256px / 0°）</h2>
+<figure><img src="degrade-256.png" alt="贴图失败降级对照"><figcaption>左：legacy；中：v2 带贴图（正常）；右：KTX2 / basis 请求被拦后自动降级</figcaption></figure>
+<table>
+  <thead><tr><th>场景</th><th>albedo 实际来源</th><th>贴图</th><th>剪影内近白像素</th><th>与正常渲染 SSIM</th><th>结论</th></tr></thead>
+  <tbody><tr><td>KTX2 请求被拦（模拟解码/网络失败）</td><td>png</td><td>生效</td><td>0.0%</td><td>0.9992</td><td><span class="ok">降级正常</span></td></tr><tr><td>basis transcoder 不可用（模拟转码器缺失）</td><td>png</td><td>生效</td><td>0.0%</td><td>0.9992</td><td><span class="ok">降级正常</span></td></tr></tbody>
+</table>
+<p class="meta">拦掉 <code>*.ktx2</code> 或 <code>/basis/</code> 后，<code>textureInfo()</code> 报的 albedo 来源变成 <code>png</code>，
+渲染结果与正常贴图版 SSIM 0.9992，
+剪影内近白像素占比远低于白模应有的 90%+，说明降级不会退化成纯白模型。</p>
 
 <h2>分尺寸汇总</h2>
 <table>
-  <thead><tr><th>尺寸</th><th>IoU 均值</th><th>IoU 最差</th><th>含描边 IoU</th><th>SSIM 均值</th><th>平均 ΔRGB</th>
-  <th>legacy ms</th><th>v2 ms</th><th>Δ ms</th><th>draw call</th></tr></thead>
-  <tbody><tr><th>128px</th><td>1.0000</td><td>1.0000</td><td>0.9354</td><td>0.6721</td><td>41.1</td><td>109.80</td><td>114.20</td><td>4.40</td><td>22 → 24</td></tr><tr><th>256px</th><td>1.0000</td><td>1.0000</td><td>0.9392</td><td>0.7049</td><td>41.2</td><td>292.90</td><td>305.50</td><td>12.60</td><td>22 → 24</td></tr><tr><th>512px</th><td>1.0000</td><td>1.0000</td><td>0.9420</td><td>0.7677</td><td>41.2</td><td>841.30</td><td>833.80</td><td>-7.50</td><td>22 → 24</td></tr></tbody>
+  <thead><tr><th>尺寸</th><th>IoU 贴图</th><th>IoU 程序化</th><th>含描边 IoU 贴图</th><th>含描边 IoU 程序化</th><th>SSIM 贴图</th><th>SSIM 程序化</th>
+  <th>ΔRGB 贴图</th><th>ΔRGB 程序化</th><th>legacy ms</th><th>v2 ms</th><th>Δ ms</th><th>draw call</th></tr></thead>
+  <tbody><tr><th>128px</th><td>1.0000</td><td>1.0000</td><td>0.9354</td><td>0.9354</td><td>0.6646</td><td>0.6721</td><td>42.6</td><td>41.1</td><td>115.80</td><td>121.90</td><td>6.10</td><td>22 → 24</td></tr><tr><th>256px</th><td>1.0000</td><td>1.0000</td><td>0.9392</td><td>0.9392</td><td>0.6988</td><td>0.7049</td><td>42.7</td><td>41.2</td><td>276.40</td><td>299.70</td><td>23.30</td><td>22 → 24</td></tr><tr><th>512px</th><td>1.0000</td><td>1.0000</td><td>0.9420</td><td>0.9420</td><td>0.7623</td><td>0.7677</td><td>42.8</td><td>41.2</td><td>826.60</td><td>902.10</td><td>75.50</td><td>22 → 24</td></tr></tbody>
 </table>
 
 <h2>并排对比图</h2>
-<figure><img src="sheet-128.png" alt="128px A/B"><figcaption>128px · 每行一个角度，左 legacy / 右 v2</figcaption></figure><figure><img src="sheet-256.png" alt="256px A/B"><figcaption>256px · 每行一个角度，左 legacy / 右 v2</figcaption></figure><figure><img src="sheet-512.webp" alt="512px A/B"><figcaption>512px · 每行一个角度，左 legacy / 右 v2</figcaption></figure>
+<figure><img src="sheet-128.png" alt="128px A/B"><figcaption>128px · 每行一个角度；左 legacy / 中 v2 纯程序化 / 右 v2 带贴图</figcaption></figure><figure><img src="sheet-256.png" alt="256px A/B"><figcaption>256px · 每行一个角度；左 legacy / 中 v2 纯程序化 / 右 v2 带贴图</figcaption></figure><figure><img src="sheet-512.webp" alt="512px A/B"><figcaption>512px · 每行一个角度；左 legacy / 中 v2 纯程序化 / 右 v2 带贴图</figcaption></figure>
 
 <h2>逐角度明细</h2>
 <table>
-  <thead><tr><th>尺寸</th><th>角度</th><th>IoU</th><th>含描边 IoU</th><th>SSIM</th><th>ΔRGB</th><th>重复性 SSIM</th></tr></thead>
-  <tbody><tr><td>128</td><td>0</td><td>1.0000</td><td>0.9364</td><td>0.7118</td><td>33.7</td><td>1.0000</td></tr><tr><td>128</td><td>45</td><td>1.0000</td><td>0.9435</td><td>0.6873</td><td>39.8</td><td>1.0000</td></tr><tr><td>128</td><td>90</td><td>1.0000</td><td>0.9412</td><td>0.6641</td><td>43.9</td><td>1.0000</td></tr><tr><td>128</td><td>135</td><td>1.0000</td><td>0.9264</td><td>0.6393</td><td>45.7</td><td>1.0000</td></tr><tr><td>128</td><td>180</td><td>1.0000</td><td>0.9276</td><td>0.6479</td><td>45.7</td><td>1.0000</td></tr><tr><td>128</td><td>225</td><td>1.0000</td><td>0.9404</td><td>0.6512</td><td>44.1</td><td>1.0000</td></tr><tr><td>128</td><td>270</td><td>1.0000</td><td>0.9339</td><td>0.6651</td><td>42.9</td><td>1.0000</td></tr><tr><td>128</td><td>315</td><td>1.0000</td><td>0.9341</td><td>0.7104</td><td>33.1</td><td>1.0000</td></tr><tr><td>256</td><td>0</td><td>1.0000</td><td>0.9394</td><td>0.7390</td><td>33.6</td><td>1.0000</td></tr><tr><td>256</td><td>45</td><td>1.0000</td><td>0.9483</td><td>0.7135</td><td>39.9</td><td>1.0000</td></tr><tr><td>256</td><td>90</td><td>1.0000</td><td>0.9446</td><td>0.6982</td><td>44.1</td><td>1.0000</td></tr><tr><td>256</td><td>135</td><td>1.0000</td><td>0.9310</td><td>0.6794</td><td>45.8</td><td>1.0000</td></tr><tr><td>256</td><td>180</td><td>1.0000</td><td>0.9318</td><td>0.6964</td><td>45.6</td><td>1.0000</td></tr><tr><td>256</td><td>225</td><td>1.0000</td><td>0.9443</td><td>0.6879</td><td>44.2</td><td>1.0000</td></tr><tr><td>256</td><td>270</td><td>1.0000</td><td>0.9378</td><td>0.6947</td><td>43.0</td><td>1.0000</td></tr><tr><td>256</td><td>315</td><td>1.0000</td><td>0.9360</td><td>0.7301</td><td>33.0</td><td>1.0000</td></tr><tr><td>512</td><td>0</td><td>1.0000</td><td>0.9421</td><td>0.7923</td><td>33.7</td><td>1.0000</td></tr><tr><td>512</td><td>45</td><td>1.0000</td><td>0.9507</td><td>0.7723</td><td>40.0</td><td>1.0000</td></tr><tr><td>512</td><td>90</td><td>1.0000</td><td>0.9476</td><td>0.7632</td><td>44.2</td><td>1.0000</td></tr><tr><td>512</td><td>135</td><td>1.0000</td><td>0.9339</td><td>0.7518</td><td>45.8</td><td>1.0000</td></tr><tr><td>512</td><td>180</td><td>1.0000</td><td>0.9348</td><td>0.7599</td><td>45.6</td><td>1.0000</td></tr><tr><td>512</td><td>225</td><td>1.0000</td><td>0.9472</td><td>0.7565</td><td>44.2</td><td>1.0000</td></tr><tr><td>512</td><td>270</td><td>1.0000</td><td>0.9409</td><td>0.7583</td><td>43.0</td><td>1.0000</td></tr><tr><td>512</td><td>315</td><td>1.0000</td><td>0.9391</td><td>0.7870</td><td>33.0</td><td>1.0000</td></tr></tbody>
+  <thead><tr><th>尺寸</th><th>角度</th><th>IoU 贴图</th><th>IoU 程序化</th><th>含描边 IoU 贴图</th><th>含描边 IoU 程序化</th>
+  <th>SSIM 贴图</th><th>SSIM 程序化</th><th>ΔRGB 贴图</th><th>ΔRGB 程序化</th><th>重复性 SSIM</th><th>legacy↔旧基准 SSIM</th></tr></thead>
+  <tbody><tr><td>128</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9364</td><td>0.9364</td><td>0.6939</td><td>0.7118</td><td>38.1</td><td>33.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9435</td><td>0.9435</td><td>0.6752</td><td>0.6873</td><td>41.9</td><td>39.8</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9412</td><td>0.9412</td><td>0.6606</td><td>0.6641</td><td>44.7</td><td>43.9</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9264</td><td>0.9264</td><td>0.6398</td><td>0.6393</td><td>45.6</td><td>45.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9276</td><td>0.9276</td><td>0.6473</td><td>0.6479</td><td>45.6</td><td>45.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9404</td><td>0.9404</td><td>0.6504</td><td>0.6512</td><td>44.4</td><td>44.1</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9339</td><td>0.9339</td><td>0.6619</td><td>0.6651</td><td>43.7</td><td>42.9</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9341</td><td>0.9341</td><td>0.6875</td><td>0.7104</td><td>36.9</td><td>33.1</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9394</td><td>0.9394</td><td>0.7232</td><td>0.7390</td><td>38.2</td><td>33.6</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9483</td><td>0.9483</td><td>0.7023</td><td>0.7135</td><td>42.0</td><td>39.9</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9446</td><td>0.9446</td><td>0.6946</td><td>0.6982</td><td>44.9</td><td>44.1</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9310</td><td>0.9310</td><td>0.6797</td><td>0.6794</td><td>45.6</td><td>45.8</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9318</td><td>0.9318</td><td>0.6964</td><td>0.6964</td><td>45.6</td><td>45.6</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9443</td><td>0.9443</td><td>0.6874</td><td>0.6879</td><td>44.5</td><td>44.2</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9378</td><td>0.9378</td><td>0.6925</td><td>0.6947</td><td>43.8</td><td>43.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9360</td><td>0.9360</td><td>0.7141</td><td>0.7301</td><td>37.0</td><td>33.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9421</td><td>0.9421</td><td>0.7783</td><td>0.7923</td><td>38.3</td><td>33.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9507</td><td>0.9507</td><td>0.7632</td><td>0.7723</td><td>42.1</td><td>40.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9476</td><td>0.9476</td><td>0.7601</td><td>0.7632</td><td>45.0</td><td>44.2</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9339</td><td>0.9339</td><td>0.7516</td><td>0.7518</td><td>45.7</td><td>45.8</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9348</td><td>0.9348</td><td>0.7594</td><td>0.7599</td><td>45.6</td><td>45.6</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9472</td><td>0.9472</td><td>0.7554</td><td>0.7565</td><td>44.6</td><td>44.2</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9409</td><td>0.9409</td><td>0.7556</td><td>0.7583</td><td>43.8</td><td>43.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9391</td><td>0.9391</td><td>0.7751</td><td>0.7870</td><td>37.0</td><td>33.0</td><td>1.0000</td><td>1.0000</td></tr></tbody>
 </table>
 
 <h2>这一轮做了什么</h2>
 <ul>
+  <li><b>接入 2K albedo</b>：KTX2（ETC1S，12 级 mip）主路径 + PNG 兜底，sRGB 采样；Body / Hand 走自定义着色器的<code>uAlbedo</code>，
+      书本三槽换 atlas，材质名与 UV 一行未改。</li>
+  <li><b>去掉重复的 uTone</b>：贴图里已含 2.2 的线性补偿，着色器不再乘；同时 AO 已合成进 albedo，贴图路径不再叠一次。</li>
   <li><b>2–3 档 toon ramp</b>：主光方向与场景 key 光一致，连续 NdotL 收成 0 / 0.5 / 1 三档，
       档位边界用 <code>fwidth</code> 做 1px 过渡，128px 下不出锯齿；暗部偏冷、亮部回正。</li>
   <li><b>背光边缘光</b>：世界空间右后上方方向的冷光，只贴在轮廓内侧，跟着模型转、不跟相机转。</li>
   <li><b>反向外壳描边</b>：Body + Hand 合成一份剪影几何，在裁剪空间沿法线外扩，
       宽度按 CSS px 记、换算成设备像素，屏幕空间恒定；只多 1 个 draw call，顶点位置每帧同步以跟随形变。</li>
   <li><b>脚下接触阴影</b>：软椭圆 alphaMap，贴在球底下方，1 个 draw call，legacy 下整体不出现。</li>
-  <li><b>表情/嘴型</b>：<code>face_v2.json</code> 与贴图叠加逻辑一行未动，脸层仍按原坐标 conform 到身体上。</li>
+  <li><b>表情/嘴型</b>：<code>face_v2.json</code> 与脸层叠加逻辑一行未动。</li>
+  <li><b>降级链路</b>：KTX2 失败 → PNG；albedo 全失败 → 纯程序化；带贴图 GLB 加载失败 → 几何一致的旧 GLB。
+      四种情况都不会白模，控制台都有对应 warn。</li>
 </ul>
 
 <h2>待办 / 风险</h2>
 <ul>
-  <li>2K albedo + AO 尚未到货（共享目录为空）。接入点已留好：把文件放到
-      <code>apps/desktop/resources/brand/momo/v2/</code>，文件名含 <code>albedo</code> / <code>ao</code> 即自动挂到
-      Body / Hand（材质名不变，legacy 不受影响）；到货后需要重跑本脚本并复核 IoU 与资源体积。</li>
-  <li>贴图若为 2K PNG，体积可能逼近或超过 3MB 上限，建议改用 KTX2/WebP 或按通道拆分后再入库。</li>
-  <li>本机 GPU 时间为软件光栅，真机需要再看一次；描边额外 1 个 draw call 与 1 次全屏三角形已计入。</li>
+  <li><b>产物与预览仍走 molab</b>：正式桌宠入口没有暴露 <code>renderMode</code> 的 UI 开关（只有 localStorage 键
+      <code>studymate.momo.renderMode</code>），要不要给产品同学一个内部开关待定。</li>
+  <li><b>真机 GPU 时间未闭环</b>：沙箱只有 SwiftShader，+22.80 ms 不能当真机结论，需要在 Windows 独显上再跑一次 <code>npm run bench:momo</code>。</li>
+  <li><b>KTX2 依赖 wasm fetch</b>：打包版页面走 <code>file://</code>，与现有 GLB / 脸图同一条加载链路；
+      若某些环境 <code>fetch</code> 受限，会自动落到 PNG 或纯程序化，不会黑屏。</li>
+  <li><b>磁盘</b>：旧 GLB 为兜底保留，仓库体积净增约 1.52 MB；确认无回滚需求后可删旧 GLB。</li>
 </ul>
 
 <h2>人工自查步骤</h2>
 <ol>
   <li><code>npm run build -w @cc/desktop && npm run bench:momo</code>，重新生成 <code>docs/momo-v2/</code> 与 <code>work/momo-bench/</code>。</li>
-  <li>打开 <code>molab.html?avatar=momo&amp;face=ring&amp;expression=idle&amp;mode=v2</code> 肉眼看：分色边界、描边粗细、脚下阴影。</li>
-  <li>控制台执行 <code>window.__moling.setRenderMode('legacy')</code> 与 <code>'v2'</code> 来回切，确认即时生效、无闪烁。</li>
-  <li>切到 <code>expression=happy / sleepy</code> 等表情，确认眼睛与嘴仍贴合、未被描边吞掉。</li>
+  <li>打开 <code>molab.html?avatar=momo&amp;face=ring&amp;expression=idle&amp;mode=v2</code>：看贴图细节（腮红、书脊、金环）是否贴合，
+      再打开 <code>&amp;tex=0</code> 对比纯程序化。</li>
+  <li>控制台执行 <code>window.__moling.textureInfo()</code> 应返回 <code>{ albedo: 'ktx2', ao: true, on: true }</code>；
+      <code>setTextures(false)</code> 后 <code>on</code> 变 false，再切回 true 贴图应立刻回来。</li>
+  <li>切 <code>setRenderMode('legacy')</code>：贴图应完全消失、回到线上外观（legacy 不用贴图）。</li>
+  <li>DevTools Network 里把 <code>*.ktx2</code> 设为 block，刷新页面应仍能看到完整的墨墨（走 PNG 兜底）。</li>
 </ol>
 </body>
 </html>

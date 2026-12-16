@@ -31,6 +31,8 @@ const talkText = params.get('text') ?? '你好呀，我是墨墨，今天我们�
 const talkMs = Number(params.get('ms') ?? '4200') || 4200;
 /** 着色模式：默认 legacy；mode=v2 打开 toon 版（A/B 基准脚本按这个切） */
 const renderMode: 'legacy' | 'v2' = params.get('mode') === 'v2' ? 'v2' : 'legacy';
+/** 贴图开关：v2 默认用 2K albedo/AO，tex=0 强制纯程序化（A/B 的「程序化」列与降级预览） */
+const useTextures = params.get('tex') !== '0';
 /** 基准脚本用：把 117px 球精确渲染到 size 像素（128/256/512） */
 const outSize = Number(params.get('size') ?? '0') || 0;
 const pixelRatio = outSize > 0 ? outSize / 117 : undefined;
@@ -83,6 +85,7 @@ function Single() {
           glbUrl,
           faceOverride,
           renderMode,
+          useTextures,
           pixelRatio
         });
         handle.setExpression((expression as MolingExpression) || 'idle');

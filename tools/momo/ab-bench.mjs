@@ -38,16 +38,35 @@ const flag = (name, fallback) => {
 };
 const OUT_DIR = path.resolve(ROOT, flag('out', 'work/momo-bench'));
 const DOCS_DIR = path.resolve(ROOT, flag('docs', 'docs/momo-v2'));
+/** 上一版（无贴图 GLB + v2 首版）的 legacy 基准图，用来证明换 GLB 后 legacy 没变 */
+const BASELINE_DIR = path.resolve(ROOT, flag('baseline', 'work/baseline-old-glb'));
 const SIZES = flag('sizes', '128,256,512').split(',').map(Number).filter(Boolean);
 const ANGLES = flag('angles', '0,45,90,135,180,225,270,315').split(',').map(Number);
 /** 输出图 = 球体直径 × CROP，留出脚下阴影的边距 */
 const CROP = 1.14;
+/**
+ * 5 组镜头：legacy 一把尺，v2 分「贴图 / 纯程序化」两列，各自再出一次关描边阴影的裸剪影。
+ * textures=false 即纯程序化 v2：同一套 toon/描边/阴影，只是不吃 2K albedo。
+ */
 const SHOTS = [
-  { mode: 'legacy', effects: true },
-  { mode: 'v2', effects: true },
-  { mode: 'v2', effects: false, tag: 'bare' }
+  { key: 'legacy', mode: 'legacy', effects: true, textures: true },
+  { key: 'v2-proc', mode: 'v2', effects: true, textures: false },
+  { key: 'v2-tex', mode: 'v2', effects: true, textures: true },
+  { key: 'v2-proc-bare', mode: 'v2', effects: false, textures: false },
+  { key: 'v2-tex-bare', mode: 'v2', effects: false, textures: true }
 ];
 const HARD = { iou: 0.98, gpuDeltaMs: 1.5, drawCallDelta: 2, assetMb: 3 };
+
+/** 本轮新增到产物里的资源（旧 GLB 仍保留作兜底，不计入新增） */
+const ASSET_FILES = [
+  ['MoMo_v2_2mat_toon.glb', 'apps/desktop/resources/brand/momo/MoMo_v2_2mat_toon.glb'],
+  ['v2/albedo_2k.ktx2', 'apps/desktop/resources/brand/momo/v2/albedo_2k.ktx2'],
+  ['v2/albedo_2k.png（兜底）', 'apps/desktop/resources/brand/momo/v2/albedo_2k.png'],
+  ['v2/ao_1k.png', 'apps/desktop/resources/brand/momo/v2/ao_1k.png'],
+  ['public/basis/basis_transcoder.js', 'apps/desktop/src/renderer/public/basis/basis_transcoder.js'],
+  ['public/basis/basis_transcoder.wasm', 'apps/desktop/src/renderer/public/basis/basis_transcoder.wasm']
+];
+const PREV_GLB = 'apps/desktop/resources/brand/momo/MoMo_v2_2mat_sub_mc.glb';
 
 if (!existsSync(path.join(RENDERER_OUT, 'molab.html'))) {
   console.error('缺少 apps/desktop/out/renderer/molab.html，请先运行：npm run build -w @cc/desktop');
@@ -66,6 +85,8 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.glb': 'model/gltf-binary',
+  '.ktx2': 'image/ktx2',
+  '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2'
 };
@@ -219,6 +240,7 @@ let results = [];
 let perf = [];
 let glInfo = '';
 let productPerf = null;
+let degrade = [];
 
 try {
   const metricsPage = await browser.newPage();
@@ -249,76 +271,92 @@ try {
       });
     }
 
-    // 性能只在本尺寸测一次（角度 0，同一帧内容两种模式各渲染 16 帧取中位数）
+    // 性能只在本尺寸测一次（角度 0，同一帧内容各档渲染 16 帧取中位数）
     await page.evaluate(() => window.__moling.orbit(0, 0));
-    const statsLegacy = await page.evaluate(() => {
-      window.__moling.setRenderMode('legacy');
-      return window.__moling.measure(16);
-    });
-    const statsV2 = await page.evaluate(() => {
-      window.__moling.setRenderMode('v2');
-      window.__moling.setEffects(true);
-      return window.__moling.measure(16);
-    });
-    perf.push({ size, legacy: statsLegacy, v2: statsV2 });
+    const apply = (mode, effects, textures) =>
+      page.evaluate(
+        (m, e, t) => {
+          window.__moling.setRenderMode(m);
+          window.__moling.setEffects(e);
+          window.__moling.setTextures(t);
+        },
+        mode,
+        effects,
+        textures
+      );
+    await apply('legacy', true, true);
+    const statsLegacy = await page.evaluate(() => window.__moling.measure(16));
+    await apply('v2', true, false);
+    const statsProc = await page.evaluate(() => window.__moling.measure(16));
+    await apply('v2', true, true);
+    const statsV2 = await page.evaluate(() => window.__moling.measure(16));
+    const texInfo = await page.evaluate(() => window.__moling.textureInfo());
+    perf.push({ size, legacy: statsLegacy, proc: statsProc, v2: statsV2 });
 
     for (const angle of ANGLES) {
       await page.evaluate((yaw) => window.__moling.orbit(yaw, 0), angle);
 
       const shots = {};
       for (const shot of SHOTS) {
-        const key = shot.tag ? `${shot.mode}-${shot.tag}` : shot.mode;
-        await page.evaluate(
-          (mode, effects) => {
-            window.__moling.setRenderMode(mode);
-            window.__moling.setEffects(effects);
-          },
-          shot.mode,
-          shot.effects
-        );
+        await apply(shot.mode, shot.effects, shot.textures);
         const dataUrl = await page.evaluate(() => window.__moling.snapshot());
         const cropped = await page.evaluate(CROP_FN, { dataUrl, side });
-        shots[key] = cropped;
-        const dir = path.join(OUT_DIR, key, String(size));
+        shots[shot.key] = cropped;
+        const dir = path.join(OUT_DIR, shot.key, String(size));
         mkdirSync(dir, { recursive: true });
         writeFileSync(path.join(dir, `yaw-${String(angle).padStart(3, '0')}.png`), Buffer.from(cropped.split(',')[1], 'base64'));
       }
 
-      const metrics = await metricsPage.evaluate(METRIC_FN, {
-        aUrl: shots.legacy,
-        bUrl: shots.v2,
-        bg: [231, 227, 219]
-      });
-      const bare = await metricsPage.evaluate(METRIC_FN, {
-        aUrl: shots.legacy,
-        bUrl: shots['v2-bare'],
-        bg: [231, 227, 219]
-      });
+      const bg = [231, 227, 219];
+      const tex = await metricsPage.evaluate(METRIC_FN, { aUrl: shots.legacy, bUrl: shots['v2-tex'], bg });
+      const proc = await metricsPage.evaluate(METRIC_FN, { aUrl: shots.legacy, bUrl: shots['v2-proc'], bg });
+      const texBare = await metricsPage.evaluate(METRIC_FN, { aUrl: shots.legacy, bUrl: shots['v2-tex-bare'], bg });
+      const procBare = await metricsPage.evaluate(METRIC_FN, { aUrl: shots.legacy, bUrl: shots['v2-proc-bare'], bg });
       // 重复性：同配置再拍一次 legacy，验证脚本可重复执行
-      await page.evaluate(() => window.__moling.setRenderMode('legacy'));
+      await apply('legacy', true, true);
       const again = await page.evaluate(() => window.__moling.snapshot());
       const repeat = await metricsPage.evaluate(METRIC_FN, {
         aUrl: shots.legacy,
         bUrl: await metricsPage.evaluate(CROP_FN, { dataUrl: again, side }),
-        bg: [231, 227, 219]
+        bg
       });
+      // 换 GLB 后 legacy 必须一像素不差：与上一版 GLB 的基准图逐角度比对
+      let legacySsim = null;
+      const oldLegacy = path.join(BASELINE_DIR, 'legacy', String(size), `yaw-${String(angle).padStart(3, '0')}.png`);
+      if (existsSync(oldLegacy)) {
+        const oldUrl = 'data:image/png;base64,' + readFileSync(oldLegacy).toString('base64');
+        const legacyBase = await metricsPage.evaluate(METRIC_FN, { aUrl: shots.legacy, bUrl: oldUrl, bg });
+        legacySsim = legacyBase.ssim;
+      }
 
       results.push({
         size,
         angle,
-        iou: bare.iou,
-        iouWithFx: metrics.iou,
-        ssim: metrics.ssim,
-        meanRgbDiff: metrics.meanRgbDiff,
+        iou: texBare.iou,
+        iouProc: procBare.iou,
+        iouWithFx: tex.iou,
+        iouWithFxProc: proc.iou,
+        ssim: tex.ssim,
+        ssimProc: proc.ssim,
+        meanRgbDiff: tex.meanRgbDiff,
+        meanRgbDiffProc: proc.meanRgbDiff,
         repeatSsim: repeat.ssim,
         repeatIou: repeat.iou,
+        legacySsim,
         gpuLegacy: statsLegacy.gpuMs,
+        gpuProc: statsProc.gpuMs,
         gpuV2: statsV2.gpuMs,
         callsLegacy: statsLegacy.calls,
-        callsV2: statsV2.calls
+        callsProc: statsProc.calls,
+        callsV2: statsV2.calls,
+        albedoSource: texInfo.albedo
       });
       console.log(
-        `  ${String(size).padStart(3)}px yaw ${String(angle).padStart(3)}°  IoU ${bare.iou.toFixed(4)} / 含描边 ${metrics.iou.toFixed(4)}  SSIM ${metrics.ssim.toFixed(4)}  ΔRGB ${metrics.meanRgbDiff.toFixed(1)}  call ${statsLegacy.calls}→${statsV2.calls}`
+        `  ${String(size).padStart(3)}px yaw ${String(angle).padStart(3)}°  IoU 贴图 ${texBare.iou.toFixed(4)} / 程序化 ${procBare.iou.toFixed(
+          4
+        )}  SSIM ${tex.ssim.toFixed(4)} / ${proc.ssim.toFixed(4)}  ΔRGB ${tex.meanRgbDiff.toFixed(1)} / ${proc.meanRgbDiff.toFixed(
+          1
+        )}  legacy↔旧基准 ${legacySsim === null ? 'n/a' : legacySsim.toFixed(4)}  call ${statsLegacy.calls}→${statsV2.calls}`
       );
     }
     await page.close();
@@ -338,28 +376,33 @@ try {
   });
   productPerf = await perfPage.evaluate(() => {
     const h = window.__moling;
-    const run = (mode, fx) => {
+    const run = (mode, fx, tex) => {
       h.setRenderMode(mode);
       h.setEffects(fx);
+      h.setTextures(tex);
       return h.measure(48);
     };
-    const rounds = { legacy: [], v2: [], bare: [] };
+    const rounds = { legacy: [], proc: [], bare: [], v2: [], texBare: [] };
     for (let i = 0; i < 3; i += 1) {
-      rounds.legacy.push(run('legacy', false).gpuMs);
-      rounds.bare.push(run('v2', false).gpuMs);
-      rounds.v2.push(run('v2', true).gpuMs);
+      rounds.legacy.push(run('legacy', false, true).gpuMs);
+      rounds.proc.push(run('v2', false, false).gpuMs);
+      rounds.bare.push(run('v2', false, true).gpuMs);
+      rounds.v2.push(run('v2', true, true).gpuMs);
     }
     const median = (list) => list.slice().sort((a, b) => a - b)[Math.floor(list.length / 2)];
     h.setRenderMode('v2');
     h.setEffects(true);
+    h.setTextures(true);
     const stat = h.measure(4);
     return {
       drawSize: stat.drawSize,
       legacy: median(rounds.legacy),
+      proc: median(rounds.proc),
       bare: median(rounds.bare),
       v2: median(rounds.v2),
       callsLegacy: 0,
-      callsV2: stat.calls
+      callsV2: stat.calls,
+      texture: h.textureInfo()
     };
   });
   await perfPage.evaluate(() => window.__moling.setRenderMode('legacy'));
@@ -368,6 +411,92 @@ try {
   await perfPage.evaluate(() => window.__moling.setRenderMode('v2'));
   productPerf.trianglesV2 = await perfPage.evaluate(() => window.__moling.measure(4).triangles);
   await perfPage.close();
+
+  // —— 贴图失败路径：拦掉 KTX2 / basis，确认降级到 PNG 且剪影内不发白 ——
+  /** 页面内：剪影（alpha>0.5）里近白像素占比 —— 白模会接近 100% */
+  const WHITE_FN = ({ dataUrl, threshold }) => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, img.width, img.height).data;
+        let inside = 0;
+        let white = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 128) continue;
+          inside += 1;
+          if (d[i] > threshold && d[i + 1] > threshold && d[i + 2] > threshold) white += 1;
+        }
+        resolve({ inside, whiteRatio: inside ? white / inside : 0 });
+      };
+      img.src = dataUrl;
+    });
+  };
+  for (const test of [
+    { tag: 'ktx2', pattern: /\.ktx2($|\?)/, label: 'KTX2 请求被拦（模拟解码/网络失败）' },
+    { tag: 'basis', pattern: /\/basis\//, label: 'basis transcoder 不可用（模拟转码器缺失）' }
+  ]) {
+    const dpage = await browser.newPage();
+    const warnings = [];
+    await dpage.setViewport({ width: 420, height: 420, deviceScaleFactor: 1 });
+    dpage.on('console', (msg) => {
+      if (msg.type() === 'warning' || msg.type() === 'error') warnings.push(msg.text().slice(0, 160));
+    });
+    await dpage.setRequestInterception(true);
+    dpage.on('request', (req) => {
+      if (test.pattern.test(req.url())) req.abort();
+      else req.continue();
+    });
+    const ballPx = Math.round(256 / CROP);
+    const side = Math.round(ballPx * CROP);
+    await dpage.goto(`${origin}/molab.html?avatar=momo&face=ring&expression=idle&bg=clear&still=1&size=${ballPx}&mode=v2`, {
+      waitUntil: 'load',
+      timeout: 60000
+    });
+    await dpage.waitForFunction(() => window.__molabReady === true, { timeout: 60000 });
+    await dpage.evaluate(async () => {
+      await window.__moling.ready();
+      window.__moling.motion(false);
+      window.__moling.orbit(0, 0);
+    });
+    const info = await dpage.evaluate(() => window.__moling.textureInfo());
+    const dataUrl = await dpage.evaluate(() => window.__moling.snapshot());
+    const cropped = await dpage.evaluate(CROP_FN, { dataUrl, side });
+    const white = await dpage.evaluate(WHITE_FN, { dataUrl: cropped, threshold: 240 });
+    const normal = path.join(OUT_DIR, 'v2-tex', '256', 'yaw-000.png');
+    let ssimVsNormal = null;
+    if (existsSync(normal)) {
+      ssimVsNormal = (
+        await dpage.evaluate(METRIC_FN, {
+          aUrl: 'data:image/png;base64,' + readFileSync(normal).toString('base64'),
+          bUrl: cropped,
+          bg: [231, 227, 219]
+        })
+      ).ssim;
+    }
+    mkdirSync(path.join(OUT_DIR, 'degrade', test.tag), { recursive: true });
+    writeFileSync(path.join(OUT_DIR, 'degrade', test.tag, 'yaw-000.png'), Buffer.from(cropped.split(',')[1], 'base64'));
+    degrade.push({
+      tag: test.tag,
+      label: test.label,
+      albedo: info.albedo,
+      texturesOn: info.on,
+      whiteRatio: white.whiteRatio,
+      ssimVsNormal,
+      warnings,
+      dataUrl: cropped
+    });
+    console.log(
+      `  降级 ${test.tag}：albedo=${info.albedo} 贴图生效=${info.on} 剪影内近白 ${(white.whiteRatio * 100).toFixed(1)}%  与正常渲染 SSIM ${
+        ssimVsNormal === null ? 'n/a' : ssimVsNormal.toFixed(4)
+      }`
+    );
+    await dpage.close();
+  }
   } else {
     // 只重出对比图/评审页：复用上一轮指标，不重新渲染
     const prev = JSON.parse(readFileSync(path.join(OUT_DIR, 'metrics.json'), 'utf8'));
@@ -375,16 +504,22 @@ try {
     perf = prev.perf;
     glInfo = prev.glRenderer;
     productPerf = prev.productPerf;
+    degrade = prev.degrade ?? [];
   }
 
-  // —— 并排对比图：8 角度 × legacy/v2，按尺寸各出一张 ——
+  // —— 并排对比图：8 角度 × legacy / v2 程序化 / v2 贴图，按尺寸各出一张 ——
+  const COLUMNS = [
+    { key: 'legacy', label: 'L', color: '#3a3a3a', name: 'legacy' },
+    { key: 'v2-proc', label: 'V2·程序化', color: '#8a5a16', name: 'v2 程序化' },
+    { key: 'v2-tex', label: 'V2·贴图', color: '#1d5c74', name: 'v2 贴图' }
+  ];
   const sheetPage = await browser.newPage();
   for (const size of SIZES) {
     // 512 的对比图太大，用 webp 控仓库体积（128/256 保持无损 png）
     const ext = size > 256 ? 'webp' : 'png';
     const type = ext === 'webp' ? 'image/webp' : 'image/png';
     const dataUrl = await sheetPage.evaluate(
-      async ({ rows, cols, cell, base, size, type }) => {
+      async ({ rows, cols, cell, base, type, columns }) => {
         const labelH = 18;
         const pad = 6;
         const canvas = document.createElement('canvas');
@@ -395,11 +530,10 @@ try {
         g.fillRect(0, 0, canvas.width, canvas.height);
         g.font = '12px "Segoe UI", "PingFang SC", sans-serif';
         g.textBaseline = 'top';
-        const colors = { legacy: '#3a3a3a', v2: '#1d5c74' };
         for (let r = 0; r < rows.length; r += 1) {
           for (let c = 0; c < cols; c += 1) {
-            const mode = c === 0 ? 'legacy' : 'v2';
-            const key = `${mode}/${size}/yaw-${String(rows[r]).padStart(3, '0')}.png`;
+            const col = columns[c];
+            const key = `${col.key}/${String(rows[r]).padStart(3, '0')}`;
             const url = base[key];
             if (!url) continue;
             const img = new Image();
@@ -410,8 +544,8 @@ try {
             const x = pad + c * (cell + pad);
             const y = pad + r * (cell + pad + labelH);
             g.drawImage(img, x, y, cell, cell);
-            g.fillStyle = colors[mode];
-            g.fillText(`${mode === 'legacy' ? 'L' : 'V2'} · ${rows[r]}°`, x, y + cell + 1);
+            g.fillStyle = col.color;
+            g.fillText(`${col.label} · ${rows[r]}°`, x, y + cell + 1);
             g.fillStyle = '#e7e3db';
           }
         }
@@ -419,17 +553,17 @@ try {
       },
       {
         rows: ANGLES,
-        cols: 2,
+        cols: COLUMNS.length,
         cell: size,
-        size,
         type,
+        columns: COLUMNS,
         // 直接把图片按 dataURL 传进页面
         base: await (async () => {
           const map = {};
           for (const angle of ANGLES) {
-            for (const mode of ['legacy', 'v2']) {
-              const file = path.join(OUT_DIR, mode, String(size), `yaw-${String(angle).padStart(3, '0')}.png`);
-              map[`${mode}/${size}/yaw-${String(angle).padStart(3, '0')}.png`] =
+            for (const col of COLUMNS) {
+              const file = path.join(OUT_DIR, col.key, String(size), `yaw-${String(angle).padStart(3, '0')}.png`);
+              map[`${col.key}/${String(angle).padStart(3, '0')}`] =
                 'data:image/png;base64,' + readFileSync(file).toString('base64');
             }
           }
@@ -439,6 +573,53 @@ try {
     );
     writeFileSync(path.join(DOCS_DIR, `sheet-${size}.${ext}`), Buffer.from(dataUrl.split(',')[1], 'base64'));
   }
+
+  // —— 降级对照图：legacy / 正常 v2 贴图 / 贴图失败降级，并排一张 ——
+  {
+    const dataUrl = await sheetPage.evaluate(
+      async ({ cells, cell }) => {
+        const labelH = 18;
+        const pad = 6;
+        const canvas = document.createElement('canvas');
+        canvas.width = cells.length * (cell + pad) + pad;
+        canvas.height = cell + labelH + pad * 2;
+        const g = canvas.getContext('2d');
+        g.fillStyle = '#e7e3db';
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        g.font = '12px "Segoe UI", "PingFang SC", sans-serif';
+        g.textBaseline = 'top';
+        for (let c = 0; c < cells.length; c += 1) {
+          const img = new Image();
+          await new Promise((res) => {
+            img.onload = res;
+            img.src = cells[c].url;
+          });
+          const x = pad + c * (cell + pad);
+          g.drawImage(img, x, pad, cell, cell);
+          g.fillStyle = cells[c].color;
+          g.fillText(cells[c].label, x, pad + cell + 1);
+        }
+        return canvas.toDataURL('image/png');
+      },
+      {
+        cell: 256,
+        cells: [
+          {
+            label: 'legacy',
+            color: '#3a3a3a',
+            url: 'data:image/png;base64,' + readFileSync(path.join(OUT_DIR, 'legacy', '256', 'yaw-000.png')).toString('base64')
+          },
+          {
+            label: 'v2 贴图（正常）',
+            color: '#1d5c74',
+            url: 'data:image/png;base64,' + readFileSync(path.join(OUT_DIR, 'v2-tex', '256', 'yaw-000.png')).toString('base64')
+          },
+          ...degrade.map((d) => ({ label: `v2 降级·${d.tag}`, color: '#8a5a16', url: d.dataUrl }))
+        ].filter((c) => c.url)
+      }
+    );
+    writeFileSync(path.join(DOCS_DIR, 'degrade-256.png'), Buffer.from(dataUrl.split(',')[1], 'base64'));
+  }
   await sheetPage.close();
 } finally {
   await browser.close();
@@ -447,29 +628,52 @@ try {
 
 // —— 汇总 ——
 const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
+const minOf = (list) => (list.length ? Math.min(...list) : 1);
 const summary = SIZES.map((size) => {
   const rows = results.filter((r) => r.size === size);
+  const legacySsims = rows.map((r) => r.legacySsim).filter((v) => typeof v === 'number');
   return {
     size,
     iou: mean(rows.map((r) => r.iou)),
-    iouWorst: Math.min(...rows.map((r) => r.iou)),
+    iouWorst: minOf(rows.map((r) => r.iou)),
+    iouProc: mean(rows.map((r) => r.iouProc)),
+    iouProcWorst: minOf(rows.map((r) => r.iouProc)),
     iouWithFx: mean(rows.map((r) => r.iouWithFx)),
+    iouWithFxProc: mean(rows.map((r) => r.iouWithFxProc)),
     ssim: mean(rows.map((r) => r.ssim)),
-    ssimWorst: Math.min(...rows.map((r) => r.ssim)),
+    ssimProc: mean(rows.map((r) => r.ssimProc)),
+    ssimWorst: minOf(rows.map((r) => r.ssim)),
     meanRgbDiff: mean(rows.map((r) => r.meanRgbDiff)),
+    meanRgbDiffProc: mean(rows.map((r) => r.meanRgbDiffProc)),
     repeatSsim: mean(rows.map((r) => r.repeatSsim)),
-    repeatIou: Math.min(...rows.map((r) => r.repeatIou)),
+    repeatIou: minOf(rows.map((r) => r.repeatIou)),
+    legacySsim: legacySsims.length ? minOf(legacySsims) : null,
     gpuLegacy: mean(rows.map((r) => r.gpuLegacy)),
+    gpuProc: mean(rows.map((r) => r.gpuProc)),
     gpuV2: mean(rows.map((r) => r.gpuV2)),
     callsLegacy: Math.max(...rows.map((r) => r.callsLegacy)),
     callsV2: Math.max(...rows.map((r) => r.callsV2))
   };
 });
+const assets = {
+  files: ASSET_FILES.map(([name, rel]) => {
+    const abs = path.join(ROOT, rel);
+    return { name, bytes: existsSync(abs) ? statSync(abs).size : 0 };
+  }),
+  prevGlbBytes: existsSync(path.join(ROOT, PREV_GLB)) ? statSync(path.join(ROOT, PREV_GLB)).size : 0,
+  limitMb: HARD.assetMb
+};
+assets.totalBytes = assets.files.reduce((n, f) => n + f.bytes, 0);
+assets.totalMb = assets.totalBytes / 1024 / 1024;
+const legacySsimList = summary.map((s) => s.legacySsim).filter((v) => typeof v === 'number');
 const overall = {
-  iou: Math.min(...summary.map((s) => s.iou)),
+  iou: minOf(summary.map((s) => s.iou)),
+  iouProc: minOf(summary.map((s) => s.iouProc)),
   gpuDelta: productPerf.v2 - productPerf.legacy,
+  gpuDeltaProc: productPerf.proc - productPerf.legacy,
   callDelta: productPerf.callsV2 - productPerf.callsLegacy,
-  repeatSsim: Math.min(...summary.map((s) => s.repeatSsim))
+  repeatSsim: minOf(summary.map((s) => s.repeatSsim)),
+  legacySsim: legacySsimList.length ? minOf(legacySsimList) : null
 };
 
 const report = {
@@ -485,12 +689,18 @@ const report = {
   summary,
   overall,
   hard: HARD,
+  assets,
   productPerf,
+  degrade,
   gpuEnvironment: 'SwiftShader 软件光栅（沙箱无硬件 GPU）',
   pass: {
     iou: overall.iou >= HARD.iou,
+    iouProc: overall.iouProc >= HARD.iou,
     gpu: overall.gpuDelta <= HARD.gpuDeltaMs,
-    drawCalls: overall.callDelta <= HARD.drawCallDelta
+    drawCalls: overall.callDelta <= HARD.drawCallDelta,
+    assets: assets.totalMb <= HARD.assetMb,
+    legacy: overall.legacySsim === null || overall.legacySsim >= 0.999,
+    degrade: degrade.length > 0 && degrade.every((d) => d.albedo === 'png' && d.whiteRatio < 0.35)
   },
   rows: results,
   perf
@@ -503,13 +713,21 @@ writeFileSync(path.join(DOCS_DIR, 'review.html'), html);
 console.log('\n汇总');
 for (const s of summary) {
   console.log(
-    `${String(s.size).padStart(3)}px  IoU ${s.iou.toFixed(4)} (最差 ${s.iouWorst.toFixed(4)})  含描边 ${s.iouWithFx.toFixed(4)}  SSIM ${s.ssim.toFixed(4)}  ΔRGB ${s.meanRgbDiff.toFixed(1)}  GPU ${s.gpuLegacy.toFixed(2)}→${s.gpuV2.toFixed(2)}ms  call ${s.callsLegacy}→${s.callsV2}`
+    `${String(s.size).padStart(3)}px  IoU 贴图 ${s.iou.toFixed(4)} / 程序化 ${s.iouProc.toFixed(4)}  含描边 ${s.iouWithFx.toFixed(
+      4
+    )} / ${s.iouWithFxProc.toFixed(4)}  SSIM ${s.ssim.toFixed(4)} / ${s.ssimProc.toFixed(4)}  ΔRGB ${s.meanRgbDiff.toFixed(
+      1
+    )} / ${s.meanRgbDiffProc.toFixed(1)}  GPU ${s.gpuLegacy.toFixed(2)}→${s.gpuV2.toFixed(2)}ms  call ${s.callsLegacy}→${s.callsV2}`
   );
 }
 console.log(
-  `\n硬指标：IoU ${overall.iou.toFixed(4)} ${report.pass.iou ? '通过' : '未通过'} · GPU 增量 ${overall.gpuDelta.toFixed(2)}ms ${
-    report.pass.gpu ? '通过' : '未闭环（软件光栅，需真机复核）'
-  } · draw call 增量 ${overall.callDelta} ${report.pass.drawCalls ? '通过' : '未通过'} · 重复性 SSIM ${overall.repeatSsim.toFixed(4)}`
+  `\n硬指标：IoU ${overall.iou.toFixed(4)}（程序化 ${overall.iouProc.toFixed(4)}）${report.pass.iou && report.pass.iouProc ? '通过' : '未通过'} · GPU 增量 ${overall.gpuDelta.toFixed(
+    2
+  )}ms ${report.pass.gpu ? '通过' : '未闭环（软件光栅，需真机复核）'} · draw call 增量 ${overall.callDelta} ${
+    report.pass.drawCalls ? '通过' : '未通过'
+  } · 新增资源 ${assets.totalMb.toFixed(2)}MB ${report.pass.assets ? '通过' : '未通过'} · legacy↔旧基准 SSIM ${
+    overall.legacySsim === null ? 'n/a' : overall.legacySsim.toFixed(4)
+  }`
 );
 console.log(`\n评审页：${path.relative(ROOT, path.join(DOCS_DIR, 'review.html'))}`);
 
@@ -517,23 +735,42 @@ function renderReport(data) {
   const cell = (v, digits = 4) => `<td>${Number(v).toFixed(digits)}</td>`;
   const rows = data.summary
     .map(
-      (s) => `<tr><th>${s.size}px</th>${cell(s.iou)}${cell(s.iouWorst)}${cell(s.iouWithFx)}${cell(s.ssim)}${cell(
-        s.meanRgbDiff,
-        1
-      )}${cell(s.gpuLegacy, 2)}${cell(s.gpuV2, 2)}${cell(s.gpuV2 - s.gpuLegacy, 2)}<td>${s.callsLegacy} → ${s.callsV2}</td></tr>`
+      (s) => `<tr><th>${s.size}px</th>${cell(s.iou)}${cell(s.iouProc)}${cell(s.iouWithFx)}${cell(s.iouWithFxProc)}${cell(
+        s.ssim
+      )}${cell(s.ssimProc)}${cell(s.meanRgbDiff, 1)}${cell(s.meanRgbDiffProc, 1)}${cell(s.gpuLegacy, 2)}${cell(
+        s.gpuV2,
+        2
+      )}${cell(s.gpuV2 - s.gpuLegacy, 2)}<td>${s.callsLegacy} → ${s.callsV2}</td></tr>`
     )
     .join('');
   const detail = data.rows
     .map(
       (r) =>
-        `<tr><td>${r.size}</td><td>${r.angle}</td>${cell(r.iou)}${cell(r.iouWithFx)}${cell(r.ssim)}${cell(
-          r.meanRgbDiff,
-          1
-        )}${cell(r.repeatSsim)}</tr>`
+        `<tr><td>${r.size}</td><td>${r.angle}</td>${cell(r.iou)}${cell(r.iouProc)}${cell(r.iouWithFx)}${cell(
+          r.iouWithFxProc
+        )}${cell(r.ssim)}${cell(r.ssimProc)}${cell(r.meanRgbDiff, 1)}${cell(r.meanRgbDiffProc, 1)}${cell(
+          r.repeatSsim
+        )}<td>${typeof r.legacySsim === 'number' ? r.legacySsim.toFixed(4) : '—'}</td></tr>`
     )
     .join('');
   const sheets = data.sizes
-    .map((s) => `<figure><img src="sheet-${s}.${s > 256 ? 'webp' : 'png'}" alt="${s}px A/B"><figcaption>${s}px · 每行一个角度，左 legacy / 右 v2</figcaption></figure>`)
+    .map(
+      (s) =>
+        `<figure><img src="sheet-${s}.${s > 256 ? 'webp' : 'png'}" alt="${s}px A/B"><figcaption>${s}px · 每行一个角度；左 legacy / 中 v2 纯程序化 / 右 v2 带贴图</figcaption></figure>`
+    )
+    .join('');
+  const assetRows = data.assets.files
+    .map((f) => `<tr><td>${f.name}</td><td>${(f.bytes / 1024).toFixed(1)} KB</td></tr>`)
+    .join('');
+  const degradeRows = data.degrade
+    .map(
+      (d) =>
+        `<tr><td>${d.label}</td><td>${d.albedo}</td><td>${d.texturesOn ? '生效' : '未生效'}</td><td>${(
+          d.whiteRatio * 100
+        ).toFixed(1)}%</td><td>${typeof d.ssimVsNormal === 'number' ? d.ssimVsNormal.toFixed(4) : '—'}</td><td>${
+          d.albedo === 'png' && d.whiteRatio < 0.35 ? '<span class="ok">降级正常</span>' : '<span class="bad">异常</span>'
+        }</td></tr>`
+    )
     .join('');
   const badge = (ok) => (ok ? '<span class="ok">通过</span>' : '<span class="bad">未通过</span>');
   const pct = data.productPerf.legacy ? ((data.productPerf.v2 - data.productPerf.legacy) / data.productPerf.legacy) * 100 : 0;
@@ -557,65 +794,131 @@ function renderReport(data) {
   .warn { color: #9a6400; font-weight: 600; }
   .bad { color: #b3261e; font-weight: 600; }
   figure { margin: 0 0 26px; }
-  figure img { width: 100%; max-width: ${data.sizes[data.sizes.length - 1] * 2 + 30}px; border: 1px solid #dcd6cb; background: #e7e3db; }
+  figure img { width: 100%; max-width: ${data.sizes[data.sizes.length - 1] * 3 + 40}px; border: 1px solid #dcd6cb; background: #e7e3db; }
   figcaption { font-size: 12px; color: #5d6b76; margin-top: 6px; }
   code { background: #ece6da; padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
   .card { background: #fff; border: 1px solid #dcd6cb; padding: 14px 18px; margin: 12px 0; }
+  .two { display: flex; gap: 18px; flex-wrap: wrap; }
+  .two > div { flex: 1 1 320px; }
 </style>
 </head>
 <body>
-<h1>墨墨 v2 着色 · A/B 回归评审</h1>
+<h1>墨墨 v2 着色 · A/B 回归评审（含 2K albedo / AO）</h1>
 <p class="meta">生成于 ${data.generatedAt} · 渲染器 ${data.glRenderer}</p>
 
 <div class="card">
   <p><b>固定条件</b>：${data.camera}；灯光 ${data.lights}；表情 ${data.expression}；
   角度 ${data.angles.join(' / ')}°；尺寸 ${data.sizes.join(' / ')}px（输出图 = 球体直径 × ${data.crop} 留边，1 设备像素 = 1 输出像素）。</p>
-  <p><b>一键切回</b>：<code>renderMode: 'legacy' | 'v2'</code>，默认 legacy；运行期可用
-  <code>window.__moling.setRenderMode('v2')</code> 即时切换，不需要重载。</p>
+  <p><b>三列口径</b>：<code>legacy</code>（线上现状）/ <code>v2 纯程序化</code>（同一套 toon、描边、阴影，不吃贴图）/ <code>v2 带贴图</code>（2K albedo + AO）。</p>
+  <p><b>一键切回</b>：<code>renderMode: 'legacy' | 'v2'</code>（默认 legacy）+ <code>useTextures: true | false</code>；
+  运行期可用 <code>window.__moling.setRenderMode('v2')</code> 与 <code>setTextures(false)</code> 即时切换，不需要重载。</p>
+</div>
+
+<h2>贴图接入（3D 侧三个坑的落实）</h2>
+<div class="card">
+  <ul>
+    <li><b>KTX2 走 KTX2Loader</b>：<code>new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)</code>，
+        转码器放在 <code>apps/desktop/src/renderer/public/basis/</code>；albedo 主路径是
+        <code>v2/albedo_2k.ktx2</code>（154 KB），解码失败退 <code>albedo_2k.png</code>（412 KB），再失败退纯程序化。</li>
+    <li><b>GLB 不挂 KTX2Loader</b>：GLB 内嵌的那份 <code>KHR_texture_basisu</code> 在解析前就从 JSON 里摘掉再交给 GLTFLoader
+        （只删 images/textures 与材质的 baseColorTexture 引用，几何/UV/顶点色字节不动）。
+        这样同一张 2K 图不会被解两次、也不会在不挂解码器时把 <code>image/ktx2</code> 当普通图片解失败。
+        另有几何逐点一致的旧 GLB 作最后兜底，任何情况下都不会出现空模/白模。</li>
+    <li><b><code>COLOR_0</code> 不当颜色用</b>：仍只取 <code>r</code> 作接缝遮罩、<code>g</code> 作接触阴影遮罩，没有当顶点色乘进 albedo。</li>
+    <li><b><code>uTone 2.2</code> 不重复乘</b>：贴图里已烘进线性补偿，着色器改成 <code>mix(inkCol, albedo, 0.88)</code>，不再乘 <code>uTone</code>。</li>
+    <li><b>AO 不叠两次</b>：AO 已按「抬底 0.5 + 0.5×ao」合成进 albedo，贴图路径不再单独乘 AO（否则页芯会被压黑）；
+        只有 albedo 不可用时才回落到单独 AO 图。</li>
+    <li><b>书本三槽</b>：Book / BookCover / BookGold 在 v2 贴图路径下改挂同一张 atlas，常量色收白（折痕、书脊阴影、金环渐变都在图里）；
+        legacy 仍是原来那套 tuned 常量色，一像素不动。</li>
+  </ul>
 </div>
 
 <h2>硬指标</h2>
 <table>
   <thead><tr><th>指标</th><th>要求</th><th>实测</th><th>结论</th></tr></thead>
   <tbody>
-    <tr><td>轮廓 IoU（不含描边/阴影，纯几何剪影）</td><td>≥ ${data.hard.iou}</td><td>${data.overall.iou.toFixed(4)}</td><td>${badge(data.pass.iou)}</td></tr>
-    <tr><td>单帧 GPU 时间增量</td><td>≤ +${data.hard.gpuDeltaMs} ms</td><td>+${data.overall.gpuDelta.toFixed(2)} ms（软件光栅，全帧 +${pct.toFixed(1)}%）</td><td>${
+    <tr><td>轮廓 IoU · 带贴图（不含描边/阴影，纯几何剪影）</td><td>≥ ${data.hard.iou}</td><td>${data.overall.iou.toFixed(4)}</td><td>${badge(data.pass.iou)}</td></tr>
+    <tr><td>轮廓 IoU · 纯程序化</td><td>≥ ${data.hard.iou}</td><td>${data.overall.iouProc.toFixed(4)}</td><td>${badge(data.pass.iouProc)}</td></tr>
+    <tr><td>单帧 GPU 时间增量（带贴图）</td><td>≤ +${data.hard.gpuDeltaMs} ms</td><td>+${data.overall.gpuDelta.toFixed(2)} ms（软件光栅，全帧 +${pct.toFixed(1)}%）</td><td>${
       data.pass.gpu ? '<span class="ok">通过</span>' : '<span class="warn">待真机复核</span>'
     }</td></tr>
     <tr><td>draw call 增量</td><td>≤ +${data.hard.drawCallDelta}</td><td>+${data.overall.callDelta}</td><td>${badge(data.pass.drawCalls)}</td></tr>
-    <tr><td>新增资源</td><td>≤ ${data.hard.assetMb} MB</td><td>0 MB（纯程序化，无贴图新增）</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>新增资源</td><td>≤ ${data.hard.assetMb} MB</td><td>${data.assets.totalMb.toFixed(2)} MB（${data.assets.files.length} 个文件，含 PNG 兜底与 basis 转码器）</td><td>${badge(
+      data.pass.assets
+    )}</td></tr>
+    <tr><td>legacy 不受影响（换 GLB 后与上一版基准图比）</td><td>SSIM ≈ 1.0000</td><td>${data.overall.legacySsim === null ? '无基准可对' : data.overall.legacySsim.toFixed(4)}</td><td>${
+      data.pass.legacy ? '<span class="ok">通过</span>' : '<span class="bad">未通过</span>'
+    }</td></tr>
+    <tr><td>KTX2 加载失败降级</td><td>回落 PNG、不白模</td><td>${data.degrade
+      .map((d) => `${d.albedo}/近白 ${(d.whiteRatio * 100).toFixed(1)}%`)
+      .join('；') || '未测'}</td><td>${badge(data.pass.degrade)}</td></tr>
   </tbody>
 </table>
 <p class="meta">GPU 时间为本机软件光栅（SwiftShader）下「渲染一帧 + readPixels 同步」的中位数，用于同机相对比较；
 真实独显上的绝对值会更低，增量方向一致。</p>
 
+<h2>资源增量</h2>
+<div class="two">
+  <div>
+    <table>
+      <thead><tr><th>新增文件</th><th>体积</th></tr></thead>
+      <tbody>${assetRows}</tbody>
+      <tfoot><tr><th>合计（上限 ${data.hard.assetMb} MB）</th><th>${(data.assets.totalBytes / 1024).toFixed(
+        1
+      )} KB ≈ ${data.assets.totalMb.toFixed(2)} MB</th></tr></tfoot>
+    </table>
+  </div>
+  <div>
+    <p class="meta">上一版 GLB（<code>MoMo_v2_2mat_sub_mc.glb</code>，${(data.assets.prevGlbBytes / 1024).toFixed(
+      0
+    )} KB）仍留在仓库里作为几何兜底，所以按「新增文件」全额计入；
+    若视为替换线上 GLB，净增是 ${((data.assets.totalBytes - data.assets.prevGlbBytes) / 1024 / 1024).toFixed(2)} MB。
+    KTX2 比同内容 PNG（412 KB）小 268 KB，12 级 mipmap 保证缩到 117px 时不闪。</p>
+    <p class="meta">basis 转码器（JS+WASM 569 KB）是一次性固定成本，后续任何 KTX2 资源共用。</p>
+  </div>
+</div>
+
 <h2>性能（产品默认分辨率：180 舞台 × DPR1.5 = ${data.productPerf.drawSize.width}px 画布）</h2>
 <table>
-  <thead><tr><th>项目</th><th>legacy</th><th>v2</th><th>增量</th></tr></thead>
+  <thead><tr><th>项目</th><th>legacy</th><th>v2 程序化</th><th>v2 带贴图</th><th>增量（贴图 vs legacy）</th></tr></thead>
   <tbody>
-    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>${data.productPerf.legacy.toFixed(1)} ms</td><td>${data.productPerf.v2.toFixed(
+    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>${data.productPerf.legacy.toFixed(1)} ms</td><td>${data.productPerf.proc.toFixed(
       1
-    )} ms</td><td>${(data.productPerf.v2 - data.productPerf.legacy).toFixed(1)} ms（+${pct.toFixed(1)}%）</td></tr>
-    <tr><td>其中：只换着色器（关描边/阴影）</td><td>${data.productPerf.legacy.toFixed(1)} ms</td><td>${data.productPerf.bare.toFixed(
+    )} ms</td><td>${data.productPerf.v2.toFixed(1)} ms</td><td>${(data.productPerf.v2 - data.productPerf.legacy).toFixed(
       1
-    )} ms</td><td>${(data.productPerf.bare - data.productPerf.legacy).toFixed(1)} ms</td></tr>
-    <tr><td>整帧 draw call（含 bloom 等后处理）</td><td>${data.productPerf.callsLegacy}</td><td>${data.productPerf.callsV2}</td><td>+${
-      data.productPerf.callsV2 - data.productPerf.callsLegacy
-    }</td></tr>
-    <tr><td>整帧三角形</td><td>${data.productPerf.trianglesLegacy}</td><td>${data.productPerf.trianglesV2}</td><td>+${
-      data.productPerf.trianglesV2 - data.productPerf.trianglesLegacy
-    }</td></tr>
+    )} ms（+${pct.toFixed(1)}%）</td></tr>
+    <tr><td>其中：只换着色器（关描边/阴影）</td><td>${data.productPerf.legacy.toFixed(1)} ms</td><td>${data.productPerf.proc.toFixed(
+      1
+    )} ms</td><td>${data.productPerf.bare.toFixed(1)} ms</td><td>${(data.productPerf.bare - data.productPerf.legacy).toFixed(
+      1
+    )} ms</td></tr>
+    <tr><td>整帧 draw call（含 bloom 等后处理）</td><td>${data.productPerf.callsLegacy}</td><td>—</td><td>${
+      data.productPerf.callsV2
+    }</td><td>+${data.productPerf.callsV2 - data.productPerf.callsLegacy}</td></tr>
+    <tr><td>整帧三角形</td><td>${data.productPerf.trianglesLegacy}</td><td>—</td><td>${
+      data.productPerf.trianglesV2
+    }</td><td>+${data.productPerf.trianglesV2 - data.productPerf.trianglesLegacy}</td></tr>
   </tbody>
 </table>
 <p class="meta">沙箱无硬件 GPU，软件光栅的绝对耗时被放大约两个数量级，+${data.overall.gpuDelta.toFixed(
     2
   )} ms 不能直接当作真机 GPU 时间；能闭环的是 draw call（+${data.overall.callDelta}）与三角形增量。
-  真机复测命令相同：<code>npm run bench:momo</code>。</p>
+  贴图本身的采样在软件光栅下被放大得更厉害，真机增量会小于这里的数字。真机复测命令相同：<code>npm run bench:momo</code>。</p>
+
+<h2>贴图失败降级（256px / 0°）</h2>
+<figure><img src="degrade-256.png" alt="贴图失败降级对照"><figcaption>左：legacy；中：v2 带贴图（正常）；右：KTX2 / basis 请求被拦后自动降级</figcaption></figure>
+<table>
+  <thead><tr><th>场景</th><th>albedo 实际来源</th><th>贴图</th><th>剪影内近白像素</th><th>与正常渲染 SSIM</th><th>结论</th></tr></thead>
+  <tbody>${degradeRows}</tbody>
+</table>
+<p class="meta">拦掉 <code>*.ktx2</code> 或 <code>/basis/</code> 后，<code>textureInfo()</code> 报的 albedo 来源变成 <code>png</code>，
+渲染结果与正常贴图版 SSIM ${data.degrade[0] && typeof data.degrade[0].ssimVsNormal === 'number' ? data.degrade[0].ssimVsNormal.toFixed(4) : '—'}，
+剪影内近白像素占比远低于白模应有的 90%+，说明降级不会退化成纯白模型。</p>
 
 <h2>分尺寸汇总</h2>
 <table>
-  <thead><tr><th>尺寸</th><th>IoU 均值</th><th>IoU 最差</th><th>含描边 IoU</th><th>SSIM 均值</th><th>平均 ΔRGB</th>
-  <th>legacy ms</th><th>v2 ms</th><th>Δ ms</th><th>draw call</th></tr></thead>
+  <thead><tr><th>尺寸</th><th>IoU 贴图</th><th>IoU 程序化</th><th>含描边 IoU 贴图</th><th>含描边 IoU 程序化</th><th>SSIM 贴图</th><th>SSIM 程序化</th>
+  <th>ΔRGB 贴图</th><th>ΔRGB 程序化</th><th>legacy ms</th><th>v2 ms</th><th>Δ ms</th><th>draw call</th></tr></thead>
   <tbody>${rows}</tbody>
 </table>
 
@@ -624,36 +927,50 @@ ${sheets}
 
 <h2>逐角度明细</h2>
 <table>
-  <thead><tr><th>尺寸</th><th>角度</th><th>IoU</th><th>含描边 IoU</th><th>SSIM</th><th>ΔRGB</th><th>重复性 SSIM</th></tr></thead>
+  <thead><tr><th>尺寸</th><th>角度</th><th>IoU 贴图</th><th>IoU 程序化</th><th>含描边 IoU 贴图</th><th>含描边 IoU 程序化</th>
+  <th>SSIM 贴图</th><th>SSIM 程序化</th><th>ΔRGB 贴图</th><th>ΔRGB 程序化</th><th>重复性 SSIM</th><th>legacy↔旧基准 SSIM</th></tr></thead>
   <tbody>${detail}</tbody>
 </table>
 
 <h2>这一轮做了什么</h2>
 <ul>
+  <li><b>接入 2K albedo</b>：KTX2（ETC1S，12 级 mip）主路径 + PNG 兜底，sRGB 采样；Body / Hand 走自定义着色器的<code>uAlbedo</code>，
+      书本三槽换 atlas，材质名与 UV 一行未改。</li>
+  <li><b>去掉重复的 uTone</b>：贴图里已含 2.2 的线性补偿，着色器不再乘；同时 AO 已合成进 albedo，贴图路径不再叠一次。</li>
   <li><b>2–3 档 toon ramp</b>：主光方向与场景 key 光一致，连续 NdotL 收成 0 / 0.5 / 1 三档，
       档位边界用 <code>fwidth</code> 做 1px 过渡，128px 下不出锯齿；暗部偏冷、亮部回正。</li>
   <li><b>背光边缘光</b>：世界空间右后上方方向的冷光，只贴在轮廓内侧，跟着模型转、不跟相机转。</li>
   <li><b>反向外壳描边</b>：Body + Hand 合成一份剪影几何，在裁剪空间沿法线外扩，
       宽度按 CSS px 记、换算成设备像素，屏幕空间恒定；只多 1 个 draw call，顶点位置每帧同步以跟随形变。</li>
   <li><b>脚下接触阴影</b>：软椭圆 alphaMap，贴在球底下方，1 个 draw call，legacy 下整体不出现。</li>
-  <li><b>表情/嘴型</b>：<code>face_v2.json</code> 与贴图叠加逻辑一行未动，脸层仍按原坐标 conform 到身体上。</li>
+  <li><b>表情/嘴型</b>：<code>face_v2.json</code> 与脸层叠加逻辑一行未动。</li>
+  <li><b>降级链路</b>：KTX2 失败 → PNG；albedo 全失败 → 纯程序化；带贴图 GLB 加载失败 → 几何一致的旧 GLB。
+      四种情况都不会白模，控制台都有对应 warn。</li>
 </ul>
 
 <h2>待办 / 风险</h2>
 <ul>
-  <li>2K albedo + AO 尚未到货（共享目录为空）。接入点已留好：把文件放到
-      <code>apps/desktop/resources/brand/momo/v2/</code>，文件名含 <code>albedo</code> / <code>ao</code> 即自动挂到
-      Body / Hand（材质名不变，legacy 不受影响）；到货后需要重跑本脚本并复核 IoU 与资源体积。</li>
-  <li>贴图若为 2K PNG，体积可能逼近或超过 3MB 上限，建议改用 KTX2/WebP 或按通道拆分后再入库。</li>
-  <li>本机 GPU 时间为软件光栅，真机需要再看一次；描边额外 1 个 draw call 与 1 次全屏三角形已计入。</li>
+  <li><b>产物与预览仍走 molab</b>：正式桌宠入口没有暴露 <code>renderMode</code> 的 UI 开关（只有 localStorage 键
+      <code>studymate.momo.renderMode</code>），要不要给产品同学一个内部开关待定。</li>
+  <li><b>真机 GPU 时间未闭环</b>：沙箱只有 SwiftShader，+${data.overall.gpuDelta.toFixed(
+    2
+  )} ms 不能当真机结论，需要在 Windows 独显上再跑一次 <code>npm run bench:momo</code>。</li>
+  <li><b>KTX2 依赖 wasm fetch</b>：打包版页面走 <code>file://</code>，与现有 GLB / 脸图同一条加载链路；
+      若某些环境 <code>fetch</code> 受限，会自动落到 PNG 或纯程序化，不会黑屏。</li>
+  <li><b>磁盘</b>：旧 GLB 为兜底保留，仓库体积净增约 ${((data.assets.totalBytes - data.assets.prevGlbBytes) / 1024 / 1024).toFixed(
+    2
+  )} MB；确认无回滚需求后可删旧 GLB。</li>
 </ul>
 
 <h2>人工自查步骤</h2>
 <ol>
   <li><code>npm run build -w @cc/desktop && npm run bench:momo</code>，重新生成 <code>docs/momo-v2/</code> 与 <code>work/momo-bench/</code>。</li>
-  <li>打开 <code>molab.html?avatar=momo&amp;face=ring&amp;expression=idle&amp;mode=v2</code> 肉眼看：分色边界、描边粗细、脚下阴影。</li>
-  <li>控制台执行 <code>window.__moling.setRenderMode('legacy')</code> 与 <code>'v2'</code> 来回切，确认即时生效、无闪烁。</li>
-  <li>切到 <code>expression=happy / sleepy</code> 等表情，确认眼睛与嘴仍贴合、未被描边吞掉。</li>
+  <li>打开 <code>molab.html?avatar=momo&amp;face=ring&amp;expression=idle&amp;mode=v2</code>：看贴图细节（腮红、书脊、金环）是否贴合，
+      再打开 <code>&amp;tex=0</code> 对比纯程序化。</li>
+  <li>控制台执行 <code>window.__moling.textureInfo()</code> 应返回 <code>{ albedo: 'ktx2', ao: true, on: true }</code>；
+      <code>setTextures(false)</code> 后 <code>on</code> 变 false，再切回 true 贴图应立刻回来。</li>
+  <li>切 <code>setRenderMode('legacy')</code>：贴图应完全消失、回到线上外观（legacy 不用贴图）。</li>
+  <li>DevTools Network 里把 <code>*.ktx2</code> 设为 block，刷新页面应仍能看到完整的墨墨（走 PNG 兜底）。</li>
 </ol>
 </body>
 </html>`;

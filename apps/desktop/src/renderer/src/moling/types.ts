@@ -88,6 +88,10 @@ export interface MolingHandle {
   renderMode?(): 'legacy' | 'v2';
   /** 基准用：关掉描边与接触阴影，只量本体剪影 */
   setEffects?(on: boolean): void;
+  /** 贴图开关：关掉即纯程序化 v2（legacy 永远不用贴图），贴图出问题可一键回退 */
+  setTextures?(on: boolean): void;
+  /** 诊断用：albedo 实际走的路径（ktx2 / png 兜底 / 无）与 AO 是否就绪 */
+  textureInfo?(): { albedo: 'ktx2' | 'png' | 'none'; ao: boolean; on: boolean };
   /** 基准用：绕 Y/X 轴转模型，灯光与相机保持不动（8 角度回归） */
   orbit?(yawDeg: number, pitchDeg?: number): void;
   /** 基准用：渲染当前帧并导出 PNG dataURL（同任务内渲染后立刻读像素） */

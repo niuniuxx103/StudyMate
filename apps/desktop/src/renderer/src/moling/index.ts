@@ -53,6 +53,8 @@ export function mountMoling(
     faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean };
     /** 着色模式：默认 legacy（线上现状），v2 为 toon 质感版，可随时一键切回 */
     renderMode?: 'legacy' | 'v2';
+    /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
+    useTextures?: boolean;
     /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */
     pixelRatio?: number;
   } = {}
@@ -98,7 +100,8 @@ export function mountMoling(
             options.handStyle,
             options.glbUrl,
             options.faceOverride,
-            resolveRenderMode(options.renderMode)
+            resolveRenderMode(options.renderMode),
+            options.useTextures ?? true
           );
     if (options.fit) {
       const scale = options.fit.scale ?? 1;
@@ -437,6 +440,12 @@ export function mountMoling(
     },
     setEffects(on) {
       actor.setEffects?.(on);
+    },
+    setTextures(on) {
+      actor.setTextures?.(on);
+    },
+    textureInfo() {
+      return actor.textureInfo?.() ?? { albedo: 'none', ao: false, on: false };
     },
     renderMode() {
       return actor.renderMode?.() ?? 'legacy';

@@ -1,0 +1,107 @@
+{
+ "schema": "momo-runtime-baseline/1",
+ "tag": "momo-baseline-20261216",
+ "refCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9",
+ "productVersion": "0.6.43",
+ "assetDir": "apps/desktop/resources/brand/momo",
+ "fileCount": 13,
+ "totalBytes": 900586,
+ "zip": {
+  "name": "momo-runtime-baseline-v0.6.43.zip",
+  "bytes": 661432,
+  "sha256": "207ef258078408a2624a6a0a6b0594c17f1fb9514d1a227e95dd2c706891d1c8"
+ },
+ "files": [
+  {
+   "path": "apps/desktop/resources/brand/momo/MoMo_v2_2mat_sub_mc.glb",
+   "bytes": 334412,
+   "sha256": "6181eae7a95d5136ae082fcd01704d8622b9e6c646c16f0894502c83714c101a",
+   "gitBlob": "083132c8b9bd24264b5f65676983a9a22c8d8dc5",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/avatar-q-256.png",
+   "bytes": 47268,
+   "sha256": "3efcdd7e758946dc99346b11f5dcefcb04e59d120476fa38ba418141e2920189",
+   "gitBlob": "27ef6238f0d731b9a1dab67d33b89b4b4271976a",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/avatar-q-512.png",
+   "bytes": 157091,
+   "sha256": "0dce9db0de290894d550bb2b8fabc8029a79bfb654c37693d0589dacf696a63a",
+   "gitBlob": "d2de8b016c227a3b36028019e3781e9d806be3fa",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face3_nomouth.png",
+   "bytes": 31110,
+   "sha256": "07224310f85ca0293087cac17ed7d00bd8693a11516950fc5a55d87073e9a327",
+   "gitBlob": "af78373792263d38145f997024d2822e7d198ed8",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face4_nomouth.png",
+   "bytes": 25807,
+   "sha256": "6e518896c9ee42e6dd403ef9285e2bdc97832e7f8bedfdbe1d9042f551f246f6",
+   "gitBlob": "aa756cba2c3ca17fc4b87000b01bfa75a5da61e5",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face5_nomouth.png",
+   "bytes": 30487,
+   "sha256": "2433dea563667590349a74d2a7c925658ea1561edfeb60535e576f27bb31ef0d",
+   "gitBlob": "ad3169d282481ab1f1f011e0510cbc979770afdc",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face6_nomouth.png",
+   "bytes": 4206,
+   "sha256": "509967c204fbc907cad303bbde4325a3a48fdc0913124e01e9879dccc0b6530e",
+   "gitBlob": "bae3c0a528844c15666166c09d77c11cd4817be3",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face7_nomouth.png",
+   "bytes": 26998,
+   "sha256": "83744061649f2d183ba9ee32feae1c20c250e27013111e028281b6b08033b31b",
+   "gitBlob": "8971f0231239d312b8e54a4831cd659ea195a00b",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face8_nomouth.png",
+   "bytes": 21559,
+   "sha256": "ffa96716251b41cdc8cf912f5bd10b06f798adf5a38fe0499e004b8cf5ed4e26",
+   "gitBlob": "857c75ade94c711c06b88db3308cbfd67f261703",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face9_nomouth.png",
+   "bytes": 7480,
+   "sha256": "bd5af9316f5be5ffe207cc2055e529b79fa2213ea22fca0559a258dbb4600361",
+   "gitBlob": "8305a6ac64449a747c138d4dd5fd173798fa4c71",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/face_v2.json",
+   "bytes": 7957,
+   "sha256": "9ff93b0f706b5f37b4f38a41a829976453ca6ff92e97e40cc60ed5b5aefb55d9",
+   "gitBlob": "80a14b1fb61e180596ec384bc768ddfcca04cd76",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/mouth.json",
+   "bytes": 689,
+   "sha256": "bb61e37d324368b704a52079ecc2beeae2303639068f92acaeeaa2d7d679e12c",
+   "gitBlob": "fc3aa8c584d0dc4e794be88bc6217dbcc473d1d3",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  },
+  {
+   "path": "apps/desktop/resources/brand/momo/mouth_atlas.png",
+   "bytes": 205522,
+   "sha256": "dd879b394fdd0fe15bb85b5298d02b4b94378a2e91d1af0851726923df5c4106",
+   "gitBlob": "fbd07f9f1e2ac1c88c8aa11faea5133d9ca19988",
+   "sourceCommit": "9484af309e0635a7ad03ecd617372cdf2ad80ff9"
+  }
+ ]
+}

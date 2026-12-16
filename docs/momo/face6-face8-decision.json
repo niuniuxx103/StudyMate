@@ -1,0 +1,74 @@
+{
+ "verdict": {
+  "6": "keep-repo",
+  "8": "keep-repo"
+ },
+ "faces": {
+  "6": {
+   "repo": {
+    "path": "apps/desktop/resources/brand/momo/face6_nomouth.png",
+    "bytes": 4206
+   },
+   "package": {
+    "path": "/tmp/dl/src/momo-opt/p3/faces-out/face6_nomouth.png",
+    "bytes": 7858
+   },
+   "canvas": [
+    320,
+    180
+   ],
+   "sameAlpha": true,
+   "rgbDiffPixels": 57600,
+   "rgbDiffRatio": 1.0,
+   "diffAlphaRange": [
+    0,
+    255
+   ],
+   "diffAlphaAtLeast245Ratio": 0.0222,
+   "repoInkUniform": true,
+   "repoInkRgb": [
+    [
+     6,
+     8,
+     11
+    ]
+   ],
+   "repoSolidWhiteRatio": 0.0,
+   "shapeEqual": true,
+   "verdict": "以线上版为准（同一笔触，线上版已完成墨色归一化）"
+  },
+  "8": {
+   "repo": {
+    "path": "apps/desktop/resources/brand/momo/face8_nomouth.png",
+    "bytes": 21559
+   },
+   "package": {
+    "path": "/tmp/dl/src/momo-opt/p3/faces-out/face8_nomouth.png",
+    "bytes": 22130
+   },
+   "canvas": [
+    320,
+    180
+   ],
+   "sameAlpha": true,
+   "rgbDiffPixels": 48088,
+   "rgbDiffRatio": 0.8349,
+   "diffAlphaRange": [
+    0,
+    244
+   ],
+   "diffAlphaAtLeast245Ratio": 0.0,
+   "repoInkUniform": true,
+   "repoInkRgb": [
+    [
+     6,
+     8,
+     11
+    ]
+   ],
+   "repoSolidWhiteRatio": 0.4111,
+   "shapeEqual": true,
+   "verdict": "以线上版为准（同一笔触，线上版已完成墨色归一化）"
+  }
+ }
+}

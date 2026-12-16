@@ -1,0 +1,354 @@
+{
+ "source": {
+  "atlas": "mouth_atlas.png",
+  "count": 9,
+  "cellPx": 256,
+  "quadFacePx": 120
+ },
+ "rule": "嘴面片 = quadFacePx 正方形，中心 = mouthCenter 归一化坐标，贴图 = 图集整格缩放到 quadFacePx",
+ "faces": [
+  {
+   "face": "3",
+   "canvas": [
+    320,
+    180
+   ],
+   "tile": 8,
+   "tileName": "smile",
+   "tileInkPx": [
+    134,
+    35
+   ],
+   "mouthCenterPx": [
+    163.51,
+    117.59
+   ],
+   "compositeInkBoxPx": [
+    132.1,
+    109.16,
+    194.91,
+    125.56
+   ],
+   "compositeInkBoxNorm": [
+    0.4128,
+    0.6064,
+    0.6091,
+    0.6976
+   ],
+   "mouthNorm": [
+    0.4232876712328767,
+    0.5658536585365853,
+    0.6013698630136987,
+    0.8682926829268293
+   ],
+   "deltaVsMouthNormPx": [
+    -3.35,
+    7.3,
+    2.47,
+    -30.73
+   ],
+   "mouthNormCenterYMinusMouthCenterY": 0.1276,
+   "clippedPx": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "outBytes": 34118
+  },
+  {
+   "face": "4",
+   "canvas": [
+    320,
+    178
+   ],
+   "tile": 1,
+   "tileName": "small",
+   "tileInkPx": [
+    124,
+    119
+   ],
+   "mouthCenterPx": [
+    178.37,
+    111.33
+   ],
+   "compositeInkBoxPx": [
+    149.77,
+    83.2,
+    207.9,
+    138.98
+   ],
+   "compositeInkBoxNorm": [
+    0.468,
+    0.4674,
+    0.6497,
+    0.7808
+   ],
+   "mouthNorm": [
+    0.47218934911242605,
+    0.5340425531914894,
+    0.6437869822485207,
+    0.8425531914893617
+   ],
+   "deltaVsMouthNormPx": [
+    -1.33,
+    -11.86,
+    1.89,
+    -10.99
+   ],
+   "mouthNormCenterYMinusMouthCenterY": 0.1257,
+   "clippedPx": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "outBytes": 33215
+  },
+  {
+   "face": "5",
+   "canvas": [
+    320,
+    156
+   ],
+   "tile": 0,
+   "tileName": "closed",
+   "tileInkPx": [
+    143,
+    35
+   ],
+   "mouthCenterPx": [
+    142.77,
+    114.04
+   ],
+   "compositeInkBoxPx": [
+    109.49,
+    107.95,
+    176.52,
+    124.36
+   ],
+   "compositeInkBoxNorm": [
+    0.3421,
+    0.692,
+    0.5516,
+    0.7972
+   ],
+   "mouthNorm": [
+    0.358974358974359,
+    0.6342105263157894,
+    0.5346153846153846,
+    1
+   ],
+   "deltaVsMouthNormPx": [
+    -5.38,
+    9.01,
+    5.44,
+    -31.64
+   ],
+   "mouthNormCenterYMinusMouthCenterY": 0.1721,
+   "clippedPx": [
+    0,
+    0,
+    0,
+    18
+   ],
+   "outBytes": 30826
+  },
+  {
+   "face": "6",
+   "canvas": [
+    320,
+    180
+   ],
+   "tile": 5,
+   "tileName": "grin",
+   "tileInkPx": [
+    150,
+    92
+   ],
+   "mouthCenterPx": [
+    163.51,
+    117.59
+   ],
+   "compositeInkBoxPx": [
+    128.35,
+    93.22,
+    198.66,
+    136.34
+   ],
+   "compositeInkBoxNorm": [
+    0.4011,
+    0.5179,
+    0.6208,
+    0.7575
+   ],
+   "mouthNorm": [
+    0.4232876712328767,
+    0.5658536585365853,
+    0.6013698630136987,
+    0.8682926829268293
+   ],
+   "deltaVsMouthNormPx": [
+    -7.1,
+    -8.64,
+    6.22,
+    -19.95
+   ],
+   "mouthNormCenterYMinusMouthCenterY": 0.1276,
+   "clippedPx": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "outBytes": 10262
+  },
+  {
+   "face": "7",
+   "canvas": [
+    320,
+    180
+   ],
+   "tile": 0,
+   "tileName": "closed",
+   "tileInkPx": [
+    143,
+    35
+   ],
+   "mouthCenterPx": [
+    163.51,
+    117.59
+   ],
+   "compositeInkBoxPx": [
+    130.23,
+    111.5,
+    197.26,
+    127.91
+   ],
+   "compositeInkBoxNorm": [
+    0.407,
+    0.6194,
+    0.6164,
+    0.7106
+   ],
+   "mouthNorm": [
+    0.4232876712328767,
+    0.5658536585365853,
+    0.6013698630136987,
+    0.8682926829268293
+   ],
+   "deltaVsMouthNormPx": [
+    -5.23,
+    9.65,
+    4.82,
+    -28.39
+   ],
+   "mouthNormCenterYMinusMouthCenterY": 0.1276,
+   "clippedPx": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "outBytes": 33448
+  },
+  {
+   "face": "8",
+   "canvas": [
+    320,
+    180
+   ],
+   "tile": 6,
+   "tileName": "tinyo",
+   "tileInkPx": [
+    66,
+    96
+   ],
+   "mouthCenterPx": [
+    163.51,
+    117.59
+   ],
+   "compositeInkBoxPx": [
+    148.04,
+    94.62,
+    178.98,
+    139.62
+   ],
+   "compositeInkBoxNorm": [
+    0.4626,
+    0.5257,
+    0.5593,
+    0.7757
+   ],
+   "mouthNorm": [
+    0.4232876712328767,
+    0.5658536585365853,
+    0.6013698630136987,
+    0.8682926829268293
+   ],
+   "deltaVsMouthNormPx": [
+    12.59,
+    -7.23,
+    -13.46,
+    -16.67
+   ],
+   "mouthNormCenterYMinusMouthCenterY": 0.1276,
+   "clippedPx": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "outBytes": 26538
+  },
+  {
+   "face": "9",
+   "canvas": [
+    320,
+    180
+   ],
+   "tile": 8,
+   "tileName": "smile",
+   "tileInkPx": [
+    134,
+    35
+   ],
+   "mouthCenterPx": [
+    163.51,
+    117.59
+   ],
+   "compositeInkBoxPx": [
+    132.1,
+    109.16,
+    194.91,
+    125.56
+   ],
+   "compositeInkBoxNorm": [
+    0.4128,
+    0.6064,
+    0.6091,
+    0.6976
+   ],
+   "mouthNorm": [
+    0.4232876712328767,
+    0.5658536585365853,
+    0.6013698630136987,
+    0.8682926829268293
+   ],
+   "deltaVsMouthNormPx": [
+    -3.35,
+    7.3,
+    2.47,
+    -30.73
+   ],
+   "mouthNormCenterYMinusMouthCenterY": 0.1276,
+   "clippedPx": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "outBytes": 10953
+  }
+ ]
+}

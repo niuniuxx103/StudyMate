@@ -8,6 +8,7 @@
  * 渲染层源码不动：这里只按同一份 Snapshot 组装 DOM，并隐藏桌面端那条通栏提示。
  */
 
+import { formatTimecode } from '@cc/shared/time';
 import { watchSnapshot, type LiveSnapshot } from './live';
 
 /** 关闭过的状态条按「课程 + 区间」记住，换课程或覆盖区间变化后重新出现 */
@@ -18,8 +19,7 @@ const COVERAGE_THRESHOLD = 0.6;
 type Desired = { key: string; course: string; range: string };
 
 function clock(ms: number) {
-  const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return formatTimecode(ms);
 }
 
 function readDismissed() {

@@ -1,3 +1,4 @@
+import { formatTimecode } from '@cc/shared/time';
 import { useEffect, useState } from 'react';
 import type { Snapshot } from './env';
 
@@ -21,10 +22,8 @@ export function useSnapshot() {
   return snapshot;
 }
 
+/** 秒 → 时间码；超过 1 小时补小时位，非法值不再拼出 NaN / 16666:39 */
 export function formatTime(seconds?: number) {
   if (!seconds || seconds < 0) return '00:00';
-  const s = Math.floor(seconds);
-  const m = Math.floor(s / 60);
-  const rest = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
+  return formatTimecode(seconds * 1000);
 }

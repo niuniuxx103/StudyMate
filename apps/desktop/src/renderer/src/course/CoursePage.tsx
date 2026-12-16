@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Snapshot } from '../env';
+import { isWebRuntime } from '../runtime';
 import { CaptureStats } from './CaptureStats';
 import { ConsentCard } from './ConsentCard';
 import { CourseHero } from './CourseHero';
@@ -22,6 +23,8 @@ export function CoursePage({ snapshot }: Props) {
   const page = snapshot?.page || null;
   const running = Boolean(p1?.session);
   const courseId = p1?.course?.id;
+  /** Web 版没有主进程：不显示抓帧 / 字幕 / 截屏自检等只能在 Windows 桌面端执行的入口 */
+  const web = isWebRuntime();
 
   useEffect(() => {
     setLiveP1(null);
@@ -208,7 +211,11 @@ export function CoursePage({ snapshot }: Props) {
         <div>
           <h1>课程</h1>
           <p className="muted">
-            {running ? '正在把这一节课收成可复习的资料。' : '打开 B 站课程，或手动开始一段伴学。'}
+            {web
+              ? '浏览器版只读：抓帧、字幕与知识点生成都在 Windows 桌面客户端本地完成。'
+              : running
+                ? '正在把这一节课收成可复习的资料。'
+                : '打开 B 站课程，或手动开始一段伴学。'}
           </p>
         </div>
         <div className="course-head-actions">
@@ -223,7 +230,19 @@ export function CoursePage({ snapshot }: Props) {
         </div>
       </header>
 
-      {running ? (
+      {web && !running ? (
+        <section className="card course-consent">
+          <div className="course-eyebrow">
+            <i className="course-dot is-idle" />
+            只读预览 · 未连接桌面端
+          </div>
+          <h2 className="course-consent-title">采集需要 Windows 桌面端</h2>
+          <p className="course-consent-sub">
+            浏览器版不抓取课程窗口，也不读取字幕。安装并打开 StudyMate Windows 桌面端后，课程画面、字幕与知识点会在本机自动采集。
+          </p>
+          <p className="course-consent-hint">资料与复习页仍可浏览这里示例课程的已生成内容。</p>
+        </section>
+      ) : running ? (
         <>
           <CourseHero
             p1={p1}
@@ -258,26 +277,28 @@ export function CoursePage({ snapshot }: Props) {
         />
       )}
 
-      <Diagnostics
-        snapshot={snapshot}
-        p1={p1}
-        p2={p2}
-        open={diagOpen}
-        busy={busy}
-        onToggle={setDiagOpen}
-        onRefresh={() => void refresh()}
-        onConsent={(action) => void decide(action)}
-        onStart={() => void startManual()}
-        onEnd={() => void end()}
-        onAutomation={(target, mode) => void switchAutomation(target, mode)}
-        onAsr={(enabled) => void toggleAsr(enabled)}
-        onCaptureTest={() => void captureTest()}
-        onDanmaku={(on) => void danmaku(on)}
-        onGenerate={() => void generate()}
-        onArtifacts={() => void openArtifacts()}
-        onOpenLogs={() => void openPath(snapshot.paths.logs)}
-        onOpenData={() => void openPath(p1?.dataDir)}
-      />
+      {web ? null : (
+        <Diagnostics
+          snapshot={snapshot}
+          p1={p1}
+          p2={p2}
+          open={diagOpen}
+          busy={busy}
+          onToggle={setDiagOpen}
+          onRefresh={() => void refresh()}
+          onConsent={(action) => void decide(action)}
+          onStart={() => void startManual()}
+          onEnd={() => void end()}
+          onAutomation={(target, mode) => void switchAutomation(target, mode)}
+          onAsr={(enabled) => void toggleAsr(enabled)}
+          onCaptureTest={() => void captureTest()}
+          onDanmaku={(on) => void danmaku(on)}
+          onGenerate={() => void generate()}
+          onArtifacts={() => void openArtifacts()}
+          onOpenLogs={() => void openPath(snapshot.paths.logs)}
+          onOpenData={() => void openPath(p1?.dataDir)}
+        />
+      )}
     </div>
   );
 }

@@ -878,6 +878,97 @@
   border-color: rgba(184, 220, 198, 0.9);
 }
 
+/* 无法定位时不再装成可点：仍然可点，但视觉与提示都明确是「只能说明原因」 */
+.source-chip.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.source-chip.is-disabled:hover {
+  background: rgba(255, 255, 255, 0.52);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+/* 桌面端时间锚点：不再整块可点，时间码 + 估算标 + 复制/打开课程页 */
+.source-chip.is-estimated {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 12px;
+  cursor: default;
+  gap: 5px;
+}
+
+.source-chip.is-estimated:hover {
+  background: rgba(255, 255, 255, 0.52);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.source-estimate {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(190, 146, 52, 0.16);
+  color: #8a6a24;
+  font-size: 9.5px;
+  line-height: 14px;
+}
+
+.source-action {
+  padding: 1px 5px;
+  border: 1px solid rgba(92, 143, 114, 0.3);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 14px;
+  cursor: pointer;
+}
+
+.source-action:hover {
+  background: rgba(92, 143, 114, 0.1);
+}
+
+/* 来源芯片降级后的一行说明（复制时间码 / 打开课程页 / 去桌面客户端） */
+.chat-source-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(122, 104, 70, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 253, 246, 0.7);
+  color: #5f5748;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.chat-source-notice span {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-source-notice button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chat-source-notice button:hover {
+  background: rgba(90, 76, 48, 0.12);
+}
+
 .source-kind {
   font-weight: 600;
   color: #2f7d4f;
@@ -1670,12 +1761,26 @@
 }
 
 .achievement-kp-time {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
   flex: 0 0 auto;
   min-width: 46px;
   padding-top: 1px;
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 12px;
   color: #2f8a5b;
+}
+
+/* 桌面端 OCR 估算：时间码旁边的小标，不承诺精确跳转 */
+.achievement-kp-estimate {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(190, 146, 52, 0.16);
+  color: #8a6a24;
+  font-family: inherit;
+  font-size: 9.5px;
+  line-height: 14px;
 }
 
 .achievement-kp-main {

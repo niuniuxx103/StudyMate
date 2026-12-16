@@ -5,7 +5,13 @@ import ReactDOM from 'react-dom/client';
 import type { KnowledgePoint } from './env';
 import { runSandDissolve } from './dissolve';
 import { createParticleSystem, type ParticleSystem } from './particles';
-import { courseTimeReliable } from './course/helpers';
+import { isHttpUrl } from '@cc/shared/time';
+import {
+  DESKTOP_TIME_HINT,
+  EXTENSION_OFF_HINT,
+  courseTimeReliable,
+  extensionConnected
+} from './course/helpers';
 import { formatTime, useSnapshot } from './use-snapshot';
 
 type Filter = 'all' | 'key' | 'question' | 'review';
@@ -122,7 +128,11 @@ function FloatNote() {
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState('');
   const [undo, setUndo] = useState<{ ids: number[]; text: string } | null>(null);
+  const timeReliable = courseTimeReliable(snapshot?.p1?.course);
+  const extensionOn = extensionConnected(snapshot);
+  const courseUrl = isHttpUrl(snapshot?.p1?.course?.url) ? String(snapshot?.p1?.course?.url) : null;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particleRef = useRef<ParticleSystem | null>(null);
@@ -245,8 +255,37 @@ function FloatNote() {
   }
 
   function seek(note: KnowledgePoint) {
-    if (!courseTimeReliable(snapshot?.p1?.course)) return;
+    if (!timeReliable || !extensionOn) return;
     void window.cc.command('page.seek.to', { timeMs: note.startMs });
+  }
+
+  function timecodeOf(note: KnowledgePoint) {
+    return formatTime(Number(note.startMs || 0) / 1000);
+  }
+
+  /** 扩展不可用或桌面端估算时，退回复制时间码，并明确说明不能精确跳转 */
+  async function copyTimecode(note: KnowledgePoint) {
+    const timecode = timecodeOf(note);
+    try {
+      await navigator.clipboard.writeText(timecode);
+      setHint(
+        timeReliable
+          ? `浏览器扩展未连接，已复制时间码 ${timecode}；精确跳转请打开原片核对。`
+          : `已复制时间码 ${timecode}。${DESKTOP_TIME_HINT}`
+      );
+    } catch {
+      setHint('复制失败，请检查剪贴板权限');
+    }
+  }
+
+  async function openCoursePage() {
+    if (!courseUrl) return;
+    const res = await window.cc.openExternal(courseUrl);
+    setHint(
+      res?.ok
+        ? `已打开课程页。${timeReliable ? EXTENSION_OFF_HINT : DESKTOP_TIME_HINT}`
+        : res?.message || '打开课程页失败，可复制时间码后核对'
+    );
   }
 
   return (
@@ -288,13 +327,45 @@ function FloatNote() {
           notes.map((note) => (
             <article className="float-note-card" key={note.id}>
               <div className="float-note-top">
-                {courseTimeReliable(snapshot?.p1?.course) ? (
+                {timeReliable && extensionOn ? (
                   <button className="float-time" type="button" title="跳转到这个时间" onClick={() => seek(note)}>
-                    {formatTime(Number(note.startMs || 0) / 1000)}
+                    {timecodeOf(note)}
                   </button>
                 ) : (
-                  <span className="float-time">这段</span>
+                  <span
+                    className="float-time is-static"
+                    title={timeReliable ? EXTENSION_OFF_HINT : DESKTOP_TIME_HINT}
+                  >
+                    {timecodeOf(note)}
+                  </span>
                 )}
+                {!timeReliable ? (
+                  <span className="float-estimate" title={DESKTOP_TIME_HINT}>
+                    估算
+                  </span>
+                ) : null}
+                {!timeReliable || !extensionOn ? (
+                  <>
+                    <button
+                      className="float-time-action"
+                      type="button"
+                      title="复制时间码"
+                      onClick={() => void copyTimecode(note)}
+                    >
+                      复制时间码
+                    </button>
+                    {courseUrl ? (
+                      <button
+                        className="float-time-action"
+                        type="button"
+                        title="打开课程页"
+                        onClick={() => void openCoursePage()}
+                      >
+                        打开课程页
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
                 <span className={`float-kind is-${note.noteKind || 'key'}`}>
                   {KIND_LABEL[(note.noteKind as NoteKind) || 'key']}
                 </span>
@@ -317,6 +388,15 @@ function FloatNote() {
           </div>
         )}
       </div>
+
+      {hint ? (
+        <div className="float-hint" role="status">
+          <span>{hint}</span>
+          <button type="button" title="关闭提示" aria-label="关闭提示" onClick={() => setHint('')}>
+            ×
+          </button>
+        </div>
+      ) : null}
 
       <footer className="float-compose is-note">
         <textarea

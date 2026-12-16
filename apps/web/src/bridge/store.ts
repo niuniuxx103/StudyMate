@@ -101,6 +101,8 @@ export interface ChatMessage {
   latencyMs?: number | null;
   images?: Array<{ id: number; name: string; path: string; ocrChars: number; thumb?: string | null }>;
   refs?: unknown;
+  /** false：桌面客户端课程，界面不显示时间码、不按时间跳转 */
+  timeReliable?: boolean;
 }
 
 export interface NoteItem {

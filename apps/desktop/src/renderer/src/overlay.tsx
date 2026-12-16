@@ -1526,7 +1526,10 @@ function Overlay() {
                 <div className={`pet-kp ${focusKp === kp.id ? 'is-focus' : ''}`} key={kp.id} data-kp-id={kp.id}>
                   <div className="pet-kp-head">
                     <span className="pet-kp-time">
-                      {courseTimeReliable(snapshot?.p1?.course) ? kpTime(kp.startMs) : '这段'}
+                      {kpTime(kp.startMs)}
+                      {courseTimeReliable(snapshot?.p1?.course) ? null : (
+                        <em className="pet-kp-estimate">估算</em>
+                      )}
                     </span>
                     <span className="pet-kp-title">{kp.title}</span>
                   </div>

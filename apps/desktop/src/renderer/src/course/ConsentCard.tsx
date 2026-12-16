@@ -41,7 +41,7 @@ export function ConsentCard({ p1, page, busy, ack, onBegin, onDeny, onMute }: Pr
     },
     {
       title: '生成知识点',
-      copy: '每条带视频时间点，点一下就能回到原片核对。',
+      copy: '每条带视频时间点；桌面端为 OCR 估算，可复制时间码或打开课程页核对。',
       aside: '约 2 分钟'
     },
     {

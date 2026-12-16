@@ -203,6 +203,7 @@ body {
 .float-note-top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -217,6 +218,63 @@ body {
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+
+/* 桌面端估算 / 扩展未连接：时间码只展示，不做跳转承诺 */
+.float-time.is-static {
+  cursor: default;
+}
+
+.float-estimate {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(190, 146, 52, 0.14);
+  color: #8a6a24;
+  font-size: 9.5px;
+  line-height: 16px;
+}
+
+.float-time-action {
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid rgba(92, 143, 114, 0.35);
+  border-radius: 6px;
+  background: transparent;
+  color: #5c8f72;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.float-time-action:hover {
+  background: rgba(92, 143, 114, 0.1);
+}
+
+.float-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 2px 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(240, 201, 143, 0.16);
+  color: #6b5326;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.float-hint span {
+  flex: 1;
+  min-width: 0;
+}
+
+.float-hint button {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
 }
 
 .float-kind {
@@ -611,6 +669,25 @@ body {
 .float-time {
   background: rgba(9, 22, 28, 0.8);
   color: #9ecbd2;
+}
+
+.float-estimate {
+  background: rgba(240, 201, 143, 0.18);
+  color: #f0c98f;
+}
+
+.float-time-action {
+  border-color: rgba(158, 203, 210, 0.4);
+  color: #9ecbd2;
+}
+
+.float-time-action:hover {
+  background: rgba(158, 203, 210, 0.12);
+}
+
+.float-hint {
+  background: rgba(240, 201, 143, 0.14);
+  color: #f0c98f;
 }
 
 .float-kind {

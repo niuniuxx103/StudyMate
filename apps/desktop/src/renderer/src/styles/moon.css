@@ -1525,5 +1525,10 @@
     0 18px 40px -32px rgba(0, 0, 0, 0.8);
 }
 
+.shell.moon-skin .page .achievement-kp-estimate {
+  background: rgba(240, 201, 143, 0.16);
+  color: #f0c98f;
+}
+
 
 

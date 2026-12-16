@@ -591,6 +591,17 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.pet-kp-estimate {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(240, 201, 143, 0.18);
+  color: #e0c080;
+  font-style: normal;
+  font-size: 9px;
+  line-height: 14px;
+}
+
 .pet-kp-title {
   font-size: 12px;
   font-weight: 600;

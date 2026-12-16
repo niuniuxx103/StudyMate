@@ -1,3 +1,4 @@
+import { TIME_JUMP_ACTIONS, formatTimecode, isHttpUrl, resolveTimeJump } from '@cc/shared/time';
 import {
   useEffect,
   useRef,
@@ -12,7 +13,15 @@ import { COURSE_NAME_MAX, CourseName } from './course-name';
 import { MoonBackground } from './moon-background';
 import { PondBackground } from './pond-background';
 import type { ChatImageResult, ChatMessage, ChatRef, ChatThreadRow, Snapshot, WorkbenchSettings } from './env';
-import { courseTimeReliable, displayAnswer, refTimeReliable } from './course/helpers';
+import {
+  DESKTOP_TIME_HINT,
+  courseTimeReliable,
+  displayAnswer,
+  formatMsClamped,
+  pageDurationMs,
+  refTimeReliable,
+  videoDurationMs
+} from './course/helpers';
 import { Markdown, MarkdownStream } from './markdown';
 import { themeSpec } from './theme';
 import './styles/chat.css';
@@ -121,9 +130,9 @@ function nowLabel(ms: number) {
   return `${hh}:${mm}`;
 }
 
+/** 时间码统一走共享规则：非法值显示「—」，超过 1 小时补小时位 */
 function clockLabel(ms: number) {
-  const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return formatTimecode(ms);
 }
 
 function dayStart(offsetDays = 0) {
@@ -197,6 +206,9 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
   const [sidePeek, setSidePeek] = useState(false);
   /** 课程库切换提示：按切换时间关闭，不随重新渲染反复出现 */
   const [dismissedSwitchAt, setDismissedSwitchAt] = useState<number | null>(DISMISSED_SWITCH_AT);
+  /** 来源芯片降级后的说明（复制时间码 / 打开课程页 / 需要桌面客户端） */
+  const [sourceNotice, setSourceNotice] = useState('');
+  const sourceNoticeTimer = useRef<number | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -207,6 +219,14 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
   const widthRef = useRef(settings.chatSidebarWidth);
   const dragDepth = useRef(0);
   const peekTimer = useRef<number | null>(null);
+
+  /** 一行说明，6 秒后自动消失；手动关闭也走这里 */
+  function showSourceNotice(text: string) {
+    if (!text) return;
+    setSourceNotice(text);
+    if (sourceNoticeTimer.current) window.clearTimeout(sourceNoticeTimer.current);
+    sourceNoticeTimer.current = window.setTimeout(() => setSourceNotice(''), 6000);
+  }
 
   const activeThreadRow = activeThreadId == null ? null : threads.find((thread) => thread.id === activeThreadId) || null;
   const selectedCourseId = snapshot?.p2?.selectedCourseId ?? null;
@@ -219,6 +239,16 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
     activeThreadRow?.courseTitle ||
     '当前课程'
   ).replace(/_哔哩哔哩_bilibili$/i, '');
+  /** 来源芯片的课程页兜底地址：只在该会话确实属于当前课程时使用，避免打开另一门课 */
+  const refCourseUrl =
+    activeThreadRow?.courseId == null || activeThreadRow.courseId === courseId
+      ? snapshot?.p1?.course?.url || null
+      : null;
+  /** 时间点钳制用的时长：同样只在该会话属于当前课程时沿用课程时长 */
+  const refDurationMs =
+    activeThreadRow?.courseId == null || activeThreadRow.courseId === courseId
+      ? videoDurationMs(snapshot?.page ?? null, snapshot?.p2)
+      : pageDurationMs(snapshot?.page ?? null);
   /** 顶部课程条只在浏览器实时停在课程页时出现：课程库手选、残留 session 都不算 */
   const hasCourseLink = Boolean(
     snapshot?.p1?.scene?.candidate && (snapshot.p1.course?.url || snapshot.p1.scene?.normalizedUrl)
@@ -297,6 +327,7 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
   useEffect(
     () => () => {
       if (peekTimer.current) window.clearTimeout(peekTimer.current);
+      if (sourceNoticeTimer.current) window.clearTimeout(sourceNoticeTimer.current);
     },
     []
   );
@@ -314,29 +345,78 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
     setThreads(res?.threads || []);
   }
 
-  /** 浏览器来源打开带时间的视频页。桌面端没有可靠时间轴，不带 t=，也不打开桌面协议地址。 */
-  function openSource(ref: ChatRef, message: ChatMessage) {
-    if (!refTimeReliable(ref, message)) {
-      const home = snapshot?.p1?.course?.url || '';
-      if (!home.startsWith('https://')) return;
+  /** 打开失败时退回复制时间码，保证点击总有可见结果 */
+  async function copyFallback(reason: string, timecode: string) {
+    try {
+      await navigator.clipboard?.writeText(timecode);
+      showSourceNotice(`${reason}；已复制时间码 ${timecode}`);
+    } catch {
+      showSourceNotice(`${reason}；复制时间码失败，请检查剪贴板权限`);
+    }
+  }
+
+  /**
+   * 来源芯片：能定位就定位视频，其次打开课程页，最后复制时间码；
+   * 每次降级都留一句说明，不再出现「点了没反应」的芯片。
+   */
+  async function openSource(ref: ChatRef, message: ChatMessage) {
+    const target = resolveTimeJump({
+      pageUrl: snapshot?.page?.url || null,
+      courseUrl: refCourseUrl,
+      startMs: ref.startMs,
+      durationMs: refDurationMs,
+      timeReliable: refIsReliable(ref, message)
+    });
+    if (target.action === TIME_JUMP_ACTIONS.SEEK && target.url) {
+      const res = await window.cc.openExternal(target.url);
+      if (!res?.ok) await copyFallback(`打开视频失败：${res?.message || '未知原因'}`, target.timecode);
+      return;
+    }
+    if (target.action === TIME_JUMP_ACTIONS.OPEN_COURSE && target.url) {
+      const res = await window.cc.openExternal(target.url);
+      if (res?.ok) showSourceNotice(target.hint);
+      else await copyFallback(`打开课程页失败：${res?.message || '未知原因'}`, target.timecode);
+      return;
+    }
+    if (target.action === TIME_JUMP_ACTIONS.COPY && target.canAct) {
       try {
-        const url = new URL(home);
-        url.searchParams.delete('t');
-        void window.cc.openExternal(url.toString());
+        await navigator.clipboard?.writeText(target.timecode);
+        showSourceNotice(target.hint);
       } catch {
-        /* 没有可打开的网页主页 */
+        showSourceNotice('复制失败，请检查剪贴板权限');
       }
       return;
     }
-    const pageUrl = snapshot?.page?.url;
-    if (!pageUrl) return;
-    try {
-      const url = new URL(pageUrl);
-      url.searchParams.set('t', `${Math.max(0, Math.floor(Number(ref.startMs || 0) / 1000))}s`);
-      void window.cc.openExternal(url.toString());
-    } catch {
-      void window.cc.openExternal(pageUrl);
+    showSourceNotice(target.hint);
+  }
+
+  /** 时间是否可精确跳转：消息标记优先，其次看这条会话所属课程的平台 */
+  function refIsReliable(ref: ChatRef, message: ChatMessage) {
+    if (!refTimeReliable(ref, message)) return false;
+    const course = snapshot?.p1?.course;
+    const threadCourseId = activeThreadRow?.courseId;
+    const sameCourse = threadCourseId == null || (course?.id != null && threadCourseId === course.id);
+    return sameCourse ? courseTimeReliable(course) : true;
+  }
+
+  /** 桌面端时间是 OCR 估算：只复制时间码，不做跳转承诺 */
+  async function copyDesktopTimecode(timecode: string) {
+    if (timecode === '—') {
+      showSourceNotice(DESKTOP_TIME_HINT);
+      return;
     }
+    try {
+      await navigator.clipboard?.writeText(timecode);
+      showSourceNotice(`已复制时间码 ${timecode}。${DESKTOP_TIME_HINT}`);
+    } catch {
+      showSourceNotice('复制失败，请检查剪贴板权限');
+    }
+  }
+
+  async function openDesktopCourse(url: string) {
+    const res = await window.cc.openExternal(url);
+    if (res?.ok) showSourceNotice(`已打开课程页。${DESKTOP_TIME_HINT}`);
+    else showSourceNotice(res?.message || '打开课程页失败，可复制时间码后核对');
   }
 
   useEffect(() => {
@@ -1148,19 +1228,65 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
                     <div className="msg-sources">
                       <span className="msg-sources-label">来源</span>
                       {message.refs.slice(0, 4).map((ref, index) => {
-                        const reliable = refTimeReliable(ref, message);
+                        const reliable = refIsReliable(ref, message);
+                        const durationMs = refDurationMs;
+                        const timecode = formatMsClamped(ref.startMs, durationMs);
+                        const coursePageUrl = isHttpUrl(refCourseUrl) ? refCourseUrl : null;
+                        /** 桌面端/不可靠时间：不渲染成跳转按钮，只留复制与课程页 */
+                        if (!reliable) {
+                          return (
+                            <span
+                              key={`${ref.sourceId || 'S'}-${index}`}
+                              className={`source-chip is-estimated ${ref.kind === 'transcript' ? 'is-transcript' : 'is-kp'}`}
+                              title={DESKTOP_TIME_HINT}
+                            >
+                              <span className="source-kind">{ref.kind === 'transcript' ? '字幕' : 'KP'}</span>
+                              <span className="source-title">{ref.title}</span>
+                              <span className="source-time">{timecode}</span>
+                              <span className="source-estimate">估算</span>
+                              <button
+                                type="button"
+                                className="source-action"
+                                title="复制时间码"
+                                onClick={() => void copyDesktopTimecode(timecode)}
+                              >
+                                复制时间码
+                              </button>
+                              {coursePageUrl ? (
+                                <button
+                                  type="button"
+                                  className="source-action"
+                                  title="打开课程页"
+                                  onClick={() => void openDesktopCourse(coursePageUrl)}
+                                >
+                                  打开课程页
+                                </button>
+                              ) : null}
+                            </span>
+                          );
+                        }
+                        const target = resolveTimeJump({
+                          pageUrl: snapshot?.page?.url || null,
+                          courseUrl: refCourseUrl,
+                          startMs: ref.startMs,
+                          durationMs,
+                          timeReliable: reliable
+                        });
                         return (
-                        <button
-                          key={`${ref.sourceId || 'S'}-${index}`}
-                          type="button"
-                          className={`source-chip ${ref.kind === 'transcript' ? 'is-transcript' : 'is-kp'}`}
-                          title={reliable ? `${ref.title} · ${clockLabel(ref.startMs)}${snapshot?.page?.url ? '（点击定位视频）' : '（当前没有打开视频页面）'}` : '这段内容在视频里'}
-                          onClick={() => openSource(ref, message)}
-                        >
-                          <span className="source-kind">{ref.kind === 'transcript' ? '字幕' : 'KP'}</span>
-                          <span className="source-title">{ref.title}</span>
-                          {reliable ? <span className="source-time">{clockLabel(ref.startMs)}</span> : null}
-                        </button>
+                          <button
+                            key={`${ref.sourceId || 'S'}-${index}`}
+                            type="button"
+                            className={`source-chip ${ref.kind === 'transcript' ? 'is-transcript' : 'is-kp'} ${
+                              target.canAct ? '' : 'is-disabled'
+                            }`}
+                            title={`${ref.title} · ${target.title}`}
+                            aria-disabled={!target.canAct}
+                            onClick={() => void openSource(ref, message)}
+                          >
+                            <span className="source-kind">{ref.kind === 'transcript' ? '字幕' : 'KP'}</span>
+                            <span className="source-title">{ref.title}</span>
+                            <span className="source-time">{timecode}</span>
+                          </button>
                         );
                       })}
                       {message.refs.length > 4 ? (
@@ -1254,6 +1380,22 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
         </div>
 
         <div className="composer-wrap">
+          {sourceNotice ? (
+            <div className="chat-source-notice" role="status">
+              <span>{sourceNotice}</span>
+              <button
+                type="button"
+                title="关闭说明"
+                aria-label="关闭说明"
+                onClick={() => {
+                  if (sourceNoticeTimer.current) window.clearTimeout(sourceNoticeTimer.current);
+                  setSourceNotice('');
+                }}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          ) : null}
           {courseId && !contextOff ? (
             <div className="ctx-capsule">
               <span className="ctx-dot" />

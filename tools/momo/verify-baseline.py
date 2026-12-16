@@ -82,6 +82,7 @@ def main():
             tag_blobs[path] = meta.split()[2]
 
         print('  逐文件比对（zip 解包 / 清单 / tag blob / 工作区）：')
+        drift = []
         for item in manifest['files']:
             rel = item['path']
             on_disk = os.path.join(work, rel)
@@ -95,13 +96,17 @@ def main():
                 tag_blob = git('cat-file', 'blob', tag_blobs[rel], binary=True)
                 if sha256_bytes(tag_blob) != h_zip:
                     problems.append('tag blob 与 zip 不符')
+                # 工作区允许领先于 tag（例如 P0 改了脸图/JSON），只记录不判失败
                 if os.path.exists(rel) and sha256_file(rel) != h_zip:
-                    problems.append('工作区文件与 zip 不符')
+                    drift.append(rel)
             if problems:
                 ok = False
                 print(f'    [FAIL] {rel}: {"；".join(problems)}')
             else:
                 print(f'    [OK  ] {os.path.basename(rel)}  {item["sha256"][:16]}…  {item["bytes"]} B')
+        if drift:
+            print(f'  注：工作区有 {len(drift)} 个文件已领先基线 tag（zip 本身仍与 tag 一致）：'
+                  + ', '.join(os.path.basename(p) for p in drift))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

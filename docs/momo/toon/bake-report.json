@@ -1,0 +1,169 @@
+{
+ "npz": "release/momo-uv/bake-inputs.npz",
+ "size": 2048,
+ "materials": [
+  "Body",
+  "Hand",
+  "BookCover",
+  "Book",
+  "BookGold"
+ ],
+ "context": {
+  "bodyYMin": 0.0001939999929163605,
+  "bodyYMax": 1.0001260042190552
+ },
+ "deltaE": {
+  "note": "参考=逐顶点求值后在三角形内线性插值（常规烘焙语义）；烘焙=逐 texel 求值",
+  "perMaterial": {
+   "Body": {
+    "texels": 618655,
+    "mean": 0.293,
+    "p95": 1.485,
+    "max": 9.14,
+    "meanLE2": true
+   },
+   "Hand": {
+    "texels": 12941,
+    "mean": 0.518,
+    "p95": 1.493,
+    "max": 7.443,
+    "meanLE2": true
+   },
+   "BookCover": {
+    "texels": 109359,
+    "mean": 0.0,
+    "p95": 0.0,
+    "max": 0.0,
+    "meanLE2": true
+   },
+   "Book": {
+    "texels": 109739,
+    "mean": 0.0,
+    "p95": 0.0,
+    "max": 0.0,
+    "meanLE2": true
+   },
+   "BookGold": {
+    "texels": 69148,
+    "mean": 0.0,
+    "p95": 0.0,
+    "max": 0.0,
+    "meanLE2": true
+   }
+  },
+  "overall": {
+   "mean": 0.204,
+   "p95": 1.108,
+   "max": 9.14,
+   "texels": 919842
+  },
+  "gateMeanLE2": true
+ },
+ "layers": {
+  "blush": {
+   "color_linear": [
+    1.0,
+    0.52,
+    0.46
+   ],
+   "amplitude": 0.4,
+   "blend": "normal",
+   "file": "layers/02_blush.png"
+  },
+  "coverFolds": {
+   "amplitude": 0.3,
+   "blend": "multiply(1-a*amp)",
+   "file": "layers/03_cover_folds.png"
+  },
+  "gutter": {
+   "amplitude": {
+    "Book": 0.34,
+    "BookCover": 0.28
+   },
+   "blend": "multiply(1-a*amp)",
+   "file": "layers/04_gutter.png"
+  },
+  "goldGradient": {
+   "blend": "normal",
+   "file": "layers/05_gold_gradient.png"
+  },
+  "ao": {
+   "file": "textures/ao_1k.png",
+   "amplitude": 0.5,
+   "floor": 0.5,
+   "blend": "multiply(1-amp*(1-(floor+(1-floor)*ao)))"
+  }
+ },
+ "coverage": 0.2193,
+ "aoStats": {
+  "Body": {
+   "mean": 0.956,
+   "p10": 0.894,
+   "occludedLt01": 0.0
+  },
+  "Hand": {
+   "mean": 0.899,
+   "p10": 0.784,
+   "occludedLt01": 0.0
+  },
+  "BookCover": {
+   "mean": 0.36,
+   "p10": 0.0,
+   "occludedLt01": 0.455
+  },
+  "Book": {
+   "mean": 0.01,
+   "p10": 0.0,
+   "occludedLt01": 0.983
+  },
+  "BookGold": {
+   "mean": 0.527,
+   "p10": 0.0,
+   "occludedLt01": 0.235
+  }
+ },
+ "faceFrame": {
+  "faceW": 0.5795,
+  "faceH": 0.326,
+  "center": [
+   0.0104,
+   0.5312
+  ],
+  "cheeks": [
+   [
+    -0.1378,
+    0.4921
+   ],
+   [
+    0.209,
+    0.4921
+   ]
+  ]
+ },
+ "bookFrame": {
+  "center": [
+   0.1786,
+   0.2875,
+   0.4577
+  ],
+  "axisU": [
+   0.9704,
+   -0.0087,
+   -0.2414
+  ],
+  "axisV": [
+   0.0382,
+   0.9923,
+   0.1179
+  ],
+  "axisN": [
+   -0.2386,
+   0.1237,
+   -0.9632
+  ],
+  "uRange": [
+   -0.1636,
+   0.1692
+  ]
+ }
+}

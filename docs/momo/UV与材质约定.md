@@ -37,8 +37,9 @@
   Smart UV Project 先按法线聚类分岛再排布，实测把重叠从 21% / 71% 压到 0.02% 以内。
 * 当前体检值（`tools/momo/uv/analyze-uv.py`，1024² 栅格）：Body 重叠 0.02%、Hand 1.29%（岛边界接触像素）、
   其余三个槽 0；零面积三角 0；越界 0。
-* 贴图规划：本模型目前**没有任何贴图**，颜色 100% 由着色器按位置/顶点色算。
-  将来若上贴图，按材质各出一张 1024×1024，UV 已分好区，不需要重排。
+* 贴图规划：线上 `MoMo_v2_2mat_sub_mc.glb` **没有任何贴图**，颜色 100% 由着色器按位置/顶点色算。
+  P2 已按这张分区图集烘出一张 2048×2048 albedo（5 槽共用、KTX2 ETC1S），见
+  `docs/momo/贴图烘焙-说明.md`；UV 不需要重排，也不要给单个材质单独再出一张图。
 
 ## 3. 顶点色
 
@@ -89,6 +90,7 @@ python3 tools/momo/uv/analyze-uv.py release/momo-uv/rebuilt-uv.json --report doc
 | --- | --- | --- |
 | `MoMo_v2_2mat_sub_mc.glb`（线上） | v0.6.43 基线 | 334,412 B，meshopt 压缩，SHA256 `6181eae7…`，对应 tag `momo-baseline-20261216` |
 | `MoMo_v2_2mat_uv.glb`（候选） | P1 重建 | 411,420 B，未压缩，SHA256 `f5abeec6…`，等评审后才替换 |
+| `MoMo_v2_2mat_toon.glb`（P2 候选） | P1 + 2K toon 贴图 | 565,912 B，KTX2 ETC1S，SHA256 `39d57fa3…`，几何与 UV 与上一行逐字节一致 |
 | `MoMo_v2_source.blend`（源工程） | 同上 | 1.37 MB，不入库 |
 
 同一条分支上不要再出现第二个「同名不同版」的 GLB；要并存就靠目录（`release/momo-uv/`）与 SHA256 区分。

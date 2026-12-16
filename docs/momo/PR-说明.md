@@ -49,3 +49,17 @@ python3 tools/momo/verify-baseline.py   ✅ PASS
 python3 tools/momo/faces/verify-faces.py ✅ FAIL 0（4 条 WARN 为 eyesAlpha 偏差，见上）
 blender -b --python tools/momo/blender/rebuild_source.py …  ✅ pass:true
 ```
+
+---
+
+## P2（分支 `feat/momo-toon-texture`，基于本分支）
+
+* 顶点色（`vSeam`/`vShadow` 遮罩）→ 2K albedo，按 5 个材质槽分区烘进同一张 UV 图集；
+  分材质平均 ΔE00 = 0.293 / 0.518 / 0 / 0 / 0，全部 ≤ 2，热力图 `docs/momo/preview/toon-texture-board.png`。
+* 手绘细节四层（腮红 / 布面褶皱 / 书脊中缝阴影 / 金环金属渐变），分层 PNG 源可单独调。
+* 1K AO（Cycles）抬底后压进 albedo 暗部，AO 原图单独交付。
+* `MoMo_v2_2mat_toon.glb`：565,912 B，5 槽同名同序、UV 与顶点逐点不变
+  （`compare_glb.py` maxDeviation 0.0；逐 primitive 属性原始字节 all same）。
+* **需要前端配合**：`momo-actor.ts` 目前用自定义 shader / 重建材质，贴图不会自动生效；
+  KTX2 还需要 `KTX2Loader` + basis transcoder。接入点见 `docs/momo/贴图烘焙-说明.md` 第 7 节。
+* 线上资源仍未替换。

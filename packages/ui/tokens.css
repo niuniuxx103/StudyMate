@@ -13,6 +13,17 @@
   --cc-bg-soft: #edf9f0;
   --cc-frog: #c8e96b;
   --cc-clue-particle: #fff8e2;
+
+  /* 线索合成台（暗场档案台）：三级抬升、四色墨水、纸面与静态噪点 */
+  --cc-elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 6px rgba(0, 0, 0, 0.45);
+  --cc-elev-2: 0 10px 22px -12px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(255, 236, 196, 0.16);
+  --cc-elev-3: 0 20px 40px -20px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(255, 236, 196, 0.28);
+  --cc-ink-amber: #e8b45a;
+  --cc-ink-steel: #7fa6a0;
+  --cc-ink-rust: #c4664f;
+  --cc-ink-deep: #0b0f11;
+  --cc-paper: rgba(24, 28, 29, 0.94);
+  --cc-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
   --cc-danger: #f4575c;
   --cc-note: #ffc94d;
   --cc-text: #1f2328;

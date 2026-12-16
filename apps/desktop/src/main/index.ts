@@ -1749,6 +1749,26 @@ function registerIpc() {
   ipcMain.handle('cc:review.clue.submit', (_event, payload: { clueId: number }) =>
     reviewCall('review.clue.submit', { clueId: Number(payload?.clueId) })
   );
+  // 线索推理合成（M1）：台面读取、合成判定、提示、回看原文与模式开关
+  ipcMain.handle('cc:review.infer.get', (_event, payload: { taskId: number }) =>
+    reviewCall('review.infer.get', { taskId: Number(payload?.taskId) }, 120000)
+  );
+  ipcMain.handle('cc:review.infer.combine', (_event, payload: { taskId: number; a: string; b: string }) =>
+    reviewCall('review.infer.combine', {
+      taskId: Number(payload?.taskId),
+      a: String(payload?.a || ''),
+      b: String(payload?.b || '')
+    })
+  );
+  ipcMain.handle('cc:review.infer.hint', (_event, payload: { taskId: number; level?: number }) =>
+    reviewCall('review.infer.hint', { taskId: Number(payload?.taskId), level: Number(payload?.level) || 1 })
+  );
+  ipcMain.handle('cc:review.infer.source', (_event, payload: { taskId: number }) =>
+    reviewCall('review.infer.source', { taskId: Number(payload?.taskId) })
+  );
+  ipcMain.handle('cc:review.infer.mode', (_event, payload: { mode?: string } = {}) =>
+    reviewCall('review.infer.mode', payload?.mode ? { mode: String(payload.mode) } : {})
+  );
   ipcMain.handle('cc:review.pause', (_event, payload: { taskId: number }) =>
     reviewCall('review.pause', { taskId: Number(payload?.taskId) })
   );

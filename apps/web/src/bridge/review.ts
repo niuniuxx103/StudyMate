@@ -485,6 +485,8 @@ export async function taskGet(payload: { taskId: number }) {
     task: mapTask(sample, task.id),
     round: mapRound(sample, round.id),
     course: courseBrief(sample, task.courseId),
+    // Web 预览只有经典线索流程，合成台是桌面端能力。
+    inferMode: 'classic',
     startedAt: taskStatus(task.id) === 'in_progress' ? Date.now() : null
   };
   if (task.kind === 'inference') {

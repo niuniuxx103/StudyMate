@@ -129,6 +129,14 @@ const api = {
   reviewAnswerSubmit: (payload: { questionId: number; answer: unknown }) =>
     ipcRenderer.invoke('cc:review.answer.submit', payload),
   reviewClueSubmit: (payload: { clueId: number }) => ipcRenderer.invoke('cc:review.clue.submit', payload),
+  reviewInferGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.get', payload),
+  reviewInferCombine: (payload: { taskId: number; a: string; b: string }) =>
+    ipcRenderer.invoke('cc:review.infer.combine', payload),
+  reviewInferHint: (payload: { taskId: number; level?: number }) =>
+    ipcRenderer.invoke('cc:review.infer.hint', payload),
+  reviewInferSource: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.source', payload),
+  reviewInferMode: (payload: { mode?: 'classic' | 'synthesis' } = {}) =>
+    ipcRenderer.invoke('cc:review.infer.mode', payload),
   reviewPause: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.pause', payload),
   reviewTaskComplete: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.task.complete', payload),
   reviewMindmapGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.mindmap.get', payload),

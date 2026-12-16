@@ -1,4 +1,4 @@
-import { TIME_JUMP_ACTIONS, formatTimecode, resolveTimeJump } from '@cc/shared/time';
+import { TIME_JUMP_ACTIONS, formatTimecode, isHttpUrl, resolveTimeJump } from '@cc/shared/time';
 import {
   useEffect,
   useRef,
@@ -14,6 +14,7 @@ import { MoonBackground } from './moon-background';
 import { PondBackground } from './pond-background';
 import type { ChatImageResult, ChatMessage, ChatRef, ChatThreadRow, Snapshot, WorkbenchSettings } from './env';
 import {
+  DESKTOP_TIME_HINT,
   courseTimeReliable,
   displayAnswer,
   formatMsClamped,
@@ -364,7 +365,7 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
       courseUrl: refCourseUrl,
       startMs: ref.startMs,
       durationMs: refDurationMs,
-      timeReliable: refTimeReliable(ref, message)
+      timeReliable: refIsReliable(ref, message)
     });
     if (target.action === TIME_JUMP_ACTIONS.SEEK && target.url) {
       const res = await window.cc.openExternal(target.url);
@@ -387,6 +388,35 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
       return;
     }
     showSourceNotice(target.hint);
+  }
+
+  /** 时间是否可精确跳转：消息标记优先，其次看这条会话所属课程的平台 */
+  function refIsReliable(ref: ChatRef, message: ChatMessage) {
+    if (!refTimeReliable(ref, message)) return false;
+    const course = snapshot?.p1?.course;
+    const threadCourseId = activeThreadRow?.courseId;
+    const sameCourse = threadCourseId == null || (course?.id != null && threadCourseId === course.id);
+    return sameCourse ? courseTimeReliable(course) : true;
+  }
+
+  /** 桌面端时间是 OCR 估算：只复制时间码，不做跳转承诺 */
+  async function copyDesktopTimecode(timecode: string) {
+    if (timecode === '—') {
+      showSourceNotice(DESKTOP_TIME_HINT);
+      return;
+    }
+    try {
+      await navigator.clipboard?.writeText(timecode);
+      showSourceNotice(`已复制时间码 ${timecode}。${DESKTOP_TIME_HINT}`);
+    } catch {
+      showSourceNotice('复制失败，请检查剪贴板权限');
+    }
+  }
+
+  async function openDesktopCourse(url: string) {
+    const res = await window.cc.openExternal(url);
+    if (res?.ok) showSourceNotice(`已打开课程页。${DESKTOP_TIME_HINT}`);
+    else showSourceNotice(res?.message || '打开课程页失败，可复制时间码后核对');
   }
 
   useEffect(() => {
@@ -1198,8 +1228,43 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
                     <div className="msg-sources">
                       <span className="msg-sources-label">来源</span>
                       {message.refs.slice(0, 4).map((ref, index) => {
-                        const reliable = refTimeReliable(ref, message);
+                        const reliable = refIsReliable(ref, message);
                         const durationMs = refDurationMs;
+                        const timecode = formatMsClamped(ref.startMs, durationMs);
+                        const coursePageUrl = isHttpUrl(refCourseUrl) ? refCourseUrl : null;
+                        /** 桌面端/不可靠时间：不渲染成跳转按钮，只留复制与课程页 */
+                        if (!reliable) {
+                          return (
+                            <span
+                              key={`${ref.sourceId || 'S'}-${index}`}
+                              className={`source-chip is-estimated ${ref.kind === 'transcript' ? 'is-transcript' : 'is-kp'}`}
+                              title={DESKTOP_TIME_HINT}
+                            >
+                              <span className="source-kind">{ref.kind === 'transcript' ? '字幕' : 'KP'}</span>
+                              <span className="source-title">{ref.title}</span>
+                              <span className="source-time">{timecode}</span>
+                              <span className="source-estimate">估算</span>
+                              <button
+                                type="button"
+                                className="source-action"
+                                title="复制时间码"
+                                onClick={() => void copyDesktopTimecode(timecode)}
+                              >
+                                复制时间码
+                              </button>
+                              {coursePageUrl ? (
+                                <button
+                                  type="button"
+                                  className="source-action"
+                                  title="打开课程页"
+                                  onClick={() => void openDesktopCourse(coursePageUrl)}
+                                >
+                                  打开课程页
+                                </button>
+                              ) : null}
+                            </span>
+                          );
+                        }
                         const target = resolveTimeJump({
                           pageUrl: snapshot?.page?.url || null,
                           courseUrl: refCourseUrl,
@@ -1220,9 +1285,7 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
                           >
                             <span className="source-kind">{ref.kind === 'transcript' ? '字幕' : 'KP'}</span>
                             <span className="source-title">{ref.title}</span>
-                            {reliable ? (
-                              <span className="source-time">{formatMsClamped(ref.startMs, durationMs)}</span>
-                            ) : null}
+                            <span className="source-time">{timecode}</span>
                           </button>
                         );
                       })}

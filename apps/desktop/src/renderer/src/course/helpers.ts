@@ -44,6 +44,17 @@ export function refTimeReliable(
   return true;
 }
 
+/** 桌面端时间锚点的统一口径：只承诺记录/复制/打开课程页，不承诺精确跳转 */
+export const DESKTOP_TIME_HINT = '桌面端时间为 OCR 估算，精确跳转请用浏览器扩展或打开原片核对。';
+/** 扩展未连接时的统一口径 */
+export const EXTENSION_OFF_HINT = '浏览器扩展未连接，精确跳转请用浏览器扩展或打开原片核对。';
+
+/** 只用现有 snapshot 判断扩展连接状态，不改 core 协议 */
+export function extensionConnected(snapshot?: Snapshot | null) {
+  if (!snapshot) return false;
+  return (snapshot.clients?.extension ?? 0) > 0 || Boolean(snapshot.extension);
+}
+
 /**
  * 只剥视频语境里的时间码。IP、钟点、比例、URL 原样保留。
  * 与 services/core/src/p2.mjs 的 stripVideoClocks 保持同一套规则。

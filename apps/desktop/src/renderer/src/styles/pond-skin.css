@@ -1150,3 +1150,8 @@ body:has(.shell.pond-skin) .cc-name-tip {
     inset 0 1px 0 var(--cal-edge-light),
     0 18px 36px -28px rgba(20, 50, 36, 0.45);
 }
+
+.shell.pond-skin.pond-page .page .achievement-kp-estimate {
+  background: rgba(224, 192, 128, 0.16);
+  color: #e0c080;
+}

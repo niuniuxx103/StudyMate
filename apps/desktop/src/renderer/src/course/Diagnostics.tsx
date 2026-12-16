@@ -331,7 +331,7 @@ export function Diagnostics({
                   <span className="mono">
                     {formatMs(kp.startMs)}
                     {p1?.course?.platform === 'bilibili_desktop' || p1?.course?.timeReliable === false
-                      ? ' 推算'
+                      ? ' 估算'
                       : ''}
                   </span>
                   <span className="ellipsis">{kp.title || kp.summary || `知识点 ${kp.seq}`}</span>

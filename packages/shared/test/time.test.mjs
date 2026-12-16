@@ -87,7 +87,7 @@ test('降级矩阵：缺页面但有课程页时打开课程页', () => {
   assert.match(target.hint, /没有打开视频页面/);
 });
 
-test('降级矩阵：桌面客户端课程只复制时间码并提示客户端', () => {
+test('降级矩阵：桌面客户端课程只复制时间码，并明确是 OCR 估算', () => {
   const target = resolveTimeJump({
     pageUrl: null,
     courseUrl: 'bilibili-desktop://window/%E7%AE%97%E6%B3%95',
@@ -96,8 +96,23 @@ test('降级矩阵：桌面客户端课程只复制时间码并提示客户端',
   });
   assert.equal(target.action, TIME_JUMP_ACTIONS.COPY);
   assert.equal(target.timecode, '26:07');
-  assert.match(target.hint, /Windows 桌面客户端/);
+  assert.match(target.hint, /桌面端时间为 OCR 估算/);
+  assert.match(target.hint, /浏览器扩展/);
+  assert.doesNotMatch(target.hint, /回到原片|点一下/);
+  assert.doesNotMatch(target.title, /定位到 26:07/);
   assert.equal(target.canAct, true);
+});
+
+test('降级矩阵：桌面课程即使有页面地址也不生成精确跳转', () => {
+  const target = resolveTimeJump({
+    pageUrl: `${PAGE}?p=2`,
+    courseUrl: PAGE,
+    startMs: 1567000,
+    timeReliable: false
+  });
+  assert.equal(target.action, TIME_JUMP_ACTIONS.COPY);
+  assert.equal(target.url, null);
+  assert.doesNotMatch(target.title, /定位到/);
 });
 
 test('降级矩阵：既无页面也无课程页时复制时间码', () => {

@@ -126,7 +126,7 @@ export function resolveTimeJump(input = {}) {
   const reliable = input.timeReliable !== false;
   const seconds = startMs === null ? null : seekSeconds(startMs, durationMs);
 
-  // 桌面客户端课程：时间点不可靠，只能复制时间码并提示去客户端看原片
+  // 桌面客户端课程：时间是 OCR 估算，不提供精确跳转，只复制时间码或打开课程页核对
   if (!reliable) {
     if (startMs === null) {
       return {
@@ -134,8 +134,8 @@ export function resolveTimeJump(input = {}) {
         url: null,
         seconds: null,
         timecode: '—',
-        title: '这门课来自 B 站桌面客户端，没有可定位的时间点',
-        hint: '这门课来自 B 站桌面客户端，没有可用的播放时间；原片请在 Windows 桌面客户端打开。',
+        title: '桌面端时间为 OCR 估算，这条来源没有可用的时间点',
+        hint: '桌面端时间为 OCR 估算，这条来源没有可用的时间点；精确跳转请用浏览器扩展或打开原片核对。',
         canAct: false
       };
     }
@@ -144,8 +144,8 @@ export function resolveTimeJump(input = {}) {
       url: null,
       seconds,
       timecode,
-      title: `复制时间码 ${timecode}（桌面客户端课程无法在浏览器定位）`,
-      hint: `这门课来自 B 站桌面客户端，时间点仅供参考；已复制时间码 ${timecode}，原片请在 Windows 桌面客户端打开。`,
+      title: `复制时间码 ${timecode}（桌面端为 OCR 估算，不支持精确跳转）`,
+      hint: `已复制时间码 ${timecode}。桌面端时间为 OCR 估算，精确跳转请用浏览器扩展或打开原片核对。`,
       canAct: true
     };
   }

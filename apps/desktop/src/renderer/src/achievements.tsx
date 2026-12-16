@@ -1,9 +1,9 @@
-import { TIME_JUMP_ACTIONS, resolveTimeJump } from '@cc/shared/time';
+import { TIME_JUMP_ACTIONS, isHttpUrl, resolveTimeJump } from '@cc/shared/time';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { NavLink } from 'react-router-dom';
 import { dirOfCourse, findUnregisteredDirs } from './library-model';
 import { COURSE_NAME_MAX, CourseName } from './course-name';
-import { formatMsClamped, videoDurationMs, courseTimeReliable } from './course/helpers';
+import { DESKTOP_TIME_HINT, formatMsClamped, videoDurationMs, courseTimeReliable } from './course/helpers';
 import type {
   KnowledgePoint,
   LibraryArtifact,
@@ -2101,14 +2101,16 @@ function RecentKnowledge({
   function actionNote(target: ReturnType<typeof resolveTimeJump>) {
     if (target.action === TIME_JUMP_ACTIONS.SEEK) return '';
     if (target.action === TIME_JUMP_ACTIONS.DISABLED) return '没有可用时间点';
-    if (target.action === TIME_JUMP_ACTIONS.OPEN_COURSE) return '当前没有视频页面，可打开课程页';
-    return reliable ? '当前没有视频页面，可复制时间码' : '桌面客户端课程：只能复制时间码';
+    if (target.action === TIME_JUMP_ACTIONS.OPEN_COURSE) return '可打开课程页核对';
+    return reliable ? '当前没有视频页面，可复制时间码' : '桌面端时间为 OCR 估算';
   }
 
   async function copy(kp: KnowledgePoint) {
     const summary = kp.summary || kp.points?.[0] || '';
     const timecode = formatMsClamped(kp.startMs, durationMs);
-    const content = `${reliable && timecode !== '—' ? `${timecode} · ` : ''}${kp.title}\n${summary}`;
+    /** 桌面端时间带「约」，避免把估算值当成精确坐标 */
+    const prefix = timecode === '—' ? '' : reliable ? `${timecode} · ` : `约 ${timecode} · `;
+    const content = `${prefix}${kp.title}\n${summary}`;
     try {
       await navigator.clipboard.writeText(content);
       setCopied(kp.id);
@@ -2118,17 +2120,31 @@ function RecentKnowledge({
     }
   }
 
-  /** 降级动作：复制时间码；复制成功后再提示下一句（例如去桌面客户端看原片） */
+  /** 降级动作：复制时间码；复制成功后再给出统一口径说明 */
   async function copyTimecode(kp: KnowledgePoint) {
     const target = targetOf(kp);
     try {
       await navigator.clipboard.writeText(target.timecode);
       setCopied(kp.id);
       window.setTimeout(() => setCopied(null), 1400);
-      setMsg(target.hint || `已复制时间码 ${target.timecode}`);
+      setMsg(
+        target.action === TIME_JUMP_ACTIONS.OPEN_COURSE
+          ? `已复制时间码 ${target.timecode}。当前没有打开视频页面，可打开课程页核对。`
+          : target.hint || `已复制时间码 ${target.timecode}。${DESKTOP_TIME_HINT}`
+      );
     } catch {
       setMsg('复制失败，请检查剪贴板权限');
     }
+  }
+
+  async function openCoursePage() {
+    if (!isHttpUrl(courseUrl)) {
+      setMsg('当前课程没有可打开的网页地址');
+      return;
+    }
+    const res = await window.cc.openExternal(String(courseUrl));
+    if (res?.ok) setMsg(`已打开课程页。${reliable ? '当前没有打开视频页面，可复制时间码核对。' : DESKTOP_TIME_HINT}`);
+    else setMsg(res?.message || '打开课程页失败，可复制时间码后核对');
   }
 
   async function jump(kp: KnowledgePoint) {
@@ -2158,10 +2174,12 @@ function RecentKnowledge({
       </div>
       <p className="muted">
         {reliable === false
-          ? '这些知识点来自 B 站桌面客户端，播放位置不够准：这里不按时间跳转，可复制时间码，原片请在 Windows 桌面客户端打开。'
+          ? `${DESKTOP_TIME_HINT}可复制时间码，或打开课程页核对。`
           : pageUrl
             ? '按视频时间倒序，展示最近生成的知识点。跳转会在浏览器里打开当前视频并定位到对应时间点。'
-            : '按视频时间倒序，展示最近生成的知识点。当前没有打开视频页面，可打开课程页或复制时间码。'}
+            : isHttpUrl(courseUrl)
+              ? '按视频时间倒序，展示最近生成的知识点。当前没有打开视频页面，可打开课程页或复制时间码。'
+              : '按视频时间倒序，展示最近生成的知识点。当前没有打开视频页面，可复制时间码核对。'}
       </p>
       {items.length ? (
         <ul className="achievement-kps">
@@ -2172,17 +2190,22 @@ function RecentKnowledge({
             const timecode = formatMsClamped(kp.startMs, durationMs);
             const endcode = formatMsClamped(kp.endMs, durationMs);
             return (
-              <li key={kp.id} className="achievement-kp">
-                <div className="achievement-kp-time">{reliable === false ? '这段' : timecode}</div>
+              <li key={kp.id} className={`achievement-kp ${reliable ? '' : 'is-estimated'}`}>
+                <div className="achievement-kp-time">
+                  {timecode}
+                  {reliable === false ? (
+                    <span className="achievement-kp-estimate" title={DESKTOP_TIME_HINT}>
+                      估算
+                    </span>
+                  ) : null}
+                </div>
                 <div className="achievement-kp-main">
                   <div className="achievement-kp-title">{kp.title}</div>
                   {summary ? <div className="achievement-kp-summary">{summary}</div> : null}
                   <div className="achievement-kp-meta">
-                    {reliable ? (
-                      <span>
-                        {timecode} - {endcode}
-                      </span>
-                    ) : null}
+                    <span>
+                      {timecode} - {endcode}
+                    </span>
                     {kp.tags?.length ? <span>{kp.tags.join(' · ')}</span> : null}
                     <span>#{kp.seq}</span>
                     {note ? <span>{note}</span> : null}
@@ -2192,9 +2215,9 @@ function RecentKnowledge({
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copy(kp)}>
                     {copied === kp.id ? '已复制' : '复制'}
                   </button>
-                  {target.action === TIME_JUMP_ACTIONS.SEEK || target.action === TIME_JUMP_ACTIONS.OPEN_COURSE ? (
+                  {target.action === TIME_JUMP_ACTIONS.SEEK ? (
                     <button type="button" className="btn btn-ghost btn-sm" title={target.title} onClick={() => void jump(kp)}>
-                      {target.action === TIME_JUMP_ACTIONS.SEEK ? '跳视频' : '打开课程页'}
+                      跳视频
                     </button>
                   ) : (
                     <button
@@ -2208,6 +2231,11 @@ function RecentKnowledge({
                       复制时间码
                     </button>
                   )}
+                  {target.action !== TIME_JUMP_ACTIONS.SEEK && isHttpUrl(courseUrl) ? (
+                    <button type="button" className="btn btn-ghost btn-sm" title="打开课程页" onClick={() => void openCoursePage()}>
+                      打开课程页
+                    </button>
+                  ) : null}
                 </div>
               </li>
             );

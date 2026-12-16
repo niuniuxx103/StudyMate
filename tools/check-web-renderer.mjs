@@ -1,10 +1,12 @@
 /**
- * Web 渲染层回归检查（无第三方测试框架）。
+ * Web 渲染层与桌面悬浮窗回归检查（无第三方测试框架）。
  *
- * 覆盖新版测试里的 390px 布局、资料页知识点数据形状、Web 课程页采集入口、
- * 以及来源芯片的降级矩阵（打开课程页 / 复制时间码 + 桌面客户端提示）。
+ * 覆盖：
+ * - 390px 布局、资料页知识点数据形状、Web 课程页采集入口；
+ * - 桌面端时间锚点降级：悬浮窗不渲染 seek 链接，只给复制时间码 / 打开课程页；
+ * - 浏览器扩展未连接时的复制提示；扩展已连接时保持原跳转行为。
  *
- * 前置：npm run build -w @cc/web
+ * 前置：npm run build:web；悬浮窗检查还需要 npm run build（out/renderer）。
  * 运行：npm run check:web
  * 浏览器：优先 CHROME_PATH，其次常见 Chrome / Chromium 路径。
  */
@@ -16,6 +18,7 @@ import puppeteer from 'puppeteer-core';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'apps', 'web', 'dist');
+const DESKTOP_OUT = path.join(ROOT, 'apps', 'desktop', 'out', 'renderer');
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
   '/opt/google/chrome/chrome',
@@ -37,7 +40,7 @@ function check(name, ok, detail = '') {
 }
 
 if (!existsSync(path.join(DIST, 'app', 'index.html'))) {
-  console.error('缺少 apps/web/dist/app/index.html，请先运行：npm run build -w @cc/web');
+  console.error('缺少 apps/web/dist/app/index.html，请先运行：npm run build:web');
   process.exit(1);
 }
 const executablePath = CHROME_CANDIDATES.find((candidate) => existsSync(candidate));
@@ -58,20 +61,27 @@ const MIME = {
   '.svg': 'image/svg+xml'
 };
 
-const server = createServer((req, res) => {
-  const url = decodeURIComponent((req.url || '/').split('?')[0]);
-  let file = path.join(DIST, url);
-  if (url.endsWith('/')) file = path.join(file, 'index.html');
-  if (!existsSync(file) || statSync(file).isDirectory()) {
-    res.writeHead(404);
-    res.end('not found');
-    return;
-  }
-  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
-  res.end(readFileSync(file));
-});
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+/** 静态目录服务器；两个入口（Web dist / 桌面 renderer 产物）各起一个 */
+function serveDir(root) {
+  const server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url || '/').split('?')[0]);
+    let file = path.join(root, url);
+    if (url.endsWith('/')) file = path.join(file, 'index.html');
+    if (!existsSync(file) || statSync(file).isDirectory()) {
+      res.writeHead(404);
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+    res.end(readFileSync(file));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+const server = await serveDir(DIST);
 const origin = `http://127.0.0.1:${server.address().port}`;
+const floatServer = existsSync(path.join(DESKTOP_OUT, 'float-note.html')) ? await serveDir(DESKTOP_OUT) : null;
+const floatOrigin = floatServer ? `http://127.0.0.1:${floatServer.address().port}` : null;
 
 const browser = await puppeteer.launch({
   executablePath,
@@ -86,6 +96,7 @@ try {
   await mobile.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
   await mobile.evaluateOnNewDocument(() => {
     try {
+      sessionStorage.clear();
       localStorage.clear();
     } catch {
       /* 隐私模式 */
@@ -105,9 +116,9 @@ try {
     const main = rect('.main');
     const shell = getComputedStyle(document.querySelector('.shell'));
     const text = document.body.innerText;
+    const buttons = [...document.querySelectorAll('.achievement-kp-actions button')].map((el) => el.textContent.trim());
     return {
       columns: shell.gridTemplateColumns.trim().split(/\s+/).length,
-      navWidth: nav ? Math.round(nav.width) : 0,
       mainWidth: main ? Math.round(main.width) : 0,
       navTop: nav ? Math.round(nav.top) : 0,
       mainTop: main ? Math.round(main.top) : 0,
@@ -117,10 +128,12 @@ try {
       kpRows: document.querySelectorAll('.achievement-kp').length,
       stuckConfirming: text.includes('正在确认'),
       emptyKp: text.includes('暂无知识点'),
-      navLabels: [...document.querySelectorAll('.sidenav .nav-item')].map((el) => el.textContent.trim()).join('/')
+      navLabels: [...document.querySelectorAll('.sidenav .nav-item')].map((el) => el.textContent.trim()).join('/'),
+      buttons,
+      estimate: document.querySelectorAll('.achievement-kp-estimate').length
     };
   });
-  check('主区与导航改为单列', layout.columns === 1, `grid=${layout.mainWidth}px 主区`);
+  check('主区与导航改为单列', layout.columns === 1, `主区 ${layout.mainWidth}px`);
   check('主区拿到整行宽度', layout.mainWidth >= 360, `${layout.mainWidth}px`);
   check('没有横向溢出', layout.scrollWidth <= layout.innerWidth, `${layout.scrollWidth}/${layout.innerWidth}`);
   check('导航在底部', layout.navTop >= layout.mainTop + layout.mainHeight - 2, `navTop=${layout.navTop}`);
@@ -128,6 +141,9 @@ try {
   check('最近知识点有数据', layout.kpRows > 0, `${layout.kpRows} 条`);
   check('不再卡在「正在确认」', !layout.stuckConfirming);
   check('不再假装没有知识点', !layout.emptyKp);
+  check('演示课程不误标估算', layout.estimate === 0);
+  check('缺网页地址时给复制时间码', layout.buttons.includes('复制时间码'));
+  check('缺网页地址时不出现死跳转', !layout.buttons.includes('跳视频'));
 
   console.log('Web 课程页');
   await mobile.goto(`${origin}/app/#/capture`, { waitUntil: 'load', timeout: 60000 });
@@ -147,95 +163,184 @@ try {
   check('隐藏允许采集', !capture.allow);
   check('隐藏截屏自检', !capture.captureTest);
 
-  console.log('来源芯片降级矩阵');
-  const desk = await browser.newPage();
-  await desk.setViewport({ width: 1280, height: 860, deviceScaleFactor: 1 });
-  await desk.evaluateOnNewDocument(() => {
-    try {
-      localStorage.clear();
-    } catch {
-      /* 隐私模式 */
-    }
-  });
-  await desk.goto(`${origin}/app/#/chat`, { waitUntil: 'load', timeout: 60000 });
-  await sleep(2000);
-
-  async function openThread(threadId) {
-    const title = await desk.evaluate(async (id) => {
-      const res = await window.cc.chatThreads();
-      return (res.threads || []).find((thread) => thread.id === id)?.title || null;
-    }, threadId);
-    if (!title) return false;
-    await desk.evaluate((value) => {
-      const button = [...document.querySelectorAll('.thread-main')].find((el) => el.getAttribute('title') === value);
-      button?.click();
-    }, title);
-    try {
-      await desk.waitForFunction(() => document.querySelectorAll('.source-chip').length > 0, { timeout: 6000 });
-    } catch {
-      /* 没有来源芯片时由调用方断言 */
-    }
-    return true;
-  }
-
-  /** 点击第一个来源芯片，并等说明更新 */
-  async function clickFirstChip() {
-    const previous = await desk.evaluate(() => document.querySelector('.chat-source-notice')?.innerText || '');
-    await desk.evaluate(() => document.querySelector('.source-chip')?.click());
-    try {
-      await desk.waitForFunction(
-        (old) => {
-          const text = document.querySelector('.chat-source-notice')?.innerText || '';
-          return Boolean(text) && text !== old;
+  console.log('悬浮窗时间锚点降级');
+  if (!floatOrigin) {
+    check('找到桌面 renderer 产物（先运行 npm run build）', false);
+  } else {
+    /** 只提供悬浮窗真正用到的字段；其余方法用 Proxy 兜底，避免碰 core 协议 */
+    async function openFloat({ platform, timeReliable, extension, courseUrl }) {
+      const page = await browser.newPage();
+      await page.setViewport({ width: 420, height: 560, deviceScaleFactor: 1 });
+      await page.evaluateOnNewDocument(
+        (config) => {
+          const snapshot = {
+            appVersion: '0.0.0-test',
+            paths: { endpoint: 'http://127.0.0.1:0', logs: '', data: '' },
+            page: config.extension
+              ? { url: config.courseUrl, title: '测试课程', platform: 'bilibili', source: 'extension', playing: true, currentTime: 0, duration: 3600 }
+              : null,
+            extension: config.extension,
+            clients: { desktop: 1, extension: config.extension ? 1 : 0 },
+            p1: {
+              scene: null,
+              ask: null,
+              consent: { state: 'allowed', source: 'desktop_toggle', suppressUntil: null },
+              course: {
+                id: 1,
+                fingerprint: 'f',
+                title: '测试课程',
+                upName: null,
+                zone: null,
+                url: config.courseUrl,
+                autoPolicy: 'manual',
+                suppressUntil: null,
+                sceneConfidence: null,
+                platform: config.platform,
+                timeReliable: config.timeReliable
+              },
+              session: { id: 1, courseId: 1, startedAt: 1, mode: 'manual' },
+              capture: { active: true, slides: 3 }
+            },
+            p2: null,
+            chat: { threadId: null, messages: [], streaming: null },
+            pet: null,
+            library: null,
+            review: null
+          };
+          const notes = [
+            {
+              id: 1,
+              courseId: 1,
+              seq: 1,
+              title: '测试知识点',
+              summary: '用于检查悬浮窗的降级按钮',
+              points: [],
+              tags: [],
+              codeText: null,
+              startMs: 754000,
+              endMs: 790000,
+              slideId: null,
+              relatedKpId: null,
+              state: 'active',
+              noteKind: 'key',
+              createdAt: 1
+            }
+          ];
+          const base = {
+            runtime: 'desktop',
+            bootstrap: async () => snapshot,
+            onState: () => () => {},
+            noteList: async () => ({ ok: true, notes }),
+            noteAdd: async () => ({ ok: true, id: 2 }),
+            noteDelete: async () => ({ ok: true }),
+            noteRestore: async () => ({ ok: true }),
+            floatNoteClose: async () => {},
+            openExternal: async (url) => {
+              window.__opened = url;
+              return { ok: true };
+            },
+            command: async (name, args) => {
+              window.__commands = (window.__commands || []).concat([{ name, args }]);
+              return { ok: true };
+            }
+          };
+          window.cc = new Proxy(base, {
+            get(target, prop) {
+              if (prop in target) return target[prop];
+              return async () => ({ ok: true });
+            }
+          });
         },
-        { timeout: 5000 },
-        previous
+        { platform, timeReliable, extension, courseUrl }
       );
-    } catch {
-      /* 由调用方断言说明 */
+      await page.goto(`${floatOrigin}/float-note.html`, { waitUntil: 'load', timeout: 60000 });
+      await page.waitForFunction(() => document.querySelectorAll('.float-note-card').length > 0, { timeout: 10000 });
+      return page;
     }
-    return desk.evaluate(() => document.querySelector('.chat-source-notice')?.innerText || '');
-  }
 
-  if (await openThread(56)) {
-    const desktopChip = await desk.evaluate(() => {
-      const chip = document.querySelector('.source-chip');
+    const courseUrl = 'https://www.bilibili.com/video/BV1test';
+    const offline = await openFloat({ platform: 'bilibili', timeReliable: true, extension: null, courseUrl });
+    const offlineUi = await offline.evaluate(() => {
+      const time = document.querySelector('.float-time');
       return {
-        count: document.querySelectorAll('.source-chip').length,
-        title: chip?.getAttribute('title') || '',
-        time: chip?.querySelector('.source-time')?.textContent || ''
+        tag: time?.tagName || '',
+        title: time?.getAttribute('title') || '',
+        actions: [...document.querySelectorAll('.float-time-action')].map((el) => el.textContent.trim()),
+        hasSeek: Boolean(document.querySelector('.float-time[title="跳转到这个时间"]'))
       };
     });
-    check('桌面课程芯片存在', desktopChip.count > 0, `${desktopChip.count} 个`);
-    check('桌面课程不再显示时间码', !desktopChip.time);
-    check('桌面课程提示复制时间码', desktopChip.title.includes('复制时间码') && desktopChip.title.includes('桌面客户端'));
-    const notice = await clickFirstChip();
-    check('降级后给出可见提示', notice.length > 0, notice.slice(0, 40));
-  } else {
-    check('找到桌面课程示例会话', false);
-  }
+    check('扩展未连接：时间码不再渲染成 seek 按钮', offlineUi.tag === 'SPAN', offlineUi.tag);
+    check('扩展未连接：提供复制时间码', offlineUi.actions.includes('复制时间码'));
+    check('扩展未连接：提供打开课程页', offlineUi.actions.includes('打开课程页'));
+    check('扩展未连接：没有跳转按钮', !offlineUi.hasSeek);
+    await offline.evaluate(() => {
+      const button = [...document.querySelectorAll('.float-time-action')].find((el) => el.textContent.includes('复制时间码'));
+      button?.click();
+    });
+    await offline.waitForFunction(() => Boolean(document.querySelector('.float-hint')?.innerText), { timeout: 5000 });
+    const offlineHint = await offline.evaluate(() => document.querySelector('.float-hint')?.innerText || '');
+    check('扩展未连接：复制后明确提示', /浏览器扩展未连接，已复制时间码/.test(offlineHint), offlineHint.slice(0, 42));
+    await offline.evaluate(() => {
+      const button = [...document.querySelectorAll('.float-time-action')].find((el) => el.textContent.includes('打开课程页'));
+      button?.click();
+    });
+    await sleep(400);
+    const offlineOpened = await offline.evaluate(() => window.__opened || '');
+    check('扩展未连接：可打开课程页', offlineOpened === courseUrl, offlineOpened);
+    await offline.close();
 
-  if (await openThread(36)) {
-    const browserChip = await desk.evaluate(() => {
-      const chip = document.querySelector('.source-chip');
+    const online = await openFloat({
+      platform: 'bilibili',
+      timeReliable: true,
+      extension: { version: '1.0.0', browser: 'chrome' },
+      courseUrl
+    });
+    const onlineUi = await online.evaluate(() => ({
+      tag: document.querySelector('.float-time')?.tagName || '',
+      title: document.querySelector('.float-time')?.getAttribute('title') || ''
+    }));
+    check('扩展已连接：保持跳转按钮', onlineUi.tag === 'BUTTON' && onlineUi.title === '跳转到这个时间');
+    await online.evaluate(() => document.querySelector('.float-time')?.click());
+    await sleep(400);
+    const seekCalls = await online.evaluate(() => (window.__commands || []).filter((item) => item.name === 'page.seek.to'));
+    check('扩展已连接：仍发送 page.seek.to', seekCalls.length === 1, `${seekCalls.length} 次`);
+    await online.close();
+
+    const desktop = await openFloat({
+      platform: 'bilibili_desktop',
+      timeReliable: false,
+      extension: { version: '1.0.0', browser: 'chrome' },
+      courseUrl
+    });
+    const desktopUi = await desktop.evaluate(() => {
+      const time = document.querySelector('.float-time');
       return {
-        count: document.querySelectorAll('.source-chip').length,
-        title: chip?.getAttribute('title') || ''
+        tag: time?.tagName || '',
+        text: time?.textContent?.trim() || '',
+        estimate: document.querySelector('.float-estimate')?.textContent?.trim() || '',
+        actions: [...document.querySelectorAll('.float-time-action')].map((el) => el.textContent.trim()),
+        hasSeek: Boolean(document.querySelector('.float-time[title="跳转到这个时间"]'))
       };
     });
-    check('浏览器课程芯片存在', browserChip.count > 0, `${browserChip.count} 个`);
-    check('缺页面时降级为打开课程页', browserChip.title.includes('打开课程页'));
-    const before = browser.targets().length;
-    const notice = await clickFirstChip();
-    await sleep(900);
-    check('打开课程页后给出说明', notice.includes('已打开课程页'), notice.slice(0, 40));
-    check('确实打开了课程页', browser.targets().length > before);
-  } else {
-    check('找到浏览器课程示例会话', false);
+    check('桌面端：显示时间码而不是「这段」', desktopUi.text === '12:34', desktopUi.text);
+    check('桌面端：带「估算」小标', desktopUi.estimate === '估算');
+    check('桌面端：不渲染 seek 按钮', desktopUi.tag === 'SPAN' && !desktopUi.hasSeek);
+    check('桌面端：提供复制时间码与打开课程页', desktopUi.actions.includes('复制时间码') && desktopUi.actions.includes('打开课程页'));
+    await desktop.evaluate(() => {
+      const button = [...document.querySelectorAll('.float-time-action')].find((el) => el.textContent.includes('复制时间码'));
+      button?.click();
+    });
+    await desktop.waitForFunction(() => Boolean(document.querySelector('.float-hint')?.innerText), { timeout: 5000 });
+    const desktopHint = await desktop.evaluate(() => document.querySelector('.float-hint')?.innerText || '');
+    check('桌面端：复制后说明 OCR 估算', /桌面端时间为 OCR 估算/.test(desktopHint), desktopHint.slice(0, 42));
+    const desktopSeeks = await desktop.evaluate(() => (window.__commands || []).filter((item) => item.name === 'page.seek.to'));
+    check('桌面端：即使扩展已连接也不 seek', desktopSeeks.length === 0);
+    await desktop.close();
   }
 } finally {
   await browser.close();
   server.close();
+  floatServer?.close();
 }
 
 console.log(failures.length ? `\n${failures.length} 项失败` : '\n全部通过');

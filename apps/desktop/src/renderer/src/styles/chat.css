@@ -889,6 +889,47 @@
   border-color: rgba(255, 255, 255, 0.7);
 }
 
+/* 桌面端时间锚点：不再整块可点，时间码 + 估算标 + 复制/打开课程页 */
+.source-chip.is-estimated {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 12px;
+  cursor: default;
+  gap: 5px;
+}
+
+.source-chip.is-estimated:hover {
+  background: rgba(255, 255, 255, 0.52);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.source-estimate {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(190, 146, 52, 0.16);
+  color: #8a6a24;
+  font-size: 9.5px;
+  line-height: 14px;
+}
+
+.source-action {
+  padding: 1px 5px;
+  border: 1px solid rgba(92, 143, 114, 0.3);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 14px;
+  cursor: pointer;
+}
+
+.source-action:hover {
+  background: rgba(92, 143, 114, 0.1);
+}
+
 /* 来源芯片降级后的一行说明（复制时间码 / 打开课程页 / 去桌面客户端） */
 .chat-source-notice {
   display: flex;
@@ -1720,12 +1761,26 @@
 }
 
 .achievement-kp-time {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
   flex: 0 0 auto;
   min-width: 46px;
   padding-top: 1px;
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 12px;
   color: #2f8a5b;
+}
+
+/* 桌面端 OCR 估算：时间码旁边的小标，不承诺精确跳转 */
+.achievement-kp-estimate {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(190, 146, 52, 0.16);
+  color: #8a6a24;
+  font-family: inherit;
+  font-size: 9.5px;
+  line-height: 14px;
 }
 
 .achievement-kp-main {

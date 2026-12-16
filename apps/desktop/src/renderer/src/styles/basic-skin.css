@@ -1454,6 +1454,25 @@ body:has(.shell.basic-skin) {
   border-color: #8c9199;
 }
 
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-estimate {
+  background: rgba(228, 186, 99, 0.16);
+  color: #e4ba63;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-action {
+  border-color: rgba(228, 186, 99, 0.35);
+  color: #e4ba63;
+}
+
+.shell.basic-skin .chat-shell .msg-assistant .msg-body .source-action:hover {
+  background: rgba(228, 186, 99, 0.12);
+}
+
+.shell.basic-skin .achievement-kp-estimate {
+  background: rgba(228, 186, 99, 0.16);
+  color: #e4ba63;
+}
+
 .shell.basic-skin .chat-shell .msg-assistant .msg-body .source-kind {
   color: #e4ba63;
 }

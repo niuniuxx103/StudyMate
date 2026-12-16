@@ -1,13 +1,14 @@
 /**
  * 回滚 0.6.44「线索推理合成玩法」数据库迁移（user_version 15 → 14）。
+ * 合并 v15 数据地基后 SCHEMA_VERSION = 16，15/16 都可直接执行本脚本。
  *
  * 用法：
  *   node tools/db-rollback-review-infer.mjs --db "C:\Users\你\AppData\Local\CourseCompanion\data\cc.db"
- *   node tools/db-rollback-review-infer.mjs --db ... --force   # 允许在非 15 版本上执行（只删表）
+ *   node tools/db-rollback-review-infer.mjs --db ... --force   # 允许在非 15/16 版本上执行（只删表）
  *
  * 行为：
  * 1. 先把库复制成 cc.db.bak-review-infer-<时间戳>，失败即中止；
- * 2. 默认要求 user_version = 15，否则只打印现状、不做任何改动；
+ * 2. 默认要求 user_version = 15 或当前 SCHEMA_VERSION，否则只打印现状、不做任何改动；
  * 3. 删掉 review_infer_* 五张表、review_task.score 列，user_version 置回 14；
  * 4. 不触碰 review_clue / review_system 其余表，经典线索流程不受影响。
  */
@@ -15,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { SCHEMA_VERSION } from '../services/core/src/db.mjs';
 
 function argOf(name) {
   const index = process.argv.indexOf(name);
@@ -44,8 +46,9 @@ const version = (() => {
 console.log(`[rollback] 数据库：${file}`);
 console.log(`[rollback] 当前 user_version = ${version}`);
 
-if (version !== 15 && !force) {
-  console.log('[rollback] 不是 15，未做任何改动；确需清理残留表请加 --force');
+const allowed = version === 15 || version === SCHEMA_VERSION;
+if (!allowed && !force) {
+  console.log(`[rollback] 不是 15/${SCHEMA_VERSION}，未做任何改动；确需清理残留表请加 --force`);
   process.exit(0);
 }
 

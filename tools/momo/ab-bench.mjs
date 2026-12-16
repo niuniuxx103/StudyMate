@@ -817,8 +817,10 @@ function renderReport(data) {
 <h2>贴图接入（3D 侧三个坑的落实）</h2>
 <div class="card">
   <ul>
-    <li><b>KTX2 走 KTX2Loader</b>：<code>new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)</code>，
-        转码器放在 <code>apps/desktop/src/renderer/public/basis/</code>；albedo 主路径是
+    <li><b>KTX2 走 KTX2Loader</b>：<code>new KTX2Loader().setTranscoderPath(转码器目录).detectSupport(renderer)</code>，
+        转码器放在 <code>apps/desktop/src/renderer/public/basis/</code> 与 <code>apps/web/public/basis/</code>（同一份 JS+WASM）；
+        路径按「页面所在目录」算（<code>new URL('./basis/', document.baseURI)</code>），桌面打包版 <code>file://</code> 与
+        web 子路径部署都能命中，写死 <code>/basis/</code> 会在两种情况下 404。albedo 主路径是
         <code>v2/albedo_2k.ktx2</code>（154 KB），解码失败退 <code>albedo_2k.png</code>（412 KB），再失败退纯程序化。</li>
     <li><b>GLB 不挂 KTX2Loader</b>：GLB 内嵌的那份 <code>KHR_texture_basisu</code> 在解析前就从 JSON 里摘掉再交给 GLTFLoader
         （只删 images/textures 与材质的 baseColorTexture 引用，几何/UV/顶点色字节不动）。
@@ -874,7 +876,9 @@ function renderReport(data) {
     )} KB）仍留在仓库里作为几何兜底，所以按「新增文件」全额计入；
     若视为替换线上 GLB，净增是 ${((data.assets.totalBytes - data.assets.prevGlbBytes) / 1024 / 1024).toFixed(2)} MB。
     KTX2 比同内容 PNG（412 KB）小 268 KB，12 级 mipmap 保证缩到 117px 时不闪。</p>
-    <p class="meta">basis 转码器（JS+WASM 569 KB）是一次性固定成本，后续任何 KTX2 资源共用。</p>
+    <p class="meta">basis 转码器（JS+WASM 569 KB）是一次性固定成本，后续任何 KTX2 资源共用。
+    web 预览版（<code>apps/web/public/basis/</code>）另有一份同内容副本，计入后仍为
+    ${((data.assets.totalBytes + 584862) / 1024 / 1024).toFixed(2)} MB，未超 ${data.hard.assetMb} MB。</p>
   </div>
 </div>
 

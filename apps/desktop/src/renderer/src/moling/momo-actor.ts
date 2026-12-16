@@ -7,7 +7,10 @@ import type { MolingExpression } from './types';
 import type { MolingPalette } from './theme';
 
 import glbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_toon.glb?url';
-/** 几何与 v2 逐点一致的旧 GLB：不带任何 KTX2 依赖，作为「转码器不可用」时的兜底 */
+/**
+ * 无贴图的旧 GLB：legacy 模式的唯一依赖，同时是「带贴图 GLB 加载失败」时的白模兜底。
+ * 几何与新 GLB 逐点一致、且不依赖任何 KTX2 解码器，所以 legacy 与降级都靠它 —— 不要当历史文件删掉。
+ */
 import legacyGlbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_sub_mc.glb?url';
 /** 2K albedo 主路径是 KTX2（154 KB），PNG 只在解码失败时兜底；两者由 3D 侧同批交付 */
 import albedoKtx2Url from '../../../../resources/brand/momo/v2/albedo_2k.ktx2?url';
@@ -1029,12 +1032,14 @@ interface MomoAssets {
 let ktx2Loader: KTX2Loader | null = null;
 
 function ktx2Transcoder(renderer: THREE.WebGLRenderer): KTX2Loader {
-  if (!ktx2Loader) ktx2Loader = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer);
+  if (!ktx2Loader) {
+    // 路径按「页面所在目录」算，不能写死 /basis/：桌面打包版页面是 file://、web 预览是子路径部署，
+    // 写死绝对路径这两种情况都会 404 —— KTX2 会静默退回 PNG（不白模，但白丢 260KB 体积优势）。
+    const transcoderPath = new URL('./basis/', document.baseURI).href;
+    ktx2Loader = new KTX2Loader().setTranscoderPath(transcoderPath).detectSupport(renderer);
+  }
   return ktx2Loader;
 }
-
-/** GLB 与眼嘴贴图按 URL 只加载一次；切换形象时克隆几何，避免重复解码造成空白帧。 */
-const assetPromises = new Map<string, Promise<MomoAssets>>();
 
 /**
  * 把 GLB 里内嵌的 KTX2 贴图摘掉再解析。
@@ -1085,28 +1090,40 @@ async function loadBodyScene(url: string): Promise<THREE.Group> {
   });
 }
 
-function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): Promise<MomoAssets> {
-  const cached = assetPromises.get(url);
+/** 贴图统一按 sRGB 解码、开 mip 与 4x 各向异性；AO 等线性数据由调用方改回 NoColorSpace */
+function loadTex(url: string, renderer?: THREE.WebGLRenderer): Promise<THREE.Texture> {
+  return new Promise<THREE.Texture>((resolve, reject) => {
+    new THREE.TextureLoader().load(
+      url,
+      (t) => {
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
+        resolve(t);
+      },
+      undefined,
+      reject
+    );
+  });
+}
+
+interface MomoBase {
+  scene: THREE.Group;
+  faceTex: Record<string, THREE.Texture>;
+  atlas: THREE.Texture;
+  ao: THREE.Texture | null;
+}
+
+/** 与 WebGL 无关的部分（几何 + 眼嘴贴图 + AO）只加载一次；预加载与真正挂载共用这份缓存 */
+const basePromises = new Map<string, Promise<MomoBase>>();
+
+function loadMomoBase(url: string = glbUrl): Promise<MomoBase> {
+  const cached = basePromises.get(url);
   if (cached) return cached;
   const pending = (async () => {
     const scene = await loadBodyScene(url);
-    const texLoader = new THREE.TextureLoader();
-    const loadTex = (url: string) =>
-      new Promise<THREE.Texture>((resolve, reject) => {
-        texLoader.load(
-          url,
-          (t) => {
-            t.colorSpace = THREE.SRGBColorSpace;
-            t.minFilter = THREE.LinearMipmapLinearFilter;
-            t.magFilter = THREE.LinearFilter;
-            t.generateMipmaps = true;
-            t.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
-            resolve(t);
-          },
-          undefined,
-          reject
-        );
-      });
     const faceTex: Record<string, THREE.Texture> = {};
     await Promise.all(
       FACE_KEYS.map(async (key) => {
@@ -1115,32 +1132,6 @@ function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): P
     );
     const atlas = await loadTex(mouthAtlasUrl);
     atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
-
-    // albedo：KTX2 优先（体积约为 PNG 的 1/3），解码失败退 PNG，再失败就纯程序化——三档都不会白模
-    let albedo: THREE.Texture | null = null;
-    let albedoSource: MomoAssets['albedoSource'] = 'none';
-    if (renderer) {
-      try {
-        const tex = await ktx2Transcoder(renderer).loadAsync(albedoKtx2Url);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-        albedo = tex;
-        albedoSource = 'ktx2';
-      } catch (err) {
-        console.warn('[momo] KTX2 albedo 解码失败，退回 PNG 兜底', err);
-      }
-    }
-    if (!albedo) {
-      try {
-        albedo = await loadTex(albedoPngUrl);
-        // glTF 的 UV 原点在左上，和 KTX2 的 rd 方向一致；TextureLoader 默认 flipY=true 会整体上下翻
-        albedo.flipY = false;
-        albedo.needsUpdate = true;
-        albedoSource = 'png';
-      } catch (err) {
-        console.warn('[momo] albedo PNG 也失败，v2 保持纯程序化着色', err);
-      }
-    }
     // AO 是线性数据，不能按 sRGB 解码；它已经合成进 albedo，仅在没有 albedo 时单独使用
     const ao = await loadTex(aoPngUrl).catch((err) => {
       console.warn('[momo] AO 贴图加载失败，v2 只用 albedo', err);
@@ -1151,15 +1142,59 @@ function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): P
       ao.flipY = false;
       ao.needsUpdate = true;
     }
-    return { scene, faceTex, atlas, albedo, albedoSource, ao };
+    return { scene, faceTex, atlas, ao };
   })();
-  assetPromises.set(url, pending);
+  basePromises.set(url, pending);
   return pending;
 }
 
-/** 首帧前预加载 GLB 与眼嘴贴图；与 createMomoActor 共用同一个 Promise。 */
+/**
+ * albedo 跟 renderer 绑定（KTX2 需要 WebGL 上下文转码），所以单独缓存：
+ * 预加载阶段没有 renderer，绝不能把「PNG/空」的结果写进桌宠要用的那份缓存。
+ */
+const albedoPromises = new Map<string, Promise<{ tex: THREE.Texture | null; source: MomoAssets['albedoSource'] }>>();
+
+function loadAlbedo(renderer?: THREE.WebGLRenderer) {
+  const key = renderer ? 'ktx2' : 'none';
+  const cached = albedoPromises.get(key);
+  if (cached) return cached;
+  const pending = (async () => {
+    if (!renderer) return { tex: null as THREE.Texture | null, source: 'none' as const };
+    try {
+      const tex = await ktx2Transcoder(renderer).loadAsync(albedoKtx2Url);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      return { tex, source: 'ktx2' as const };
+    } catch (err) {
+      // KTX2 失败退 PNG；再失败就纯程序化——三档都不会白模
+      console.warn('[momo] KTX2 albedo 解码失败，退回 PNG 兜底', err);
+      try {
+        const tex = await loadTex(albedoPngUrl, renderer);
+        // glTF 的 UV 原点在左上，和 KTX2 的 rd 方向一致；TextureLoader 默认 flipY=true 会整体上下翻
+        tex.flipY = false;
+        tex.needsUpdate = true;
+        return { tex, source: 'png' as const };
+      } catch (err2) {
+        console.warn('[momo] albedo PNG 也失败，v2 保持纯程序化着色', err2);
+        return { tex: null as THREE.Texture | null, source: 'none' as const };
+      }
+    }
+  })();
+  albedoPromises.set(key, pending);
+  return pending;
+}
+
+function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): Promise<MomoAssets> {
+  return Promise.all([loadMomoBase(url), loadAlbedo(renderer)]).then(([base, albedo]) => ({
+    ...base,
+    albedo: albedo.tex,
+    albedoSource: albedo.source
+  }));
+}
+
+/** 首帧前预加载 GLB、眼嘴贴图与 AO；贴图留给真正挂载时按 renderer 能力决定 KTX2 / PNG */
 export function preloadMomoAssets() {
-  return loadMomoAssets();
+  return loadMomoBase();
 }
 
 /**

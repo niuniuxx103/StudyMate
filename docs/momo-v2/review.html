@@ -28,7 +28,7 @@
 </head>
 <body>
 <h1>墨墨 v2 着色 · A/B 回归评审（含 2K albedo / AO）</h1>
-<p class="meta">生成于 2026-12-16T15:48:33.338Z · 渲染器 ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)</p>
+<p class="meta">生成于 2026-12-16T16:11:22.134Z · 渲染器 ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)</p>
 
 <div class="card">
   <p><b>固定条件</b>：Perspective 30°, 球体 117 CSS px, 相机固定；灯光 hemi 0.72 / key 0.55 / rim 2.35 / fill 0.6 / bounce 0.42（世界固定）；表情 idle + faceStyle=ring；
@@ -41,8 +41,10 @@
 <h2>贴图接入（3D 侧三个坑的落实）</h2>
 <div class="card">
   <ul>
-    <li><b>KTX2 走 KTX2Loader</b>：<code>new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)</code>，
-        转码器放在 <code>apps/desktop/src/renderer/public/basis/</code>；albedo 主路径是
+    <li><b>KTX2 走 KTX2Loader</b>：<code>new KTX2Loader().setTranscoderPath(转码器目录).detectSupport(renderer)</code>，
+        转码器放在 <code>apps/desktop/src/renderer/public/basis/</code> 与 <code>apps/web/public/basis/</code>（同一份 JS+WASM）；
+        路径按「页面所在目录」算（<code>new URL('./basis/', document.baseURI)</code>），桌面打包版 <code>file://</code> 与
+        web 子路径部署都能命中，写死 <code>/basis/</code> 会在两种情况下 404。albedo 主路径是
         <code>v2/albedo_2k.ktx2</code>（154 KB），解码失败退 <code>albedo_2k.png</code>（412 KB），再失败退纯程序化。</li>
     <li><b>GLB 不挂 KTX2Loader</b>：GLB 内嵌的那份 <code>KHR_texture_basisu</code> 在解析前就从 JSON 里摘掉再交给 GLTFLoader
         （只删 images/textures 与材质的 baseColorTexture 引用，几何/UV/顶点色字节不动）。
@@ -63,7 +65,7 @@
   <tbody>
     <tr><td>轮廓 IoU · 带贴图（不含描边/阴影，纯几何剪影）</td><td>≥ 0.98</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
     <tr><td>轮廓 IoU · 纯程序化</td><td>≥ 0.98</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
-    <tr><td>单帧 GPU 时间增量（带贴图）</td><td>≤ +1.5 ms</td><td>+22.80 ms（软件光栅，全帧 +11.9%）</td><td><span class="warn">待真机复核</span></td></tr>
+    <tr><td>单帧 GPU 时间增量（带贴图）</td><td>≤ +1.5 ms</td><td>+24.50 ms（软件光栅，全帧 +12.8%）</td><td><span class="warn">待真机复核</span></td></tr>
     <tr><td>draw call 增量</td><td>≤ +2</td><td>+2</td><td><span class="ok">通过</span></td></tr>
     <tr><td>新增资源</td><td>≤ 3 MB</td><td>1.84 MB（6 个文件，含 PNG 兜底与 basis 转码器）</td><td><span class="ok">通过</span></td></tr>
     <tr><td>legacy 不受影响（换 GLB 后与上一版基准图比）</td><td>SSIM ≈ 1.0000</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
@@ -86,7 +88,9 @@
     <p class="meta">上一版 GLB（<code>MoMo_v2_2mat_sub_mc.glb</code>，327 KB）仍留在仓库里作为几何兜底，所以按「新增文件」全额计入；
     若视为替换线上 GLB，净增是 1.52 MB。
     KTX2 比同内容 PNG（412 KB）小 268 KB，12 级 mipmap 保证缩到 117px 时不闪。</p>
-    <p class="meta">basis 转码器（JS+WASM 569 KB）是一次性固定成本，后续任何 KTX2 资源共用。</p>
+    <p class="meta">basis 转码器（JS+WASM 569 KB）是一次性固定成本，后续任何 KTX2 资源共用。
+    web 预览版（<code>apps/web/public/basis/</code>）另有一份同内容副本，计入后仍为
+    2.39 MB，未超 3 MB。</p>
   </div>
 </div>
 
@@ -94,13 +98,13 @@
 <table>
   <thead><tr><th>项目</th><th>legacy</th><th>v2 程序化</th><th>v2 带贴图</th><th>增量（贴图 vs legacy）</th></tr></thead>
   <tbody>
-    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>192.1 ms</td><td>190.4 ms</td><td>214.9 ms</td><td>22.8 ms（+11.9%）</td></tr>
-    <tr><td>其中：只换着色器（关描边/阴影）</td><td>192.1 ms</td><td>190.4 ms</td><td>206.1 ms</td><td>14.0 ms</td></tr>
+    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>191.7 ms</td><td>191.8 ms</td><td>216.2 ms</td><td>24.5 ms（+12.8%）</td></tr>
+    <tr><td>其中：只换着色器（关描边/阴影）</td><td>191.7 ms</td><td>191.8 ms</td><td>207.0 ms</td><td>15.3 ms</td></tr>
     <tr><td>整帧 draw call（含 bloom 等后处理）</td><td>22</td><td>—</td><td>24</td><td>+2</td></tr>
     <tr><td>整帧三角形</td><td>9428</td><td>—</td><td>14124</td><td>+4696</td></tr>
   </tbody>
 </table>
-<p class="meta">沙箱无硬件 GPU，软件光栅的绝对耗时被放大约两个数量级，+22.80 ms 不能直接当作真机 GPU 时间；能闭环的是 draw call（+2）与三角形增量。
+<p class="meta">沙箱无硬件 GPU，软件光栅的绝对耗时被放大约两个数量级，+24.50 ms 不能直接当作真机 GPU 时间；能闭环的是 draw call（+2）与三角形增量。
   贴图本身的采样在软件光栅下被放大得更厉害，真机增量会小于这里的数字。真机复测命令相同：<code>npm run bench:momo</code>。</p>
 
 <h2>贴图失败降级（256px / 0°）</h2>
@@ -117,7 +121,7 @@
 <table>
   <thead><tr><th>尺寸</th><th>IoU 贴图</th><th>IoU 程序化</th><th>含描边 IoU 贴图</th><th>含描边 IoU 程序化</th><th>SSIM 贴图</th><th>SSIM 程序化</th>
   <th>ΔRGB 贴图</th><th>ΔRGB 程序化</th><th>legacy ms</th><th>v2 ms</th><th>Δ ms</th><th>draw call</th></tr></thead>
-  <tbody><tr><th>128px</th><td>1.0000</td><td>1.0000</td><td>0.9354</td><td>0.9354</td><td>0.6646</td><td>0.6721</td><td>42.6</td><td>41.1</td><td>115.80</td><td>121.90</td><td>6.10</td><td>22 → 24</td></tr><tr><th>256px</th><td>1.0000</td><td>1.0000</td><td>0.9392</td><td>0.9392</td><td>0.6988</td><td>0.7049</td><td>42.7</td><td>41.2</td><td>276.40</td><td>299.70</td><td>23.30</td><td>22 → 24</td></tr><tr><th>512px</th><td>1.0000</td><td>1.0000</td><td>0.9420</td><td>0.9420</td><td>0.7623</td><td>0.7677</td><td>42.8</td><td>41.2</td><td>826.60</td><td>902.10</td><td>75.50</td><td>22 → 24</td></tr></tbody>
+  <tbody><tr><th>128px</th><td>1.0000</td><td>1.0000</td><td>0.9354</td><td>0.9354</td><td>0.6646</td><td>0.6721</td><td>42.6</td><td>41.1</td><td>109.00</td><td>124.90</td><td>15.90</td><td>22 → 24</td></tr><tr><th>256px</th><td>1.0000</td><td>1.0000</td><td>0.9392</td><td>0.9392</td><td>0.6988</td><td>0.7049</td><td>42.7</td><td>41.2</td><td>277.90</td><td>300.60</td><td>22.70</td><td>22 → 24</td></tr><tr><th>512px</th><td>1.0000</td><td>1.0000</td><td>0.9420</td><td>0.9420</td><td>0.7623</td><td>0.7677</td><td>42.8</td><td>41.2</td><td>829.90</td><td>890.90</td><td>61.00</td><td>22 → 24</td></tr></tbody>
 </table>
 
 <h2>并排对比图</h2>
@@ -150,7 +154,7 @@
 <ul>
   <li><b>产物与预览仍走 molab</b>：正式桌宠入口没有暴露 <code>renderMode</code> 的 UI 开关（只有 localStorage 键
       <code>studymate.momo.renderMode</code>），要不要给产品同学一个内部开关待定。</li>
-  <li><b>真机 GPU 时间未闭环</b>：沙箱只有 SwiftShader，+22.80 ms 不能当真机结论，需要在 Windows 独显上再跑一次 <code>npm run bench:momo</code>。</li>
+  <li><b>真机 GPU 时间未闭环</b>：沙箱只有 SwiftShader，+24.50 ms 不能当真机结论，需要在 Windows 独显上再跑一次 <code>npm run bench:momo</code>。</li>
   <li><b>KTX2 依赖 wasm fetch</b>：打包版页面走 <code>file://</code>，与现有 GLB / 脸图同一条加载链路；
       若某些环境 <code>fetch</code> 受限，会自动落到 PNG 或纯程序化，不会黑屏。</li>
   <li><b>磁盘</b>：旧 GLB 为兜底保留，仓库体积净增约 1.52 MB；确认无回滚需求后可删旧 GLB。</li>

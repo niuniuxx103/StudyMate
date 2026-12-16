@@ -1061,6 +1061,27 @@ const api = {
     await ready();
     return clueSubmit(payload);
   },
+  /** 合成台只在桌面端可用：Web 预览固定走经典线索流程，这里给出明确的降级答复。 */
+  async reviewInferGet() {
+    await ready();
+    return { ok: false, mode: 'classic', message: 'Web 预览版暂不支持合成台' };
+  },
+  async reviewInferCombine() {
+    await ready();
+    return { ok: false, message: 'Web 预览版暂不支持合成台' };
+  },
+  async reviewInferHint() {
+    await ready();
+    return { ok: false, message: 'Web 预览版暂不支持合成台' };
+  },
+  async reviewInferSource() {
+    await ready();
+    return { ok: false, message: 'Web 预览版暂不支持合成台' };
+  },
+  async reviewInferMode() {
+    await ready();
+    return { ok: true, mode: 'classic' as const };
+  },
   async reviewPause(payload: { taskId: number }) {
     await ready();
     return pause(payload);

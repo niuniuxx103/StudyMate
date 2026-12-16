@@ -4,6 +4,8 @@ import feynmanBg from '../../../resources/backgrounds/polar-lights.jpg';
 import { MindMapView } from './mindmap/MindMapView';
 import type { MindMapSource } from './mindmap/types';
 import { ParticleEdge } from './particle-edge';
+import { InferenceStage } from './review/inference/InferenceStage';
+import type { InferBoard } from './review/inference/types';
 
 /** 复习页：当前月打卡、今日计划、完整计划与 4 轮执行器。 */
 
@@ -165,6 +167,9 @@ type TaskData = {
   kps?: FeynmanKp[];
   notesPath?: string | null;
   summary?: { text: string; weak: string[]; rounds: { roundNo: number; status: string; score: number | null }[] };
+  /** 线索推理模式：classic 走旧气泡流程，synthesis 走合成台 */
+  inferMode?: 'classic' | 'synthesis';
+  infer?: InferBoard;
 };
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -2003,15 +2008,28 @@ function Runner({
         >
           {busy && !data ? <p className="muted">正在准备内容…</p> : null}
           {!data || !activeTask ? null : activeTask.kind === 'inference' ? (
-            <ClueStage
-              key={data.task.id}
-              task={data.task}
-              initial={data}
-              onDone={(message) => {
-                setToast(message);
-                void refreshRound();
-              }}
-            />
+            data.inferMode === 'synthesis' && data.infer ? (
+              <InferenceStage
+                key={`${data.task.id}-${data.infer.roundIndex}`}
+                taskId={data.task.id}
+                initial={data.infer}
+                onDone={(message) => {
+                  setToast(message);
+                  void refreshRound();
+                }}
+                onPause={() => void pauseAndExit()}
+              />
+            ) : (
+              <ClueStage
+                key={data.task.id}
+                task={data.task}
+                initial={data}
+                onDone={(message) => {
+                  setToast(message);
+                  void refreshRound();
+                }}
+              />
+            )
           ) : activeTask.kind === 'mindmap' ? (
             <div className="review-panel">
               <p className="muted">先看导图，薄弱点会用强调色标出；看完点下面按钮。</p>

@@ -446,6 +446,11 @@ const DESKTOP_ONLY = new Set([
   METHODS.REVIEW_TASK_GET,
   METHODS.REVIEW_ANSWER_SUBMIT,
   METHODS.REVIEW_CLUE_SUBMIT,
+  METHODS.REVIEW_INFER_GET,
+  METHODS.REVIEW_INFER_COMBINE,
+  METHODS.REVIEW_INFER_HINT,
+  METHODS.REVIEW_INFER_SOURCE,
+  METHODS.REVIEW_INFER_MODE,
   METHODS.REVIEW_PAUSE,
   METHODS.REVIEW_TASK_COMPLETE,
   METHODS.REVIEW_MINDMAP_GET,
@@ -845,6 +850,21 @@ async function dispatch(ws, msg) {
     case METHODS.REVIEW_CLUE_SUBMIT:
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       return makeResponse(msg.id, review.clueSubmit(params));
+    case METHODS.REVIEW_INFER_GET:
+      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, review.inferGet(params));
+    case METHODS.REVIEW_INFER_COMBINE:
+      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, review.inferCombine(params));
+    case METHODS.REVIEW_INFER_HINT:
+      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, review.inferHint(params));
+    case METHODS.REVIEW_INFER_SOURCE:
+      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, review.inferSource(params));
+    case METHODS.REVIEW_INFER_MODE:
+      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, review.inferenceMode(params));
     case METHODS.REVIEW_PAUSE:
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       return makeResponse(msg.id, review.pause(params));

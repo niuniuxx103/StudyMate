@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -696,6 +696,104 @@ WHERE thread_id IN (
 );
 `;
 
+/**
+ * 0.6.44 线索推理合成玩法（M1，默认关闭）：
+ * - 模式开关走 setting.review.inference.mode（classic | synthesis），默认 classic，
+ *   关闭时 taskGet 不读也不写这些表，老的线索流程与数据完全不变；
+ * - review_infer_node / recipe / edge / attempt / progress 构成「推理台」底座，
+ *   B 证据板连线与 C 推理链排序后续复用同一组表（relation 预留 support/refute/precede）；
+ * - review_task.score：线索推理也要计分，roundScore 按 60% 练习 + 40% 推理 加权。
+ *
+ * 回滚（user_version 14，且确认没有进行中的合成任务）：
+ *   DROP TABLE IF EXISTS review_infer_attempt;
+ *   DROP TABLE IF EXISTS review_infer_edge;
+ *   DROP TABLE IF EXISTS review_infer_recipe;
+ *   DROP TABLE IF EXISTS review_infer_node;
+ *   DROP TABLE IF EXISTS review_infer_progress;
+ *   ALTER TABLE review_task DROP COLUMN score;
+ *   PRAGMA user_version = 14;
+ * 回滚脚本见 tools/db-rollback-review-infer.mjs。
+ */
+const REVIEW_INFER_V15 = `
+CREATE TABLE IF NOT EXISTS review_infer_node (
+  id           INTEGER PRIMARY KEY,
+  task_id      INTEGER NOT NULL REFERENCES review_task(id) ON DELETE CASCADE,
+  round_index  INTEGER NOT NULL,
+  node_key     TEXT NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('fact','condition','claim','derived','distractor')),
+  text         TEXT NOT NULL,
+  kp_id        INTEGER REFERENCES knowledge_point(id) ON DELETE SET NULL,
+  origin       TEXT NOT NULL DEFAULT 'given' CHECK (origin IN ('given','derived')),
+  state        TEXT NOT NULL DEFAULT 'raw' CHECK (state IN ('raw','used','rejected','derived')),
+  slot         INTEGER,
+  source       TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (task_id, round_index, node_key)
+);
+CREATE INDEX IF NOT EXISTS idx_infer_node_task ON review_infer_node(task_id, round_index, slot);
+
+CREATE TABLE IF NOT EXISTS review_infer_recipe (
+  id           INTEGER PRIMARY KEY,
+  task_id      INTEGER NOT NULL REFERENCES review_task(id) ON DELETE CASCADE,
+  round_index  INTEGER NOT NULL,
+  recipe_key   TEXT NOT NULL,
+  in_a         TEXT NOT NULL,
+  in_b         TEXT NOT NULL,
+  out_kind     TEXT NOT NULL CHECK (out_kind IN ('claim','derived')),
+  out_text     TEXT NOT NULL,
+  require_key  TEXT,
+  reason       TEXT NOT NULL,
+  evidence     TEXT,
+  optional     INTEGER NOT NULL DEFAULT 0,
+  source       TEXT,
+  UNIQUE (task_id, round_index, recipe_key)
+);
+
+CREATE TABLE IF NOT EXISTS review_infer_edge (
+  id          INTEGER PRIMARY KEY,
+  task_id     INTEGER NOT NULL REFERENCES review_task(id) ON DELETE CASCADE,
+  round_index INTEGER NOT NULL,
+  from_key    TEXT NOT NULL,
+  to_key      TEXT NOT NULL,
+  relation    TEXT NOT NULL CHECK (relation IN ('combine','support','refute','precede')),
+  recipe_key  TEXT,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (task_id, round_index, from_key, to_key, relation)
+);
+
+CREATE TABLE IF NOT EXISTS review_infer_attempt (
+  id            INTEGER PRIMARY KEY,
+  task_id       INTEGER NOT NULL REFERENCES review_task(id) ON DELETE CASCADE,
+  round_index   INTEGER NOT NULL,
+  in_a          TEXT NOT NULL,
+  in_b          TEXT NOT NULL,
+  result        TEXT NOT NULL CHECK (result IN ('ok','invalid','blocked','dup','self','foreign','softfail')),
+  recipe_key    TEXT,
+  stamina_after INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_infer_attempt_task ON review_infer_attempt(task_id, created_at);
+
+CREATE TABLE IF NOT EXISTS review_infer_progress (
+  task_id      INTEGER PRIMARY KEY REFERENCES review_task(id) ON DELETE CASCADE,
+  stamina      INTEGER NOT NULL,
+  stamina_max  INTEGER NOT NULL DEFAULT 5,
+  hints_used   INTEGER NOT NULL DEFAULT 0,
+  wrong_count  INTEGER NOT NULL DEFAULT 0,
+  last_hint_at INTEGER,
+  score        INTEGER,
+  updated_at   INTEGER NOT NULL
+);
+`;
+
+/** SQLite 没有 ADD COLUMN IF NOT EXISTS：仅当列不存在时补 review_task.score。 */
+function addReviewTaskScore(db) {
+  const columns = db.prepare('PRAGMA table_info(review_task)').all();
+  if (!columns.some((column) => column.name === 'score')) {
+    db.exec('ALTER TABLE review_task ADD COLUMN score INTEGER');
+  }
+}
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -710,7 +808,8 @@ const MIGRATIONS = [
   { version: 11, name: 'review-system', sql: REVIEW_V11 },
   { version: 12, name: 'review-clue-pause', sql: REVIEW_CLUE_V12 },
   { version: 13, name: 'review-clue-rounds', sql: REVIEW_CLUE_V13 },
-  { version: 14, name: 'chat-time-reliable', sql: CHAT_TIME_V14 }
+  { version: 14, name: 'chat-time-reliable', sql: CHAT_TIME_V14 },
+  { version: 15, name: 'review-inference-m1', sql: REVIEW_INFER_V15, run: addReviewTaskScore }
 ];
 
 export function migrate(db, log = () => {}) {
@@ -721,6 +820,8 @@ export function migrate(db, log = () => {}) {
     db.exec('BEGIN');
     try {
       db.exec(migration.sql);
+      // 少量迁移需要条件判断（例如 SQLite 不支持 ADD COLUMN IF NOT EXISTS）
+      if (typeof migration.run === 'function') migration.run(db);
       db.exec(`PRAGMA user_version = ${migration.version}`);
       db.exec('COMMIT');
       applied.push(migration.name);

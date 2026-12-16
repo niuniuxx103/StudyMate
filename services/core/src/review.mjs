@@ -62,6 +62,21 @@ const WRONG_CLUE_HINTS = [
   '慢一点，成立与否要看它能不能被本节内容直接支撑。'
 ];
 
+/**
+ * 线索推理合成玩法（M1）：
+ * - 默认 classic，行为与 0.6.43 完全一致；只有 setting.review.inference.mode = synthesis 才走推理台；
+ * - 判定分「结构性错误」（self/blocked/dup，免费）与「判断性错误」（invalid/foreign，扣体力）；
+ * - 体力归零不结束游戏：自动回血 2 点并记一次提示，保证任何时候都有可行路径。
+ */
+const INFER_MODES = { CLASSIC: 'classic', SYNTHESIS: 'synthesis' };
+const INFER_MODE_KEY = 'review.inference.mode';
+const INFER_STAMINA_MAX = 5;
+const INFER_STAMINA_REFILL = 2;
+const INFER_HINT_COST = { 1: 1, 2: 2, 3: 3 };
+const INFER_HINT_COOLDOWN_SEC = { 1: 0, 2: 10, 3: 20 };
+/** 合成判定的六种结果；前三种免费，后两种扣体力，softfail 表示服务侧异常不计代价。 */
+const INFER_FREE_RESULTS = new Set(['dup', 'self', 'blocked']);
+
 export function dateKeyOf(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -175,6 +190,28 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     return Number(settingValue('review.enroll_after', 0)) || 0;
   }
 
+  /** 推理台模式：只认 synthesis，其余一律 classic（含脏值、缺省值）。 */
+  function inferenceMode() {
+    return String(settingValue(INFER_MODE_KEY, INFER_MODES.CLASSIC) || '') === INFER_MODES.SYNTHESIS
+      ? INFER_MODES.SYNTHESIS
+      : INFER_MODES.CLASSIC;
+  }
+
+  /**
+   * 任务级模式：
+   * - 已经有推理台节点的任务永远留在 synthesis（完成后镜像写 review_clue 也不会翻回去）；
+   * - 已经有经典线索、且没有台面节点的任务继续用经典流程；
+   * - 其余（新任务）跟随全局开关。
+   */
+  function inferModeForTask(task) {
+    if (!task) return INFER_MODES.CLASSIC;
+    const infer = db.prepare('SELECT 1 AS hit FROM review_infer_node WHERE task_id = ? LIMIT 1').get(task.id);
+    if (infer) return INFER_MODES.SYNTHESIS;
+    if (inferenceMode() !== INFER_MODES.SYNTHESIS) return INFER_MODES.CLASSIC;
+    const legacy = db.prepare('SELECT 1 AS hit FROM review_clue WHERE task_id = ? LIMIT 1').get(task.id);
+    return legacy ? INFER_MODES.CLASSIC : INFER_MODES.SYNTHESIS;
+  }
+
   function llmModel() {
     return llm?.keyInfo?.().model || 'local';
   }
@@ -244,6 +281,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       status: row.status,
       required: Boolean(row.required),
       completedAt: row.completed_at == null ? null : Number(row.completed_at),
+      score: row.score == null ? null : Number(row.score),
       progress: parseJson(row.progress_json, null)
     };
   }
@@ -472,7 +510,19 @@ export function createReview({ store, pack, llm, log = () => {} }) {
          WHERE t.round_id = ?`
       )
       .get(roundId);
-    return row?.score == null ? null : Math.round(Number(row.score) * 10) / 10;
+    const practice = row?.score == null ? null : Number(row.score);
+    // 线索推理也要计分：练习 60% + 推理 40%，任一缺失时只取存在的那一项。
+    const infer = db
+      .prepare(
+        `SELECT AVG(score) AS score FROM review_task
+         WHERE round_id = ? AND kind = 'inference' AND score IS NOT NULL`
+      )
+      .get(roundId);
+    const reasoning = infer?.score == null ? null : Number(infer.score);
+    if (practice == null && reasoning == null) return null;
+    if (practice == null) return Math.round(reasoning * 10) / 10;
+    if (reasoning == null) return Math.round(practice * 10) / 10;
+    return Math.round((practice * 0.6 + reasoning * 0.4) * 10) / 10;
   }
 
   function finalizePlan(planId, roundId, score, today) {
@@ -505,6 +555,19 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       return { ok: true, replayed: true, task: mapTask(task) };
     }
     const ts = nowSec();
+    // 推理台任务：先结算本轮得分并把结论链镜像回 review_clue，再走原有完成任务流程。
+    let inferScore = null;
+    if (task.kind === 'inference' && inferModeForTask(task) === INFER_MODES.SYNTHESIS) {
+      inferScore = inferScoreOf(task.id);
+      try {
+        mirrorInferChain(task);
+      } catch (err) {
+        log('review', '结论链镜像失败（不影响完成）', { taskId: task.id, message: clean(err.message, 120) });
+      }
+      if (inferScore != null) {
+        db.prepare('UPDATE review_task SET score = ?, updated_at = ? WHERE id = ?').run(inferScore, ts, taskId);
+      }
+    }
     db.prepare(
       "UPDATE review_task SET status = 'done', completed_at = ?, updated_at = ?, last_error = NULL WHERE id = ?"
     ).run(ts, ts, taskId);
@@ -1332,6 +1395,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         seq: Number(row.seq),
         roundIndex: Number(row.round_index || 0),
         text: row.text,
+        reason: row.reason || null,
         kpId: row.kp_id == null ? null : Number(row.kp_id),
         solved: solved.has(Number(row.id))
       })),
@@ -1345,6 +1409,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       chain: chainRows.map((row) => ({
         id: Number(row.id),
         text: row.text,
+        reason: row.reason || null,
         roundIndex: Number(row.round_index || 0),
         chainIndex: row.chain_index == null ? null : Number(row.chain_index),
         seq: Number(row.seq)
@@ -1415,6 +1480,734 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         index
       );
     });
+  }
+
+  /* ---------- 线索推理合成（M1）：推理台底座 ---------- */
+
+  function inferProgressRow(taskId, { create = true } = {}) {
+    const id = Number(taskId);
+    let row = db.prepare('SELECT * FROM review_infer_progress WHERE task_id = ?').get(id);
+    if (!row && create) {
+      const ts = nowSec();
+      db.prepare(
+        `INSERT OR IGNORE INTO review_infer_progress
+           (task_id, stamina, stamina_max, hints_used, wrong_count, last_hint_at, score, updated_at)
+         VALUES (?, ?, ?, 0, 0, NULL, NULL, ?)`
+      ).run(id, INFER_STAMINA_MAX, INFER_STAMINA_MAX, ts);
+      row = db.prepare('SELECT * FROM review_infer_progress WHERE task_id = ?').get(id);
+    }
+    return row || null;
+  }
+
+  function inferRecipesOf(taskId, roundIndex) {
+    return db
+      .prepare('SELECT * FROM review_infer_recipe WHERE task_id = ? AND round_index = ? ORDER BY id ASC')
+      .all(Number(taskId), Number(roundIndex));
+  }
+
+  function inferNodesOf(taskId, roundIndex) {
+    return db
+      .prepare(
+        `SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ?
+         ORDER BY COALESCE(slot, 9999) ASC, id ASC`
+      )
+      .all(Number(taskId), Number(roundIndex));
+  }
+
+  function inferEdgesOf(taskId, roundIndex) {
+    return db
+      .prepare('SELECT * FROM review_infer_edge WHERE task_id = ? AND round_index = ? ORDER BY id ASC')
+      .all(Number(taskId), Number(roundIndex));
+  }
+
+  function inferProducedKeys(taskId, roundIndex) {
+    return new Set(
+      db
+        .prepare("SELECT node_key FROM review_infer_node WHERE task_id = ? AND round_index = ? AND origin = 'derived'")
+        .all(Number(taskId), Number(roundIndex))
+        .map((row) => String(row.node_key))
+    );
+  }
+
+  /** 本轮「必做配方」是否都已产出；没有配方视为未完成（等待生成）。 */
+  function inferRoundReady(taskId, roundIndex) {
+    const recipes = inferRecipesOf(taskId, roundIndex);
+    if (!recipes.length) return false;
+    const required = recipes.filter((row) => !Number(row.optional));
+    if (!required.length) return false;
+    const produced = inferProducedKeys(taskId, roundIndex);
+    return required.every((row) => produced.has(String(row.recipe_key)));
+  }
+
+  function inferScoreOf(taskId) {
+    const recipes = db.prepare('SELECT recipe_key, optional FROM review_infer_recipe WHERE task_id = ?').all(Number(taskId));
+    if (!recipes.length) return null;
+    const produced = new Set(
+      db
+        .prepare("SELECT node_key FROM review_infer_node WHERE task_id = ? AND origin = 'derived'")
+        .all(Number(taskId))
+        .map((row) => String(row.node_key))
+    );
+    const done = recipes.filter((row) => produced.has(String(row.recipe_key))).length;
+    const progress = inferProgressRow(taskId, { create: false });
+    const wrong = Number(progress?.wrong_count || 0);
+    const hints = Number(progress?.hints_used || 0);
+    const raw = Math.round((100 * done) / recipes.length) - 6 * Math.max(0, wrong - 1) - 5 * hints;
+    return Math.max(0, Math.min(100, raw));
+  }
+
+  function inferBoard(taskId) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    const totalRounds = clueRoundTotal(activeKpCount(task.course_id));
+    let roundIndex = 0;
+    while (roundIndex < totalRounds) {
+      const recipes = inferRecipesOf(task.id, roundIndex);
+      if (!recipes.length) break;
+      if (!inferRoundReady(task.id, roundIndex)) break;
+      roundIndex += 1;
+    }
+    const current = roundIndex < totalRounds ? roundIndex : totalRounds - 1;
+    const nodes = inferNodesOf(task.id, current);
+    const edges = inferEdgesOf(task.id, current);
+    const recipes = inferRecipesOf(task.id, current);
+    const produced = inferProducedKeys(task.id, current);
+    const progress = inferProgressRow(task.id);
+    const required = recipes.filter((row) => !Number(row.optional));
+    const chainRows = db
+      .prepare(
+        `SELECT node_key, text, round_index FROM review_infer_node
+         WHERE task_id = ? AND origin = 'derived'
+         ORDER BY round_index ASC, COALESCE(slot, 9999) ASC, id ASC`
+      )
+      .all(task.id);
+    return {
+      ok: true,
+      roundIndex,
+      roundTotal: totalRounds,
+      nodes: nodes.map((row) => ({
+        key: String(row.node_key),
+        kind: row.kind,
+        text: row.text,
+        slot: row.slot == null ? 0 : Number(row.slot),
+        state: row.state
+      })),
+      edges: edges.map((row) => ({ from: row.from_key, to: row.to_key, relation: row.relation })),
+      stamina: Number(progress?.stamina ?? INFER_STAMINA_MAX),
+      staminaMax: Number(progress?.stamina_max ?? INFER_STAMINA_MAX),
+      hintsUsed: Number(progress?.hints_used || 0),
+      wrongCount: Number(progress?.wrong_count || 0),
+      lastHintAt: progress?.last_hint_at == null ? null : Number(progress.last_hint_at),
+      score: progress?.score == null ? null : Number(progress.score),
+      discovered: recipes.filter((row) => produced.has(String(row.recipe_key))).length,
+      total: recipes.length,
+      requiredTotal: required.length,
+      requiredDone: required.filter((row) => produced.has(String(row.recipe_key))).length,
+      roundDone: roundIndex >= totalRounds,
+      chain: chainRows.map((row) => ({ key: String(row.node_key), text: row.text, roundIndex: Number(row.round_index) }))
+    };
+  }
+
+  function inferKpTitle(kpId) {
+    if (kpId == null) return '';
+    return clean(db.prepare('SELECT title FROM knowledge_point WHERE id = ?').get(Number(kpId))?.title, 40);
+  }
+
+  /* ----- 生成：AI 主路径 + 本地兜底 ----- */
+
+  function normalizeInferPlan(raw) {
+    const nodes = Array.isArray(raw?.nodes) ? raw.nodes : [];
+    const recipes = Array.isArray(raw?.recipes) ? raw.recipes : [];
+    return {
+      nodes: nodes
+        .map((item, index) => ({
+          key: clean(item?.key, 12) || `c${index + 1}`,
+          kind: ['fact', 'condition', 'claim', 'distractor'].includes(item?.kind) ? item.kind : 'fact',
+          text: clean(item?.text, 120),
+          kpId: Number(item?.kpId) || null
+        }))
+        .filter((item) => item.text),
+      recipes: recipes
+        .map((item, index) => ({
+          key: clean(item?.key, 12) || `r${index + 1}`,
+          in: Array.isArray(item?.in) && item.in.length >= 2 ? [clean(item.in[0], 12), clean(item.in[1], 12)] : [],
+          outKind: item?.outKind === 'claim' ? 'claim' : 'derived',
+          outText: clean(item?.outText, 120),
+          require: clean(item?.require, 12) || null,
+          reason: clean(item?.reason, 80),
+          evidence: clean(item?.evidence, 80),
+          optional: Boolean(item?.optional)
+        }))
+        .filter((item) => item.in.length === 2 && item.outText),
+      conclusionKey: clean(raw?.conclusionKey, 12) || null
+    };
+  }
+
+  /**
+   * 三道校验：schema（结构/无环）、归属（kpId 属于本轮、非自证）、守恒（主干可达结论 + 有支线）。
+   * 任何一条不过就整体退回本地兜底，绝不下发半成品。
+   */
+  function validateInferPlan(plan, kps, contextText) {
+    if (!plan || !plan.nodes.length || !plan.recipes.length) return 'empty';
+    if (plan.nodes.length < 5 || plan.nodes.length > 11) return 'node-count';
+    if (plan.recipes.length < 2 || plan.recipes.length > 6) return 'recipe-count';
+    const allowed = new Set(kps.map((kp) => Number(kp.id)));
+    const keys = plan.nodes.map((item) => item.key);
+    if (new Set(keys).size !== keys.length) return 'dup-key';
+    const keySet = new Set(keys);
+    for (const node of plan.nodes) {
+      if (node.text.length < 6) return 'node-text';
+      if (node.kind === 'distractor') {
+        if (node.kpId && allowed.has(node.kpId)) return 'distractor-inside';
+        continue;
+      }
+      if (!node.kpId || !allowed.has(node.kpId)) return 'node-kp';
+    }
+    const order = new Map(plan.recipes.map((item, index) => [item.key, index]));
+    if (order.size !== plan.recipes.length) return 'dup-recipe';
+    for (const recipe of plan.recipes) {
+      if (!keySet.has(recipe.in[0]) || !keySet.has(recipe.in[1])) return 'recipe-input';
+      if (recipe.in[0] === recipe.in[1]) return 'recipe-self';
+      if (recipe.reason.length < 6) return 'recipe-reason';
+      if (recipe.require) {
+        const at = order.get(recipe.require);
+        if (at == null || at >= order.get(recipe.key)) return 'recipe-cycle';
+      }
+    }
+    if (!plan.conclusionKey || !order.has(plan.conclusionKey)) return 'conclusion';
+    // 主干必须可达结论（沿 require 链全部是 required）
+    let cursor = plan.recipes.find((item) => item.key === plan.conclusionKey);
+    const seen = new Set();
+    while (cursor) {
+      if (cursor.optional) return 'conclusion-optional';
+      if (seen.has(cursor.key)) return 'recipe-cycle';
+      seen.add(cursor.key);
+      cursor = cursor.require ? plan.recipes.find((item) => item.key === cursor.require) : null;
+    }
+    const required = plan.recipes.filter((item) => !item.optional);
+    if (!required.length) return 'no-required';
+    if (!plan.recipes.some((item) => item.optional)) return 'no-optional';
+    // 证据重合：产出文本必须能在材料里找到落点
+    for (const recipe of plan.recipes) {
+      const node = plan.nodes.find((item) => item.key === recipe.in[0]);
+      const kp = kps.find((item) => Number(item.id) === Number(node?.kpId));
+      const source = `${kp?.title || ''} ${kp?.summary || ''} ${(kp?.points || []).join(' ')} ${contextText}`;
+      if (groundedRatio(recipe.outText, source) < 0.15) return 'ungrounded';
+      if (recipe.outText.length > 80) return 'too-long';
+    }
+    return null;
+  }
+
+  /** 本地兜底：同一知识点的两条要点合成该节结论；跨知识点再串一条主干。零成本、零幻觉。 */
+  function fallbackInfer(course, roundIndex, kps) {
+    if (!kps.length) return null;
+    const nodes = [];
+    const recipes = [];
+    const push = (key, kind, text, kpId) => nodes.push({ key, kind, text: clean(text, 110), kpId });
+    const slice = kps.slice(0, 3);
+    slice.forEach((kp, index) => {
+      const points = (kp.points.length ? kp.points : [kp.summary || kp.title]).map((p) => clean(p, 90));
+      push(`c${index}a`, 'fact', points[0] || kp.title, kp.id);
+      push(`c${index}b`, 'condition', points[1] || clean(kp.summary, 90) || kp.title, kp.id);
+      if (index === 0 && points[2]) push(`c${index}c`, 'condition', points[2], kp.id);
+      recipes.push({
+        key: `r${index}`,
+        in: [`c${index}a`, `c${index}b`],
+        outKind: 'derived',
+        outText: clean(`「${kp.title}」的核心：${clean(kp.summary, 70) || points[0]}`, 110),
+        require: null,
+        reason: `这一节把「${points[0]}」和「${points[1] || kp.title}」放在一起才成立。`,
+        evidence: clean(kp.summary, 70) || points[0],
+        // 第 3 节起是支线：可跳过，只影响分数，不影响通过
+        optional: index >= 2
+      });
+    });
+    // 跨知识点主干：两节的原始依据可以连起来，但要先有第一节的中间结论（require 制造「缺前置」）
+    if (slice.length >= 2) {
+      const [a, b] = slice;
+      recipes.push({
+        key: 'rm',
+        in: ['c0a', 'c1a'],
+        outKind: 'claim',
+        outText: clean(`本节把「${a.title}」与「${b.title}」连成同一条思路`, 110),
+        require: 'r0',
+        reason: `「${a.title}」的结论是「${b.title}」的前提。`,
+        evidence: clean(`${a.summary} ${b.summary}`, 70),
+        optional: false
+      });
+      // 第二条主干输入必须也已就绪：r1 不是 optional 才不会被卡住
+      recipes[1].optional = false;
+    } else if (nodes.some((item) => item.key === 'c0c')) {
+      recipes.push({
+        key: 's0',
+        in: ['c0c', 'c0a'],
+        outKind: 'claim',
+        outText: clean(`「${slice[0].title}」的完整结论要把第三个条件也算进去`, 110),
+        require: 'r0',
+        reason: '先有中间结论，才能把第三个条件接上去。',
+        evidence: clean(slice[0].summary, 70),
+        optional: false
+      });
+    }
+    const roundIds = new Set(slice.map((kp) => Number(kp.id)));
+    const others = activeKps(course.id).filter((kp) => !roundIds.has(Number(kp.id)));
+    others.slice(0, 2).forEach((kp, index) => {
+      const point = clean(kp.points[0] || kp.summary || kp.title, 80);
+      push(`d${index + 1}`, 'distractor', `「${kp.title}」的要点：${point}`, kp.id);
+    });
+    const conclusionKey = slice.length >= 2 ? 'rm' : nodes.some((item) => item.key === 'c0c') ? 's0' : 'r0';
+    return { nodes, recipes, conclusionKey };
+  }
+
+  async function aiInfer(course, reviewRoundNo, roundIndex, totalRounds, kps) {
+    if (!llm?.keyInfo?.().ready) return null;
+    if (!kps.length) return null;
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: MAX_CLUE_KPS,
+      budgetChars: 1500,
+      quotesPerKp: 1,
+      includeAdjacent: true
+    });
+    const system =
+      '你是课程复习的线索推理出题器，负责把本节材料拆成一张「线索合成图」。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '材料是唯一依据；原文是 ASR 转写，可能有同音错字，以知识点摘要/要点为准。\n' +
+      '规则：\n' +
+      '1. 给定线索节点 3–7 个，kind 只能是 fact（材料直接陈述）、condition（前提或限定）、claim（待验证主张）；每条 16–60 字，kpId 必须来自本轮知识点。\n' +
+      '2. 干扰线索 1–3 个，kind=distractor，必须来自本轮之外的同课程知识点，看起来相关但归错门。\n' +
+      '3. 配方输入两条、输出一条：key 用 r1/r2…；两条输入必须是不同节点；require 只能指向更早的配方，禁止成环。\n' +
+      '4. 至少一条 optional=false 的主干链，最终汇成 conclusionKey；至少保留 1 条 optional=true 的支线。\n' +
+      '5. derived/claim 的 outText 必须能在材料里找到依据，不得引入材料外的新概念。\n' +
+      'JSON 形状：{"nodes":[{"key":"c1","kind":"fact","text":"...","kpId":1}],"recipes":[{"key":"r1","in":["c1","c2"],"outKind":"derived","outText":"...","require":null,"reason":"...","evidence":"...","optional":false}],"conclusionKey":"r3"}';
+    try {
+      const result = await llm.jsonChat({
+        messages: [
+          { role: 'system', content: system },
+          {
+            role: 'user',
+            content:
+              JSON.stringify({
+                course: course.title,
+                round: Number(reviewRoundNo),
+                roundIndex: Number(roundIndex) + 1,
+                totalRounds,
+                knowledgePoints: kps
+              }) + `\n\n【本轮原始材料】\n${context?.context || '（暂无原文，只能依据知识点）'}\n\n只输出 JSON。`
+          }
+        ],
+        maxTokens: 1500,
+        temperature: 0.3
+      });
+      recordUsage(course.id, 'pack_gen', result);
+      const plan = normalizeInferPlan(parseJson(result.content, null));
+      const problem = validateInferPlan(plan, kps, context?.context || '');
+      log('review', 'AI 合成图校验', {
+        courseId: course.id,
+        round: reviewRoundNo,
+        roundIndex,
+        problem: problem || 'ok',
+        nodes: plan.nodes.length,
+        recipes: plan.recipes.length,
+        promptTokens: result.usage?.promptTokens,
+        ms: result.ms
+      });
+      return problem ? null : plan;
+    } catch (err) {
+      log('review', 'AI 合成图失败，使用本地配方', { courseId: course.id, message: clean(err.message, 120) });
+      return null;
+    }
+  }
+
+  function insertInferPlan(task, roundIndex, plan, source) {
+    const ts = nowSec();
+    const keys = plan.nodes.map((item) => item.key);
+    const dealt = seededOrder(keys, Number(task.id) * 7919 + Number(roundIndex) * 613);
+    const slotOf = new Map(dealt.map((key, index) => [key, index]));
+    const insertNode = db.prepare(
+      `INSERT OR IGNORE INTO review_infer_node
+         (task_id, round_index, node_key, kind, text, kp_id, origin, state, slot, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'given', 'raw', ?, ?, ?)`
+    );
+    for (const node of plan.nodes) {
+      insertNode.run(
+        task.id,
+        Number(roundIndex),
+        node.key,
+        node.kind,
+        node.text,
+        node.kpId == null ? null : Number(node.kpId),
+        slotOf.get(node.key) ?? 0,
+        source,
+        ts
+      );
+    }
+    const insertRecipe = db.prepare(
+      `INSERT OR IGNORE INTO review_infer_recipe
+         (task_id, round_index, recipe_key, in_a, in_b, out_kind, out_text, require_key, reason, evidence, optional, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const recipe of plan.recipes) {
+      insertRecipe.run(
+        task.id,
+        Number(roundIndex),
+        recipe.key,
+        recipe.in[0],
+        recipe.in[1],
+        recipe.outKind,
+        recipe.outText,
+        recipe.require || null,
+        recipe.reason || '这一步由两条线索共同支撑。',
+        recipe.evidence || null,
+        recipe.optional ? 1 : 0,
+        source
+      );
+    }
+    inferProgressRow(task.id);
+  }
+
+  /** 只生成当前轮；进入下一页时再按需生成下一轮（与经典线索一致）。 */
+  async function ensureInferRound(task, roundIndex) {
+    const index = Math.max(0, Number(roundIndex) || 0);
+    const existing = db
+      .prepare('SELECT id FROM review_infer_node WHERE task_id = ? AND round_index = ? LIMIT 1')
+      .get(task.id, index);
+    if (existing) return;
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    if (!round) return;
+    const planRow = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
+    if (!planRow) return;
+    const course = courseRow(task.course_id);
+    if (!course) return;
+    const totalRounds = clueRoundTotal(activeKpCount(course.id));
+    const kps = kpsForRound(course, index, totalRounds);
+    const kind = `infer-r${index}`;
+    const sig = signatureOf(course.id, round.round_no, kind);
+    const cached = cachedPayload(planRow.id, round.round_no, kind, sig);
+    let plan = cached?.payload && Array.isArray(cached.payload.nodes) ? cached.payload : null;
+    let model = cached?.model || null;
+    if (!plan) {
+      plan = await aiInfer(course, Number(round.round_no), index, totalRounds, kps);
+      if (!plan) {
+        plan = fallbackInfer(course, index, kps);
+        model = 'local';
+      } else {
+        model = llmModel();
+      }
+      if (plan) saveCache(planRow.id, course.id, round.round_no, kind, sig, plan, model);
+    }
+    if (!plan?.nodes?.length || !plan?.recipes?.length) return;
+    insertInferPlan(task, index, plan, model || 'local');
+  }
+
+  /* ----- 判定：六种结果 ----- */
+
+  function inferMessageFor(kind, nodeA, nodeB, recipe) {
+    if (kind === 'dup') return '这一对已经合成过了，直接用台面上的新线索继续。';
+    if (kind === 'self') return '同一张依据不能证明它自己，换一条线索试试。';
+    if (kind === 'blocked') {
+      const need = recipe?.require_key ? inferNodeText(nodeA.task_id, nodeA.round_index, recipe.require_key) : '';
+      return need ? `还缺一条中间结论：「${clean(need, 16)}」。` : '还缺一条中间结论，先把更基础的线索合成出来。';
+    }
+    if (kind === 'foreign') {
+      const source = nodeA.kind === 'distractor' ? nodeA : nodeB;
+      const title = inferKpTitle(source.kp_id);
+      return title
+        ? `「${clean(source.text, 14)}」属于「${title}」，不在本节推理范围内。`
+        : `「${clean(source.text, 14)}」不是本节材料里的依据。`;
+    }
+    if (kind === 'invalid') {
+      const sameKp = nodeA.kp_id != null && nodeA.kp_id === nodeB.kp_id;
+      if (sameKp) {
+        const title = inferKpTitle(nodeA.kp_id);
+        return `「${title}」里的这两条依据之间没有推导关系，再找一条能接上的。`;
+      }
+      const titleA = inferKpTitle(nodeA.kp_id);
+      const titleB = inferKpTitle(nodeB.kp_id);
+      return titleA && titleB
+        ? `「${titleA}」和「${titleB}」之间没有可成立的推理，先找同一节里的两条。`
+        : '这两条线索之间没有可成立的推理，先找同一节里的两条。';
+    }
+    return '这一步还不成立。';
+  }
+
+  function inferNodeText(taskId, roundIndex, key) {
+    return db
+      .prepare('SELECT text FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(Number(taskId), Number(roundIndex), String(key))?.text || '';
+  }
+
+  function inferCombine({ taskId, a, b }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.kind !== 'inference') return { ok: false, message: '该任务不是线索推理' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const before = inferBoard(task.id);
+    if (task.status === 'done' || before.roundDone) {
+      return { ok: true, result: 'ok', alreadyDone: true, message: '本轮已完成', ...before };
+    }
+    const round = before.roundIndex;
+    const keyA = String(a || '');
+    const keyB = String(b || '');
+    const nodeA = db
+      .prepare('SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(task.id, round, keyA);
+    const nodeB = db
+      .prepare('SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(task.id, round, keyB);
+    if (!nodeA || !nodeB) return { ...before, ok: false, message: '线索不存在或不属于本轮' };
+
+    const progress = inferProgressRow(task.id);
+    const recipes = inferRecipesOf(task.id, round);
+    const produced = inferProducedKeys(task.id, round);
+    const recipe =
+      recipes.find((row) => (row.in_a === keyA && row.in_b === keyB) || (row.in_a === keyB && row.in_b === keyA)) ||
+      null;
+
+    const sameText =
+      nodeA.kp_id != null && nodeA.kp_id === nodeB.kp_id && normalizeText(nodeA.text) === normalizeText(nodeB.text);
+    let result = null;
+    let message = '';
+    let recipeKey = null;
+    let nearMiss = false;
+
+    if (keyA === keyB || sameText) {
+      result = 'self';
+    } else if (recipe) {
+      recipeKey = String(recipe.recipe_key);
+      if (produced.has(recipeKey)) {
+        result = 'dup';
+      } else if (recipe.require_key && !produced.has(String(recipe.require_key))) {
+        result = 'blocked';
+      } else {
+        result = 'ok';
+      }
+    } else {
+      result = nodeA.kind === 'distractor' || nodeB.kind === 'distractor' ? 'foreign' : 'invalid';
+      nearMiss = recipes.some(
+        (row) => !produced.has(String(row.recipe_key)) && (row.in_a === keyA || row.in_b === keyA || row.in_a === keyB || row.in_b === keyB)
+      );
+    }
+    message = result === 'ok' ? '' : inferMessageFor(result, nodeA, nodeB, recipe);
+
+    const ts = nowSec();
+    let stamina = Number(progress?.stamina ?? INFER_STAMINA_MAX);
+    const staminaMax = Number(progress?.stamina_max ?? INFER_STAMINA_MAX);
+    let wrong = Number(progress?.wrong_count || 0);
+    let hints = Number(progress?.hints_used || 0);
+    let refilled = false;
+
+    if (result === 'ok') {
+      const nextSlot = Number(
+        db
+          .prepare('SELECT COUNT(*) AS n FROM review_infer_node WHERE task_id = ? AND round_index = ?')
+          .get(task.id, round).n || 0
+      );
+      db.prepare(
+        `INSERT OR IGNORE INTO review_infer_node
+           (task_id, round_index, node_key, kind, text, kp_id, origin, state, slot, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'derived', 'derived', ?, 'recipe', ?)`
+      ).run(
+        task.id,
+        round,
+        recipeKey,
+        recipe.out_kind,
+        recipe.out_text,
+        nodeA.kp_id ?? nodeB.kp_id ?? null,
+        nextSlot,
+        ts
+      );
+      const insertEdge = db.prepare(
+        `INSERT OR IGNORE INTO review_infer_edge
+           (task_id, round_index, from_key, to_key, relation, recipe_key, created_at)
+         VALUES (?, ?, ?, ?, 'combine', ?, ?)`
+      );
+      insertEdge.run(task.id, round, keyA, recipeKey, recipeKey, ts);
+      insertEdge.run(task.id, round, keyB, recipeKey, recipeKey, ts);
+      db.prepare(
+        `UPDATE review_infer_node SET state = 'used'
+         WHERE task_id = ? AND round_index = ? AND node_key IN (?, ?) AND origin = 'given'`
+      ).run(task.id, round, keyA, keyB);
+      stamina = Math.min(staminaMax, stamina + 1);
+    } else if (!INFER_FREE_RESULTS.has(result)) {
+      stamina -= 1;
+      wrong += 1;
+      if (stamina <= 0) {
+        stamina = INFER_STAMINA_REFILL;
+        hints += 1;
+        refilled = true;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO review_infer_attempt
+         (task_id, round_index, in_a, in_b, result, recipe_key, stamina_after, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(task.id, round, keyA, keyB, result, recipeKey, stamina, ts);
+
+    const liveScore = inferScoreOf(task.id);
+    db.prepare(
+      `UPDATE review_infer_progress
+         SET stamina = ?, wrong_count = ?, hints_used = ?, score = ?, updated_at = ?
+       WHERE task_id = ?`
+    ).run(stamina, wrong, hints, liveScore, ts, task.id);
+
+    let completion = null;
+    let roundAdvanced = false;
+    if (result === 'ok') {
+      const ready = inferRoundReady(task.id, round);
+      const next = inferBoard(task.id);
+      roundAdvanced = ready && next.roundIndex > round;
+      if (ready && next.roundIndex >= next.roundTotal) {
+        completion = completeTask(task.id);
+      }
+    }
+    const after = inferBoard(task.id);
+    return {
+      ok: true,
+      result,
+      message,
+      nearMiss,
+      recipeKey,
+      staminaDelta: result === 'ok' ? 1 : INFER_FREE_RESULTS.has(result) ? 0 : -1,
+      refilled,
+      roundAdvanced,
+      taskCompleted: Boolean(completion),
+      completion,
+      score: liveScore,
+      ...after
+    };
+  }
+
+  /* ----- 提示与回看原文 ----- */
+
+  function inferHint({ taskId, level = 1 }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const board = inferBoard(task.id);
+    if (board.roundDone) return { ok: true, hint: '本轮已经推完了。', ...board };
+    const lv = Math.min(3, Math.max(1, Number(level) || 1));
+    const progress = inferProgressRow(task.id);
+    const now = nowSec();
+    const last = progress?.last_hint_at == null ? 0 : Number(progress.last_hint_at);
+    const cooldown = INFER_HINT_COOLDOWN_SEC[lv] || 0;
+    if (cooldown && now - last < cooldown) {
+      return { ...board, ok: false, message: `提示还在冷却，${cooldown - (now - last)} 秒后再用` };
+    }
+    const stamina = Number(progress?.stamina ?? INFER_STAMINA_MAX);
+    const cost = INFER_HINT_COST[lv] || 1;
+    if (stamina < cost) {
+      return { ...board, ok: false, message: '推演力不够了，先回看原文（免费）再继续' };
+    }
+    const recipes = inferRecipesOf(task.id, board.roundIndex);
+    const produced = inferProducedKeys(task.id, board.roundIndex);
+    const pending = recipes.filter((row) => !produced.has(String(row.recipe_key)));
+    const main = pending.find((row) => !Number(row.optional)) || pending[0] || null;
+    if (!main) return { ok: true, hint: '本轮已经推完了。', ...board };
+    const textA = inferNodeText(task.id, board.roundIndex, main.in_a);
+    const textB = inferNodeText(task.id, board.roundIndex, main.in_b);
+    const hint =
+      lv === 1
+        ? `本轮还要做 ${pending.filter((row) => !Number(row.optional)).length} 次合成，先把同一知识点里的两条依据放在一起。`
+        : lv === 2
+          ? `「${clean(textA, 18)}」还能和台面上另一张卡合成，优先找和它同一节的。`
+          : `试试把「${clean(textA, 20)}」和「${clean(textB, 20)}」放进合成槽。`;
+    const nextStamina = stamina - cost;
+    db.prepare(
+      `UPDATE review_infer_progress SET stamina = ?, hints_used = ?, last_hint_at = ?, updated_at = ? WHERE task_id = ?`
+    ).run(nextStamina, Number(progress?.hints_used || 0) + 1, now, now, task.id);
+    return {
+      ok: true,
+      level: lv,
+      hint,
+      cost,
+      ...inferBoard(task.id)
+    };
+  }
+
+  function inferSource({ taskId }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    const course = courseRow(task.course_id);
+    if (!course) return { ok: false, message: '课程不存在' };
+    const board = inferBoard(task.id);
+    const totalRounds = clueRoundTotal(activeKpCount(course.id));
+    const kps = kpsForRound(course, Math.min(board.roundIndex, totalRounds - 1), totalRounds);
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: MAX_CLUE_KPS,
+      budgetChars: 1600,
+      quotesPerKp: 2,
+      includeAdjacent: true
+    });
+    const produced = inferProducedKeys(task.id, board.roundIndex);
+    const derived = inferRecipesOf(task.id, board.roundIndex)
+      .filter((row) => produced.has(String(row.recipe_key)))
+      .map((row) => ({ text: row.out_text, reason: row.reason || '', evidence: row.evidence || '' }));
+    return {
+      ok: true,
+      context: context?.context || '',
+      kpTitles: kps.map((kp) => kp.title),
+      derived
+    };
+  }
+
+  /** 推理台的结论链镜像回 review_clue，导图「线索链」与费曼上下文零改动即可复用。 */
+  function mirrorInferChain(task) {
+    const rows = db
+      .prepare(
+        `SELECT n.node_key, n.text, n.round_index, r.reason, n.source
+         FROM review_infer_node n
+         LEFT JOIN review_infer_recipe r
+           ON r.task_id = n.task_id AND r.round_index = n.round_index AND r.recipe_key = n.node_key
+         WHERE n.task_id = ? AND n.origin = 'derived'
+         ORDER BY n.round_index ASC, COALESCE(n.slot, 9999) ASC, n.id ASC`
+      )
+      .all(task.id);
+    if (!rows.length) return 0;
+    const seen = new Set(
+      db
+        .prepare('SELECT text FROM review_clue WHERE task_id = ?')
+        .all(task.id)
+        .map((row) => normalizeText(row.text))
+    );
+    const ts = nowSec();
+    let chain = Number(db.prepare('SELECT COUNT(*) AS n FROM review_clue WHERE task_id = ?').get(task.id).n || 0);
+    let added = 0;
+    for (const row of rows) {
+      const key = normalizeText(row.text);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      chain += 1;
+      db.prepare(
+        `INSERT OR IGNORE INTO review_clue
+           (task_id, course_id, kp_id, seq, chain_index, text, is_valid, reason, source_model, created_at, round_index)
+         VALUES (?, ?, NULL, ?, ?, ?, 1, ?, ?, ?, ?)`
+      ).run(
+        task.id,
+        task.course_id,
+        8000 + chain,
+        chain,
+        clean(row.text, 220),
+        clean(row.reason, 220) || '由两条线索合成',
+        row.source || 'recipe',
+        ts,
+        Number(row.round_index || 0)
+      );
+      added += 1;
+    }
+    return added;
+  }
+
+  function setInferenceMode({ mode } = {}) {
+    if (mode == null) return { ok: true, mode: inferenceMode() };
+    const want = mode === INFER_MODES.SYNTHESIS ? INFER_MODES.SYNTHESIS : INFER_MODES.CLASSIC;
+    db.prepare(
+      `INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    ).run(INFER_MODE_KEY, want, nowSec());
+    log('review', '线索推理模式切换', { mode: want });
+    return { ok: true, mode: want };
   }
 
   function submitClue({ clueId, today = dateKeyOf() }) {
@@ -2362,9 +3155,18 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       task: mapTask(task),
       round: mapRound(round, taskRows(round.id)),
       course: { id: course.id, title: course.title, reviewKind: guessKind(course), kpCount: activeKpCount(course.id) },
+      inferMode: inferModeForTask(task),
       startedAt: task.started_at == null ? null : Number(task.started_at) * 1000
     };
     if (task.kind === 'inference') {
+      if (base.inferMode === INFER_MODES.SYNTHESIS) {
+        let board = inferBoard(task.id);
+        if (task.status !== 'done' && !board.roundDone) {
+          await ensureInferRound(task, board.roundIndex);
+          board = inferBoard(task.id);
+        }
+        return { ...base, infer: board };
+      }
       let state = clueState(task.id);
       if (task.status !== 'done' && state.roundIndex < state.roundTotal) {
         await ensureClueRound(task, state.roundIndex);
@@ -2634,6 +3436,11 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     taskGet,
     answerSubmit: submitAnswer,
     clueSubmit: submitClue,
+    inferGet: ({ taskId }) => inferBoard(Number(taskId)),
+    inferCombine,
+    inferHint,
+    inferSource,
+    inferenceMode: setInferenceMode,
     pause,
     taskComplete: complete,
     feynmanStart: async ({ taskId }) => {

@@ -2,112 +2,180 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>同砚 StudyMate 海报 · 设计说明 v3</title>
+<title>同砚 StudyMate 海报 v4 · 设计说明</title>
 <style>
   :root{
-    --ink:#050B09;--mint:#7BE3B4;--cyan:#63D2E8;--paper:#F2E6D2;
-    --serif:"Noto Serif CJK SC",serif;--sans:"Noto Sans CJK SC",sans-serif;--mono:"Noto Sans Mono CJK SC",monospace;
+    --ink:#050B09;--bg:#081512;--panel:#0C211C;--mint:#7BE3B4;--cyan:#63D2E8;--paper:#F2E6D2;
+    --dim:rgba(242,230,210,.56);--line:rgba(242,230,210,.14);
+    --serif:"Noto Serif CJK SC","Source Han Serif SC",serif;
+    --sans:"Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+    --mono:"Noto Sans Mono CJK SC","DejaVu Sans Mono",monospace;
   }
-  html,body{margin:0;background:#071512;color:var(--paper);font-family:var(--sans);}
-  .wrap{max-width:1120px;margin:0 auto;padding:72px 40px 120px;}
-  h1{font-family:var(--serif);font-size:44px;line-height:1.35;margin:0 0 10px;letter-spacing:.02em;}
-  .lead{color:rgba(242,230,210,.62);font-size:17px;line-height:1.9;margin:0 0 56px;}
-  h2{font-family:var(--serif);font-size:24px;margin:56px 0 16px;padding-left:16px;border-left:3px solid var(--mint);letter-spacing:.04em;}
-  h3{font-size:16px;margin:26px 0 8px;color:var(--mint);letter-spacing:.08em;font-weight:400;}
-  p,li{font-size:15.5px;line-height:1.95;color:rgba(242,230,210,.8);}
-  ul{padding-left:22px;margin:8px 0;}
-  code{font-family:var(--mono);font-size:13.5px;background:rgba(123,227,180,.1);color:#A8F2D0;padding:2px 6px;border-radius:4px;}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin:20px 0;}
-  .card{border:1px solid rgba(242,230,210,.14);border-radius:12px;padding:16px 18px;background:rgba(242,230,210,.03);}
-  .card b{display:block;font-size:13px;letter-spacing:.14em;color:rgba(242,230,210,.5);font-weight:400;margin-bottom:6px;}
-  .swatches{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0;}
-  .sw{width:132px;border-radius:10px;overflow:hidden;border:1px solid rgba(242,230,210,.14);}
-  .sw i{display:block;height:62px;}
-  .sw span{display:block;font-family:var(--mono);font-size:11.5px;padding:7px 9px;color:rgba(242,230,210,.7);letter-spacing:.06em;}
-  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14.5px;}
-  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid rgba(242,230,210,.1);color:rgba(242,230,210,.78);}
-  th{color:rgba(242,230,210,.45);font-weight:400;font-size:12.5px;letter-spacing:.12em;}
-  .note{border-left:2px solid rgba(123,227,180,.5);padding:4px 0 4px 18px;color:rgba(242,230,210,.62);font-size:14.5px;}
-  .files a{color:var(--mint);text-decoration:none;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--paper);font-family:var(--sans);line-height:1.75;
+    background-image:radial-gradient(900px 600px at 10% 0%,rgba(123,227,180,.07),transparent 60%),
+      radial-gradient(800px 500px at 100% 10%,rgba(255,214,150,.05),transparent 60%);}
+  .wrap{max-width:1180px;margin:0 auto;padding:72px 40px 120px;}
+  .k{font-family:var(--mono);font-size:12px;letter-spacing:.24em;color:var(--mint);opacity:.8;}
+  h1{font-family:var(--serif);font-size:44px;line-height:1.25;letter-spacing:.03em;margin:14px 0 6px;}
+  h2{font-family:var(--serif);font-size:24px;letter-spacing:.04em;margin:64px 0 14px;padding-top:22px;
+    border-top:1px solid var(--line);}
+  h3{font-size:15px;letter-spacing:.06em;margin:26px 0 8px;color:#DCEFE2;}
+  p{margin:8px 0;color:rgba(242,230,210,.82);font-size:15px;}
+  .lead{font-size:17px;color:#F2E6D2;}
+  small,.meta{font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--dim);}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:18px;}
+  .card{background:rgba(12,33,28,.55);border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+  .card h4{margin:0 0 6px;font-size:14px;letter-spacing:.04em;color:var(--mint);font-weight:700;}
+  .card p{font-size:13.5px;margin:4px 0;color:rgba(242,230,210,.72);}
+  figure{margin:20px 0 8px;}
+  figure img{width:100%;display:block;border-radius:10px;border:1px solid var(--line);}
+  figcaption{font-family:var(--mono);font-size:12px;color:var(--dim);margin-top:8px;letter-spacing:.04em;}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13.5px;}
+  th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;color:var(--mint);font-weight:400;}
+  td:first-child{color:rgba(242,230,210,.95);width:130px;}
+  td.old{color:rgba(242,230,210,.5);}
+  td.new{color:rgba(242,230,210,.9);}
+  .sw{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;}
+  .sw div{flex:1 1 150px;border-radius:10px;padding:44px 12px 12px;font-family:var(--mono);font-size:11px;
+    letter-spacing:.06em;border:1px solid var(--line);color:rgba(10,26,22,.86);}
+  .sw div span{display:block;font-size:12px;letter-spacing:.02em;}
+  ul{margin:8px 0 0;padding-left:20px;color:rgba(242,230,210,.8);font-size:14.5px;}
+  li{margin:5px 0;}
+  .files{font-family:var(--mono);font-size:13px;color:rgba(242,230,210,.78);}
+  .files b{color:var(--mint);font-weight:400;}
+  .note{border-left:2px solid rgba(123,227,180,.5);padding:8px 0 8px 14px;color:rgba(242,230,210,.66);
+    font-size:13.5px;margin:16px 0;}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.12em;
+    border:1px solid rgba(123,227,180,.3);color:var(--mint);border-radius:999px;padding:4px 10px;margin-right:8px;}
 </style>
 </head>
 <body>
 <div class="wrap">
 
-<h1>同砚 StudyMate｜看过的课，都算数。</h1>
-<p class="lead">横版品牌海报 v3 · 设计说明。这一版是重做，不是上一版（深墨绿 + 纸页切开）的修补：上一版的世界是设计出来的，这一版的世界是产品里本来就有的那片风景。</p>
+  <div class="k">STUDYMATE · POSTER V4 · KEY ART REBUILD</div>
+  <h1>看过的课，都算数。<br>一页纸，被时间穿过。</h1>
+  <p class="lead">这不是在上一版上加滤镜。v4 把整张图的“画法”换掉了：场景从平涂矢量改成带笔触的分层绘制，时间线从发光线改成一条米纸带，课页从一块白卡改成有纤维、有压痕、会把光透出来的纸。</p>
+  <p class="meta">3840×2160 母版 / 2560×1440 / 1920×1080 / 2:1 裁切 2560×1280 ｜ sRGB ｜ 全矢量，无位图放大</p>
 
-<h2>一、概念</h2>
-<h3>把一节课，变成一张可以走进去的地图</h3>
-<p>产品主页面本来就有一整片手绘山水：光晕、远山、小屋、飘落的花瓣，还有那只抱着纸条的蓝色水滴。海报不再另造一个抽象舞台，而是把这片风景当作真实世界，让一条<strong>发光的时间线从工作台里流出来</strong>，一路铺过草地，尽头是那节课本身（亮着灯的小屋）。</p>
-<p><strong>视觉钩子：时间线是真的“穿”过每一张纸的。</strong>光线从工作台窗口底部溢出，依次穿过「05:12 知识点」「18:36 整页 PPTX」「27:12 笔记」「D+7 复习」四张纸片，每个穿孔点有一小团透光。它不是四张卡片排成一排，而是被同一条线串起来的同一节课。</p>
-<p>叙事顺带把功能说完：<span class="note">抓帧与时间码 → 知识点（可点回原片）→ 整页 PPTX / Word 笔记 → 四轮复习 → 回到原片；工作台窗口承担对话提问与课程授权/自动关联；桌宠抱着纸条走在小路上；数据只在本机写在页脚与右下印章。</span></p>
+  <figure>
+    <img src="同砚StudyMate-海报-2560x1440.png" alt="v4 主视觉" />
+    <figcaption>主版：标题 → 时间纸带 → 工作台 → 桌宠 → 页脚</figcaption>
+  </figure>
 
-<h2>二、构图</h2>
-<div class="grid">
-  <div class="card"><b>左侧 40%</b>品牌 lockup + 大标题 + 说明，压在深色云影里；标题 152px，远看先读到“看过的课，都算数。”</div>
-  <div class="card"><b>中部</b>光环 / 太阳 / 三层远山 / 地平线针叶林，形成暖光中心和空气透视。</div>
-  <div class="card"><b>右侧</b>悬浮工作台（窗口 596×424，旋转 −2°），是产品的第二层证据，不占画面中心。</div>
-  <div class="card"><b>下三分之一</b>小径、四张纸片、水滴桌宠、小屋；前景草坡压暗，形成“近—中—远”三级景深。</div>
-</div>
-<p>镜头语言上用了<strong>景深</strong>：整片风景做 2.6px 虚化，时间线、纸片、桌宠、窗口保持锐利；最前景再加一层锐利的草叶与小白花。这样既保住了手绘的柔和，又不会让画面显得像矢量插画。</p>
+  <h2>01 概念</h2>
+  <p>工作台是一扇<b>透光的窗</b>。时间从窗里流出来，变成一条米纸做的纸带；纸带从课页的顶边压进纸下，在纸里透出一条光，再从左边穿出来，经过抱着纸条的水滴桌宠，回到那节课本身——林子里亮着灯的小屋。</p>
+  <p>所以整张图只有一件事在发生：<b>一页纸被时间穿过</b>。四个落点不是四张功能卡，而是这一页上已经写好的四行字。</p>
 
-<h2>三、版式与字体</h2>
-<table>
-  <tr><th>层级</th><th>字体</th><th>字号 / 处理</th></tr>
-  <tr><td>主标题</td><td>Noto Serif CJK SC Bold</td><td>152px / 行高 1.13 / 字距 .015em，米纸白 #FAF1E0</td></tr>
-  <tr><td>品牌名</td><td>Noto Serif CJK SC Bold</td><td>46px / 字距 .16em，配 88px 真实图标</td></tr>
-  <tr><td>说明文案</td><td>Noto Sans CJK SC</td><td>28px / 行高 1.78，强调词用薄荷 + 衬线</td></tr>
-  <tr><td>时间码 / 参数</td><td>Noto Sans Mono CJK SC</td><td>11–19px / 字距 .06–.16em，作为“技术感”的第二声部</td></tr>
-  <tr><td>纸片正文</td><td>Noto Serif / Noto Sans</td><td>26px 标题 + 12–13px 说明，米纸底 #F4EAD8，墨 #16302A</td></tr>
-</table>
-<p>标题下方一条细线是“时间轴”母题的室内呼应：四个刻度、一个薄荷起点，右侧英文 <code>A LESSON YOU CAN WALK INTO</code> 只作节奏，不承担信息。</p>
+  <h2>02 构图与视线</h2>
+  <div class="grid">
+    <div class="card"><h4>左 · 标题</h4><p>200px 宋体，两行错位 148px，右端一枚薄荷色实心句点。压在整片暗林上，是全图唯一的高对比区域。</p></div>
+    <div class="card"><h4>中 · 光</h4><p>太阳在 48% 高度，雾在山脚，草甸中间留一条暖光带——把眼睛从标题往右下推。</p></div>
+    <div class="card"><h4>右上 · 窗</h4><p>工作台悬浮、轻微 -2°，暖光从边框溢到林子上，是“透光的窗”而不是截图。</p></div>
+    <div class="card"><h4>右下 · 页</h4><p>700×600 的课页 -8° 斜置，纸带穿入穿出，纸下透光。视觉钩子在这里。</p></div>
+  </div>
+  <p style="margin-top:14px">视线路径：标题 → 太阳与雾 → 纸带 → 课页 → 工作台 → 桌宠 → 页脚。不居中、不对齐九宫格，左右两块重心故意不等高。</p>
 
-<h2>四、色彩</h2>
-<div class="swatches">
-  <div class="sw"><i style="background:#050B09"></i><span>墨绿 #050B09</span></div>
-  <div class="sw"><i style="background:#7BE3B4"></i><span>薄荷 #7BE3B4</span></div>
-  <div class="sw"><i style="background:#63D2E8"></i><span>冷青 #63D2E8</span></div>
-  <div class="sw"><i style="background:#F2E6D2"></i><span>米纸 #F2E6D2</span></div>
-  <div class="sw"><i style="background:#2F6BFF"></i><span>图标蓝 #2F6BFF</span></div>
-  <div class="sw"><i style="background:#E8A24A"></i><span>花瓣橙 #E8A24A</span></div>
-</div>
-<p>四个品牌色各司其职：墨绿是天空与前景的暗部，也是文字与窗口的底；薄荷只给“时间”和“已关联”这类关键状态；冷青做极少量点缀（对话点、提示）；米纸承担所有正文与纸片。场景扩展色（远山 #2F7263 / #164A3F、草甸 #85974C / #5C7136、小屋暖窗 #FFD28C）都从参考主页面的画面里取，保证“一眼是同一个世界”。</p>
-<p>明度阶梯被刻意拉开：<code>天顶 #03120F → 光环 #FFF2D0 → 远山 → 近山 → 草甸 → 前景 #12241B</code>，避免整张发灰。</p>
-
-<h2>五、素材来源</h2>
-<ul>
-  <li><strong>图标</strong>：按用户提供的真实图标 1:1 矢量重绘（奶油圆角方底 rx 22%、两枚 13% 粗的墨色取景角、中央蓝色水滴 + 米纸播放三角），没有任何自创元素；品牌位与窗口标题栏各用一次。</li>
-  <li><strong>风景</strong>：全部为 SVG / CSS 原创绘制（天空渐变、光环、三层山脊 + 湍流位移模拟笔触、针叶林、小屋、草甸、花瓣、前景植被）。主页面截图 1024×576 只作视觉参考，<strong>没有放大铺满</strong>，因此 2560 下依然锐利。</li>
-  <li><strong>工作台窗口</strong>：按主页面结构用 HTML/CSS 重建（深色玻璃导航 / 中央问候 / 输入条 / 右侧 AI 对话），缩小到 596×424 作为第二层证据。</li>
-  <li><strong>纸片</strong>：05:12 抓帧缩略图是矢量绘制的板书帧（二叉树 + 播放键 + 时间码），不依赖任何截图。</li>
-  <li>未使用任何图库素材或位图放大。</li>
-</ul>
-
-<h2>六、文案口径</h2>
-<p class="note">Windows 单机 · B 站客户端｜数据只留在本机 SQLite｜图片只做本地 OCR｜提问与检索的文字会发往 DeepSeek｜不下载视频 · 不代替你答题。<br>没有出现「完全离线」「全平台」「准确率」「自动答题」。</p>
-
-<h2>七、文件与修改方式</h2>
-<div class="files">
+  <h2>03 场景重画</h2>
+  <h3>前 / 中 / 后景与空气透视</h3>
   <ul>
-    <li><a href="同砚StudyMate-海报源文件.html">同砚StudyMate-海报源文件.html</a> — 主版可编辑源（画布 2560×1440，改字直接改 DOM，改色改 <code>:root</code>）</li>
-    <li>同砚StudyMate-海报-2560x1440.png / -1920x1080.png — 主交付</li>
-    <li><a href="备选构图-标题落地版.html">备选构图-标题落地版.html</a> — 备选构图源（同一套素材，标题落到前景草地，合规说明上移右上）</li>
-    <li>同砚StudyMate-备选构图-2560x1440.png / -1920x1080.png</li>
+    <li><b>远景</b>：三层山脊（远 / 中 / 近），各带 800–1100 笔椭圆笔触，颜色随深度衰减，整体 7px 高斯雾化；山脊朝太阳的一侧有单独的受光笔触。</li>
+    <li><b>中景</b>：针叶林两排 + 阔叶团，色温按到太阳的距离插值；小屋左右各一株高松，窗光在地上留一块暖斑。</li>
+    <li><b>近景</b>：1250 根草、70 丛草团、16 块石头、380 朵野花；最前景 500 多根锐利草叶压住画面下沿，另有一层 8px 虚化的暗色蕨叶做景深。</li>
+    <li><b>空气透视</b>：地平线以上是墨绿到米黄的连续渐变；山脚有 9 条雾带，林缘有 8 团低雾，越远越淡越冷。</li>
   </ul>
-</div>
-<p>源文件内置缩放脚本：直接双击预览会自动按窗口缩放；加 <code>?raw=1</code> 则保持 2560 实际像素，用于截图导出。导出命令：</p>
-<p><code>/opt/google/chrome/chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=1 --window-size=2560,1440 --screenshot=out.png "file:///…/同砚StudyMate-海报源文件.html?raw=1"</code></p>
+  <h3>光</h3>
+  <p>方向统一来自太阳（x=1230, y=404）。体积光用三束模糊光锥，混合模式 screen，最宽的一束只到 0.4 不透明度；没有同心发光环，也没有粒子堆。</p>
 
-<h2>八、自查清单</h2>
-<ul>
-  <li>主标题在 1024 宽的缩略图下仍可读；品牌名、图标、奖项标识齐全。</li>
-  <li>图标与真实图标逐项对齐：圆角方底、左上 ⌐ 与右下 L 取景角、蓝色水滴、米纸播放三角。</li>
-  <li>工作台窗口里能读出「今天想学点什么？」「对话 / 资料 / 复习 / 课程 / 用量 / 设置」「已关联 数据结构 · 第 12 讲」。</li>
-  <li>四个时间码与四类产出（知识点 / PPTX / 笔记 / 复习）都能在画面上找到，并且都在同一条光线上。</li>
-  <li>页脚口径与右下「本机」印章一致；无违禁表述。</li>
-  <li>2560 与 1920 两版均为矢量导出，无位图放大痕迹。</li>
-</ul>
+  <h2>04 材质</h2>
+  <div class="grid">
+    <div class="card"><h4>纸页</h4><p>米纸底 + 两道 SVG 湍流（细颗粒 + 长纤维）+ 右下角环境阴影 + 对角折痕。压痕用一条 1px 亮线和一条暗线错位实现，不是贴图。</p></div>
+    <div class="card"><h4>纸带</h4><p>宽 26px 的纸：厚度阴影偏移 12/20、上下各一条 1px 纸边、内侧一条暖光、每 26px 一个刻度（每 6 个加长）。颜色从窗口的薄荷渐变到小屋的暖黄。</p></div>
+    <div class="card"><h4>穿纸</h4><p>纸带在纸页内部只留一条 26px 的透光带（58px 外晕 + 10px 芯），入纸处压一道暗影，出纸处补一个白色亮点与纸纤维亮边。</p></div>
+    <div class="card"><h4>窗</h4><p>深青玻璃 + 右上暖光 + 斜面高光；外发光用三层 box-shadow，边框内侧一圈暖色，像黄昏里亮着的一扇窗。</p></div>
+  </div>
+
+  <h2>05 字体</h2>
+  <ul>
+    <li><b>标题</b>：Noto Serif CJK SC Bold 200px / 行高 1.05 / 字距 +0.014em；两行错位 148px；“，”做了 -0.12em 的负边距收紧，“。”换成同色实心圆点。</li>
+    <li><b>正文</b>：Noto Sans CJK SC 27px / 1.74，关键词回到宋体加粗，形成“衬线—无衬线”的呼吸。</li>
+    <li><b>时间码</b>：Noto Sans Mono CJK SC，标题行 18px、页内 23px、表头 12px。</li>
+    <li><b>Lockup</b>：图标 92px，中文 47px（字距 .17em），英文 13px（字距 .54em），分隔线 54px，比例按图标外框对齐。</li>
+  </ul>
+
+  <h2>06 色彩</h2>
+  <div class="sw">
+    <div style="background:#050B09;color:#F2E6D2"><span>墨绿 #050B09</span>环境底</div>
+    <div style="background:#7BE3B4"><span>薄荷 #7BE3B4</span>时间/强调</div>
+    <div style="background:#63D2E8"><span>冷青 #63D2E8</span>对话/点缀</div>
+    <div style="background:#F2E6D2"><span>米纸 #F2E6D2</span>纸与文字</div>
+    <div style="background:#2F6BFF;color:#F2E6D2"><span>图标蓝 #2F6BFF</span>只给水滴</div>
+  </div>
+  <p style="margin-top:12px">蓝色只出现在图标水滴与桌宠身上；环境是墨绿/深青，暖色只给窗、太阳与纸带末端。整体加了 6% 胶片颗粒，高光 bloom 只作用在太阳与两个穿纸点，色差 ≤0.7px。</p>
+
+  <h2>07 产品细节（100% 可读）</h2>
+  <ul>
+    <li>工作台：「今天想学点什么？」「已关联 数据结构 · 第 12 讲」、左侧六项导航、右侧 AI 对话与两轮气泡。</li>
+    <li>课页：LESSON 12 · 数据结构 / 树的遍历 / 04:08—31:40；四行 <b>05:12 知识点 · 递归出口</b>、<b>18:36 整页 PPTX</b>、<b>27:12 Word 笔记</b>、<b>D+7 四轮复习</b>；一张用胶带贴上的抓帧。</li>
+    <li>小屋：门牌「第 12 讲 · 31:40」，暖窗光溢到草地。</li>
+    <li>桌宠：水滴抱着纸条，站在纸带上。</li>
+  </ul>
+
+  <div class="two" style="margin-top:18px">
+    <figure><img src="crops/crop-2-window.png" alt="窗口 100%"><figcaption>100% 裁切 · 窗口文字与图标边缘</figcaption></figure>
+    <figure><img src="crops/crop-3-page.png" alt="课页 100%"><figcaption>100% 裁切 · 纸纤维、压痕与四行时间码</figcaption></figure>
+  </div>
+  <div class="two">
+    <figure><img src="crops/crop-4-junction.png" alt="穿纸处 100%"><figcaption>100% 裁切 · 纸带压进纸下、从左侧透光穿出</figcaption></figure>
+    <figure><img src="crops/crop-1-title.png" alt="标题 100%"><figcaption>100% 裁切 · 标题字形边缘（4K 母版）</figcaption></figure>
+  </div>
+
+  <h2>08 质量升级对照：v3 → v4</h2>
+  <table>
+    <tr><th>维度</th><th>上一版 v3</th><th>这一版 v4</th></tr>
+    <tr><td>场景</td><td class="old">平涂渐变 + 整体 2.6px 虚化，山是几块色带，草甸像草坪</td><td class="new">三层山脊各带近千笔触，前中后景分开处理，林缘低雾；远山 7px、中景 2.2px、近景 0.6px 分级虚化</td></tr>
+    <tr><td>光</td><td class="old">同心发光环 + 粒子光点</td><td class="new">去掉圆环；三束体积光锥 + 山脊受光边 + 地面冷暖分布；bloom 只留在太阳与穿纸点</td></tr>
+    <tr><td>时间线</td><td class="old">一条 19px 发光描边，像霓虹</td><td class="new">26px 米纸带，有厚度投影、纸边、内侧暖光与刻度；穿纸处有入纸暗影和出纸亮点</td></tr>
+    <tr><td>产出</td><td class="old">三张悬浮纸卡，像功能列表</td><td class="new">一整页课页，四行时间码是“这一页上写好的字”，抓帧是贴上去的照片</td></tr>
+    <tr><td>标题</td><td class="old">152px，两行等宽左对齐</td><td class="new">200px，两行错位 148px，标点做光学处理，句点换实心薄荷点</td></tr>
+    <tr><td>工作台</td><td class="old">深色卡片，像截图</td><td class="new">透光的窗：暖光溢出边框、内侧高光、真实导航图标</td></tr>
+    <tr><td>质感</td><td class="old">无明显颗粒，暗部有轻微色带</td><td class="new">6% 胶片颗粒 + 极轻色差；所有大面积渐变加噪点抑制 banding</td></tr>
+    <tr><td>交付</td><td class="old">2560 / 1920</td><td class="new">3840 母版 / 2560 / 1920 / 2:1 论坛版 + 100% 自检裁切</td></tr>
+  </table>
+
+  <h2>09 缩略检验</h2>
+  <div class="two">
+    <figure><img src="crops/preview-320.png" alt="320px"><figcaption>320px 宽：标题仍可读，“一页纸被时间穿过”的结构还在</figcaption></figure>
+    <figure><img src="crops/prev-v3.png" alt="v3"><figcaption>上一版 v3（对照）</figcaption></figure>
+  </div>
+
+  <h2>10 备选构图</h2>
+  <p>同一张画，标题改成竖排两列（writing-mode:vertical-rl），“看过的课，”在右、“都算数。”在左，句点在列尾；说明文字下沉到草甸上，画面重心整体左移，更像书封而不是横版海报。</p>
+  <figure><img src="同砚StudyMate-备选构图-2560x1440.png" alt="备选"><figcaption>备选：标题竖排（源文件加 <code>?alt=1</code> 即可切换）</figcaption></figure>
+
+  <h2>11 2:1 论坛裁切</h2>
+  <figure><img src="同砚StudyMate-海报-2x1-2560x1280.png" alt="2:1"><figcaption>2:1 · 2560×1280，从 4K 母版按 y=120 起裁，页脚与品牌完整</figcaption></figure>
+
+  <h2>12 文件与重生成</h2>
+  <p class="files">
+    <b>同砚StudyMate-海报源文件.html</b> —— 可编辑源文件（改字直接改文本，改色改 :root，加 <code>?alt=1</code> 出竖排备选）<br>
+    <b>同砚StudyMate-海报-3840x2160.png</b> / <b>-2560x1440.png</b> / <b>-1920x1080.png</b> / <b>-2x1-2560x1280.png</b><br>
+    <b>同砚StudyMate-备选构图-2560x1440.png</b> / <b>-1920x1080.png</b> / <b>-2x1-2560x1280.png</b><br>
+    <b>crops/</b> —— 100% 自检裁切与 320/640 缩略图<br>
+    上一版：<b>同砚StudyMate-海报源文件-v3备份.html</b>
+  </p>
+  <p class="note">4K 不是位图放大：用 <code>--force-device-scale-factor=1.5 --window-size=2560,1440</code> 让浏览器按 1.5 倍重新栅格化矢量内容；文字、图标、纸带边缘都按 3840 重新排了一遍。</p>
+  <p class="files" style="margin-top:10px">
+    chrome --headless=new --no-sandbox --disable-gpu --hide-scrollbars \<br>
+    &nbsp;&nbsp;--force-device-scale-factor=1.5 --window-size=2560,1440 --virtual-time-budget=9000 \<br>
+    &nbsp;&nbsp;--screenshot=out.png "file:///…/同砚StudyMate-海报源文件.html?raw=1"
+  </p>
+
+  <h2>13 文案口径</h2>
+  <p>Windows 单机 + B 站客户端 ｜ 数据只留在本机 SQLite ｜ 图片只做本地 OCR ｜ 提问与检索的文字发 DeepSeek ｜ 不下载视频 · 不代替你答题。未使用“完全离线 / 全平台 / 准确率 / 自动答题”。</p>
+  <p class="meta">图标沿用真实项目图标（奶油圆角方底、黑色取景角、蓝色水滴播放键），未重绘、未替换；不使用外部图库。</p>
 
 </div>
 </body>

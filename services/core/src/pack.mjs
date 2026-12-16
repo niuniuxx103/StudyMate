@@ -11,27 +11,42 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
+  AlignmentType,
   BorderStyle,
   Document,
+  ExternalHyperlink,
+  Footer,
+  FootnoteReferenceRun,
+  Header,
   HeadingLevel,
   ImageRun,
+  PageBreak,
+  PageNumber,
   Packer,
   Paragraph,
   Table,
   TableCell,
+  TableLayoutType,
+  TableOfContents,
   TableRow,
   TextRun,
-  WidthType
+  UnderlineType,
+  VerticalAlign,
+  WidthType,
+  convertMillimetersToTwip
 } from 'docx';
+import { buildSeekUrl, formatTimecode, isHttpUrl } from '@cc/shared/time';
+import sharp from 'sharp';
+import { BRAND } from './brand.mjs';
 
 const ROOT_DIR =
   process.env.CC_LIBRARY_DIR || path.join(os.homedir(), 'Documents', 'CourseCompanion');
 /** 产物类型 → artifact.kind（必须是 artifact 表 CHECK 约束允许的既有值） */
 export const PACK_KINDS = { notes: 'notes', plan: 'study_plan', review: 'review_plan' };
 const FILE_NAMES = { notes: '结构化笔记.docx', plan: '学习计划.docx', review: '复习计划.docx' };
-/** 2：Word 产物 + 按知识点编排；同时用于让旧 Markdown 产物自动过期 */
-const PACK_VERSION = 4;
-const FORMAT_REV = 'docx-kp-v4';
+/** 5：Word 版式 v5 + 可读时间锚点；同时用于让旧产物自动过期 */
+const PACK_VERSION = 5;
+const FORMAT_REV = 'docx-kp-v5';
 /** 每次送给模型的知识点数量（只影响分批，不影响标题结构） */
 const KP_PER_GROUP = 8;
 /** 每个知识点最多带入的转录证据条数 */
@@ -73,10 +88,58 @@ export function subjectOf(course) {
   return 'general';
 }
 
-const FONT = { ascii: 'Calibri', hAnsi: 'Calibri', eastAsia: '微软雅黑' };
+/** 版式模板：只控制呈现层，不改变笔记内容。 */
+export const DOC_TEMPLATES = {
+  concise: {
+    id: 'concise',
+    label: '简洁版',
+    anchors: 'inline',
+    cover: false,
+    toc: false,
+    evidenceTable: false
+  },
+  detailed: {
+    id: 'detailed',
+    label: '详细版',
+    anchors: 'footnote',
+    cover: true,
+    toc: true,
+    evidenceTable: true
+  }
+};
+const DEFAULT_TEMPLATE = 'detailed';
+
+function templateOf(value) {
+  if (value && typeof value === 'object' && value.id) {
+    return DOC_TEMPLATES[value.id] || DOC_TEMPLATES[DEFAULT_TEMPLATE];
+  }
+  const id = String(value || DEFAULT_TEMPLATE);
+  return DOC_TEMPLATES[id] || DOC_TEMPLATES[DEFAULT_TEMPLATE];
+}
+
+const FONT = { ascii: 'Segoe UI', hAnsi: 'Segoe UI', eastAsia: '微软雅黑' };
 const MONO = { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: '微软雅黑' };
+const INK = '1F2933';
 const MUTED = '5B6B7A';
-const CELL_BORDER = { style: BorderStyle.SINGLE, size: 4, color: 'D9E2EA' };
+const ACCENT = '2F5D8A';
+const LINE = 'D9E2EA';
+const SOFT = 'F4F6F8';
+const TABLE_HEAD = 'F2F5F7';
+const ZEBRA = 'FAFBFC';
+const CELL_BORDER = { style: BorderStyle.SINGLE, size: 4, color: LINE };
+const CODE_BORDER = { style: BorderStyle.SINGLE, size: 4, color: LINE };
+/** A4，上下 22mm、左右 20mm；版心宽 170mm */
+const PAGE_SIZE = { width: convertMillimetersToTwip(210), height: convertMillimetersToTwip(297) };
+const PAGE_MARGIN = {
+  top: convertMillimetersToTwip(22),
+  bottom: convertMillimetersToTwip(22),
+  left: convertMillimetersToTwip(20),
+  right: convertMillimetersToTwip(20)
+};
+const CONTENT_WIDTH_TWIP = convertMillimetersToTwip(170);
+/** 图片最大宽高按版心回算，避免固定像素导致变形 */
+const MAX_IMAGE_WIDTH_PX = 600;
+const MAX_IMAGE_HEIGHT_PX = 440;
 /** 单个文档最多内联多少张「代码/板书原图」，避免 docx 体积失控 */
 const INLINE_BOARD_LIMIT = 10;
 
@@ -84,13 +147,19 @@ function pad(num, len) {
   return String(num).padStart(len, '0');
 }
 
-function clockOf(ms) {
-  const s = Math.max(0, Math.round(Number(ms || 0) / 1000));
-  return `${pad(Math.floor(s / 60), 2)}:${pad(s % 60, 2)}`;
+/** 文档统一显示 h:mm:ss（不足 1 小时补 00:），避免 18:05 被误读成「小时:分钟」。 */
+function displayTime(ms) {
+  const value = formatTimecode(ms);
+  if (!value || value === '—') return value || '00:00:00';
+  return value.split(':').length === 2 ? `00:${value}` : value;
 }
 
 function kpRange(kp) {
-  return `${clockOf(kp.startMs)}–${clockOf(kp.endMs)}`;
+  return `${displayTime(kp.startMs)}–${displayTime(kp.endMs)}`;
+}
+
+function courseTitleOf(course) {
+  return String(course?.title || '').replace(/_哔哩哔哩_bilibili$/i, '').trim() || '课程';
 }
 
 function sha256(buffer) {
@@ -129,51 +198,238 @@ function truncateAtLine(text, limit) {
   return (nl > limit * 0.5 ? cut.slice(0, nl) : cut) + '…';
 }
 
-/** Word 里不需要 Markdown 标记，统一抹掉，避免正文出现 ** 与反引号 */
-function plain(text) {
-  return String(text ?? '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/`([^`]*)`/g, '$1')
+/** 去掉证据编号；任何进入用户视野的文本都不能带 [t:] / [b:] / [s:]。 */
+function stripTags(text) {
+  return String(text ?? '').replace(/\s*\[[tbs]:\d+\]/g, '').trim();
+}
+
+/** 去掉内部诊断信息：DB 主键、内部模板名、要素覆盖、墨迹比例、证据编号。 */
+function sanitizeForUser(text) {
+  return stripTags(text)
+    .replace(/知识点\s*#\d+\b/g, '')
+    .replace(/模板\s*(算法题解|知识点|数学题解)/g, '')
+    .replace(/要素覆盖\s*\d+\s*\/\s*\d+/g, '')
+    .replace(/（?\s*证据\s*[tbs]?:\d+\s*）?/g, '')
+    .replace(/墨迹\s*\d+(?:\.\d+)?%/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s*·\s*(?=·|$)/g, '')
     .trim();
 }
 
-function para(text, opts = {}) {
-  return new Paragraph({
-    spacing: opts.spacing,
-    alignment: opts.alignment,
+/** Word 里不需要 Markdown 标记，统一抹掉，避免正文出现 ** 与反引号 */
+function plain(text) {
+  return sanitizeForUser(
+    String(text ?? '')
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/`([^`]*)`/g, '$1')
+  );
+}
+
+function courseReliable(course) {
+  if (course?.timeReliable === false) return false;
+  return course?.platform !== 'bilibili_desktop';
+}
+
+const ANCHOR_KIND_LABEL = { transcript: '字幕', board: '板书', slide: '课件' };
+
+/** 证据项 → 展示锚点；只在这里决定「约」和「可点击」。 */
+function anchorOf(item, ctx) {
+  const startMs = Number(item.startMs ?? 0);
+  const endMs = Number(item.endMs ?? startMs);
+  const reliable = Boolean(ctx.reliable);
+  const display = reliable ? displayTime(startMs) : `约 ${displayTime(startMs)}`;
+  const url =
+    reliable && isHttpUrl(ctx.courseUrl)
+      ? buildSeekUrl(ctx.courseUrl, startMs, ctx.durationMs)
+      : null;
+  return {
+    key: item.id,
+    ref: item.id,
+    kind: item.kind === 'b' ? 'board' : item.kind === 's' ? 'slide' : 'transcript',
+    startMs,
+    endMs,
+    display,
+    quote: String(item.text || '').trim(),
+    reliable,
+    url
+  };
+}
+
+function anchorMapOf(evidence, ctx) {
+  const map = new Map();
+  for (const item of evidence.items || []) map.set(item.id, anchorOf(item, ctx));
+  return map;
+}
+
+/** 把带 [t:] 的文本切成「文字 / 锚点组」；相邻编号合并成一组，避免一句话挂 3 个时间。 */
+function runModelsOf(text, anchors) {
+  const raw = String(text ?? '');
+  const re = /\[([tbs]):(\d+)\]/g;
+  const runs = [];
+  let last = 0;
+  let match;
+  let previousWasAnchor = false;
+  const pushText = (value) => {
+    const body = plain(value);
+    if (!body) return false;
+    runs.push({ type: 'text', text: body });
+    return true;
+  };
+  while ((match = re.exec(raw))) {
+    if (pushText(raw.slice(last, match.index))) previousWasAnchor = false;
+    const key = `${match[1]}:${match[2]}`;
+    const anchor = anchors.get(key);
+    if (anchor) {
+      const tail = runs[runs.length - 1];
+      if (previousWasAnchor && tail && tail.type === 'anchor-group') {
+        if (!tail.anchors.some((item) => item.key === anchor.key)) tail.anchors.push(anchor);
+      } else {
+        runs.push({ type: 'anchor-group', anchors: [anchor] });
+      }
+      previousWasAnchor = true;
+    } else {
+      // 证据已不存在（旧产物/字幕被裁剪）：静默移除编号，不把内部 ID 印给用户
+      previousWasAnchor = false;
+    }
+    last = re.lastIndex;
+  }
+  pushText(raw.slice(last));
+  return runs;
+}
+
+function collectAnchorModels(runs, used) {
+  for (const run of runs || []) {
+    if (run.type !== 'anchor-group') continue;
+    for (const anchor of run.anchors) {
+      if (!used.has(anchor.key)) used.set(anchor.key, anchor);
+    }
+  }
+}
+
+function anchorDisplaysOf(text, anchors, used) {
+  const runs = runModelsOf(text, anchors);
+  collectAnchorModels(runs, used);
+  const out = [];
+  for (const run of runs) {
+    if (run.type !== 'anchor-group') continue;
+    for (const anchor of run.anchors) if (!out.includes(anchor.display)) out.push(anchor.display);
+  }
+  return out;
+}
+
+function anchorInlineRun(anchor) {
+  const options = {
+    text: anchor.display,
+    size: 20,
+    color: anchor.url ? '0563C1' : MUTED
+  };
+  if (anchor.url) options.style = 'Hyperlink';
+  const run = new TextRun(options);
+  if (!anchor.url) return run;
+  return new ExternalHyperlink({ link: anchor.url, children: [run] });
+}
+
+function anchorFootnoteRun(anchor) {
+  const quote = truncateAtLine(anchor.quote, 120);
+  return new FootnoteReferenceRun({
     children: [
-      new TextRun({
-        text: plain(text),
-        bold: opts.bold,
-        color: opts.color,
-        size: opts.size || 21,
-        italics: opts.italics,
-        font: opts.font
+      new Paragraph({
+        spacing: { after: 0, line: 260 },
+        children: [
+          new TextRun({ text: `${anchor.display} · ${ANCHOR_KIND_LABEL[anchor.kind]}`, bold: true, size: 16, color: INK }),
+          new TextRun({ text: quote ? `：${quote}` : '：无原文', size: 16, color: MUTED })
+        ]
       })
     ]
   });
 }
 
-function bulletOf(text, boldPrefix) {
-  const children = boldPrefix
-    ? [
-        new TextRun({ text: `${plain(boldPrefix)}：`, bold: true, size: 21 }),
-        new TextRun({ text: plain(text), size: 21 })
-      ]
-    : [new TextRun({ text: plain(text), size: 21 })];
-  return new Paragraph({ children, bullet: { level: 0 }, spacing: { after: 60 } });
+function renderRunModels(runs, mode, used) {
+  const children = [];
+  for (const run of runs || []) {
+    if (run.type === 'text') {
+      children.push(new TextRun({ text: run.text, size: 22 }));
+      continue;
+    }
+    if (run.type !== 'anchor-group') continue;
+    const unique = [];
+    for (const anchor of run.anchors) {
+      if (unique.some((item) => item.key === anchor.key)) continue;
+      unique.push(anchor);
+    }
+    if (!unique.length) continue;
+    const occurrences = unique.map((anchor) => {
+      const first = !used || !used.has(anchor.key);
+      if (used && !used.has(anchor.key)) used.set(anchor.key, anchor);
+      return { anchor, first };
+    });
+    if (mode === 'footnote') {
+      for (const { anchor, first } of occurrences) {
+        children.push(first ? anchorFootnoteRun(anchor) : anchorInlineRun(anchor));
+      }
+    } else {
+      unique.forEach((anchor, index) => {
+        if (index) children.push(new TextRun({ text: ' / ', size: 18, color: MUTED }));
+        children.push(anchorInlineRun(anchor));
+      });
+    }
+  }
+  return children;
 }
 
-function cellOf(text, bold) {
-  return new TableCell({
-    margins: { top: 80, bottom: 80, left: 110, right: 110 },
-    children: [new Paragraph({ children: [new TextRun({ text: plain(text), bold, size: 19 })] })]
+function anchoredBullet(text, anchors, mode, used, boldPrefix) {
+  const children = [];
+  if (boldPrefix) children.push(new TextRun({ text: `${plain(boldPrefix)}：`, bold: true, size: 22 }));
+  children.push(...renderRunModels(runModelsOf(text, anchors), mode, used));
+  return new Paragraph({ children, bullet: { level: 0 }, spacing: { after: 80, line: 340 } });
+}
+
+function para(text, opts = {}) {
+  const runOptions = {
+    text: plain(text),
+    bold: opts.bold,
+    size: opts.size || 22,
+    italics: opts.italics
+  };
+  if (opts.color) runOptions.color = opts.color;
+  if (opts.font) runOptions.font = opts.font;
+  return new Paragraph({
+    spacing: opts.spacing,
+    alignment: opts.alignment,
+    children: [new TextRun(runOptions)]
   });
 }
 
-function tableOf(headers, rows) {
+function cellOf(text, bold, width, header = false, zebra = false) {
+  const cellOptions = {
+    width: { size: width, type: WidthType.DXA },
+    verticalAlign: VerticalAlign.CENTER,
+    margins: { top: 90, bottom: 90, left: 120, right: 120 },
+    children: [
+      new Paragraph({
+        spacing: { before: 0, after: 0, line: 300 },
+        children: [new TextRun(header ? { text: plain(text), bold, size: 19, color: INK } : { text: plain(text), bold, size: 19 })]
+      })
+    ]
+  };
+  if (header) cellOptions.shading = { fill: TABLE_HEAD };
+  else if (zebra) cellOptions.shading = { fill: ZEBRA };
+  return new TableCell(cellOptions);
+}
+
+function fitWidths(widths) {
+  const list = widths && widths.length ? widths.map((n) => Math.max(1, Number(n) || 1)) : null;
+  if (!list) return null;
+  const sum = list.reduce((a, b) => a + b, 0);
+  return list.map((n) => Math.floor((n * CONTENT_WIDTH_TWIP) / sum));
+}
+
+function tableOf(headers, rows, widths) {
+  const columns = fitWidths(widths) || fitWidths(headers.map((_, index) => (index === 0 ? 10 : 30)));
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: CONTENT_WIDTH_TWIP, type: WidthType.DXA },
+    columnWidths: columns,
+    layout: TableLayoutType.FIXED,
     borders: {
       top: CELL_BORDER,
       bottom: CELL_BORDER,
@@ -183,14 +439,23 @@ function tableOf(headers, rows) {
       insideVertical: CELL_BORDER
     },
     rows: [
-      new TableRow({ tableHeader: true, children: headers.map((h) => cellOf(h, true)) }),
-      ...rows.map((row) => new TableRow({ children: row.map((c) => cellOf(c, false)) }))
+      new TableRow({
+        tableHeader: true,
+        cantSplit: true,
+        children: headers.map((h, index) => cellOf(h, true, columns[index], true))
+      }),
+      ...rows.map(
+        (row, rowIndex) =>
+          new TableRow({
+            cantSplit: true,
+            children: row.map((cell, index) => cellOf(cell, false, columns[index], false, rowIndex % 2 === 1))
+          })
+      )
     ]
   });
 }
 
-/** 代码块：等宽字体 + 浅底 + 左缩进；清理全角空格与多余空行，避免 Word 里出现大段空白 */
-function codeParagraphs(text) {
+function codeLines(text) {
   const lines = String(text ?? '')
     .replace(/\r\n/g, '\n')
     .replace(/\u3000/g, '  ')
@@ -209,14 +474,41 @@ function codeParagraphs(text) {
     }
     out.push(
       new Paragraph({
-        spacing: { before: 0, after: 0, line: 260 },
-        indent: { left: 200 },
-        shading: { fill: 'F4F6F8' },
-        children: [new TextRun({ text: line || ' ', font: MONO, size: 18 })]
+        spacing: { before: 0, after: 0, line: 240 },
+        children: [new TextRun({ text: line || ' ', font: MONO, size: 18, color: INK })]
       })
     );
   }
   return out.length ? out : [new Paragraph({ children: [new TextRun({ text: ' ', font: MONO, size: 18 })] })];
+}
+
+/** 代码块：整块浅底 + 边框，不再逐行底纹（逐行会在行间留下白缝）。 */
+function codeBlock(text) {
+  return new Table({
+    width: { size: CONTENT_WIDTH_TWIP, type: WidthType.DXA },
+    columnWidths: [CONTENT_WIDTH_TWIP],
+    layout: TableLayoutType.FIXED,
+    borders: {
+      top: CODE_BORDER,
+      bottom: CODE_BORDER,
+      left: CODE_BORDER,
+      right: CODE_BORDER,
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'auto' },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: 'auto' }
+    },
+    rows: [
+      new TableRow({
+        cantSplit: false,
+        children: [
+          new TableCell({
+            shading: { fill: SOFT },
+            margins: { top: 140, bottom: 140, left: 200, right: 200 },
+            children: codeLines(text)
+          })
+        ]
+      })
+    ]
+  });
 }
 
 /** 板书 OCR 是否像代码：OCR 会插空格，先去掉空白再匹配关键词 */
@@ -228,78 +520,134 @@ function codeLikeOcr(text) {
   );
 }
 
-/** 把一张板书帧转成 Word 图片块；文件不存在或读取失败时返回 null */
-function imageBlockOf(board, { width = 560, caption } = {}) {
+/** 按版心回算图片尺寸：等比缩放，不拉伸；图注不带内部编号。 */
+async function imageBlockOf(board, { caption } = {}) {
   const abs = board?.imagePath && fs.existsSync(board.imagePath) ? board.imagePath : null;
   if (!abs) return null;
   try {
-    const data = fs.readFileSync(abs);
-    const height = board.width && board.height ? Math.round((width * board.height) / board.width) : 315;
+    // 按版心需要缩放后再嵌入，避免把 1920px 原图整张塞进 docx
+    const resized = await sharp(abs)
+      .rotate()
+      .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+      .png({ compressionLevel: 9 })
+      .toBuffer({ resolveWithObject: true });
+    const sourceWidth = resized.info.width || Number(board.width) || 1280;
+    const sourceHeight = resized.info.height || Number(board.height) || 720;
+    let width = MAX_IMAGE_WIDTH_PX;
+    let height = Math.round((width * sourceHeight) / sourceWidth);
+    if (height > MAX_IMAGE_HEIGHT_PX) {
+      height = MAX_IMAGE_HEIGHT_PX;
+      width = Math.round((height * sourceWidth) / sourceHeight);
+    }
     return {
       type: 'image',
-      data,
+      data: resized.data,
       width,
-      height: Math.min(400, height),
-      caption: caption || `板书 #${board.segmentNo} · ${clockOf(board.firstMs)}–${clockOf(board.lastMs)}`
+      height,
+      caption: caption || `板书 · ${displayTime(board.firstMs)}–${displayTime(board.lastMs)}`
     };
   } catch {
     return null;
   }
 }
 
-function renderBlocks(blocks) {
+function headingParagraph(text, level = 2) {
+  return new Paragraph({
+    text: plain(text),
+    heading: level === 1 ? HeadingLevel.HEADING_1 : level === 3 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2,
+    keepNext: true
+  });
+}
+
+function renderBlocks(blocks, { template } = {}) {
+  const mode = template?.anchors === 'footnote' ? 'footnote' : 'inline';
+  const rendered = new Map();
   const out = [];
   for (const b of blocks) {
     if (b.type === 'intro') {
       out.push(
         new Paragraph({
-          spacing: { after: 200 },
+          spacing: { after: 200, line: 320 },
           children: [new TextRun({ text: plain(b.text), color: MUTED, size: 19 })]
         })
       );
     } else if (b.type === 'heading') {
-      out.push(
-        new Paragraph({
-          text: plain(b.text),
-          heading:
-            b.level === 1 ? HeadingLevel.HEADING_1 : b.level === 3 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2,
-          spacing: { before: 240, after: 100 }
-        })
-      );
+      out.push(headingParagraph(b.text, b.level));
     } else if (b.type === 'meta') {
       out.push(
         new Paragraph({
-          spacing: { after: 120 },
+          spacing: { after: 140, line: 300 },
           children: [new TextRun({ text: plain(b.text), color: MUTED, size: 18 })]
         })
       );
     } else if (b.type === 'label') {
       out.push(
         new Paragraph({
-          spacing: { before: 160, after: 60 },
-          children: [new TextRun({ text: plain(b.text), bold: true, size: 21 })]
+          keepNext: true,
+          spacing: { before: 200, after: 80 },
+          children: [new TextRun({ text: plain(b.text), bold: true, size: 22, color: ACCENT })]
         })
       );
     } else if (b.type === 'paragraph') {
-      out.push(para(b.text, { spacing: { after: 100 } }));
+      if (b.runs) {
+        out.push(
+          new Paragraph({
+            spacing: { after: 140, line: 360 },
+            children: renderRunModels(b.runs, mode, rendered)
+          })
+        );
+      } else {
+        out.push(para(b.text, { spacing: { after: 140, line: 360 } }));
+      }
     } else if (b.type === 'bullets') {
-      for (const item of b.items || []) out.push(bulletOf(item));
+      for (const item of b.items || []) {
+        if (item && item.runs) {
+          out.push(
+            new Paragraph({
+              bullet: { level: 0 },
+              spacing: { after: 80, line: 340 },
+              children: renderRunModels(item.runs, mode, rendered)
+            })
+          );
+        } else {
+          out.push(
+            new Paragraph({
+              bullet: { level: 0 },
+              spacing: { after: 80, line: 340 },
+              children: [new TextRun({ text: plain(item), size: 22 })]
+            })
+          );
+        }
+      }
     } else if (b.type === 'kv') {
-      for (const item of b.items || []) out.push(bulletOf(item.explain, item.name));
+      for (const item of b.items || []) {
+        if (item && item.runs) {
+          const children = [];
+          if (item.name) children.push(new TextRun({ text: `${plain(item.name)}：`, bold: true, size: 22 }));
+          children.push(...renderRunModels(item.runs, mode, rendered));
+          out.push(new Paragraph({ bullet: { level: 0 }, spacing: { after: 80, line: 340 }, children }));
+        } else {
+          out.push(anchoredBullet(item?.explain || '', new Map(), mode, undefined, item?.name));
+        }
+      }
     } else if (b.type === 'code') {
-      out.push(...codeParagraphs(b.text));
+      out.push(codeBlock(b.text));
+      out.push(new Paragraph({ spacing: { after: 120 } }));
     } else if (b.type === 'table') {
-      out.push(tableOf(b.headers, b.rows));
-      out.push(new Paragraph({ text: '' }));
+      out.push(tableOf(b.headers, b.rows, b.widths));
+      out.push(new Paragraph({ spacing: { after: 120 } }));
     } else if (b.type === 'image') {
       out.push(
         new Paragraph({
-          spacing: { before: 120, after: 40 },
+          alignment: AlignmentType.CENTER,
+          keepNext: true,
+          spacing: { before: 140, after: 40 },
           children: [
             new ImageRun({
               type: 'png',
               data: b.data,
-              transformation: { width: b.width || 560, height: b.height || 315 }
+              transformation: { width: b.width || MAX_IMAGE_WIDTH_PX, height: b.height || 315 },
+              altText: { name: b.caption || '板书', description: b.caption || '课程板书截图', title: b.caption || '板书' }
             })
           ]
         })
@@ -307,35 +655,183 @@ function renderBlocks(blocks) {
       if (b.caption) {
         out.push(
           new Paragraph({
-            spacing: { after: 140 },
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 160, line: 280 },
             children: [new TextRun({ text: plain(b.caption), color: MUTED, size: 17 })]
           })
         );
       }
+    } else if (b.type === 'pageBreak') {
+      out.push(new Paragraph({ children: [new PageBreak()] }));
     } else if (b.type === 'spacer') {
-      out.push(new Paragraph({ text: '' }));
+      out.push(new Paragraph({ spacing: { after: 120 } }));
     }
   }
   return out;
 }
 
-async function toDocx(model) {
-  const doc = new Document({
-    styles: {
-      default: {
-        document: {
-          run: { font: FONT, size: 21 },
-          paragraph: { spacing: { line: 300 } }
-        }
+function docStyles() {
+  return {
+    default: {
+      document: {
+        run: { font: FONT, size: 22, color: INK },
+        paragraph: { spacing: { line: 360, after: 120 } }
+      },
+      title: {
+        run: { font: FONT, size: 44, bold: true, color: INK },
+        paragraph: { spacing: { before: 2200, after: 240 }, alignment: AlignmentType.CENTER }
+      },
+      heading1: {
+        run: { font: FONT, size: 32, bold: true, color: INK },
+        paragraph: { spacing: { before: 360, after: 180 }, keepNext: true }
+      },
+      heading2: {
+        run: { font: FONT, size: 28, bold: true, color: INK },
+        paragraph: { spacing: { before: 300, after: 120 }, keepNext: true }
+      },
+      heading3: {
+        run: { font: FONT, size: 23, bold: true, color: ACCENT },
+        paragraph: { spacing: { before: 220, after: 80 }, keepNext: true }
+      },
+      caption: {
+        run: { font: FONT, size: 17, color: MUTED },
+        paragraph: { spacing: { after: 120 } }
       }
     },
+    characterStyles: [
+      {
+        id: 'Hyperlink',
+        name: 'Hyperlink',
+        run: { color: '0563C1', underline: { type: UnderlineType.SINGLE } }
+      }
+    ]
+  };
+}
+
+function headerOf(title) {
+  return new Header({
+    children: [
+      new Paragraph({
+        border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 4 } },
+        spacing: { after: 0, line: 240 },
+        children: [
+          new TextRun({ text: truncateAtLine(plain(title), 36) || '学习资料', bold: true, size: 17, color: MUTED }),
+          new TextRun({ text: `    ${BRAND} · 学习资料`, size: 16, color: MUTED })
+        ]
+      })
+    ]
+  });
+}
+
+function footerOf(generatedAt) {
+  return new Footer({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, line: 240 },
+        children: [
+          new TextRun({ text: `生成于 ${new Date(generatedAt).toLocaleString('zh-CN')}    `, size: 16, color: MUTED }),
+          new TextRun({
+            children: ['第 ', PageNumber.CURRENT, ' 页 / 共 ', PageNumber.TOTAL_PAGES, ' 页'],
+            size: 16,
+            color: MUTED
+          })
+        ]
+      })
+    ]
+  });
+}
+
+function coverOf(model) {
+  const meta = model.meta || {};
+  const generatedAt = Number(meta.generatedAt || Date.now());
+  return [
+    new Paragraph({ text: '', spacing: { before: 1600 } }),
+    new Paragraph({ style: 'Title', text: plain(model.title || '学习资料') }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 1800 },
+      children: [
+        new TextRun({
+          text: `${meta.kpCount || 0} 个知识点 · 课程时长 ${displayTime(meta.durationMs || 0)}`,
+          size: 22,
+          color: MUTED
+        })
+      ]
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text: `生成于 ${new Date(generatedAt).toLocaleString('zh-CN')}`, size: 20, color: MUTED })]
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 2400 },
+      children: [new TextRun({ text: `${BRAND} · 本机生成，仅供本人学习`, size: 20, color: MUTED })]
+    }),
+    new Paragraph({ children: [new PageBreak()] })
+  ];
+}
+
+async function toDocx(model) {
+  const template = templateOf(model.template);
+  const meta = model.meta || {};
+  const generatedAt = Number(meta.generatedAt || Date.now());
+  const title = plain(model.title || meta.courseTitle || '学习资料');
+  const headerTitle = meta.courseTitle || title;
+  const children = [];
+  if (template.cover) {
+    children.push(...coverOf({ ...model, title }));
+  } else {
+    children.push(new Paragraph({ text: title, heading: HeadingLevel.HEADING_1, spacing: { after: 240 } }));
+  }
+  if (template.toc) {
+    children.push(
+      new Paragraph({
+        spacing: { before: 0, after: 160 },
+        children: [new TextRun({ text: '目录', bold: true, size: 30, color: INK })]
+      })
+    );
+    children.push(
+      new TableOfContents('目录', {
+        hyperlink: true,
+        headingStyleRange: '1-2',
+        beginDirty: true
+      })
+    );
+    children.push(new Paragraph({ children: [new PageBreak()] }));
+  }
+  children.push(...renderBlocks(model.blocks, { template }));
+
+  const doc = new Document({
+    creator: BRAND,
+    title,
+    subject: headerTitle,
+    description: `由 ${BRAND} 在本机生成的学习资料；数据未上传。`,
+    keywords: '学习笔记, 课程复习, StudyMate',
+    lastModifiedBy: BRAND,
+    revision: 1,
+    features: { updateFields: template.toc },
+    styles: docStyles(),
     sections: [
       {
         properties: {
-          // 2cm 页边距，避免长代码行/表格贴边
-          page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } }
+          page: {
+            size: PAGE_SIZE,
+            margin: {
+              ...PAGE_MARGIN,
+              header: convertMillimetersToTwip(10),
+              footer: convertMillimetersToTwip(10)
+            }
+          },
+          titlePage: template.cover
         },
-        children: renderBlocks(model.blocks)
+        headers: template.cover
+          ? { default: headerOf(headerTitle), first: new Header({ children: [new Paragraph({ text: '' })] }) }
+          : { default: headerOf(headerTitle) },
+        footers: template.cover
+          ? { default: footerOf(generatedAt), first: new Footer({ children: [new Paragraph({ text: '' })] }) }
+          : { default: footerOf(generatedAt) },
+        children
       }
     ]
   });
@@ -344,11 +840,20 @@ async function toDocx(model) {
 
 function modelChars(model) {
   let n = 0;
+  const countRuns = (runs) => {
+    for (const run of runs || []) if (run.type === 'text') n += String(run.text || '').length;
+  };
   for (const b of model.blocks) {
     if (b.text) n += String(b.text).length;
+    countRuns(b.runs);
     if (b.items) {
       for (const item of b.items) {
-        n += typeof item === 'string' ? item.length : (item.name || '').length + (item.explain || '').length;
+        if (typeof item === 'string') {
+          n += item.length;
+          continue;
+        }
+        n += (item.name || '').length + (item.explain || '').length;
+        countRuns(item.runs);
       }
     }
     if (b.rows) for (const row of b.rows) for (const cell of row) n += String(cell).length;
@@ -384,6 +889,10 @@ export function createPack({ store, llm, log = () => {} }) {
     return { kps, updatedAt, rev: `${kps}:${updatedAt}:${FORMAT_REV}` };
   }
 
+  function artifactRev(sig, layout) {
+    return `${sig.rev}:${layout.id}`;
+  }
+
   function activeKps(courseId) {
     return store
       .listKnowledgePoints(courseId)
@@ -403,7 +912,7 @@ export function createPack({ store, llm, log = () => {} }) {
         kps: slice,
         fromMs,
         toMs,
-        range: `${clockOf(fromMs)}–${clockOf(toMs)}`
+        range: `${displayTime(fromMs)}–${displayTime(toMs)}`
       });
     }
     return groups;
@@ -444,7 +953,14 @@ export function createPack({ store, llm, log = () => {} }) {
   function evidenceOf(courseId, kp) {
     const segments = (store.allTranscript ? store.allTranscript(courseId) : [])
       .filter((s) => s.endMs >= kp.startMs - 1500 && s.startMs <= kp.endMs + 1500)
-      .map((s) => ({ id: `t:${s.id}`, kind: 't', time: clockOf(s.startMs), text: String(s.text || '') }))
+      .map((s) => ({
+        id: `t:${s.id}`,
+        kind: 't',
+        startMs: Number(s.startMs || 0),
+        endMs: Number(s.endMs || s.startMs || 0),
+        time: displayTime(s.startMs),
+        text: String(s.text || '')
+      }))
       .filter((s) => s.text.trim());
     const anchor = `${kp.title} ${kp.summary || ''} ${(kp.points || []).join(' ')}`;
     if (segments.length > EVIDENCE_LIMIT) {
@@ -463,7 +979,9 @@ export function createPack({ store, llm, log = () => {} }) {
       .map((b) => ({
         id: `b:${b.segmentNo}`,
         kind: 'b',
-        time: clockOf(b.firstMs),
+        startMs: Number(b.firstMs || 0),
+        endMs: Number(b.lastMs || b.firstMs || 0),
+        time: displayTime(b.firstMs),
         text: String(b.ocrText || ''),
         imagePath: b.imagePath
       }));
@@ -639,15 +1157,14 @@ export function createPack({ store, llm, log = () => {} }) {
   }
 
   /** 板书配图：从磁盘读 PNG，带时间与 segment 编号 */
-  function boardImageBlocks(courseId, usedSegs = new Set()) {
+  async function boardImageBlocks(courseId, usedSegs = new Set()) {
     const boards = store.listBoardFrames ? store.listBoardFrames(courseId) : [];
     if (!boards.length) return [];
     const blocks = [{ type: 'heading', level: 2, text: '板书与代码配图' }];
     for (const b of boards.slice(0, 24)) {
       if (usedSegs.has(Number(b.segmentNo))) continue; // 已作为代码原图内联，避免重复占版面
-      const block = imageBlockOf(b, {
-        width: 560,
-        caption: `板书 #${b.segmentNo} · ${clockOf(b.firstMs)}–${clockOf(b.lastMs)} · 墨迹 ${(Number(b.inkScore || 0) * 100).toFixed(1)}%（证据 b:${b.segmentNo}）`
+      const block = await imageBlockOf(b, {
+        caption: `板书 · ${displayTime(b.firstMs)}–${displayTime(b.lastMs)}`
       });
       if (block) blocks.push(block);
     }
@@ -658,7 +1175,7 @@ export function createPack({ store, llm, log = () => {} }) {
    * 为没有可信代码的知识点挑一张板书原图（按墨迹量优先），
    * 返回 kpId → 图片块；跳过的 segment 记入 usedSegs，末尾配图区不再重复。
    */
-  function inlineBoardImages(courseId, kps, usedSegs = new Set()) {
+  async function inlineBoardImages(courseId, kps, usedSegs = new Set()) {
     const boards = store.listBoardFrames ? store.listBoardFrames(courseId) : [];
     const map = new Map();
     if (!boards.length) return map;
@@ -675,7 +1192,7 @@ export function createPack({ store, llm, log = () => {} }) {
         })
         .sort((a, b) => Number(a.inkScore || 0) - Number(b.inkScore || 0))[0]; // 亮一点、内容多的优先
       if (!hit || usedSegs.has(Number(hit.segmentNo))) continue;
-      const block = imageBlockOf(hit, { width: 520 });
+      const block = await imageBlockOf(hit);
       if (!block) continue;
       usedSegs.add(Number(hit.segmentNo));
       map.set(kp.id, {
@@ -683,7 +1200,7 @@ export function createPack({ store, llm, log = () => {} }) {
         width: block.width,
         height: block.height,
         seg: hit.segmentNo,
-        range: `${clockOf(hit.firstMs)}–${clockOf(hit.lastMs)}`
+        range: `${displayTime(hit.firstMs)}–${displayTime(hit.lastMs)}`
       });
       count += 1;
     }
@@ -718,10 +1235,6 @@ export function createPack({ store, llm, log = () => {} }) {
     return file;
   }
 
-  function stripTags(text) {
-    return String(text || '').replace(/\s*\[[tb]:\d+\]/g, '').trim();
-  }
-
   function notesSystemPrompt(subject) {
     if (subject === 'algorithm') {
       return `你是算法课笔记整理助手。只根据用户给出的知识点与证据整理，不得编造。
@@ -741,80 +1254,110 @@ export function createPack({ store, llm, log = () => {} }) {
 sections 必须覆盖输入的每一个知识点；没有证据的字段省略或给空数组。`;
   }
 
-  /** 笔记结构：目录 + 每个知识点一个标题；时间只出现在标题下方与末尾索引里 */
+  /** 笔记结构：目录 + 每个知识点一个标题；时间锚点在正文内联或脚注/文末证据表 */
   function notesModel(course, kps, sections, meta, extra = {}) {
     const subject = extra.subject || 'general';
-    const template = SUBJECT_TEMPLATES[subject] || SUBJECT_TEMPLATES.general;
+    const subjectTemplate = SUBJECT_TEMPLATES[subject] || SUBJECT_TEMPLATES.general;
+    const layout = templateOf(extra.layout || extra.template);
+    const usedAnchors = new Map();
     const blocks = [
       {
         type: 'intro',
-        text: `生成于 ${new Date().toLocaleString('zh-CN')}；共 ${meta.kpCount} 个知识点 / ${meta.slideCount} 页课件 / ${meta.boardCount || 0} 段板书 / 课程时长 ${clockOf(meta.durationMs)}。按${template.title}编排；每条结论后的 [t:字幕片段] 或 [b:板书段] 是可回溯的证据编号。`
-      },
-      { type: 'heading', level: 2, text: '知识点目录' },
-      {
-        type: 'table',
-        headers: ['序号', '知识点', '视频位置', '要素覆盖'],
-        rows: kps.map((kp, i) => {
-          const sec = sections.get(kp.id) || {};
-          const hit = template.elements.filter((el) => {
-            const v = sec[el];
-            return Array.isArray(v) ? v.length > 0 : Boolean(v);
-          }).length;
-          return [String(i + 1), kp.title, kpRange(kp), `${hit}/${template.elements.length}`];
-        })
+        text: `生成于 ${new Date(meta.generatedAt || Date.now()).toLocaleString('zh-CN')}；共 ${meta.kpCount} 个知识点 / ${meta.slideCount} 页课件 / ${meta.boardCount || 0} 段板书 / 课程时长 ${displayTime(meta.durationMs)}。按${subjectTemplate.title}编排；时间与原文证据均可回溯。`
       }
     ];
+    // 详细版用 Word 目录域列出知识点；简洁版用一张轻量目录表，避免重复两套目录
+    if (!layout.toc) {
+      blocks.push({ type: 'heading', level: 2, text: '知识点目录' });
+      blocks.push({
+        type: 'table',
+        headers: ['序号', '知识点', '视频位置'],
+        widths: [900, 5300, 3400],
+        rows: kps.map((kp, i) => [pad(i + 1, 2), kp.title, kpRange(kp)])
+      });
+    }
 
     for (const kp of kps) {
       const sec = sections.get(kp.id) || {};
-      blocks.push({ type: 'heading', level: 2, text: kp.title });
-      blocks.push({ type: 'meta', text: `视频位置 ${kpRange(kp)} · 知识点 #${kp.id} · 模板 ${template.title}` });
-      for (const el of template.elements) {
+      const anchors = extra.anchorsByKp?.get(kp.id) || new Map();
+      blocks.push({ type: 'heading', level: 2, text: `${pad(kp.seq ?? kp.id, 2)} ${kp.title}` });
+      blocks.push({ type: 'meta', text: `视频位置 ${kpRange(kp)} · 第 ${pad(kp.seq ?? kp.id, 2)} 节` });
+      for (const el of subjectTemplate.elements) {
         const value = sec[el];
         const empty = Array.isArray(value) ? !value.length : !value;
         if (el === 'code' && empty) {
           // 没有可信的字幕代码：插入对应板书原图，避免把 OCR 文本当代码写进来
           const img = extra.inlineImages?.get(kp.id);
           if (img) {
-            blocks.push({ type: 'label', text: template.labels[el] });
+            blocks.push({ type: 'label', text: subjectTemplate.labels[el] });
             blocks.push({
               type: 'image',
               data: img.data,
               width: img.width,
               height: img.height,
-              caption: `代码见板书原图（b:${img.seg} · ${img.range}）；OCR 识别误差较大，不转写为文本。`
+              caption: `代码见板书原图 · ${img.range}；OCR 识别误差较大，不转写为文本。`
             });
           }
           continue;
         }
         if (empty) continue;
-        blocks.push({ type: 'label', text: template.labels[el] });
+        blocks.push({ type: 'label', text: subjectTemplate.labels[el] });
         if (Array.isArray(value)) {
-          blocks.push({ type: 'bullets', items: value });
+          blocks.push({
+            type: 'bullets',
+            items: value.map((item) => {
+              const runs = runModelsOf(item, anchors);
+              collectAnchorModels(runs, usedAnchors);
+              return { runs };
+            })
+          });
         } else if (el === 'code') {
           blocks.push({ type: 'code', text: stripTags(value) });
-          const tags = tagsOf(value);
-          if (tags.length) blocks.push({ type: 'meta', text: `代码证据：${tags.join(' ')}` });
+          const tags = anchorDisplaysOf(value, anchors, usedAnchors);
+          if (tags.length) blocks.push({ type: 'meta', text: `代码证据：${tags.join(' · ')}` });
         } else {
-          blocks.push({ type: 'paragraph', text: String(value) });
+          const runs = runModelsOf(value, anchors);
+          collectAnchorModels(runs, usedAnchors);
+          blocks.push({ type: 'paragraph', runs });
         }
       }
       blocks.push({ type: 'spacer' });
     }
 
-    blocks.push({ type: 'heading', level: 2, text: '知识点时间索引' });
-    blocks.push({
-      type: 'table',
-      headers: ['时间', '知识点', '摘要'],
-      rows: kps.map((kp) => [
-        kpRange(kp),
-        kp.title,
-        truncateAtLine(String(kp.summary || ''), 60)
-      ])
-    });
+    if (!layout.evidenceTable) {
+      blocks.push({ type: 'heading', level: 2, text: '知识点时间索引' });
+      blocks.push({
+        type: 'table',
+        headers: ['时间', '知识点', '摘要'],
+        widths: [2200, 3400, 4000],
+        rows: kps.map((kp) => [kpRange(kp), kp.title, truncateAtLine(String(kp.summary || ''), 60)])
+      });
+    } else if (usedAnchors.size) {
+      blocks.push({ type: 'heading', level: 2, text: '证据与时间索引' });
+      blocks.push({
+        type: 'table',
+        headers: ['时间', '类型', '原文摘录'],
+        widths: [2000, 1200, 6400],
+        rows: [...usedAnchors.values()].map((anchor) => [
+          anchor.display,
+          ANCHOR_KIND_LABEL[anchor.kind],
+          truncateAtLine(anchor.quote || '—', 80)
+        ])
+      });
+    }
 
     if (extra.boardBlocks && extra.boardBlocks.length) blocks.push(...extra.boardBlocks);
-    return { title: `课程笔记：${course.title}`, blocks };
+    return {
+      title: `课程笔记：${courseTitleOf(course)}`,
+      template: layout.id,
+      meta: {
+        courseTitle: courseTitleOf(course),
+        durationMs: meta.durationMs,
+        kpCount: meta.kpCount,
+        generatedAt: meta.generatedAt || Date.now()
+      },
+      blocks
+    };
   }
 
   function countSectionChars(sections, kps, subject) {
@@ -832,13 +1375,23 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
     return n;
   }
 
-  async function buildNotes(course, groups, kps, meta, withBuffer) {
+  async function buildNotes(course, groups, kps, meta, withBuffer, layout) {
     const subject = subjectOf(course);
     const sections = new Map();
+    const anchorsByKp = new Map();
+    const anchorCtx = {
+      courseUrl: course.url,
+      durationMs: meta.durationMs,
+      reliable: courseReliable(course)
+    };
 
     for (const group of groups) {
       const evidenceByKp = new Map();
-      for (const kp of group.kps) evidenceByKp.set(kp.id, evidenceOf(course.id, kp));
+      for (const kp of group.kps) {
+        const evidence = evidenceOf(course.id, kp);
+        evidenceByKp.set(kp.id, evidence);
+        anchorsByKp.set(kp.id, anchorMapOf(evidence, anchorCtx));
+      }
       let list = [];
       try {
         const payload = group.kps.map((kp) => ({
@@ -875,15 +1428,23 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
     const coverage = coverageOf(sections, kps, subject);
     const usedSegs = new Set();
     // 算法课里没拿到可信代码的知识点，用板书原图顶上；同一张图不再在末尾重复
-    const inlineImages = withBuffer ? inlineBoardImages(course.id, kps, usedSegs) : new Map();
-    const boardBlocks = withBuffer ? boardImageBlocks(course.id, usedSegs) : [];
+    const inlineImages = withBuffer ? await inlineBoardImages(course.id, kps, usedSegs) : new Map();
+    const boardBlocks = withBuffer ? await boardImageBlocks(course.id, usedSegs) : [];
     const buffer = withBuffer
-      ? await toDocx(notesModel(course, kps, sections, meta, { subject, boardBlocks, inlineImages }))
+      ? await toDocx(
+          notesModel(course, kps, sections, meta, {
+            subject,
+            boardBlocks,
+            inlineImages,
+            anchorsByKp,
+            layout
+          })
+        )
       : null;
     return { buffer, chapters, chars: countSectionChars(sections, kps, subject), coverage };
   }
 
-  async function buildPlan(course, chapters, meta) {
+  async function buildPlan(course, chapters, meta, layout) {
     const system = `你是学习规划助手。根据课程内容与知识点安排分次学习，输出严格 JSON：
 {"sessions":[{"title":"本次目标，一句话","fromSec":0,"toSec":600,"minutes":40,"goals":["可检验的具体目标"],"kpIds":[1,2]}]}
 要求：sessions 数量 3-6，时间段连续覆盖全片且不重叠，kpIds 必须来自输入。`;
@@ -907,7 +1468,7 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
     const blocks = [
       {
         type: 'intro',
-        text: `生成于 ${new Date().toLocaleString('zh-CN')}；总时长 ${clockOf(meta.durationMs)}，${meta.kpCount} 个知识点，分 ${sessions.length} 次学习。`
+        text: `生成于 ${new Date().toLocaleString('zh-CN')}；总时长 ${displayTime(meta.durationMs)}，${meta.kpCount} 个知识点，分 ${sessions.length} 次学习。`
       },
       {
         type: 'table',
@@ -916,11 +1477,11 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
           const kpNames = (s.kpIds || [])
             .map((id) => kpById.get(Number(id)))
             .filter(Boolean)
-            .map((kp) => `${kp.title}(${clockOf(kp.startMs)})`)
+            .map((kp) => `${kp.title}(${displayTime(kp.startMs)})`)
             .join('；');
           return [
             `第 ${i + 1} 次`,
-            `${clockOf(Number(s.fromSec) * 1000)}–${clockOf(Number(s.toSec) * 1000)}`,
+            `${displayTime(Number(s.fromSec) * 1000)}–${displayTime(Number(s.toSec) * 1000)}`,
             `${Number(s.minutes) || Math.max(10, Math.round((Number(s.toSec) - Number(s.fromSec)) / 60))} 分钟`,
             s.title || '',
             truncateAtLine(kpNames, 80)
@@ -933,22 +1494,35 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
       blocks.push({
         type: 'heading',
         level: 3,
-        text: `第 ${i + 1} 次 · ${clockOf(Number(s.fromSec) * 1000)}–${clockOf(Number(s.toSec) * 1000)}`
+        text: `第 ${i + 1} 次 · ${displayTime(Number(s.fromSec) * 1000)}–${displayTime(Number(s.toSec) * 1000)}`
       });
       if (s.title) blocks.push({ type: 'paragraph', text: `目标：${s.title}` });
       if ((s.goals || []).length) blocks.push({ type: 'bullets', items: s.goals });
     });
 
-    return { model: { title: `学习计划：${course.title}`, blocks }, sessions };
+    return {
+      model: {
+        title: `学习计划：${courseTitleOf(course)}`,
+        template: layout.id,
+        meta: {
+          courseTitle: courseTitleOf(course),
+          durationMs: meta.durationMs,
+          kpCount: meta.kpCount,
+          generatedAt: Date.now()
+        },
+        blocks
+      },
+      sessions
+    };
   }
 
-  async function buildReview(course, kps, meta) {
+  async function buildReview(course, kps, meta, layout) {
     const system = `你是复习助手。为每个知识点出 1 道自测题，输出严格 JSON：
 {"items":[{"kpId":1,"question":"问题","answer":"参考答案","level":"easy|medium|hard"}]}
 items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
     const payload = kps.map((kp) => ({
       id: kp.id,
-      time: clockOf(kp.startMs),
+      time: displayTime(kp.startMs),
       title: kp.title,
       points: (kp.points || []).slice(0, 5)
     }));
@@ -962,7 +1536,7 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
     }
     const schedRes = await llmJson(
       '你是复习规划助手。根据课程时长与知识点数量给出间隔重复安排，输出严格 JSON：{"schedule":[{"day":"D+1","focus":"复习内容","minutes":15}]}，覆盖 D+1 / D+3 / D+7 三天。',
-      JSON.stringify({ course: course.title, duration: clockOf(meta.durationMs), kpCount: kps.length }),
+      JSON.stringify({ course: course.title, duration: displayTime(meta.durationMs), kpCount: kps.length }),
       600
     );
 
@@ -980,7 +1554,7 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
           .map((item) => kpById.get(Number(item.kpId)))
           .filter(Boolean)
           .map((kp) => [
-            clockOf(kp.startMs),
+            displayTime(kp.startMs),
             kp.title,
             truncateAtLine((kp.points || []).join('；'), 70)
           ])
@@ -1003,7 +1577,21 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
       rows: (schedRes.schedule || []).map((s) => [s.day, s.focus || '', `${Number(s.minutes) || 15} 分钟`])
     });
 
-    return { model: { title: `复习计划：${course.title}`, blocks }, items, schedule: schedRes.schedule || [] };
+    return {
+      model: {
+        title: `复习计划：${courseTitleOf(course)}`,
+        template: layout.id,
+        meta: {
+          courseTitle: courseTitleOf(course),
+          durationMs: meta.durationMs,
+          kpCount: meta.kpCount,
+          generatedAt: Date.now()
+        },
+        blocks
+      },
+      items,
+      schedule: schedRes.schedule || []
+    };
   }
 
   /** 读取上次生成的章节摘要（rev 一致才复用，避免生成计划时重复跑知识点整理） */
@@ -1020,14 +1608,16 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
   }
 
   /**
-   * @param {{courseId:number, kinds?:('notes'|'plan'|'review')[], force?:boolean}} input
+   * @param {{courseId:number, kinds?:('notes'|'plan'|'review')[], force?:boolean, template?:'concise'|'detailed'}} input
    */
-  async function build({ courseId, kinds = ['notes', 'plan', 'review'], force = false }) {
+  async function build({ courseId, kinds = ['notes', 'plan', 'review'], force = false, template = DEFAULT_TEMPLATE }) {
     const course = courseOf(courseId);
     if (!course) return { ok: false, reason: 'no-course' };
     const kps = activeKps(courseId);
     if (!kps.length) return { ok: false, reason: 'no-knowledge-points' };
     const sig = signature(courseId);
+    const layout = templateOf(template);
+    const rev = artifactRev(sig, layout);
     const key = String(courseId);
     if (running.has(key)) return { ok: false, reason: 'busy' };
     running.add(key);
@@ -1038,14 +1628,15 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
         kpCount: kps.length,
         slideCount: (store.listSlidePages ? store.listSlidePages(courseId) : store.listSlides(courseId)).length,
         boardCount: store.listBoardFrames ? store.listBoardFrames(courseId).length : 0,
-        subject: subjectOf(course)
+        subject: subjectOf(course),
+        generatedAt: Date.now()
       };
       // 幂等：已生成且签名未变时直接复用，除非显式 force
       const ready = kinds.every((kind) => {
         const artifact = store.getArtifact(courseId, PACK_KINDS[kind]);
         return (
           artifact &&
-          artifact.base_rev === sig.rev &&
+          artifact.base_rev === rev &&
           /\.docx$/i.test(String(artifact.path || '')) &&
           fs.existsSync(artifact.path)
         );
@@ -1054,7 +1645,8 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
         return {
           ok: true,
           reused: true,
-          rev: sig.rev,
+          rev,
+          template: layout.id,
           files: kinds.map((kind) => store.getArtifact(courseId, PACK_KINDS[kind]).path)
         };
       }
@@ -1071,7 +1663,7 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
           log('pack', '复用知识点分组摘要', { courseId, groups: cached.length });
         } else {
           const withBuffer = kinds.includes('notes');
-          notes = await buildNotes(course, groups, kps, meta, withBuffer);
+          notes = await buildNotes(course, groups, kps, meta, withBuffer, layout);
           fs.mkdirSync(paths.artifacts, { recursive: true });
           fs.writeFileSync(
             paths.data,
@@ -1083,30 +1675,30 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
         if (!notes || !notes.buffer) throw new Error('笔记文档未生成');
         const file = writeArtifactBuffer(paths.artifacts, 'notes', notes.buffer);
         results.notes = finish(
-          { kind: 'notes', file, buffer: notes.buffer, chars: notes.chars, rev: sig.rev, coverage: notes.coverage },
+          { kind: 'notes', file, buffer: notes.buffer, chars: notes.chars, rev, coverage: notes.coverage },
           courseId
         );
       }
       if (kinds.includes('plan')) {
-        const plan = await buildPlan(course, notes.chapters, meta);
+        const plan = await buildPlan(course, notes.chapters, meta, layout);
         const buffer = await toDocx(plan.model);
         const file = writeArtifactBuffer(paths.artifacts, 'plan', buffer);
         results.plan = finish(
-          { kind: 'plan', file, buffer, chars: modelChars(plan.model), rev: sig.rev },
+          { kind: 'plan', file, buffer, chars: modelChars(plan.model), rev },
           courseId
         );
       }
       if (kinds.includes('review')) {
-        const review = await buildReview(course, kps, meta);
+        const review = await buildReview(course, kps, meta, layout);
         const buffer = await toDocx(review.model);
         const file = writeArtifactBuffer(paths.artifacts, 'review', buffer);
         results.review = finish(
-          { kind: 'review', file, buffer, chars: modelChars(review.model), rev: sig.rev },
+          { kind: 'review', file, buffer, chars: modelChars(review.model), rev },
           courseId
         );
       }
-      log('pack', '资料包生成完成', { courseId, rev: sig.rev, kinds });
-      return { ok: true, reused: false, rev: sig.rev, files: results };
+      log('pack', '资料包生成完成', { courseId, rev, kinds, template: layout.id });
+      return { ok: true, reused: false, rev, template: layout.id, files: results };
     } catch (err) {
       log('pack', '资料包生成失败', { courseId, error: String((err && err.message) || err) });
       return { ok: false, reason: 'error', error: String((err && err.message) || err) };
@@ -1134,10 +1726,12 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
   }
 
   /** 产物状态与 stale 标记：签名与 base_rev 不一致即过期，但不自动重建 */
-  function status(courseId) {
+  function status(courseId, template = DEFAULT_TEMPLATE) {
     const course = courseOf(courseId);
     if (!course) return { ok: false, reason: 'no-course' };
     const sig = signature(courseId);
+    const layout = templateOf(template);
+    const rev = artifactRev(sig, layout);
     const items = {};
     for (const [kind, artifactKind] of Object.entries(PACK_KINDS)) {
       const artifact = store.getArtifact(courseId, artifactKind);
@@ -1152,14 +1746,16 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
             bytes: Number(artifact.bytes || 0),
             generatedAt: Number(artifact.generated_at || 0),
             baseRev: artifact.base_rev,
-            stale: artifact.base_rev !== sig.rev || !exists
+            stale: artifact.base_rev !== rev || !exists
           }
         : { path: null, exists: false, stale: true };
     }
     return {
       ok: true,
       courseId,
-      rev: sig.rev,
+      rev,
+      contentRev: sig.rev,
+      template: layout.id,
       kpCount: sig.kps,
       artifactsDir: dirsOf(course).artifacts,
       items

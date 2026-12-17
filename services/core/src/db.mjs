@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -973,6 +973,111 @@ CREATE INDEX IF NOT EXISTS idx_weekly_archive_day ON weekly_archive(day_key);
 CREATE INDEX IF NOT EXISTS idx_weekly_archive_kind ON weekly_archive(kind, day_key);
 `;
 
+/**
+ * 0.6.45 FSRS 影子排程（v19）：
+ * - review_card / review_log 只挂 course 与 knowledge_point，**不挂 review_plan**：
+ *   第 4 轮 finalizePlan 删计划/轮次/任务时卡片与日志必须留下，否则跨轮记忆状态断档；
+ * - review_log.round_id / task_id 用 ON DELETE SET NULL，清理后日志仍可复算；
+ * - fsrs_param 存固定版本的权重 JSON，缺失时由 review.mjs 用 FSRS-4.5 默认值兜底；
+ * - 迁移把「正在复习（active plan）」课程的现存 active 知识点补成 new 卡（幂等，不覆盖已有卡）；
+ *   已完成四轮的课程不自动补卡，避免给已结课内容制造到期队列。
+ *
+ * 回滚（19 → 18）：rollbackV19(db) 或手工执行
+ *   DROP TABLE IF EXISTS review_log; DROP TABLE IF EXISTS review_card; DROP TABLE IF EXISTS fsrs_param;
+ *   PRAGMA user_version = 18;
+ * 只删这三张表，四轮计划、周报与课程数据保持原样。
+ */
+const FSRS_V19 = `
+CREATE TABLE IF NOT EXISTS review_card (
+  id             INTEGER PRIMARY KEY,
+  course_id      INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kp_id          INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  state          TEXT NOT NULL DEFAULT 'new'
+                 CHECK (state IN ('new','learning','review','relearning','suspended')),
+  stability      REAL,
+  difficulty     REAL,
+  due_at         INTEGER,
+  last_review_at INTEGER,
+  reps           INTEGER NOT NULL DEFAULT 0,
+  lapses         INTEGER NOT NULL DEFAULT 0,
+  elapsed_days   INTEGER NOT NULL DEFAULT 0,
+  scheduled_days INTEGER NOT NULL DEFAULT 0,
+  retrievability REAL,
+  seeded_from    TEXT,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  UNIQUE (course_id, kp_id)
+);
+CREATE INDEX IF NOT EXISTS idx_review_card_due ON review_card(state, due_at);
+CREATE INDEX IF NOT EXISTS idx_review_card_course ON review_card(course_id);
+
+CREATE TABLE IF NOT EXISTS review_log (
+  id               INTEGER PRIMARY KEY,
+  card_id          INTEGER NOT NULL REFERENCES review_card(id) ON DELETE CASCADE,
+  course_id        INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kp_id            INTEGER REFERENCES knowledge_point(id) ON DELETE SET NULL,
+  rating           INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 4),
+  state_before     TEXT,
+  stability_before REAL,
+  difficulty_before REAL,
+  stability_after  REAL,
+  difficulty_after REAL,
+  due_before       INTEGER,
+  due_after        INTEGER,
+  reviewed_at      INTEGER NOT NULL,
+  duration_ms      INTEGER,
+  source           TEXT NOT NULL CHECK (source IN ('task','standalone','exam','seed')),
+  round_id         INTEGER REFERENCES review_round(id) ON DELETE SET NULL,
+  task_id          INTEGER REFERENCES review_task(id) ON DELETE SET NULL,
+  created_at       INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_review_log_card ON review_log(card_id, reviewed_at);
+CREATE INDEX IF NOT EXISTS idx_review_log_course_time ON review_log(course_id, reviewed_at);
+
+CREATE TABLE IF NOT EXISTS fsrs_param (
+  id          INTEGER PRIMARY KEY,
+  version     TEXT NOT NULL,
+  params_json TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (version)
+);
+`;
+
+/** 默认权重与 services/core/src/fsrs.mjs 的 DEFAULT_PARAMS 一致；迁移里只落版本行，计算仍以代码为准 */
+const FSRS_V19_DEFAULT_PARAMS =
+  '[0.4872,1.4003,3.7145,13.8206,5.1618,1.2298,0.8975,0.031,1.6474,0.1367,1.0461,2.1072,0.0793,0.3246,1.587,0.2272,2.8755]';
+
+/** v19 迁移函数：建表后补默认参数行与 active plan 课程的新卡，重复执行安全 */
+function applyFsrsV19(db) {
+  db.exec(FSRS_V19);
+  const now = Math.floor(Date.now() / 1000);
+  db.prepare('INSERT OR IGNORE INTO fsrs_param (version, params_json, created_at) VALUES (?, ?, ?)').run(
+    'fsrs-4.5',
+    FSRS_V19_DEFAULT_PARAMS,
+    now
+  );
+  db.exec(`
+    INSERT OR IGNORE INTO review_card
+      (course_id, kp_id, state, due_at, reps, lapses, elapsed_days, scheduled_days, seeded_from, created_at, updated_at)
+    SELECT kp.course_id, kp.id, 'new', ${now}, 0, 0, 0, 0, 'seed', ${now}, ${now}
+    FROM knowledge_point kp
+    WHERE kp.state = 'active'
+      AND EXISTS (SELECT 1 FROM review_plan p WHERE p.course_id = kp.course_id AND p.status = 'active')
+      AND NOT EXISTS (SELECT 1 FROM review_card rc WHERE rc.course_id = kp.course_id AND rc.kp_id = kp.id)
+  `);
+}
+
+/** v19 回滚：只拆本迁移新增的三张表，四轮与周报数据不动 */
+function applyRollbackV19(db) {
+  db.exec('DROP INDEX IF EXISTS idx_review_log_course_time');
+  db.exec('DROP INDEX IF EXISTS idx_review_log_card');
+  db.exec('DROP TABLE IF EXISTS review_log');
+  db.exec('DROP INDEX IF EXISTS idx_review_card_course');
+  db.exec('DROP INDEX IF EXISTS idx_review_card_due');
+  db.exec('DROP TABLE IF EXISTS review_card');
+  db.exec('DROP TABLE IF EXISTS fsrs_param');
+}
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -996,7 +1101,8 @@ const MIGRATIONS = [
   // SCHEMA_VERSION 取最大值 18；两条迁移都幂等，停在被单条分支升到 17 的库
   // 由 migrate() 里的自愈分支补齐对方对象（先 17 后 18、先 18 后 17 都可）。
   { version: 17, name: 'artifact-export-kinds', apply: applyArtifactExportKinds },
-  { version: 18, name: 'weekly-report', sql: WEEKLY_V18 }
+  { version: 18, name: 'weekly-report', sql: WEEKLY_V18 },
+  { version: 19, name: 'fsrs-shadow-schedule', apply: applyFsrsV19 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
@@ -1058,6 +1164,29 @@ export function rollbackV15(db, log = () => {}) {
   const countsAfter = tableRowCounts(db);
   log('db', '已回滚到 v14', { countsBefore, countsAfter });
   return { from: current, to: 14, rolledBack: true, countsBefore, countsAfter };
+}
+
+/**
+ * 回滚 v19：只删 FSRS 影子排程的三张表，四轮计划、周报与历史行数不变。
+ * 仅允许在 v19 上回滚；重复调用是空操作。
+ */
+export function rollbackV19(db, log = () => {}) {
+  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  if (current < 19) return { from: current, to: current, rolledBack: false };
+  if (current > SCHEMA_VERSION) throw new Error(`rollbackV19: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  const countsBefore = tableRowCounts(db);
+  db.exec('BEGIN');
+  try {
+    applyRollbackV19(db);
+    db.exec('PRAGMA user_version = 18');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  const countsAfter = tableRowCounts(db);
+  log('db', '已回滚 FSRS 影子排程到 v18', { countsBefore, countsAfter });
+  return { from: current, to: 18, rolledBack: true, countsBefore, countsAfter };
 }
 
 export function migrate(db, log = () => {}) {

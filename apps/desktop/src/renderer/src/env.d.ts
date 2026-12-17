@@ -225,7 +225,7 @@ export interface Snapshot {
     consentOpen: boolean;
     side: 'left' | 'right';
     job: {
-      kind: 'deck' | 'pack' | 'both';
+      kind: 'deck' | 'pack' | 'export' | 'both';
       state: 'running' | 'done' | 'error';
       message: string | null;
       startedAt: number;
@@ -278,7 +278,61 @@ export interface PackStatus {
   rev?: string;
   kpCount?: number;
   artifactsDir?: string;
-  items: Record<'notes' | 'plan' | 'review', ProductItem>;
+  /** 深度讲解的落库进度与已花成本；只读展示，不影响 stale 判定 */
+  note?: {
+    seed: { total: number; ready: number } | null;
+    detailed: { total: number; ready: number; partial: number; failed: number; costCny: number } | null;
+    estimate: { batches: number; costCny: number; seconds: number };
+  } | null;
+  items: Record<'notes' | 'plan' | 'review' | 'apkg' | 'markdown', ProductItem>;
+}
+
+/** 导出格式：Word 资料包 / Anki 卡包 / Markdown 双链 */
+export type PackExportFormat = 'word' | 'apkg' | 'markdown';
+
+export interface PackPreview {
+  ok: boolean;
+  reason?: string;
+  courseId: number;
+  kpCount: number;
+  imageCount: number;
+  formats: PackExportFormat[];
+  template: 'concise' | 'detailed';
+  linkMode: 'wiki' | 'markdown';
+  needsModel: boolean;
+  batches: number;
+  estimatedSeconds: number;
+  estimatedCostCny: number;
+}
+
+export interface PackExportFile {
+  kind: string;
+  path: string;
+  indexPath?: string;
+  bytes?: number;
+  cards?: number;
+  media?: number;
+  files?: number;
+  added?: number;
+  unchanged?: number;
+}
+
+export interface PackExportResult {
+  ok: boolean;
+  reason?: string;
+  error?: string;
+  reused?: boolean;
+  template?: string;
+  files: Record<string, PackExportFile>;
+  warnings?: string[];
+  stats?: {
+    kps: number;
+    anchors: number;
+    images: number;
+    cards: number;
+    costCny: number | null;
+    seconds: number;
+  };
 }
 
 export interface ProductsStatus {
@@ -424,6 +478,74 @@ export interface BubbleGenerateResult {
   trace?: Record<string, unknown>;
 }
 
+export interface WeeklyWeakItem {
+  courseId: number | null;
+  courseTitle: string | null;
+  kpId: number | null;
+  kpTitle: string;
+  count: number;
+}
+
+export interface WeeklyCompareItem {
+  prev: number | null;
+  delta: number | null;
+}
+
+export interface WeeklyFacts {
+  weekStart: string;
+  weekEnd: string;
+  days: number;
+  daysElapsed: number;
+  generatedAt: number;
+  hasData: boolean;
+  session: {
+    onSiteSeconds: number | null;
+    minutes: number | null;
+    sessionCount: number;
+    includesIdle: boolean;
+    label: string;
+  };
+  study: {
+    days: number | null;
+    dayKeys: string[];
+    fromSessions: string[];
+    fromCheckins: string[];
+    fromTasks: string[];
+  };
+  kp: { added: number | null; superseded: number | null };
+  checkin: { days: number | null; total: number; rate: number | null };
+  task: { done: number | null; due: number | null; rate: number | null; partial: boolean };
+  completion: { count: number | null; courses: Array<{ courseId: number; title: string | null }> };
+  weak: WeeklyWeakItem[];
+  artifacts: { total: number | null; byKind: Record<string, number> };
+  cost: { cny: number | null };
+  compare: {
+    weekStart: string;
+    sessionSeconds: WeeklyCompareItem;
+    studyDays: WeeklyCompareItem;
+    kpAdded: WeeklyCompareItem;
+    checkinDays: WeeklyCompareItem;
+    completionCount: WeeklyCompareItem;
+    artifactTotal: WeeklyCompareItem;
+    costCny: WeeklyCompareItem;
+  };
+}
+
+export interface WeeklyReport {
+  ok: boolean;
+  weekStart: string;
+  weekEnd: string;
+  facts: WeeklyFacts;
+  narrative: string;
+  template?: string;
+  model?: string | null;
+  cached?: boolean;
+  llm?: { used: boolean; ok: boolean; reason: string | null };
+  generatedAt?: number | null;
+  hash?: string;
+  message?: string;
+}
+
 export interface CcApi {
   /** 运行环境：缺省是 Electron 桌面端；Web 适配层显式声明 web */
   runtime?: 'desktop' | 'web';
@@ -459,6 +581,8 @@ export interface CcApi {
   kpList(courseId: number): Promise<{ kps: KnowledgePoint[]; coursePlatform: string | null }>;
   transcriptQuery(params: Record<string, unknown>): Promise<unknown>;
   usageSummary(params: { fromMs?: number; toMs?: number; courseId?: number }): Promise<UsageSummary | null>;
+  weeklyReportGet(params?: { weekStart?: string }): Promise<WeeklyReport | null>;
+  weeklyReportGenerate(params?: { weekStart?: string; useLlm?: boolean }): Promise<WeeklyReport | null>;
   chatSend(payload: {
     courseId?: number | null;
     message: string;
@@ -501,6 +625,19 @@ export interface CcApi {
   productsStatus(courseId: number): Promise<ProductsStatus>;
   buildDeck(courseId: number, force?: boolean): Promise<BuildResult | null>;
   buildPack(payload: { courseId: number; kinds?: string[]; force?: boolean }): Promise<BuildResult | null>;
+  exportPack(payload: {
+    courseId: number;
+    formats?: PackExportFormat[];
+    template?: 'concise' | 'detailed';
+    linkMode?: 'wiki' | 'markdown';
+    force?: boolean;
+  }): Promise<PackExportResult | null>;
+  previewPack(payload: {
+    courseId: number;
+    formats?: PackExportFormat[];
+    template?: 'concise' | 'detailed';
+    linkMode?: 'wiki' | 'markdown';
+  }): Promise<PackPreview | null>;
   quickGenerate(courseId: number): Promise<{
     ok: boolean;
     reason?: string;
@@ -508,13 +645,20 @@ export interface CcApi {
     pack?: BuildResult | null;
   }>;
   desktopRecent(): Promise<RecentCoursesResult>;
-  openArtifact(payload: { courseId: number; kind: 'deck' | 'notes' | 'plan' | 'review' }): Promise<{ ok: boolean; message?: string }>;
+  openArtifact(payload: {
+    courseId: number;
+    kind: 'deck' | 'notes' | 'plan' | 'review' | 'apkg' | 'markdown';
+  }): Promise<{ ok: boolean; message?: string }>;
   revealArtifacts(courseId: number): Promise<{ ok: boolean; message?: string; path?: string }>;
   reviewBootstrap(payload?: { today?: string }): Promise<any>;
   reviewStartRound(payload: { courseId?: number; roundId?: number }): Promise<any>;
   reviewTaskGet(payload: { taskId: number }): Promise<any>;
   reviewAnswerSubmit(payload: { questionId: number; answer: unknown }): Promise<any>;
   reviewClueSubmit(payload: { clueId: number }): Promise<any>;
+  reviewInferGet(payload: { taskId: number }): Promise<any>;
+  reviewInferCombine(payload: { taskId: number; a: string; b: string }): Promise<any>;
+  reviewInferHint(payload: { taskId: number; level?: number }): Promise<any>;
+  reviewInferSource(payload: { taskId: number }): Promise<any>;
   reviewPause(payload: { taskId: number }): Promise<any>;
   reviewTaskComplete(payload: { taskId: number }): Promise<any>;
   reviewMindmapGet(payload: { taskId: number }): Promise<any>;

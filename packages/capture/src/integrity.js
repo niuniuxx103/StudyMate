@@ -6,6 +6,8 @@
  *   所以对每一对相邻行做水平互相关，取峰值位移 s(y)；s 的中位数持续偏离 0 即为斜切。
  * - tear：横向撕裂。相邻行的位移整体正常，只在某一行出现孤立尖峰（偏离中位数 > 3px）。
  * - band：裁剪框包进了播放器/网页 UI。表现为贴边出现高亮恒定色带（近白或品牌蓝）。
+ *   色带宽度按短边比例换算；亮底页面（白底课件）的贴边亮带是留白，不算 UI，
+ *   否则整页课件会被整片丢弃。
  *
  * 判据全部基于"同一帧内相邻行应当对齐"，与课件版式无关；
  * 纯色背景行没有梯度，会被跳过，不会因为大片留白而误判。
@@ -74,10 +76,36 @@ function median(values) {
   return arr.length % 2 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2;
 }
 
-/** 贴边高亮色带：近白 UI / 品牌蓝，暗色背景不算 */
-function brightBand(bitmap) {
+/** 整帧亮像素占比：白底课件（PPT 导出的讲义）整页底色就是近白，贴边亮带属于页面留白 */
+function lightShare(bitmap) {
+  const { width, height, data } = bitmap;
+  const step = Math.max(1, Math.round(Math.min(width, height) / 120));
+  let light = 0;
+  let n = 0;
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      const p = (y * width + x) * 4;
+      const v = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+      if (v > 200) light += 1;
+      n += 1;
+    }
+  }
+  return n ? light / n : 0;
+}
+
+/**
+ * 贴边高亮色带：近白 UI / 品牌蓝，暗色背景不算。
+ *
+ * 色带宽度按短边比例（0.6%，下限 4px），不会因为 2560×1600 之类的高分辨率
+ * 而变成固定像素。近白判定额外要求整帧不是亮底页面：白底课件页的贴边像素
+ * 本来就是近白（均值 252 左右），只看"贴边够白"会把整页课件判成含窗口 UI。
+ * 已知取舍：白底页面里再叠一条白底窗口栏时无法区分，按"宁可放行"处理。
+ */
+function brightBand(bitmap, opts) {
   const { width, height, data } = bitmap;
   const band = Math.max(4, Math.round(Math.min(width, height) * 0.006));
+  const light = lightShare(bitmap);
+  const lightPage = light >= opts.lightPageRatio;
   const edges = [];
   const scan = (name, at) => {
     let sum = 0;
@@ -103,13 +131,16 @@ function brightBand(bitmap) {
     const mean = sum / n;
     const sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
     const blue = colorful / n;
-    if (sd < 14 && (mean > 170 || blue > 0.2)) edges.push({ name, mean: Math.round(mean), sd: Math.round(sd), blue: Math.round(blue * 100) / 100 });
+    const nearWhiteChrome = mean > 170 && !lightPage;
+    if (sd < 14 && (nearWhiteChrome || blue > 0.2)) {
+      edges.push({ name, mean: Math.round(mean), sd: Math.round(sd), blue: Math.round(blue * 100) / 100 });
+    }
   };
   scan('top');
   scan('bottom');
   scan('left');
   scan('right');
-  return { band, edges };
+  return { band, edges, light };
 }
 
 /**
@@ -123,6 +154,8 @@ export function cropIntegrity(bitmap, options = {}) {
     maxShearMedian: 1.5, // px/row
     maxTear: 6, // px，相对中位数的孤立跳变
     minSamples: 3,
+    // 亮像素（灰度 > 200）占比达到此值即视为亮底页面：白底课件的贴边亮带是留白
+    lightPageRatio: 0.25,
     ...options
   };
   const step = 2;
@@ -149,7 +182,7 @@ export function cropIntegrity(bitmap, options = {}) {
 
   // 窗口模式由 layout 负责剥掉标题栏，视频区上沿可能就是亮色内容，
   // 不能再按"贴边高亮带 = 播放器 UI"去否定整帧。
-  const bands = opts.skipBrightBand ? { edges: [] } : brightBand(bitmap);
+  const bands = opts.skipBrightBand ? { edges: [] } : brightBand(bitmap, opts);
   const codes = [];
   if (bands.edges.length) codes.push('crop-chrome');
   if (samples >= opts.minSamples && Math.abs(shearMedian) > opts.maxShearMedian) codes.push('crop-shear');
@@ -159,7 +192,9 @@ export function cropIntegrity(bitmap, options = {}) {
     samples,
     shearMedian,
     tearMax,
-    edgeBands: bands.edges.map((e) => `${e.name}:${e.mean}`)
+    edgeBands: bands.edges.map((e) => `${e.name}:${e.mean}`),
+    edgeBandWidth: bands.band ?? 0,
+    lightRatio: Math.round((bands.light ?? 0) * 100) / 100
   };
   return { ok: codes.length === 0, reason: codes[0] || 'ok', metrics, codes };
 }

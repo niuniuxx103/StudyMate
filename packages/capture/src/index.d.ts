@@ -81,6 +81,8 @@ export interface PageTracker {
     signals?: PageSignals;
   };
   reset(): void;
+  /** 切到新的采集会话命名空间（如 s<sessionId>），页面计数同时归零 */
+  setNamespace(namespace: string): void;
   debug(): unknown;
 }
 
@@ -105,6 +107,7 @@ export interface PipelineResult {
   reason?: string;
   timeMs: number;
   metrics?: { laplacian: number; uniqueColors: number; dominantRatio: number };
+  signals?: PageSignals;
 }
 
 export declare function encodePng(bitmap: Bitmap): Buffer;
@@ -117,7 +120,7 @@ export declare function laplacianVariance(bitmap: Bitmap, maxEdge?: number): num
 export declare function contentStats(bitmap: Bitmap): { uniqueColors: number; dominantRatio: number };
 export declare function qualityGate(
   bitmap: Bitmap,
-  options?: Partial<typeof QUALITY_DEFAULTS> & { integrity?: { skipBrightBand?: boolean } }
+  options?: Partial<typeof QUALITY_DEFAULTS> & { integrity?: { skipBrightBand?: boolean; lightPageRatio?: number } }
 ): { ok: boolean; reason: 'ok' | 'blur' | 'blank' | 'crop-chrome'; metrics: { laplacian: number; uniqueColors: number; dominantRatio: number } };
 export declare const QUALITY_DEFAULTS: {
   minLaplacian: number;
@@ -226,7 +229,7 @@ export declare function createSlidePipeline(input: {
     bitmap: Bitmap;
     timeMs: number;
     now?: number;
-    qualityOptions?: Partial<typeof QUALITY_DEFAULTS> & { integrity?: { skipBrightBand?: boolean } };
+    qualityOptions?: Partial<typeof QUALITY_DEFAULTS> & { integrity?: { skipBrightBand?: boolean; lightPageRatio?: number } };
     signals?: PageSignals;
     titleText?: string;
     tracker?: PageTracker;

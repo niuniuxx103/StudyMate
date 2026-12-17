@@ -374,6 +374,12 @@ export function DataPanel({ model }: { model: SettingsModel }) {
         />
       </SettingsRow>
       <SettingsRow
+        label="线索推理"
+        desc="未完成的推理任务统一使用合成台：两张线索合成一张新线索，带推演力与具体原因；已完成任务保留经典线索回看。"
+      >
+        <SettingsBadge tone="ok">合成台</SettingsBadge>
+      </SettingsRow>
+      <SettingsRow
         label="复习计划"
         desc="清空所有课程的复习计划、轮次、题目、作答与导图记录；清空后只有重新生成结构化笔记的课程才会再次进入。"
       >

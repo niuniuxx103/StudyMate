@@ -20,6 +20,7 @@
     "build:web": "npm run build -w @cc/web",
     "typecheck": "npm run typecheck -w @cc/desktop",
     "test:core": "node --test services/core/test/*.test.mjs",
+    "test:momo": "node --test apps/desktop/test/*.test.mjs",
     "package:win": "node tools/package.mjs",
     "package:dir": "node tools/package.mjs --dir",
     "smoke": "npm run smoke -w @cc/desktop --",
@@ -27,7 +28,8 @@
     "icon": "node tools/make-capture-icons.mjs",
     "p1:test": "node tools/p1/run-all.mjs",
     "test:shared": "node --test packages/shared/test/*.test.mjs",
-    "check:web": "node tools/check-web-renderer.mjs"
+    "check:web": "node tools/check-web-renderer.mjs",
+    "bench:momo": "node tools/momo/ab-bench.mjs"
   },
   "devDependencies": {
     "electron-builder": "^26.18.0",

@@ -1,6 +1,16 @@
 /** 墨墨（伴学）协议类型：与 src/index.js 保持一一对应。 */
 
 export declare const PROTOCOL_VERSION: number;
+
+/** 截图判重统一口径；采集、本机服务与组卷共用，禁止各自硬编码 */
+export declare const DEDUPE_DEFAULTS: {
+  readonly sameThreshold: number;
+  readonly changeThreshold: number;
+  readonly confirmMin: number;
+  readonly confirmMaxFrames: number;
+  readonly pendingWindowMs: number;
+};
+export declare function hammingHex(a: string, b: string): number;
 export declare const WS_PORT: number;
 export declare const WS_PATH: string;
 export declare const WS_URL: string;
@@ -9,6 +19,42 @@ export declare const PAIRING_CODE: string;
 export declare const ROLES: {
   readonly DESKTOP: 'desktop';
   readonly EXTENSION: 'extension';
+};
+
+export declare const FORM_TYPES: {
+  readonly MEMORY: 'memory';
+  readonly CONCEPT: 'concept';
+  readonly DERIVATION: 'derivation';
+  readonly PRACTICE: 'practice';
+  readonly CODE: 'code';
+};
+
+export type FormType = 'memory' | 'concept' | 'derivation' | 'practice' | 'code';
+
+export declare const FORM_TYPE_LABELS: Record<FormType, string>;
+
+export declare const QUESTION_SUBTYPES: {
+  readonly STEP_ORDER: 'step_order';
+  readonly CODE_CLOZE: 'code_cloze';
+  readonly CMD_REPRO: 'cmd_repro';
+  readonly BUG_HUNT: 'bug_hunt';
+  readonly API_REWRITE: 'api_rewrite';
+  readonly MINIMAL_DEMO: 'minimal_demo';
+};
+
+export type QuestionSubtype =
+  | 'step_order'
+  | 'code_cloze'
+  | 'cmd_repro'
+  | 'bug_hunt'
+  | 'api_rewrite'
+  | 'minimal_demo';
+
+export declare const QUESTION_SUBTYPE_LABELS: Record<QuestionSubtype, string>;
+
+export declare const EXPORT_SCOPES: {
+  readonly NOTES: 'notes';
+  readonly REVIEW: 'review';
 };
 
 export type Role = 'desktop' | 'extension';
@@ -31,6 +77,12 @@ export declare const METHODS: {
   readonly SUBTITLE_PULL: 'page.subtitle.pull';
   readonly P1_STATUS: 'p1.status';
   readonly DB_HEALTH: 'db.health';
+  readonly P4_PACK_BUILD: 'p4.packBuild';
+  readonly P4_PACK_STATUS: 'p4.packStatus';
+  readonly P4_PACK_EXPORT: 'p4.packExport';
+  readonly P4_PACK_PREVIEW: 'p4.packPreview';
+  readonly WEEKLY_REPORT_GET: 'report.weekly.get';
+  readonly WEEKLY_REPORT_GENERATE: 'report.weekly.generate';
 };
 
 export declare const EVENTS: {
@@ -40,6 +92,7 @@ export declare const EVENTS: {
   readonly SCENE_STATE: 'evt.scene.state';
   readonly CAPTURE_STATE: 'evt.capture.state';
   readonly P1_STATE: 'evt.p1.state';
+  readonly P4_PACK_PROGRESS: 'evt.p4.pack.progress';
 };
 
 export declare const CONSENT_ACTIONS: {

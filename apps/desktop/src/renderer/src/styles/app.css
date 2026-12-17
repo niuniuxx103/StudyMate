@@ -2028,6 +2028,103 @@ nav {
   box-shadow: inset 0 1px 0 #fff, 0 6px 14px -10px rgba(20, 70, 48, 0.5);
 }
 
+/* ---------- 学习周报（资料页卡片 / 复习页详情） ---------- */
+.weekly-card,
+.weekly-detail {
+  width: 100%;
+  min-width: 0;
+}
+
+.weekly-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.weekly-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface-2, var(--cc-surface-sunken));
+}
+
+.weekly-stat strong {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.weekly-stat span {
+  color: var(--cc-text-2);
+  font-size: 12px;
+}
+
+.weekly-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.weekly-detail summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.weekly-detail summary::-webkit-details-marker {
+  display: none;
+}
+
+.weekly-detail summary h2 {
+  margin: 0;
+  font-family: var(--cc-font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.weekly-detail-body {
+  margin-top: 12px;
+}
+
+.weekly-narrative {
+  margin: 0 0 12px;
+  line-height: 1.75;
+  font-size: 14px;
+}
+
+.weekly-caveat {
+  margin: -4px 0 10px;
+}
+
+.weekly-weak {
+  margin: 10px 0;
+  font-size: 13px;
+}
+
+.weekly-weak ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.weekly-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 /* ---------- 复习页 ---------- */
 /* 打卡与复习计划各占一行，宽度铺满内容区；窄窗口也只上下排，不产生横向滚动。 */
 .review-layout {

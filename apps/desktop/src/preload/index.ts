@@ -72,6 +72,9 @@ const api = {
   transcriptQuery: (params: Record<string, unknown>) => ipcRenderer.invoke('cc:transcript.query', params),
   usageSummary: (params: { fromMs?: number; toMs?: number; courseId?: number }) =>
     ipcRenderer.invoke('cc:usage.summary', params),
+  weeklyReportGet: (params: { weekStart?: string } = {}) => ipcRenderer.invoke('cc:report.weekly.get', params),
+  weeklyReportGenerate: (params: { weekStart?: string; useLlm?: boolean } = {}) =>
+    ipcRenderer.invoke('cc:report.weekly.generate', params),
   chatSend: (payload: {
     courseId?: number | null;
     message: string;
@@ -117,10 +120,22 @@ const api = {
   buildDeck: (courseId: number, force?: boolean) => ipcRenderer.invoke('cc:products.deck', { courseId, force }),
   buildPack: (payload: { courseId: number; kinds?: string[]; force?: boolean }) =>
     ipcRenderer.invoke('cc:products.pack', payload),
+  exportPack: (payload: {
+    courseId: number;
+    formats?: string[];
+    template?: string;
+    linkMode?: string;
+    force?: boolean;
+    scope?: 'notes' | 'review';
+  }) => ipcRenderer.invoke('cc:products.export', payload),
+  previewPack: (payload: { courseId: number; formats?: string[]; template?: string; linkMode?: string }) =>
+    ipcRenderer.invoke('cc:products.preview', payload),
   quickGenerate: (courseId: number) => ipcRenderer.invoke('cc:products.quick', { courseId }),
   desktopRecent: () => ipcRenderer.invoke('cc:desktop.recent'),
-  openArtifact: (payload: { courseId: number; kind: 'deck' | 'notes' | 'plan' | 'review' }) =>
-    ipcRenderer.invoke('cc:products.open', payload),
+  openArtifact: (payload: {
+    courseId: number;
+    kind: 'deck' | 'notes' | 'plan' | 'review' | 'apkg' | 'markdown';
+  }) => ipcRenderer.invoke('cc:products.open', payload),
   revealArtifacts: (courseId: number) => ipcRenderer.invoke('cc:products.reveal', { courseId }),
   reviewBootstrap: (payload?: Record<string, unknown>) => ipcRenderer.invoke('cc:review.bootstrap', payload || {}),
   reviewStartRound: (payload: { courseId?: number; roundId?: number }) =>
@@ -129,6 +144,12 @@ const api = {
   reviewAnswerSubmit: (payload: { questionId: number; answer: unknown }) =>
     ipcRenderer.invoke('cc:review.answer.submit', payload),
   reviewClueSubmit: (payload: { clueId: number }) => ipcRenderer.invoke('cc:review.clue.submit', payload),
+  reviewInferGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.get', payload),
+  reviewInferCombine: (payload: { taskId: number; a: string; b: string }) =>
+    ipcRenderer.invoke('cc:review.infer.combine', payload),
+  reviewInferHint: (payload: { taskId: number; level?: number }) =>
+    ipcRenderer.invoke('cc:review.infer.hint', payload),
+  reviewInferSource: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.source', payload),
   reviewPause: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.pause', payload),
   reviewTaskComplete: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.task.complete', payload),
   reviewMindmapGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.mindmap.get', payload),

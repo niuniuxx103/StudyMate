@@ -9,6 +9,8 @@ export interface DustSystem {
   implode(count: number): void;
   /** 拖动时从球缘甩出几粒墨点，表达惯性，不做条状拖尾 */
   rim(count: number, dx: number, dy: number): void;
+  /** 甩动后的星星/螺旋粒子：复用同一张 Points 与同一次 draw call，不新建画布 */
+  dizzy(count: number): void;
   shift(dx: number, dy: number, worldPerPixel: number): void;
   setPixelRatio(value: number): void;
   update(dt: number, t: number): void;
@@ -24,6 +26,8 @@ export function createDust(palette: MolingPalette): DustSystem {
   const sizes = new Float32Array(MAX);
   const alphas = new Float32Array(MAX);
   const seeds = new Float32Array(MAX);
+  /** 0 = 墨点，1 = 星星；同一个 Points 里用分支着色，不额外加 draw call */
+  const kinds = new Float32Array(MAX);
   const velocities = new Float32Array(MAX * 3);
   const life = new Float32Array(MAX);
   const ttl = new Float32Array(MAX);
@@ -31,6 +35,7 @@ export function createDust(palette: MolingPalette): DustSystem {
   const peak = new Float32Array(MAX);
 
   const ink = new THREE.Color('#04080b');
+  const starColor = new THREE.Color('#ffd479');
   const rimColor = palette.fill.clone().lerp(new THREE.Color('#8ed6dd'), 0.55);
 
   let cursor = 0;
@@ -40,16 +45,19 @@ export function createDust(palette: MolingPalette): DustSystem {
   const sizeAttr = new THREE.BufferAttribute(sizes, 1);
   const alphaAttr = new THREE.BufferAttribute(alphas, 1);
   const seedAttr = new THREE.BufferAttribute(seeds, 1);
+  const kindAttr = new THREE.BufferAttribute(kinds, 1);
   geometry.setAttribute('position', positionAttr);
   geometry.setAttribute('aSize', sizeAttr);
   geometry.setAttribute('aAlpha', alphaAttr);
   geometry.setAttribute('aSeed', seedAttr);
+  geometry.setAttribute('aKind', kindAttr);
   geometry.setDrawRange(0, MAX);
 
   const uniforms = {
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 3) },
     uInk: { value: ink.clone() },
-    uRim: { value: rimColor.clone() }
+    uRim: { value: rimColor.clone() },
+    uStar: { value: starColor.clone() }
   };
 
   const material = new THREE.ShaderMaterial({
@@ -58,24 +66,43 @@ export function createDust(palette: MolingPalette): DustSystem {
       attribute float aSize;
       attribute float aAlpha;
       attribute float aSeed;
+      attribute float aKind;
       varying float vAlpha;
       varying float vSeed;
+      varying float vKind;
       uniform float uPixelRatio;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(150.0 * aSize * uPixelRatio / max(0.001, -mv.z), 1.2, 14.0);
+        float base = mix(150.0, 260.0, step(0.5, aKind));
+        gl_PointSize = clamp(base * aSize * uPixelRatio / max(0.001, -mv.z), 1.2, 22.0);
         vAlpha = aAlpha;
         vSeed = aSeed;
+        vKind = aKind;
       }
     `,
     fragmentShader: `
       uniform vec3 uInk;
       uniform vec3 uRim;
+      uniform vec3 uStar;
       varying float vAlpha;
       varying float vSeed;
+      varying float vKind;
       void main() {
         vec2 q = gl_PointCoord - 0.5;
+        if (vKind > 0.5) {
+          // 四芒星：十字 + 斜十字，中心提亮；小尺寸下也能看出是“星星”而不是圆点
+          float r = length(q);
+          float arms = min(min(abs(q.x), abs(q.y)), min(abs(q.x - q.y), abs(q.x + q.y)) * 0.7071);
+          float spark = 1.0 - smoothstep(0.025, 0.15, arms);
+          spark *= smoothstep(0.5, 0.14, r);
+          float core = 1.0 - smoothstep(0.0, 0.17, r);
+          float a = clamp(max(spark * 0.9, core), 0.0, 1.0);
+          if (a <= 0.01) discard;
+          vec3 color = mix(uStar, vec3(1.0), core * 0.65);
+          gl_FragColor = vec4(color, a * vAlpha);
+          return;
+        }
         // 轻微不规则：两瓣叠加，避免完美圆点
         float d1 = length(q);
         float d2 = length(q - vec2(0.11, -0.07) * (vSeed - 0.5));
@@ -107,7 +134,8 @@ export function createDust(palette: MolingPalette): DustSystem {
     size: number,
     lifeSec: number,
     gravityValue: number,
-    alpha: number
+    alpha: number,
+    kind = 0
   ) {
     const i = cursor;
     cursor = (cursor + 1) % MAX;
@@ -124,6 +152,7 @@ export function createDust(palette: MolingPalette): DustSystem {
     alphas[i] = alpha;
     seeds[i] = Math.random();
     gravity[i] = gravityValue;
+    kinds[i] = kind;
   }
 
   function burst(dir: THREE.Vector3, count: number): void {
@@ -202,6 +231,36 @@ export function createDust(palette: MolingPalette): DustSystem {
     }
   }
 
+  /**
+   * 甩动晕眩：一圈星星绕着脑袋螺旋扩散。
+   * 复用上面同一份 BufferGeometry / Points / draw call，只把 aKind 标成 1；
+   * 不新建画布，也不起第二个 rAF。
+   */
+  function dizzy(count: number): void {
+    for (let i = 0; i < count; i += 1) {
+      // 三圈星星错开角度，切线速度随半径递增 → 看起来是一圈圈绕头螺旋
+      const ring = i % 3;
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + ring * 0.42 + (Math.random() - 0.5) * 0.18;
+      const radius = 0.25 + ring * 0.075 + Math.random() * 0.035;
+      const x = Math.cos(angle) * radius;
+      const y = 0.13 + Math.sin(angle) * radius * 0.72;
+      const tangent = 0.5 + ring * 0.16 + Math.random() * 0.18;
+      spawn(
+        x,
+        y,
+        0.14 + Math.random() * 0.2,
+        -Math.sin(angle) * tangent,
+        Math.cos(angle) * tangent * 0.7 + 0.12,
+        (Math.random() - 0.5) * 0.08,
+        0.024 + Math.pow(Math.random(), 1.8) * 0.03,
+        0.9 + Math.random() * 0.5,
+        -0.16,
+        0.95,
+        1
+      );
+    }
+  }
+
   function shift(dx: number, dy: number, worldPerPixel: number): void {
     const sx = dx * worldPerPixel;
     const sy = -dy * worldPerPixel;
@@ -238,6 +297,7 @@ export function createDust(palette: MolingPalette): DustSystem {
       alphaAttr.needsUpdate = true;
       sizeAttr.needsUpdate = true;
       seedAttr.needsUpdate = true;
+      kindAttr.needsUpdate = true;
     }
   }
 
@@ -246,5 +306,5 @@ export function createDust(palette: MolingPalette): DustSystem {
     material.dispose();
   }
 
-  return { points, burst, implode, rim, shift, setPixelRatio, update, dispose };
+  return { points, burst, implode, rim, dizzy, shift, setPixelRatio, update, dispose };
 }

@@ -148,7 +148,10 @@ export const METHODS = {
   RAG_REINDEX: 'rag.reindex',
   RAG_STATS: 'rag.stats',
   RAG_SEARCH: 'rag.search',
-  USAGE_SUMMARY: 'usage.summary'
+  USAGE_SUMMARY: 'usage.summary',
+  /** 学习周报：本地自然周聚合；默认模板，可选 LLM 润色（数字不可改） */
+  WEEKLY_REPORT_GET: 'report.weekly.get',
+  WEEKLY_REPORT_GENERATE: 'report.weekly.generate'
 };
 
 /** 事件（evt.域.动作） */

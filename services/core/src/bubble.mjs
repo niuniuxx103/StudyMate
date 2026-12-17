@@ -43,7 +43,7 @@ const RECALL_DEDUPE_MS = 3 * 86400000;
 const JOKE_DEDUPE_MS = 7 * 86400000;
 const JOKE_MAX = 50;
 /** 各角度文案长度上限；提示词写 26 字，这里只做兜底，不误杀自然表达 */
-const ANGLE_MAX_TEXT = { joke: JOKE_MAX, enrich: 55, importance: 46, recall: 46, default: 46 };
+const ANGLE_MAX_TEXT = { joke: JOKE_MAX, enrich: 55, importance: 46, recall: 46, weekly: 46, default: 46 };
 const IMPORTANCE_LEVELS = new Set(['must', 'focus', 'normal', 'optional']);
 
 /**
@@ -81,7 +81,9 @@ const ANGLE_COOLDOWN_MS = {
   joke: 90 * 60_000,
   recall: 90 * 60_000,
   enrich: 12 * 60_000,
-  importance: 20 * 60_000
+  importance: 20 * 60_000,
+  // 周报一句：一周最多一次，避免变成打卡播报
+  weekly: 7 * 86400_000
 };
 /** 这些角度命中冷却就直接丢弃，交给渲染端本地语料兜底 */
 const HARD_ANGLES = new Set([
@@ -96,11 +98,13 @@ const HARD_ANGLES = new Set([
   'joke',
   'recall',
   'enrich',
-  'importance'
+  'importance',
+  'weekly'
 ]);
 
 /** 文案关键词 → 角度。顺序有意义：rest 最先命中，避免「学了 30 分钟」被当成进度 */
 const ANGLE_RULES = [
+  ['weekly', /本周|这周|这一周|上周|一周(?:里|内)?/],
   ['rest', /休息|歇一?会|歇歇|眼睛|喝水|起身|站起来|起来(?:活动|走|动|歇)|久坐|肩膀|放松|活动一下|走两步|走两圈|动一动|伸个?懒腰/],
   ['review_plan', /复习计划/],
   ['recall', /还记得|忘了没|上次|之前那|以前学|学过的|回顾一下|翻回去|再想想/],
@@ -146,7 +150,8 @@ const META_SYSTEM = `你是桌宠"${BRAND}"，坐在学生书桌边陪学。现�
    - joke：从 jokes 里挑一条，jokeId 填它的 id，text 原样照抄；不要改写、不要加学习建议，也别连着开两次玩笑；
    - enrich：围着 kps.current 补充一句材料之外的背景或近年趋势，帮学生把概念连起来；只能泛化描述，不得编造年份、版本号、论文名、产品名或材料外的具体数字；
    - importance：依据 kps.current.talkMin、pointsCount 等课程内信号，判断这个点的分量（level=must/focus/normal/optional），一句话说明值不值得多花时间；不要编造考试大纲或考频；
-   - recall：idle 时才可以，用 recall.kpTitle 里的关键词轻轻提醒回顾以前学过的内容；不要报具体日期，除非 recall.ageDays 存在。
+   - recall：idle 时才可以，用 recall.kpTitle 里的关键词轻轻提醒回顾以前学过的内容；不要报具体日期，除非 recall.ageDays 存在；
+   - weekly：只有 facts.weekly 存在时才可以，用一句话概括本周学习（学习天数、时长、打卡天数里挑一个说），不评价效果、不预测下周、不列清单。
 3. recent 是刚说过的气泡：意思相同、句式相同、关键词相同都算重复，必须换角度和说法。
 4. 不要每句都用"你已经/该/记得/别"开头；不要连续感叹；一次只讲一件事。
 5. intent=idle 时不要提进度、知识点、复习到期；factsUsed 允许为空。
@@ -467,12 +472,14 @@ export function metaAngles(facts, history = [], now = Date.now()) {
     push('encourage');
     // 陪伴层：偶尔回顾以前的知识点、偶尔开个小玩笑
     if (f.recall && slots.recall) push('recall');
+    // 周报只在周一首次 idle 由 metaFacts 注入；一周最多一句
+    if (f.weekly) push('weekly');
     if (slots.joke) push('joke');
   }
   return out;
 }
 
-export function createBubble({ store, pack, llm, statePath = null, log = () => {} }) {
+export function createBubble({ store, pack, llm, weekly = null, statePath = null, log = () => {} }) {
   const stats = {
     generated: 0,
     content: 0,
@@ -493,9 +500,13 @@ export function createBubble({ store, pack, llm, statePath = null, log = () => {
     while (history.length > HISTORY_LIMIT) history.shift();
   }
 
-  function lastAngleAt(angle) {
+  function lastAngleAt(angle, now = Date.now()) {
     let at = 0;
     for (const item of history) if (item.angle === angle) at = Math.max(at, Number(item.at) || 0);
+    // 跨重启也守住冷却：已落盘的 recent 同样算数
+    for (const item of state.snapshot(now).recent || []) {
+      if (item.angle === angle) at = Math.max(at, Number(item.at) || 0);
+    }
     return at;
   }
 
@@ -716,6 +727,15 @@ export function createBubble({ store, pack, llm, statePath = null, log = () => {
     const intent = params.intent === 'idle' ? 'idle' : 'progress';
     const current = currentKpOf(active, currentSec);
     const recall = intent === 'idle' ? pickRecall(params, now) : null;
+    // 学习周报：只在周一首次 idle 注入；其他时间不出现，避免变成每天播报
+    let weeklyFact = null;
+    if (intent === 'idle' && new Date(now).getDay() === 1 && typeof weekly?.bubbleFacts === 'function') {
+      try {
+        weeklyFact = weekly.bubbleFacts(now);
+      } catch {
+        weeklyFact = null;
+      }
+    }
     return {
       intent,
       course: { id: courseId || null, title: course?.title || params.courseTitle || null },
@@ -747,6 +767,7 @@ export function createBubble({ store, pack, llm, statePath = null, log = () => {
             ageDays: recall.ageDays
           }
         : null,
+      weekly: weeklyFact,
       // 只暴露布尔值，避免模型在文案里念「今天还能说 3 个笑话」
       slots: {
         joke: state.quotaLeft('joke', now) > 0,
@@ -783,6 +804,10 @@ export function createBubble({ store, pack, llm, statePath = null, log = () => {
     const facts = metaFacts(params, now);
     const recent = recentTextsOf(params);
     const allowedAngles = metaAngles(facts, history, now);
+    // 周报一句的冷却要跨重启生效：落盘的 recent 也参与判断，避免重启后又播一遍
+    if (allowedAngles.includes('weekly') && now - lastAngleAt('weekly', now) < (ANGLE_COOLDOWN_MS.weekly || 0)) {
+      allowedAngles.splice(allowedAngles.indexOf('weekly'), 1);
+    }
     if (!allowedAngles.length) {
       stats.cooldown += 1;
       return drop('NO_FRESH_ANGLE', { courseId: params.courseId, kind: 'meta', intent: facts.intent });
@@ -962,6 +987,11 @@ export function createBubble({ store, pack, llm, statePath = null, log = () => {
             break;
           }
         }
+      }
+
+      if (angle === 'weekly' && !facts.weekly) {
+        failure = { reason: 'NO_WEEKLY_MATERIAL', detail: { courseId: params.courseId, kind: 'meta' } };
+        break;
       }
 
       if (angle === 'recall') {

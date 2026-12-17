@@ -584,6 +584,60 @@ function openBlobHtml(html: string) {
 
 /* ------------------------------- 对外 API ------------------------------- */
 
+function localDayKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** 本地自然周（周一为首日），与桌面端 core 的口径一致 */
+function currentWeekBounds() {
+  const today = new Date();
+  const offset = (today.getDay() + 6) % 7;
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+  return { weekStart: localDayKey(start), weekEnd: localDayKey(end) };
+}
+
+/**
+ * Web 预览没有本机 SQLite，也就没有周报；这里只按 core 的 facts 形状回一个空周
+ * （hasData = false），卡片显示“本周还没有可统计的学习记录”，不伪造任何数字。
+ */
+function emptyWeeklyFacts(weekStart: string, weekEnd: string) {
+  const none = { prev: null, delta: null };
+  return {
+    weekStart,
+    weekEnd,
+    days: 7,
+    daysElapsed: 7,
+    generatedAt: nowSec(),
+    hasData: false,
+    session: {
+      onSiteSeconds: null,
+      minutes: null,
+      sessionCount: 0,
+      includesIdle: true,
+      label: '会话墙钟，含暂停/挂机'
+    },
+    study: { days: null, dayKeys: [], fromSessions: [], fromCheckins: [], fromTasks: [] },
+    kp: { added: null, superseded: null },
+    checkin: { days: null, total: 7, rate: null },
+    task: { done: null, due: null, rate: null, partial: false },
+    completion: { count: null, courses: [] },
+    weak: [],
+    artifacts: { total: null, byKind: {} },
+    cost: { cny: null },
+    compare: {
+      weekStart,
+      sessionSeconds: none,
+      studyDays: none,
+      kpAdded: none,
+      checkinDays: none,
+      completionCount: none,
+      artifactTotal: none,
+      costCny: none
+    }
+  };
+}
+
 const api = {
   /** 渲染层据此隐藏只有 Electron 才能提供的采集入口（不伪造桌面能力） */
   runtime: 'web' as const,
@@ -799,6 +853,26 @@ const api = {
       courses: [...byCourse.values()].sort((a, b) => b.tokens - a.tokens)
     };
   },
+  /** 周报：Web 预览没有本机库，只回空周；资料页/复习页卡片据此显示“暂无记录”而不是报错 */
+  async weeklyReportGet() {
+    await ready();
+    const { weekStart, weekEnd } = currentWeekBounds();
+    return {
+      ok: true,
+      weekStart,
+      weekEnd,
+      facts: emptyWeeklyFacts(weekStart, weekEnd),
+      narrative: `本周（${weekStart.slice(5)} 至 ${weekEnd.slice(5)}）还没有可统计的学习记录。`,
+      template: '',
+      model: null,
+      cached: false,
+      generatedAt: null,
+      llm: { used: false, ok: true, reason: null }
+    };
+  },
+  async weeklyReportGenerate() {
+    return api.weeklyReportGet();
+  },
 
   async chatSend(payload: {
     courseId?: number | null;
@@ -1010,6 +1084,13 @@ const api = {
   },
   async quickGenerate(courseId: number) {
     return { ok: true, deck: await api.buildDeck(courseId), pack: await api.buildPack({ courseId }) };
+  },
+  /** 导出在 Web 预览里不落盘：明确拒绝，避免点了导出把页面带崩 */
+  async previewPack() {
+    return { ok: false, reason: 'web-preview', error: '浏览器预览不写本地文件，请在桌面端导出' };
+  },
+  async exportPack() {
+    return { ok: false, reason: 'web-preview', error: '浏览器预览不写本地文件，请在桌面端导出' };
   },
   async desktopRecent() {
     const data = await ready();

@@ -6,6 +6,7 @@ import type { MindMapSource } from './mindmap/types';
 import { ParticleEdge } from './particle-edge';
 import { InferenceStage } from './review/inference/InferenceStage';
 import type { InferBoard } from './review/inference/types';
+import type { WeeklyFacts, WeeklyReport } from './env';
 
 /** 复习页：当前月打卡、今日计划、完整计划与 4 轮执行器。 */
 
@@ -2147,6 +2148,158 @@ function Runner({
   );
 }
 
+function shiftWeekDay(key: string, delta: number) {
+  const [y, m, d] = String(key || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const date = new Date(y, m - 1, d + delta);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function weeklyRangeText(startKey?: string, endKey?: string) {
+  if (!startKey || !endKey) return '';
+  return `${startKey.slice(5)} 至 ${shiftWeekDay(endKey, -1).slice(5)}`;
+}
+
+function weeklyDuration(seconds?: number | null) {
+  if (seconds == null) return '—';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
+}
+
+function weeklyDeltaLine(facts: WeeklyFacts) {
+  const parts: string[] = [];
+  const push = (label: string, value: number | null, format: (n: number) => string) => {
+    if (value == null) return;
+    parts.push(`${label} ${value > 0 ? '+' : ''}${format(value)}`);
+  };
+  push('在场', facts.compare.sessionSeconds.delta, (n) => weeklyDuration(Math.abs(n)));
+  push('学习天数', facts.compare.studyDays.delta, String);
+  push('新增知识点', facts.compare.kpAdded.delta, String);
+  push('打卡', facts.compare.checkinDays.delta, String);
+  return parts.length ? `较上周：${parts.join(' · ')}` : '上周暂无可比数据。';
+}
+
+/** 复习页本周复盘：与资料页卡片、桌宠播报共用 report.weekly.get 的同一份事实 */
+function WeeklyReviewCard({ refreshKey = 0 }: { refreshKey?: number }) {
+  const [data, setData] = useState<WeeklyReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  async function load() {
+    try {
+      const res = await window.cc.weeklyReportGet();
+      setData(res);
+    } catch {
+      setNote('周报读取失败，稍后再试。');
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
+
+  async function generate(useLlm: boolean) {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await window.cc.weeklyReportGenerate({ useLlm });
+      if (res?.ok) {
+        setData(res);
+        if (useLlm && res.llm && !res.llm.ok) setNote('润色未通过数字校验，已回退本地模板。');
+      } else {
+        setNote(res?.message || '生成失败');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const facts = data?.facts;
+  return (
+    <details className="card weekly-detail" open>
+      <summary>
+        <h2>本周复盘</h2>
+        <span className="muted">{data ? weeklyRangeText(data.weekStart, data.weekEnd) : '加载中…'}</span>
+      </summary>
+      <div className="weekly-detail-body">
+        {note ? <div className="notice">{note}</div> : null}
+        {!facts ? (
+          <p className="muted">正在汇总本周学习与复习记录…</p>
+        ) : !facts.hasData ? (
+          <p className="muted">本周还没有可统计的学习记录；看课或完成复习后这里会自动更新。</p>
+        ) : (
+          <>
+            <p className="weekly-narrative">{data?.narrative}</p>
+            <div className="weekly-stats">
+              <div className="weekly-stat">
+                <strong>{facts.study.days ?? '—'}</strong>
+                <span>学习天数</span>
+              </div>
+              <div className="weekly-stat">
+                <strong>{weeklyDuration(facts.session.onSiteSeconds)}</strong>
+                <span>在场时长</span>
+              </div>
+              <div className="weekly-stat">
+                <strong>{facts.kp.added ?? '—'}</strong>
+                <span>新增知识点</span>
+              </div>
+              <div className="weekly-stat">
+                <strong>{facts.checkin.days == null ? '—' : `${facts.checkin.days}/${facts.checkin.total}`}</strong>
+                <span>复习打卡</span>
+              </div>
+              <div className="weekly-stat">
+                <strong>{facts.task.rate == null ? '—' : `${Math.round(facts.task.rate * 100)}%`}</strong>
+                <span>任务完成</span>
+              </div>
+              <div className="weekly-stat">
+                <strong>{facts.completion.count ?? '—'}</strong>
+                <span>四轮完成</span>
+              </div>
+            </div>
+            <p className="muted weekly-caveat">
+              时长口径：会话墙钟（单次最多 4 小时），含暂停/挂机，不等同于有效观看时长。
+              {facts.task.partial ? ' 部分轮次尚未开始，任务完成率仅供参考。' : ''}
+            </p>
+            <div className="weekly-weak">
+              <strong>薄弱章节</strong>
+              {facts.weak.length ? (
+                <ul>
+                  {facts.weak.map((item) => (
+                    <li key={`${item.courseId || 0}-${item.kpId || 0}-${item.kpTitle}`}>
+                      {item.kpTitle}
+                      <span className="muted">
+                        {item.courseTitle ? ` · ${item.courseTitle}` : ''} · {item.count} 次
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">本周没有新增或仍待解决的薄弱章节。</p>
+              )}
+            </div>
+            <p className="muted">{weeklyDeltaLine(facts)}</p>
+            <div className="weekly-actions">
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void load()}>
+                刷新
+              </button>
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void generate(false)}>
+                重新生成
+              </button>
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void generate(true)}>
+                DeepSeek 润色（可选）
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </details>
+  );
+}
+
 export function ReviewPage() {
   const [data, setData] = useState<Bootstrap | null>(null);
   const [loading, setLoading] = useState(true);
@@ -2220,6 +2373,7 @@ export function ReviewPage() {
       {data ? (
         <div className="review-layout">
           <CalendarCard calendar={data.calendar} seal={seal} />
+          <WeeklyReviewCard refreshKey={data.calendar.checkedCount} />
           <PlanCard
             items={data.todayPlan}
             plans={data.fullPlan}

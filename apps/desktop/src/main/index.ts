@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { ENDPOINT_FILE, LOG_DIR, MAIN_LOG, log } from './logger';
 import { BRAND, MOMO } from '../shared/brand';
+import { METHODS } from '@cc/shared';
 import {
   beginPetDrag,
   createOverlay,
@@ -1408,6 +1409,19 @@ function registerIpc() {
     const res = await requestCore('usage.summary', params || {});
     return res?.result ?? null;
   });
+
+  /** 学习周报：只读聚合 + 可选润色；渲染层不碰 SQLite */
+  ipcMain.handle('cc:report.weekly.get', async (_event, params: { weekStart?: string } = {}) => {
+    const res = await requestCore(METHODS.WEEKLY_REPORT_GET, params || {}, 15000);
+    return res?.result ?? null;
+  });
+  ipcMain.handle(
+    'cc:report.weekly.generate',
+    async (_event, params: { weekStart?: string; useLlm?: boolean } = {}) => {
+      const res = await requestCore(METHODS.WEEKLY_REPORT_GENERATE, params || {}, 60000);
+      return res?.result ?? null;
+    }
+  );
 
   /** ---------- 独立聊天客户端：会话 / 消息 / 图片 ---------- */
 

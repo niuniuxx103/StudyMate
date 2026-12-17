@@ -45,6 +45,8 @@ export declare const METHODS: {
   readonly P4_PACK_STATUS: 'p4.packStatus';
   readonly P4_PACK_EXPORT: 'p4.packExport';
   readonly P4_PACK_PREVIEW: 'p4.packPreview';
+  readonly WEEKLY_REPORT_GET: 'report.weekly.get';
+  readonly WEEKLY_REPORT_GENERATE: 'report.weekly.generate';
 };
 
 export declare const EVENTS: {

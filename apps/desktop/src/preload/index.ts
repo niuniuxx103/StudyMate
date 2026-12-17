@@ -72,6 +72,9 @@ const api = {
   transcriptQuery: (params: Record<string, unknown>) => ipcRenderer.invoke('cc:transcript.query', params),
   usageSummary: (params: { fromMs?: number; toMs?: number; courseId?: number }) =>
     ipcRenderer.invoke('cc:usage.summary', params),
+  weeklyReportGet: (params: { weekStart?: string } = {}) => ipcRenderer.invoke('cc:report.weekly.get', params),
+  weeklyReportGenerate: (params: { weekStart?: string; useLlm?: boolean } = {}) =>
+    ipcRenderer.invoke('cc:report.weekly.generate', params),
   chatSend: (payload: {
     courseId?: number | null;
     message: string;

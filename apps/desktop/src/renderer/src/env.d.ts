@@ -472,6 +472,74 @@ export interface BubbleGenerateResult {
   trace?: Record<string, unknown>;
 }
 
+export interface WeeklyWeakItem {
+  courseId: number | null;
+  courseTitle: string | null;
+  kpId: number | null;
+  kpTitle: string;
+  count: number;
+}
+
+export interface WeeklyCompareItem {
+  prev: number | null;
+  delta: number | null;
+}
+
+export interface WeeklyFacts {
+  weekStart: string;
+  weekEnd: string;
+  days: number;
+  daysElapsed: number;
+  generatedAt: number;
+  hasData: boolean;
+  session: {
+    onSiteSeconds: number | null;
+    minutes: number | null;
+    sessionCount: number;
+    includesIdle: boolean;
+    label: string;
+  };
+  study: {
+    days: number | null;
+    dayKeys: string[];
+    fromSessions: string[];
+    fromCheckins: string[];
+    fromTasks: string[];
+  };
+  kp: { added: number | null; superseded: number | null };
+  checkin: { days: number | null; total: number; rate: number | null };
+  task: { done: number | null; due: number | null; rate: number | null; partial: boolean };
+  completion: { count: number | null; courses: Array<{ courseId: number; title: string | null }> };
+  weak: WeeklyWeakItem[];
+  artifacts: { total: number | null; byKind: Record<string, number> };
+  cost: { cny: number | null };
+  compare: {
+    weekStart: string;
+    sessionSeconds: WeeklyCompareItem;
+    studyDays: WeeklyCompareItem;
+    kpAdded: WeeklyCompareItem;
+    checkinDays: WeeklyCompareItem;
+    completionCount: WeeklyCompareItem;
+    artifactTotal: WeeklyCompareItem;
+    costCny: WeeklyCompareItem;
+  };
+}
+
+export interface WeeklyReport {
+  ok: boolean;
+  weekStart: string;
+  weekEnd: string;
+  facts: WeeklyFacts;
+  narrative: string;
+  template?: string;
+  model?: string | null;
+  cached?: boolean;
+  llm?: { used: boolean; ok: boolean; reason: string | null };
+  generatedAt?: number | null;
+  hash?: string;
+  message?: string;
+}
+
 export interface CcApi {
   /** 运行环境：缺省是 Electron 桌面端；Web 适配层显式声明 web */
   runtime?: 'desktop' | 'web';
@@ -507,6 +575,8 @@ export interface CcApi {
   kpList(courseId: number): Promise<{ kps: KnowledgePoint[]; coursePlatform: string | null }>;
   transcriptQuery(params: Record<string, unknown>): Promise<unknown>;
   usageSummary(params: { fromMs?: number; toMs?: number; courseId?: number }): Promise<UsageSummary | null>;
+  weeklyReportGet(params?: { weekStart?: string }): Promise<WeeklyReport | null>;
+  weeklyReportGenerate(params?: { weekStart?: string; useLlm?: boolean }): Promise<WeeklyReport | null>;
   chatSend(payload: {
     courseId?: number | null;
     message: string;

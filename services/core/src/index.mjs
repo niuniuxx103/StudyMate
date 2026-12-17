@@ -39,6 +39,7 @@ import { createLibrary } from './library.mjs';
 import { makeLlm } from './llm.mjs';
 import { reindex as ragReindex, search as ragSearch, stats as ragStats } from './retrieval.mjs';
 import { createReview } from './review.mjs';
+import { createWeekly } from './weekly.mjs';
 
 const APP_VERSION = '0.3.0-p2';
 /** 自测可覆盖端口；默认仍为协议固定端口 */
@@ -108,6 +109,7 @@ let exporter = null;
 let bubble = null;
 let library = null;
 let review = null;
+let weekly = null;
 let llm = null;
 let db = null;
 /** 由 main() 注入：桌面端请求退出时调用 */
@@ -480,6 +482,8 @@ const DESKTOP_ONLY = new Set([
   METHODS.RAG_STATS,
   METHODS.RAG_SEARCH,
   METHODS.USAGE_SUMMARY,
+  METHODS.WEEKLY_REPORT_GET,
+  METHODS.WEEKLY_REPORT_GENERATE,
   'core.shutdown',
   'core.pairing.rotate'
 ]);
@@ -1128,6 +1132,12 @@ async function dispatch(ws, msg) {
     }
     case METHODS.USAGE_SUMMARY:
       return makeResponse(msg.id, store ? store.usageSummary(params) : null);
+    case METHODS.WEEKLY_REPORT_GET:
+      if (!weekly) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, weekly.get(params));
+    case METHODS.WEEKLY_REPORT_GENERATE:
+      if (!weekly) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, await weekly.generate(params));
     case METHODS.DB_HEALTH:
       return makeResponse(msg.id, dbHealth());
     default:
@@ -1299,9 +1309,10 @@ function initDatabase() {
   deck = createDeck({ store, log });
   pack = createPack({ store, llm, log });
   exporter = createExport({ store, pack, log });
-  bubble = createBubble({ store, pack, llm, log, statePath: path.join(BASE_DIR, 'bubble-state.json') });
+  weekly = createWeekly({ store, llm, log });
+  bubble = createBubble({ store, pack, llm, weekly, log, statePath: path.join(BASE_DIR, 'bubble-state.json') });
   library = createLibrary({ store, deck, pack, log });
-  review = createReview({ store, pack, llm, log });
+  review = createReview({ store, pack, llm, weekly, log });
   p1 = createP1({
     store,
     dataDir: DATA_DIR,

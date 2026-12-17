@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -311,6 +311,17 @@ INSERT INTO artifact_v3 SELECT * FROM artifact;
 DROP TABLE artifact;
 ALTER TABLE artifact_v3 RENAME TO artifact;
 `;
+
+/** artifact 是否已经重建为含导出 kind 的版本：重建过就不再重建（重复升 17 时安全） */
+function artifactAcceptsExportKinds(db) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'artifact'").get();
+  return Boolean(row && row.sql && row.sql.includes('anki_apkg'));
+}
+
+function applyArtifactExportKinds(db) {
+  if (artifactAcceptsExportKinds(db)) return;
+  db.exec(ARTIFACT_V3);
+}
 
 const CHAT_V3 = `
 -- 独立聊天客户端：通用会话、上下文开关、图片与耗时
@@ -926,6 +937,42 @@ function applyRollbackV15(db) {
   ]);
 }
 
+/**
+ * 0.6.44 学习周报：
+ * - weekly_report 缓存一周的事实与文案；week_start 唯一，重新生成时覆盖；
+ * - weekly_archive 是 append-only 的复习事件归档：打卡按月清理、第 4 轮清理会删计划/轮次/
+ *   任务/薄弱点，删除前把要消失的明细写进这里，跨周后周报仍能复算；
+ * - 两张表都只由周报聚合读写，不改写任何课程、字幕、知识点历史。
+ */
+const WEEKLY_V18 = `
+CREATE TABLE IF NOT EXISTS weekly_report (
+  id           INTEGER PRIMARY KEY,
+  week_start   TEXT NOT NULL,
+  week_end     TEXT NOT NULL,
+  facts_json   TEXT NOT NULL,
+  narrative    TEXT,
+  model        TEXT,
+  generated_at INTEGER NOT NULL,
+  UNIQUE (week_start)
+);
+CREATE INDEX IF NOT EXISTS idx_weekly_report_start ON weekly_report(week_start DESC);
+
+CREATE TABLE IF NOT EXISTS weekly_archive (
+  id         INTEGER PRIMARY KEY,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  kind       TEXT NOT NULL CHECK (kind IN ('checkin','task','weak','low_score')),
+  day_key    TEXT NOT NULL,
+  course_id  INTEGER,
+  kp_id      INTEGER,
+  ref_id     INTEGER,
+  value      REAL,
+  meta_json  TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_weekly_archive_day ON weekly_archive(day_key);
+CREATE INDEX IF NOT EXISTS idx_weekly_archive_kind ON weekly_archive(kind, day_key);
+`;
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -945,7 +992,11 @@ const MIGRATIONS = [
   // 合并说明：review 与 data 两条分支都曾叫 v15。保留 review 为 15，数据地基顺延为 16，
   // 这样 v14 旧库按 15→16 顺序一次升到位；两条迁移都写成幂等，重复执行安全。
   { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 },
-  { version: 17, name: 'artifact-export-kinds', sql: ARTIFACT_V3 }
+  // 合并说明：导出与周报两条分支都曾叫 v17。导出保持 17，周报顺延为 18，
+  // SCHEMA_VERSION 取最大值 18；两条迁移都幂等，停在被单条分支升到 17 的库
+  // 由 migrate() 里的自愈分支补齐对方对象（先 17 后 18、先 18 后 17 都可）。
+  { version: 17, name: 'artifact-export-kinds', apply: applyArtifactExportKinds },
+  { version: 18, name: 'weekly-report', sql: WEEKLY_V18 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
@@ -1021,6 +1072,21 @@ export function migrate(db, log = () => {}) {
       addReviewTaskScore(db);
       db.exec('COMMIT');
       log('db', '补齐合并前单分支 v15 的复习推理对象');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  // 合并兼容：导出与周报两条分支都曾把 user_version 写成 17。停在这类中间版本的库
+  // 只跑过其中一条，这里把两条对象都幂等补跑一遍（artifact 重建有存在性判断，
+  // 周报两表是 CREATE ... IF NOT EXISTS）；两种先后顺序都能补齐对方的表。
+  if (current === 17) {
+    db.exec('BEGIN');
+    try {
+      applyArtifactExportKinds(db);
+      db.exec(WEEKLY_V18);
+      db.exec('COMMIT');
+      log('db', '补齐合并前单分支 v17 的导出产物类型与周报表');
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;

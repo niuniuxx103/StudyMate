@@ -166,7 +166,7 @@ export function isReviewEligible({ hasNotesArtifact, activeKpCount = 0 }) {
   return { eligible: Boolean(hasNotesArtifact), canGenerate: Number(activeKpCount) > 0 };
 }
 
-export function createReview({ store, pack, llm, log = () => {} }) {
+export function createReview({ store, pack, llm, weekly = null, log = () => {} }) {
   const db = store.db;
 
   function tx(fn) {
@@ -416,7 +416,14 @@ export function createReview({ store, pack, llm, log = () => {} }) {
   }
 
   function purgeOldCheckins(today) {
-    db.prepare('DELETE FROM review_checkin WHERE day < ?').run(monthStartKey(today));
+    const before = monthStartKey(today);
+    // 周报要跨月复算打卡率：删除前先把即将消失的打卡日写进 append-only 归档。
+    try {
+      weekly?.archiveCheckinsBefore?.(before);
+    } catch (err) {
+      log('review', '打卡归档失败（不阻断清理）', { message: clean(err.message, 120) });
+    }
+    db.prepare('DELETE FROM review_checkin WHERE day < ?').run(before);
   }
 
   function monthCalendar(today) {
@@ -542,6 +549,12 @@ export function createReview({ store, pack, llm, log = () => {} }) {
          completed_at = excluded.completed_at, rounds = 4, last_score = excluded.last_score,
          mindmap_path = excluded.mindmap_path, note_path = excluded.note_path, created_at = excluded.created_at`
     ).run(plan.course_id, ts, score, mind?.path || null, note?.path || null, ts);
+    // 第 4 轮清理会级联删除任务、薄弱点与低分作答：周报在删除前先归档，跨周后仍能复算。
+    try {
+      weekly?.archivePlan?.(planId);
+    } catch (err) {
+      log('review', '复习明细归档失败（不阻断清理）', { planId, message: clean(err.message, 120) });
+    }
     db.prepare('DELETE FROM review_weak_point WHERE course_id = ?').run(plan.course_id);
     db.prepare('DELETE FROM review_plan WHERE id = ?').run(planId);
     log('review', '第 4 轮完成，复习数据已清理', { courseId: plan.course_id, title: course?.title, score });

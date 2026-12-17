@@ -400,7 +400,7 @@ test('迁移 17：artifact 表可容纳新 kind，旧 base_rev 文本值原样�
   ).run(courseId, legacyRev);
 
   const result = migrate(db);
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 17);
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 18, '合并后 SCHEMA_VERSION 取最大值 18');
   assert.ok(result.applied.includes('artifact-export-kinds'));
 
   const legacy = db.prepare("SELECT * FROM artifact WHERE kind = 'notes'").get();
@@ -415,4 +415,72 @@ test('迁移 17：artifact 表可容纳新 kind，旧 base_rev 文本值原样�
   ).run(courseId, '2:1:md-v1:detailed');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM artifact').get().n, 3);
   db.close();
+});
+
+const ARTIFACT_V16_DDL = `
+  DROP TABLE artifact;
+  CREATE TABLE artifact (
+    id          INTEGER PRIMARY KEY,
+    course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL CHECK (kind IN ('notes','study_plan','review_plan','slides_pdf','slides_pptx','code','summary')),
+    path        TEXT NOT NULL,
+    base_rev    INTEGER NOT NULL,
+    bytes       INTEGER,
+    sha256      TEXT,
+    generated_at INTEGER NOT NULL,
+    state       TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','stale','failed')),
+    UNIQUE (course_id, kind, base_rev)
+  );
+  INSERT INTO artifact (id, course_id, kind, path, base_rev, bytes, sha256, generated_at, state)
+    SELECT id, course_id, kind, path, base_rev, bytes, sha256, generated_at, state FROM artifact_keep;
+  DROP TABLE artifact_keep;
+`;
+
+/**
+ * 合并兼容：导出（v17）与周报（v17 顺延 18）曾在单分支上把库升到同一个中间版本 17。
+ * 停在那里的库只跑过其中一条，migrate 必须把另一条的对象补齐，且两种先后顺序都成立。
+ */
+test('合并兼容：停在中间版本 17 的库按任一顺序都能补齐导出与周报对象', () => {
+  function hasTable(db, name) {
+    return Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
+  }
+  function artifactKinds(db) {
+    return db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'artifact'").get().sql;
+  }
+
+  // 情形一：只跑过导出分支（artifact 已是新 CHECK，没有 weekly_*），user_version 停在 17
+  const exportOnlyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-mid17-export-'));
+  const exportOnly = openDatabase({ file: path.join(exportOnlyDir, 'cc.db') });
+  exportOnly.db.exec('DROP TABLE weekly_archive; DROP TABLE weekly_report; PRAGMA user_version = 17;');
+  const exportOnlyResult = migrate(exportOnly.db);
+  assert.equal(exportOnlyResult.from, 17);
+  assert.equal(Number(exportOnly.db.prepare('PRAGMA user_version').get().user_version), 18);
+  assert.ok(hasTable(exportOnly.db, 'weekly_report'), '导出分支升到 17 的库要补齐周报表');
+  assert.ok(hasTable(exportOnly.db, 'weekly_archive'));
+  assert.ok(artifactKinds(exportOnly.db).includes('anki_apkg'), 'artifact 已重建过就不应再被重建');
+  exportOnly.db.close();
+
+  // 情形二：只跑过周报分支（有 weekly_*，artifact 还是旧 CHECK），user_version 也是 17
+  const weeklyOnlyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-mid17-weekly-'));
+  const weeklyOnly = openDatabase({ file: path.join(weeklyOnlyDir, 'cc.db') });
+  weeklyOnly.db.exec('CREATE TABLE artifact_keep AS SELECT * FROM artifact;');
+  weeklyOnly.db.exec(`${ARTIFACT_V16_DDL} PRAGMA user_version = 17;`);
+  assert.ok(!artifactKinds(weeklyOnly.db).includes('anki_apkg'), '先确认还原成旧 CHECK');
+  const weeklyOnlyResult = migrate(weeklyOnly.db);
+  assert.equal(weeklyOnlyResult.from, 17);
+  assert.equal(Number(weeklyOnly.db.prepare('PRAGMA user_version').get().user_version), 18);
+  assert.ok(artifactKinds(weeklyOnly.db).includes('anki_apkg'), '周报分支升到 17 的库要补齐导出的新 kind');
+  assert.ok(hasTable(weeklyOnly.db, 'weekly_report'), '已有的周报表不能被重建掉');
+  const course = weeklyOnly.db
+    .prepare(
+      'INSERT INTO course (fingerprint, platform, title, url, total_duration_ms, created_at, last_seen_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?, 1)'
+    )
+    .run('fp-mid17', 'bilibili', '中期版本课程', 'https://example.com/m', 1000, 1, 1);
+  weeklyOnly.db
+    .prepare(
+      "INSERT INTO artifact (course_id, kind, path, base_rev, bytes, sha256, generated_at, state) VALUES (?, 'anki_apkg', '/tmp/m.apkg', ?, 1, 'm', 1, 'ready')"
+    )
+    .run(Number(course.lastInsertRowid), '2:1:apkg-v1:concise');
+  assert.equal(weeklyOnly.db.prepare("SELECT COUNT(*) AS n FROM artifact WHERE kind = 'anki_apkg'").get().n, 1);
+  weeklyOnly.db.close();
 });

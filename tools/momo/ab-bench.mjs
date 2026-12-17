@@ -59,10 +59,10 @@ const HARD = { iou: 0.98, gpuDeltaMs: 1.5, drawCallDelta: 2, assetMb: 3 };
 
 /** 本轮新增到产物里的资源（旧 GLB 仍保留作兜底，不计入新增） */
 const ASSET_FILES = [
-  ['MoMo_v2_2mat_toon.glb', 'apps/desktop/resources/brand/momo/MoMo_v2_2mat_toon.glb'],
-  ['v2/albedo_2k.ktx2', 'apps/desktop/resources/brand/momo/v2/albedo_2k.ktx2'],
-  ['v2/albedo_2k.png（兜底）', 'apps/desktop/resources/brand/momo/v2/albedo_2k.png'],
-  ['v2/ao_1k.png', 'apps/desktop/resources/brand/momo/v2/ao_1k.png'],
+  ['MoMo_v3_2mat_toon.glb', 'apps/desktop/resources/brand/momo/MoMo_v3_2mat_toon.glb'],
+  ['v3/albedo_2k.ktx2', 'apps/desktop/resources/brand/momo/v3/albedo_2k.ktx2'],
+  ['v3/albedo_2k.png（兜底）', 'apps/desktop/resources/brand/momo/v3/albedo_2k.png'],
+  ['v3/ao_1k.png', 'apps/desktop/resources/brand/momo/v3/ao_1k.png'],
   ['public/basis/basis_transcoder.js', 'apps/desktop/src/renderer/public/basis/basis_transcoder.js'],
   ['public/basis/basis_transcoder.wasm', 'apps/desktop/src/renderer/public/basis/basis_transcoder.wasm']
 ];
@@ -821,7 +821,7 @@ function renderReport(data) {
         转码器放在 <code>apps/desktop/src/renderer/public/basis/</code> 与 <code>apps/web/public/basis/</code>（同一份 JS+WASM）；
         路径按「页面所在目录」算（<code>new URL('./basis/', document.baseURI)</code>），桌面打包版 <code>file://</code> 与
         web 子路径部署都能命中，写死 <code>/basis/</code> 会在两种情况下 404。albedo 主路径是
-        <code>v2/albedo_2k.ktx2</code>（154 KB），解码失败退 <code>albedo_2k.png</code>（412 KB），再失败退纯程序化。</li>
+        <code>v3/albedo_2k.ktx2</code>（272 KB），解码失败退 <code>albedo_2k.png</code>（837 KB），再失败退纯程序化。</li>
     <li><b>GLB 不挂 KTX2Loader</b>：GLB 内嵌的那份 <code>KHR_texture_basisu</code> 在解析前就从 JSON 里摘掉再交给 GLTFLoader
         （只删 images/textures 与材质的 baseColorTexture 引用，几何/UV/顶点色字节不动）。
         这样同一张 2K 图不会被解两次、也不会在不挂解码器时把 <code>image/ktx2</code> 当普通图片解失败。

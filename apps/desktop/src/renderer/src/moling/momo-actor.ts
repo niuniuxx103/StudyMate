@@ -6,16 +6,16 @@ import type { ActorView, MolingActor } from './actor';
 import type { MolingExpression } from './types';
 import type { MolingPalette } from './theme';
 
-import glbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_toon.glb?url';
+import glbUrl from '../../../../resources/brand/momo/MoMo_v3_2mat_toon.glb?url';
 /**
  * 无贴图的旧 GLB：legacy 模式的唯一依赖，同时是「带贴图 GLB 加载失败」时的白模兜底。
  * 几何与新 GLB 逐点一致、且不依赖任何 KTX2 解码器，所以 legacy 与降级都靠它 —— 不要当历史文件删掉。
  */
 import legacyGlbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_sub_mc.glb?url';
 /** 2K albedo 主路径是 KTX2（154 KB），PNG 只在解码失败时兜底；两者由 3D 侧同批交付 */
-import albedoKtx2Url from '../../../../resources/brand/momo/v2/albedo_2k.ktx2?url';
-import albedoPngUrl from '../../../../resources/brand/momo/v2/albedo_2k.png?url';
-import aoPngUrl from '../../../../resources/brand/momo/v2/ao_1k.png?url';
+import albedoKtx2Url from '../../../../resources/brand/momo/v3/albedo_2k.ktx2?url';
+import albedoPngUrl from '../../../../resources/brand/momo/v3/albedo_2k.png?url';
+import aoPngUrl from '../../../../resources/brand/momo/v3/ao_1k.png?url';
 import face3Url from '../../../../resources/brand/momo/face3_nomouth.png';
 import face4Url from '../../../../resources/brand/momo/face4_nomouth.png';
 import face5Url from '../../../../resources/brand/momo/face5_nomouth.png';
@@ -449,11 +449,15 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture
           vec3 Lk = normalize(vec3(-0.59, 0.56, 0.53));
           float ndl = clamp(dot(Nw, Lk), 0.0, 1.0);
           float x = ndl * uRampSteps;
-          float rw = clamp(fwidth(x) * 1.9, 0.03, 0.38);
-          float band = (floor(x) + smoothstep(1.0 - rw, 1.0 + rw, fract(x))) / uRampSteps;
+          // 过渡窗口原本以「每档末尾」为中心（1-rw..1+rw），smoothstep 在 fract=1 只到 0.5，
+          // 进到下一档又从头 0 起步 → 每 1/3 处留一次 1/6 的硬跳变（低模大面上就是一片片硬边）。
+          // 改成以「每档中点」为中心且 rw 收敛到 0.5：相邻档在交界处取值都等于 n/3，连续且单调。
+          float rw = clamp(fwidth(x) * 1.9, 0.05, 0.5);
+          float band = (floor(x) + smoothstep(0.5 - rw, 0.5 + rw, fract(x))) / uRampSteps;
           vec3 base = diffuseColor.rgb;
-          // 3 档硬分色：把连续 ramp 收成 0 / 0.5 / 1 三档，暗部偏冷、亮部回正
-          float lv = clamp(floor(band * uRampSteps + 0.5) / (uRampSteps - 1.0), 0.0, 1.0);
+          // 不再对 band 做二次 floor 量化：那一步会在球面上留下沿三角形边的锯齿硬边
+          // （就是 v2 看起来「有褶皱/碎面」的来源）。三档的冷暖端点保留，中间连续过渡。
+          float lv = clamp(band, 0.0, 1.0);
           vec3 v2Col = base * mix(vec3(0.34, 0.44, 0.62), vec3(0.99, 0.98, 0.96), lv);
           float spec = pow(clamp(dot(Nw, normalize(Lk + vec3(0.25, 0.15, 1.0))), 0.0, 1.0), 26.0);
           v2Col += vec3(0.20, 0.26, 0.30) * spec * smoothstep(0.55, 1.0, band);

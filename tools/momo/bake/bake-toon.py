@@ -158,15 +158,19 @@ def fbm3(p):
     return vnoise(p) * 0.65 + vnoise(p * 2.03 + 11.3) * 0.35
 
 
-def ink_body(pos, col, nrm, ymin, ymax):
-    """momo-actor.ts bodyMaterial()/Body 分支的漫反射基色（线性空间）。"""
+def ink_body(pos, col, nrm, ymin, ymax, noise=1.0):
+    """momo-actor.ts bodyMaterial()/Body 分支的漫反射基色（线性空间）。
+
+    noise=0 时去掉 fbm 扰动：贴图只保留低频色彩，颗粒交给运行时那层 12% 的程序化噪声，
+    避免「贴图噪声 × 程序化噪声」叠成脏斑（v3 的默认值）。
+    """
     def C(v):
         return np.broadcast_to(np.asarray(v, np.float32), pos.shape)
 
     inkH = np.clip((pos[..., 1] - ymin) / max(1e-4, ymax - ymin), 0.0, 1.0)
     inkN = fbm3(pos * U['uNoiseFreq'] + np.array([0.0, 1.7, 0.0], np.float32))
     ink = mix(C(U['uBot']), C(U['uTop']), smoothstep(0.0, 0.66, inkH))
-    ink = ink * (1.0 + (inkN - 0.5) * U['uNoiseAmp'])[..., None]
+    ink = ink * (1.0 + (inkN - 0.5) * U['uNoiseAmp'] * noise)[..., None]
     ink = ink * mix(0.60, 1.0, smoothstep(0.0, 0.34, inkH))[..., None]
     glowM = smoothstep(0.62, 0.04, inkH) * (0.62 + 0.38 * smoothstep(-0.35, 0.55, pos[..., 0]))
     ink = ink + C(U['uGlowColor']) * (glowM * U['uGlow'] * 0.55)[..., None]
@@ -176,7 +180,7 @@ def ink_body(pos, col, nrm, ymin, ymax):
     tBlue = np.clip((U['uBlueY0'] - inkH) / U['uBlueY0'], 0.0, 1.0)
     blue = mix(C(U['uBlueDark']), C(U['uBlue']), smoothstep(0.0, 0.22, tBlue))
     blue = mix(blue, C(U['uBlueLight']), smoothstep(0.62, 1.0, tBlue))
-    blue = blue * (1.0 + (inkN - 0.5) * U['uNoiseAmp'] * 0.80)[..., None]
+    blue = blue * (1.0 + (inkN - 0.5) * U['uNoiseAmp'] * 0.80 * noise)[..., None]
     ink = mix(ink, blue, blueMask)
 
     vSeam = col[..., 0]
@@ -185,25 +189,25 @@ def ink_body(pos, col, nrm, ymin, ymax):
     return ink * U['uTone']
 
 
-def ink_hand(pos, col, nrm, ymin, ymax):
+def ink_hand(pos, col, nrm, ymin, ymax, noise=1.0):
     """Hand 分支（handStyle='current'：uHandV2=uHandV3=0）。"""
     def C(v):
         return np.broadcast_to(np.asarray(v, np.float32), pos.shape)
 
-    ink = ink_body(pos, col, nrm, ymin, ymax) / U['uTone']  # 手部不吃 uTone
+    ink = ink_body(pos, col, nrm, ymin, ymax, noise) / U['uTone']  # 手部不吃 uTone
     inkN = fbm3(pos * U['uNoiseFreq'] + np.array([0.0, 1.7, 0.0], np.float32))
     n = nrm / np.maximum(1e-6, np.linalg.norm(nrm, axis=-1, keepdims=True))
     hand = mix(ink, C(U['uHandCol']), np.broadcast_to(np.float32(0.72), pos.shape[:-1]))
-    hand = hand * (1.0 + (inkN - 0.5) * 0.09)[..., None]
+    hand = hand * (1.0 + (inkN - 0.5) * 0.09 * noise)[..., None]
     dome = smoothstep(-0.20, 0.70, n[..., 1] * 0.72 + n[..., 2] * 0.36)
     return hand * (0.55 + 0.85 * dome)[..., None]
 
 
-def albedo_fn(name):
+def albedo_fn(name, noise=1.0):
     if name == 'Body':
-        return lambda p, c, n, ctx: ink_body(p, c, n, ctx['ymin'], ctx['ymax'])
+        return lambda p, c, n, ctx: ink_body(p, c, n, ctx['ymin'], ctx['ymax'], noise)
     if name == 'Hand':
-        return lambda p, c, n, ctx: ink_hand(p, c, n, ctx['ymin'], ctx['ymax'])
+        return lambda p, c, n, ctx: ink_hand(p, c, n, ctx['ymin'], ctx['ymax'], noise)
     tint = BOOK_TINT[name]
 
     def f(p, c, n, ctx):
@@ -215,7 +219,7 @@ def albedo_fn(name):
 
 # ---------------------------------------------------------------- 栅格化
 
-def rasterize(size, uv, pos, nrm, col, mat, mat_names, ctx):
+def rasterize(size, uv, pos, nrm, col, mat, mat_names, ctx, noise=1.0):
     H = W = size
     alb = np.zeros((H, W, 3), np.float32)
     ref = np.zeros((H, W, 3), np.float32)
@@ -226,7 +230,7 @@ def rasterize(size, uv, pos, nrm, col, mat, mat_names, ctx):
     cover = np.zeros((H, W), bool)
 
     for mi, name in enumerate(mat_names):
-        fn = albedo_fn(name)
+        fn = albedo_fn(name, noise)
         sel = np.nonzero(mat == mi)[0]
         if sel.size == 0:
             continue
@@ -319,6 +323,9 @@ def main():
     ap.add_argument('--size', type=int, default=2048)
     ap.add_argument('--report', required=True)
     ap.add_argument('--face-json', required=True, help='face_v2.json，用来把脸颊位置换算到 3D')
+    ap.add_argument('--noise', type=float, default=1.0, help='fbm 噪声强度倍率；0 = 去掉贴图噪声（v3 默认）')
+    ap.add_argument('--blush', type=float, default=1.0, help='腮红强度倍率')
+    ap.add_argument('--ao-mix', type=float, default=0.5, help='AO 混合强度（原 0.5）')
     a = ap.parse_args()
 
     d = np.load(a.npz, allow_pickle=True)
@@ -329,7 +336,7 @@ def main():
     ctx = {'ymin': float(bbox_g[1][0]), 'ymax': float(bbox_g[1][1])}
 
     size = a.size
-    R = rasterize(size, uv, pos, nrm, col, mat, mat_names, ctx)
+    R = rasterize(size, uv, pos, nrm, col, mat, mat_names, ctx, a.noise)
     alb, ref, cover, rmat = R['alb'], R['ref'], R['cover'], R['rmat']
 
     # ---- 色差校验（按材质）
@@ -410,7 +417,7 @@ def main():
         w = w * smoothstep(-0.05, 0.35, nrm_d[..., 2])  # 只在前脸
         blush = np.maximum(blush, w * body_m)
     blush_col = np.array([1.0, 0.52, 0.46], np.float32)  # 线性空间的暖粉
-    blush_amp = 0.40
+    blush_amp = 0.40 * a.blush
 
     # (2) 布面褶皱：沿书脊方向拉长的两道折痕（单一方向 + 二次谐波，避免做成斑块）
     wave = np.sin(s_u * 26.0) * 0.72 + np.sin(s_u * 61.0 + 0.7) * 0.28
@@ -442,7 +449,7 @@ def main():
     ao = np.asarray(ao_img, np.float32) / 255.0
     ao = np.where(cover, ao, 1.0)
     # 卡通风格只取 AO 的「暗部层次」，物理遮挡值整体抬到 0.5 以上，避免书面/页芯发脏
-    ao_floor, ao_mix = 0.50, 0.50
+    ao_floor, ao_mix = 0.50, a.ao_mix
     ao_eff = ao_floor + (1.0 - ao_floor) * ao
     ao_stats = {}
     for mi, name in enumerate(mat_names):
@@ -458,9 +465,10 @@ def main():
     alb_lin = mix(alb_lin, blush_col, blush * blush_amp)
     alb_lin = mix(alb_lin, gold_col, gold_m.astype(np.float32))
 
-    # ---- 岛缝扩散（16px），避免 mipmap/双线性采到黑边
-    alb_fill, _ = dilate(alb_lin, cover, 16)
-    base_fill, _ = dilate(base_lin, cover, 16)
+    # ---- 岛缝扩散：v3 把岛间距压到 8px、图集利用率从 22% 提到 55%，
+    # 16px 扩散在 mip 2~3 上仍会被黑背景污染成「缝里发黑」，这里加到 48px。
+    alb_fill, _ = dilate(alb_lin, cover, 48)
+    base_fill, _ = dilate(base_lin, cover, 48)
 
     tex_dir = os.path.join(a.out_dir, 'textures')
     lay_dir = os.path.join(tex_dir, 'layers')
@@ -492,6 +500,7 @@ def main():
     report = {
         'npz': a.npz,
         'size': size,
+        'params': {'noise': a.noise, 'blush': a.blush, 'aoMix': a.ao_mix},
         'materials': mat_names,
         'context': {'bodyYMin': ctx['ymin'], 'bodyYMax': ctx['ymax']},
         'deltaE': {
@@ -528,7 +537,8 @@ def main():
         json.dump(report, fh, ensure_ascii=False, indent=1)
         fh.write('\n')
     print('MOMO_BAKE ' + json.dumps({
-        'size': size, 'coverage': report['coverage'],
+        'size': size,
+        'params': {'noise': a.noise, 'blush': a.blush, 'aoMix': a.ao_mix}, 'coverage': report['coverage'],
         'deltaE': {k: v['mean'] for k, v in check.items()},
         'deltaEOverall': report['deltaE']['overall'],
         'gate': report['deltaE']['gateMeanLE2'],

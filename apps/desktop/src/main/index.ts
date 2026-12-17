@@ -93,7 +93,7 @@ function logPetReject(where: string, res: { code: string; message: string }) {
 }
 
 interface PetJob {
-  kind: 'deck' | 'pack' | 'both';
+  kind: 'deck' | 'pack' | 'export' | 'both';
   state: 'running' | 'done' | 'error';
   message: string | null;
   startedAt: number;
@@ -334,9 +334,9 @@ async function openProductsFolder(courseIdArg?: number | null) {
  * 避免出现“按钮可点但点了被拒”的矛盾状态。
  */
 async function runBuildJob(
-  kind: 'deck' | 'pack',
+  kind: 'deck' | 'pack' | 'export',
   courseId: number,
-  options: { kinds?: string[]; force?: boolean } = {}
+  options: { kinds?: string[]; force?: boolean; formats?: string[]; template?: string; linkMode?: string } = {}
 ) {
   if (petRuntime.job?.state === 'running') {
     return { ok: false, reason: 'busy', error: '上一次生成还没有结束' };
@@ -347,7 +347,12 @@ async function runBuildJob(
     message: null,
     startedAt: Date.now(),
     courseId,
-    detail: kind === 'deck' ? '正在组卷课件 PPT…' : '正在生成学习资料包（笔记 / 计划 / 复习）…'
+    detail:
+      kind === 'deck'
+        ? '正在组卷课件 PPT…'
+        : kind === 'export'
+          ? '正在导出 Anki 卡包 / Markdown 笔记…'
+          : '正在生成学习资料包（笔记 / 计划 / 复习）…'
   };
   broadcast();
 
@@ -381,7 +386,7 @@ async function runBuildJob(
           startedAt: Date.now()
         };
       }
-    } else {
+    } else if (kind === 'pack') {
       const kinds =
         Array.isArray(options.kinds) && options.kinds.length ? options.kinds : ['notes', 'plan', 'review'];
       const res = await requestCore('p4.packBuild', { courseId, kinds, force: Boolean(options.force) }, 300000);
@@ -397,6 +402,35 @@ async function runBuildJob(
             state: 'done',
             courseId,
             message: result.reused ? '资料包已是最新，可直接打开' : `资料包已生成：${count || 3} 个文件`,
+            startedAt: Date.now()
+          }
+        : {
+            kind,
+            state: 'error',
+            courseId,
+            message: readableReason(result?.reason, result?.error),
+            startedAt: Date.now()
+          };
+    } else {
+      const res = await requestCore(
+        'p4.packExport',
+        {
+          courseId,
+          formats: options.formats,
+          template: options.template,
+          force: Boolean(options.force),
+          linkMode: options.linkMode
+        },
+        600000
+      );
+      result = (res?.result ?? res?.error ?? null) as Record<string, any> | null;
+      const names = Object.keys(result?.files || {});
+      petRuntime.job = result?.ok
+        ? {
+            kind,
+            state: 'done',
+            courseId,
+            message: result.reused ? '导出产物已是最新' : `导出完成：${names.join(' / ') || '无文件'}`,
             startedAt: Date.now()
           }
         : {
@@ -1642,6 +1676,62 @@ function registerIpc() {
     }
   );
 
+  /** 导出前预估：知识点数、配图数、是否需要重新调用模型；只读，不落盘 */
+  ipcMain.handle(
+    'cc:products.preview',
+    async (
+      _event,
+      payload: { courseId: number; formats?: string[]; template?: string; linkMode?: string }
+    ) => {
+      const courseId = Number(payload?.courseId);
+      if (!courseId) return { ok: false, reason: 'no-course' };
+      const res = await requestCore(
+        'p4.packPreview',
+        {
+          courseId,
+          formats: payload?.formats,
+          template: payload?.template,
+          linkMode: payload?.linkMode
+        },
+        8000
+      );
+      return res?.result ?? res?.error ?? null;
+    }
+  );
+
+  /** 导出 Word / Anki 卡包 / Markdown 双链；不传 formats 时等价旧的资料包生成 */
+  ipcMain.handle(
+    'cc:products.export',
+    async (
+      _event,
+      payload: {
+        courseId: number;
+        formats?: string[];
+        template?: string;
+        linkMode?: string;
+        force?: boolean;
+      }
+    ) => {
+      const courseId = Number(payload?.courseId);
+      if (!courseId) return { ok: false, reason: 'no-course' };
+      const formats = Array.isArray(payload?.formats) && payload.formats.length ? payload.formats : undefined;
+      const result = await runBuildJob('export', courseId, {
+        formats,
+        template: payload?.template,
+        linkMode: payload?.linkMode,
+        force: Boolean(payload?.force)
+      });
+      log('ipc', '导出学习资料', {
+        courseId,
+        formats: formats || ['word'],
+        ok: Boolean(result?.ok),
+        reused: Boolean(result?.reused),
+        reason: result?.reason
+      });
+      return result;
+    }
+  );
+
   /** 一键生成：PPT + 结构化笔记；结束提醒与最近视频补生成共用 */
   ipcMain.handle('cc:products.quick', async (_event, payload: { courseId: number }) => {
     const courseId = Number(payload?.courseId) || currentCourseId();
@@ -1677,7 +1767,7 @@ function registerIpc() {
       const res = await requestCore('p3.deckStatus', { courseId });
       return res?.result?.path ?? null;
     }
-    if (kind === 'notes' || kind === 'plan' || kind === 'review') {
+    if (kind === 'notes' || kind === 'plan' || kind === 'review' || kind === 'apkg' || kind === 'markdown') {
       const res = await requestCore('p4.packStatus', { courseId });
       return res?.result?.items?.[kind]?.path ?? null;
     }

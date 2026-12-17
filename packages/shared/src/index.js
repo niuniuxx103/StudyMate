@@ -87,6 +87,10 @@ export const METHODS = {
   /** P4：学习资料包（结构化笔记 / 学习计划 / 复习计划） */
   P4_PACK_BUILD: 'p4.packBuild',
   P4_PACK_STATUS: 'p4.packStatus',
+  /** 导出：Word / Anki 卡包 / Markdown 双链（formats 可选，缺省等价旧行为） */
+  P4_PACK_EXPORT: 'p4.packExport',
+  /** 导出前预估：知识点数、锚点数、配图数、是否需要重新调用模型 */
+  P4_PACK_PREVIEW: 'p4.packPreview',
   /** 桌宠话痨气泡生成（内容型 / 元话型） */
   BUBBLE_GENERATE: 'bubble.generate',
   /** 扩展 → core：seek 落定/完成/跳过（内部方法） */

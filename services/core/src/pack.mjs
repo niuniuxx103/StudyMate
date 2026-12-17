@@ -43,6 +43,10 @@ const ROOT_DIR =
   process.env.CC_LIBRARY_DIR || path.join(os.homedir(), 'Documents', 'CourseCompanion');
 /** 产物类型 → artifact.kind（必须是 artifact 表 CHECK 约束允许的既有值） */
 export const PACK_KINDS = { notes: 'notes', plan: 'study_plan', review: 'review_plan' };
+/** 导出格式 → artifact.kind（迁移 17 起允许 anki_apkg / markdown） */
+export const EXPORT_KINDS = { apkg: 'anki_apkg', markdown: 'markdown' };
+/** 各导出格式的格式版本：进入 base_rev，格式升级会让旧产物自动 stale */
+export const EXPORT_FORMAT_REV = { apkg: 'apkg-v1', markdown: 'md-v1' };
 const FILE_NAMES = { notes: '结构化笔记.docx', plan: '学习计划.docx', review: '复习计划.docx' };
 /** 5：Word 版式 v5 + 可读时间锚点；同时用于让旧产物自动过期 */
 const PACK_VERSION = 5;
@@ -117,6 +121,16 @@ function templateOf(value) {
   return DOC_TEMPLATES[id] || DOC_TEMPLATES[DEFAULT_TEMPLATE];
 }
 
+/** 版式 id：导出侧在做幂等判断前就要知道 rev，不能等 collect 返回 */
+export function templateIdOf(value) {
+  return templateOf(value).id;
+}
+
+/** 导出产物的 rev：格式版本独立，改 Word 版式不会让 apkg / Markdown 过期 */
+export function exportRevOf(sig, templateId, format) {
+  return `${sig.kps}:${sig.updatedAt}:${EXPORT_FORMAT_REV[format]}:${templateId}`;
+}
+
 const FONT = { ascii: 'Segoe UI', hAnsi: 'Segoe UI', eastAsia: '微软雅黑' };
 const MONO = { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: '微软雅黑' };
 const INK = '1F2933';
@@ -148,7 +162,7 @@ function pad(num, len) {
 }
 
 /** 文档统一显示 h:mm:ss（不足 1 小时补 00:），避免 18:05 被误读成「小时:分钟」。 */
-function displayTime(ms) {
+export function displayTime(ms) {
   const value = formatTimecode(ms);
   if (!value || value === '—') return value || '00:00:00';
   return value.split(':').length === 2 ? `00:${value}` : value;
@@ -160,6 +174,12 @@ function kpRange(kp) {
 
 function courseTitleOf(course) {
   return String(course?.title || '').replace(/_哔哩哔哩_bilibili$/i, '').trim() || '课程';
+}
+
+/** 课程时间是否可靠：桌面客户端抓帧只能给 OCR 估算 */
+export function courseReliable(course) {
+  if (course?.timeReliable === false) return false;
+  return course?.platform !== 'bilibili_desktop';
 }
 
 function sha256(buffer) {
@@ -199,12 +219,12 @@ function truncateAtLine(text, limit) {
 }
 
 /** 去掉证据编号；任何进入用户视野的文本都不能带 [t:] / [b:] / [s:]。 */
-function stripTags(text) {
+export function stripTags(text) {
   return String(text ?? '').replace(/\s*\[[tbs]:\d+\]/g, '').trim();
 }
 
 /** 去掉内部诊断信息：DB 主键、内部模板名、要素覆盖、墨迹比例、证据编号。 */
-function sanitizeForUser(text) {
+export function sanitizeForUser(text) {
   return stripTags(text)
     .replace(/知识点\s*#\d+\b/g, '')
     .replace(/模板\s*(算法题解|知识点|数学题解)/g, '')
@@ -223,11 +243,6 @@ function plain(text) {
       .replace(/\*\*(.*?)\*\*/g, '$1')
       .replace(/`([^`]*)`/g, '$1')
   );
-}
-
-function courseReliable(course) {
-  if (course?.timeReliable === false) return false;
-  return course?.platform !== 'bilibili_desktop';
 }
 
 const ANCHOR_KIND_LABEL = { transcript: '字幕', board: '板书', slide: '课件' };
@@ -512,7 +527,7 @@ function codeBlock(text) {
 }
 
 /** 板书 OCR 是否像代码：OCR 会插空格，先去掉空白再匹配关键词 */
-function codeLikeOcr(text) {
+export function codeLikeOcr(text) {
   const s = String(text || '').replace(/\s+/g, '');
   if (s.length < 16) return false;
   return /(publicstatic|class[A-Za-z_]|void[A-Za-z_]|return[;A-Za-z(]|for\(|while\(|if\(|function[A-Za-z_]|def[A-Za-z_]|import[A-Za-z_]|package[A-Za-z_]|int[A-Za-z_]|String\[|char\[|System\.out|console\.log|\{|\}|;)/.test(
@@ -1441,7 +1456,7 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
           })
         )
       : null;
-    return { buffer, chapters, chars: countSectionChars(sections, kps, subject), coverage };
+    return { buffer, chapters, sections, anchorsByKp, chars: countSectionChars(sections, kps, subject), coverage };
   }
 
   async function buildPlan(course, chapters, meta, layout) {
@@ -1707,6 +1722,52 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
     }
   }
 
+  /**
+   * 导出共用的 ExportModel：课程 + 有效知识点 + 已校验的笔记要素 + 每个知识点的锚点。
+   * docx / apkg / Markdown 都从这里取内容，避免三种格式的内容漂移。
+   * 笔记要素优先复用 pack.data.json 缓存；缓存缺失时才调用模型。
+   */
+  async function collect({ courseId, template = DEFAULT_TEMPLATE, force = false } = {}) {
+    const course = courseOf(courseId);
+    if (!course) return { ok: false, reason: 'no-course' };
+    const kps = activeKps(courseId);
+    if (!kps.length) return { ok: false, reason: 'no-knowledge-points' };
+    const sig = signature(courseId);
+    const layout = templateOf(template);
+    const paths = dirsOf(course);
+    const meta = {
+      durationMs: Number(course.totalDurationMs || 0),
+      kpCount: kps.length,
+      slideCount: (store.listSlidePages ? store.listSlidePages(courseId) : store.listSlides(courseId)).length,
+      boardCount: store.listBoardFrames ? store.listBoardFrames(courseId).length : 0,
+      subject: subjectOf(course),
+      generatedAt: Date.now()
+    };
+    // 锚点是确定性推导，不走模型：缓存命中与否都能还原
+    const anchorCtx = { courseUrl: course.url, durationMs: meta.durationMs, reliable: courseReliable(course) };
+    const anchorsByKp = new Map();
+    for (const kp of kps) anchorsByKp.set(kp.id, anchorMapOf(evidenceOf(courseId, kp), anchorCtx));
+
+    const cached = force ? null : cachedChapters(paths.data, sig.rev);
+    let sections = null;
+    if (cached) {
+      sections = new Map();
+      for (const chapter of cached) {
+        for (const sec of chapter.sections || []) {
+          if (sec && sec.kpId != null) sections.set(Number(sec.kpId), sec);
+        }
+      }
+      if (!sections.size) sections = null;
+    }
+    if (!sections) {
+      const notes = await buildNotes(course, groupsOf(kps), kps, meta, false, layout);
+      sections = notes.sections;
+      fs.mkdirSync(paths.artifacts, { recursive: true });
+      fs.writeFileSync(paths.data, JSON.stringify({ rev: sig.rev, version: PACK_VERSION, chapters: notes.chapters }, null, 1));
+    }
+    return { ok: true, course, kps, sections, anchorsByKp, meta, subject: meta.subject, sig, layout, reused: Boolean(cached) };
+  }
+
   function finish(info, courseId) {
     store.saveArtifact({
       courseId,
@@ -1750,6 +1811,33 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
           }
         : { path: null, exists: false, stale: true };
     }
+    // 导出产物（apkg / Markdown）单独一套 rev：只受知识点签名与版式影响
+    for (const [format, artifactKind] of Object.entries(EXPORT_KINDS)) {
+      const artifact = store.getArtifact(courseId, artifactKind);
+      const exportRev = exportRevOf(sig, layout.id, format);
+      let exists = false;
+      if (artifact?.path) {
+        try {
+          // Markdown 产物登记的是文件夹，真正的入口是 index.md
+          exists =
+            format === 'markdown'
+              ? fs.existsSync(path.join(artifact.path, 'index.md'))
+              : /\.apkg$/i.test(String(artifact.path)) && fs.existsSync(artifact.path);
+        } catch {
+          exists = false;
+        }
+      }
+      items[format] = artifact
+        ? {
+            path: artifact.path,
+            exists,
+            bytes: Number(artifact.bytes || 0),
+            generatedAt: Number(artifact.generated_at || 0),
+            baseRev: artifact.base_rev,
+            stale: artifact.base_rev !== exportRev || !exists
+          }
+        : { path: null, exists: false, stale: true };
+    }
     return {
       ok: true,
       courseId,
@@ -1762,5 +1850,5 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
     };
   }
 
-  return { build, status, signature, dirsOf };
+  return { build, collect, status, signature, dirsOf };
 }

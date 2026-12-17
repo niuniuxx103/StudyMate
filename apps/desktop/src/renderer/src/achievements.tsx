@@ -11,6 +11,7 @@ import type {
   LibraryDir,
   LibraryIndex,
   LibrarySeries,
+  PackPreview,
   ProductsStatus,
   RecentCourse,
   Snapshot,
@@ -27,6 +28,14 @@ const PACK_LABEL: Record<PackKind, string> = {
   plan: '学习计划',
   review: '复习计划'
 };
+
+/** 导出格式：与 core 的 p4.packExport 取值一致 */
+const EXPORT_FORMATS = [
+  { id: 'word', label: 'Word 资料包', hint: '结构化笔记 / 学习计划 / 复习计划' },
+  { id: 'apkg', label: 'Anki 卡包', hint: '一知识点一张卡，带时间锚点' },
+  { id: 'markdown', label: 'Markdown 双链', hint: '一课程一索引 + 一知识点一文件' }
+] as const;
+type ExportFormat = (typeof EXPORT_FORMATS)[number]['id'];
 
 
 const BUILD_REASONS: Record<string, string> = {
@@ -1762,6 +1771,11 @@ function ProductsCard({
   const [status, setStatus] = useState<ProductsStatus | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormats, setExportFormats] = useState<ExportFormat[]>(['apkg', 'markdown']);
+  const [exportTemplate, setExportTemplate] = useState<'concise' | 'detailed'>('detailed');
+  const [exportLinkMode, setExportLinkMode] = useState<'wiki' | 'markdown'>('wiki');
+  const [preview, setPreview] = useState<PackPreview | null>(null);
   const lastJobKey = useRef<string | null>(null);
 
   /** 任务态来自主进程：切页回来仍能还原生成中/已完成，不用本地计时器猜 */
@@ -1836,10 +1850,60 @@ function ProductsCard({
     return fresh;
   }
 
-  async function openKind(kind: 'deck' | PackKind) {
+  async function openKind(kind: 'deck' | PackKind | 'apkg' | 'markdown') {
     if (!courseId) return;
     const res = await window.cc.openArtifact({ courseId, kind });
     if (!res?.ok) setMsg({ type: 'err', text: res?.message || '打开失败' });
+  }
+
+  /** 导出对话框打开或选项变化时刷新预估；只读接口，不落盘 */
+  useEffect(() => {
+    if (!exportOpen || !courseId) return;
+    let alive = true;
+    setPreview(null);
+    void window.cc
+      .previewPack({ courseId, formats: exportFormats, template: exportTemplate, linkMode: exportLinkMode })
+      .then((res) => {
+        if (alive && res?.ok) setPreview(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [exportOpen, courseId, exportFormats, exportTemplate, exportLinkMode]);
+
+  function toggleFormat(id: ExportFormat) {
+    setExportFormats((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  async function exportFlow() {
+    if (busy || !courseId || !exportFormats.length) return;
+    setMsg(null);
+    try {
+      const res = await window.cc.exportPack({
+        courseId,
+        formats: exportFormats,
+        template: exportTemplate,
+        linkMode: exportLinkMode,
+        force: true
+      });
+      if (!res?.ok) {
+        if (res?.reason !== 'busy') setMsg({ type: 'err', text: buildReason(res?.reason, res?.error) });
+        return;
+      }
+      setExportOpen(false);
+      await refresh();
+      const names = Object.keys(res.files || {});
+      const stats = res.stats;
+      setMsg({
+        type: 'ok',
+        text: `导出完成：${names.join(' / ') || '无文件'}${
+          stats ? ` · ${stats.kps} 个知识点 / ${stats.images} 张配图 / ${stats.seconds}s` : ''
+        }`
+      });
+    } catch (err) {
+      setMsg({ type: 'err', text: `导出失败：${String(err)}` });
+    }
   }
 
   async function buildDeckFlow(force = false) {
@@ -1963,6 +2027,13 @@ function ProductsCard({
           </div>
         </div>
         <div className="product-actions">
+          <button
+            className="btn btn-ghost btn-sm"
+            disabled={busy || !pack?.kpCount}
+            onClick={() => setExportOpen((open) => !open)}
+          >
+            {exportOpen ? '收起导出' : '导出…'}
+          </button>
           {packFresh ? (
             <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void buildPackFlow(true)}>
               重新生成
@@ -1984,13 +2055,101 @@ function ProductsCard({
         </div>
       </div>
 
-      {packCount ? (
+      {exportOpen ? (
+        <div className="product-row">
+          <div className="product-main">
+            <div className="product-title">导出格式</div>
+            {EXPORT_FORMATS.map((item) => (
+              <label key={item.id} className="product-meta">
+                <input
+                  type="checkbox"
+                  checked={exportFormats.includes(item.id)}
+                  onChange={() => toggleFormat(item.id)}
+                />{' '}
+                {item.label} · {item.hint}
+              </label>
+            ))}
+            <div className="product-meta">
+              <span>版式 </span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportTemplate === 'detailed'}
+                  onChange={() => setExportTemplate('detailed')}
+                />{' '}
+                详细版
+              </label>
+              <span>　</span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportTemplate === 'concise'}
+                  onChange={() => setExportTemplate('concise')}
+                />{' '}
+                简洁版
+              </label>
+            </div>
+            <div className="product-meta">
+              <span>双链 </span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportLinkMode === 'wiki'}
+                  onChange={() => setExportLinkMode('wiki')}
+                />{' '}
+                Wiki（Obsidian）
+              </label>
+              <span>　</span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportLinkMode === 'markdown'}
+                  onChange={() => setExportLinkMode('markdown')}
+                />{' '}
+                标准 Markdown
+              </label>
+            </div>
+            <div className="product-meta">
+              {preview
+                ? `${preview.kpCount} 个知识点 · ${preview.imageCount} 张配图 · 预计 ${Math.round(
+                    preview.estimatedSeconds
+                  )} 秒 · ${
+                    preview.needsModel
+                      ? `需要整理笔记（约 ¥${preview.estimatedCostCny}）`
+                      : '复用已有笔记，不调用模型'
+                  }`
+                : '正在预估…'}
+            </div>
+          </div>
+          <div className="product-actions">
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={busy || !exportFormats.length}
+              onClick={() => void exportFlow()}
+            >
+              {running && activeJob?.kind === 'export' ? '正在导出…' : '开始导出'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {packCount || items?.apkg?.exists || items?.markdown?.exists ? (
         <div className="product-files">
           {PACK_KINDS.filter((kind) => items?.[kind]?.exists).map((kind) => (
             <button key={kind} className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void openKind(kind)}>
               打开{PACK_LABEL[kind]}
             </button>
           ))}
+          {items?.apkg?.exists ? (
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void openKind('apkg')}>
+              打开 Anki 卡包
+            </button>
+          ) : null}
+          {items?.markdown?.exists ? (
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void openKind('markdown')}>
+              打开笔记文件夹
+            </button>
+          ) : null}
           <span className="product-meta">
             {pack?.kpCount ? `${pack.kpCount} 条有效知识点` : ''}
             {pack?.rev ? ` · rev ${String(pack.rev).slice(0, 12)}` : ''}

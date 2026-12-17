@@ -117,10 +117,21 @@ const api = {
   buildDeck: (courseId: number, force?: boolean) => ipcRenderer.invoke('cc:products.deck', { courseId, force }),
   buildPack: (payload: { courseId: number; kinds?: string[]; force?: boolean }) =>
     ipcRenderer.invoke('cc:products.pack', payload),
+  exportPack: (payload: {
+    courseId: number;
+    formats?: string[];
+    template?: string;
+    linkMode?: string;
+    force?: boolean;
+  }) => ipcRenderer.invoke('cc:products.export', payload),
+  previewPack: (payload: { courseId: number; formats?: string[]; template?: string; linkMode?: string }) =>
+    ipcRenderer.invoke('cc:products.preview', payload),
   quickGenerate: (courseId: number) => ipcRenderer.invoke('cc:products.quick', { courseId }),
   desktopRecent: () => ipcRenderer.invoke('cc:desktop.recent'),
-  openArtifact: (payload: { courseId: number; kind: 'deck' | 'notes' | 'plan' | 'review' }) =>
-    ipcRenderer.invoke('cc:products.open', payload),
+  openArtifact: (payload: {
+    courseId: number;
+    kind: 'deck' | 'notes' | 'plan' | 'review' | 'apkg' | 'markdown';
+  }) => ipcRenderer.invoke('cc:products.open', payload),
   revealArtifacts: (courseId: number) => ipcRenderer.invoke('cc:products.reveal', { courseId }),
   reviewBootstrap: (payload?: Record<string, unknown>) => ipcRenderer.invoke('cc:review.bootstrap', payload || {}),
   reviewStartRound: (payload: { courseId?: number; roundId?: number }) =>

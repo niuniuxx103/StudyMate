@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -285,6 +285,31 @@ CREATE TABLE artifact_v2 (
 INSERT INTO artifact_v2 SELECT * FROM artifact;
 DROP TABLE artifact;
 ALTER TABLE artifact_v2 RENAME TO artifact;
+`;
+
+/*
+ * 导出扩展：anki_apkg / markdown 两种新产物类型。
+ * SQLite 不支持修改 CHECK，只能重建表；base_rev 沿用原来的 INTEGER 声明，
+ * 让 SQLite 动态类型原样保留既有的 "<kps>:<updatedAt>:<FORMAT_REV>" 文本值，
+ * 不做任何数值转换。
+ */
+const ARTIFACT_V3 = `
+DROP TABLE IF EXISTS artifact_v3;
+CREATE TABLE artifact_v3 (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('notes','study_plan','review_plan','slides_pdf','slides_pptx','code','summary','anki_apkg','markdown')),
+  path        TEXT NOT NULL,
+  base_rev    INTEGER NOT NULL,
+  bytes       INTEGER,
+  sha256      TEXT,
+  generated_at INTEGER NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','stale','failed')),
+  UNIQUE (course_id, kind, base_rev)
+);
+INSERT INTO artifact_v3 SELECT * FROM artifact;
+DROP TABLE artifact;
+ALTER TABLE artifact_v3 RENAME TO artifact;
 `;
 
 const CHAT_V3 = `
@@ -919,7 +944,8 @@ const MIGRATIONS = [
   { version: 15, name: 'review-inference-m1', sql: REVIEW_INFER_V15, run: addReviewTaskScore },
   // 合并说明：review 与 data 两条分支都曾叫 v15。保留 review 为 15，数据地基顺延为 16，
   // 这样 v14 旧库按 15→16 顺序一次升到位；两条迁移都写成幂等，重复执行安全。
-  { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 }
+  { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 },
+  { version: 17, name: 'artifact-export-kinds', sql: ARTIFACT_V3 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */

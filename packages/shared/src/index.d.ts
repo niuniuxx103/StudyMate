@@ -41,6 +41,10 @@ export declare const METHODS: {
   readonly SUBTITLE_PULL: 'page.subtitle.pull';
   readonly P1_STATUS: 'p1.status';
   readonly DB_HEALTH: 'db.health';
+  readonly P4_PACK_BUILD: 'p4.packBuild';
+  readonly P4_PACK_STATUS: 'p4.packStatus';
+  readonly P4_PACK_EXPORT: 'p4.packExport';
+  readonly P4_PACK_PREVIEW: 'p4.packPreview';
 };
 
 export declare const EVENTS: {

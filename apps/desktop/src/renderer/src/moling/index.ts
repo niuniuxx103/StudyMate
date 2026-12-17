@@ -23,6 +23,19 @@ export type { MolingAction } from './momo-actions';
 
 const SHOCK_DURATION = 0.42;
 
+/** 墨墨着色开关的持久化键：默认 legacy，写成 v2 才启用，删掉即回到线上现状 */
+const RENDER_MODE_KEY = 'studymate.momo.renderMode';
+
+function resolveRenderMode(explicit?: 'legacy' | 'v2'): 'legacy' | 'v2' {
+  if (explicit) return explicit;
+  try {
+    return window.localStorage.getItem(RENDER_MODE_KEY) === 'v2' ? 'v2' : 'legacy';
+  } catch {
+    // 隐私模式/禁用存储时按默认走，绝不因为读设置失败改变外观
+    return 'legacy';
+  }
+}
+
 export function mountMoling(
   stage: HTMLElement,
   options: {
@@ -38,6 +51,12 @@ export function mountMoling(
     glbUrl?: string;
     /** 预览用：钉死脸层键（'3'..'8'）与嘴型格（0..7） */
     faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean };
+    /** 着色模式：默认 legacy（线上现状），v2 为 toon 质感版，可随时一键切回 */
+    renderMode?: 'legacy' | 'v2';
+    /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
+    useTextures?: boolean;
+    /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */
+    pixelRatio?: number;
   } = {}
 ): MolingHandle {
   // 重建期间不先清空舞台：等新画布完成首帧渲染后再移除上一帧，避免闪白/虚影
@@ -49,7 +68,7 @@ export function mountMoling(
   canvas.className = 'moling-canvas';
   stage.appendChild(canvas);
 
-  const pipeline = createPipeline(canvas);
+  const pipeline = createPipeline(canvas, { pixelRatio: options.pixelRatio });
   if (!pipeline) {
     canvas.remove();
     previous.forEach((node) => node.remove());
@@ -80,7 +99,9 @@ export function mountMoling(
             options.faceStyle,
             options.handStyle,
             options.glbUrl,
-            options.faceOverride
+            options.faceOverride,
+            resolveRenderMode(options.renderMode),
+            options.useTextures ?? true
           );
     if (options.fit) {
       const scale = options.fit.scale ?? 1;
@@ -413,6 +434,49 @@ export function mountMoling(
     },
     seamDebug() {
       return actor.seamDebug ? actor.seamDebug() : null;
+    },
+    setRenderMode(mode) {
+      actor.setRenderMode?.(mode);
+    },
+    setEffects(on) {
+      actor.setEffects?.(on);
+    },
+    setTextures(on) {
+      actor.setTextures?.(on);
+    },
+    textureInfo() {
+      return actor.textureInfo?.() ?? { albedo: 'none', ao: false, on: false };
+    },
+    renderMode() {
+      return actor.renderMode?.() ?? 'legacy';
+    },
+    orbit(yawDeg, pitchDeg) {
+      actor.setOrbit?.(yawDeg, pitchDeg);
+    },
+    snapshot() {
+      pipeline.render();
+      return pipeline.snapshot();
+    },
+    measure(frames = 24) {
+      const gl = pipeline.renderer.getContext();
+      // 读回 1 像素强制把队列跑完，否则量到的只是提交时间（软件光栅下会严重偏小）
+      const probe = new Uint8Array(4);
+      const samples: number[] = [];
+      for (let i = 0; i < frames; i += 1) {
+        const t0 = performance.now();
+        pipeline.render();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, probe);
+        samples.push(performance.now() - t0);
+      }
+      samples.sort((a, b) => a - b);
+      const info = pipeline.profile();
+      return {
+        gpuMs: samples[Math.floor(samples.length / 2)] ?? 0,
+        calls: info.calls,
+        triangles: info.triangles,
+        frames,
+        drawSize: pipeline.drawSize()
+      };
     },
     motion(on: boolean) {
       reducedMotion = !on;

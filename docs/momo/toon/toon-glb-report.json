@@ -1,0 +1,316 @@
+{
+ "input": {
+  "path": "release/momo-uv/MoMo_v2_2mat_uv.glb",
+  "bytes": 411420,
+  "sha256": "f5abeec6747161697289ae33178bb988a955fcef795d3f2c14f44714cbc36d97"
+ },
+ "ktx2": {
+  "path": "release/momo-toon/textures/albedo_2k.ktx2",
+  "bytes": 154139,
+  "sha256": "b79fb2187580f4825166b9a661cd9a3f76460823d5e88029b2db4c7a623c489d"
+ },
+ "output": {
+  "path": "release/momo-toon/MoMo_v2_2mat_toon.glb",
+  "bytes": 565912,
+  "sha256": "39d57fa381aa76286a405bce0a0fb436a2d7867ddd2f302fb7211e4dc0768a1a"
+ },
+ "materials": {
+  "before": [
+   {
+    "name": "Body",
+    "baseColorFactor": [
+     0.18000000715255737,
+     0.25,
+     0.30000001192092896,
+     1
+    ],
+    "hasTexture": false
+   },
+   {
+    "name": "Hand",
+    "baseColorFactor": [
+     0.5699999928474426,
+     0.6299999952316284,
+     0.7699999809265137,
+     1
+    ],
+    "hasTexture": false
+   },
+   {
+    "name": "BookCover",
+    "baseColorFactor": [
+     0.8650000095367432,
+     0.8149999976158142,
+     0.699999988079071,
+     1
+    ],
+    "hasTexture": false
+   },
+   {
+    "name": "Book",
+    "baseColorFactor": [
+     0.9750000238418579,
+     0.9549999833106995,
+     0.8999999761581421,
+     1
+    ],
+    "hasTexture": false
+   },
+   {
+    "name": "BookGold",
+    "baseColorFactor": [
+     0.6200000047683716,
+     0.4399999976158142,
+     0.1599999964237213,
+     1
+    ],
+    "hasTexture": false
+   }
+  ],
+  "after": [
+   {
+    "name": "Body",
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": 0
+   },
+   {
+    "name": "Hand",
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": 0
+   },
+   {
+    "name": "BookCover",
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": 0
+   },
+   {
+    "name": "Book",
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": 0
+   },
+   {
+    "name": "BookGold",
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": 0
+   }
+  ],
+  "namesUnchanged": true
+ },
+ "textures": {
+  "images": [
+   {
+    "name": "momo_albedo_2k",
+    "mimeType": "image/ktx2",
+    "bufferView": 25
+   }
+  ],
+  "samplers": [
+   {
+    "magFilter": 9729,
+    "minFilter": 9987,
+    "wrapS": 10497,
+    "wrapT": 10497
+   }
+  ],
+  "extensionsUsed": [
+   "KHR_texture_basisu"
+  ]
+ },
+ "geometry": {
+  "perPrimitive": [
+   {
+    "material": "Body",
+    "materialSlot": 0,
+    "attributes": {
+     "POSITION": {
+      "same": true,
+      "count": 2813,
+      "sha256": "fb183ca621ea7426"
+     },
+     "NORMAL": {
+      "same": true,
+      "count": 2813,
+      "sha256": "9ee065cbb1e52455"
+     },
+     "TEXCOORD_0": {
+      "same": true,
+      "count": 2813,
+      "sha256": "9f02759dad876308"
+     },
+     "COLOR_0": {
+      "same": true,
+      "count": 2813,
+      "sha256": "3112a04d2b605d27"
+     },
+     "INDICES": {
+      "same": true,
+      "count": 13626,
+      "sha256": "0ee7ccd974e7d8b1"
+     }
+    }
+   },
+   {
+    "material": "Hand",
+    "materialSlot": 1,
+    "attributes": {
+     "POSITION": {
+      "same": true,
+      "count": 140,
+      "sha256": "3bad1b5adb5d7523"
+     },
+     "NORMAL": {
+      "same": true,
+      "count": 140,
+      "sha256": "0f7bc5ed6112837c"
+     },
+     "TEXCOORD_0": {
+      "same": true,
+      "count": 140,
+      "sha256": "b280fbaed145bb72"
+     },
+     "COLOR_0": {
+      "same": true,
+      "count": 140,
+      "sha256": "d91d8e91d11502a2"
+     },
+     "INDICES": {
+      "same": true,
+      "count": 456,
+      "sha256": "7a2c1b810313cba5"
+     }
+    }
+   },
+   {
+    "material": "BookCover",
+    "materialSlot": 2,
+    "attributes": {
+     "POSITION": {
+      "same": true,
+      "count": 1802,
+      "sha256": "f881df59c8769511"
+     },
+     "NORMAL": {
+      "same": true,
+      "count": 1802,
+      "sha256": "f2220bc585e42630"
+     },
+     "TEXCOORD_0": {
+      "same": true,
+      "count": 1802,
+      "sha256": "df5251d0836dbe45"
+     },
+     "COLOR_0": {
+      "same": true,
+      "count": 1802,
+      "sha256": "ba97683fe0944fc5"
+     },
+     "INDICES": {
+      "same": true,
+      "count": 2316,
+      "sha256": "e6085eeabcb4b520"
+     }
+    }
+   },
+   {
+    "material": "Book",
+    "materialSlot": 3,
+    "attributes": {
+     "POSITION": {
+      "same": true,
+      "count": 3053,
+      "sha256": "08b860049d4fac67"
+     },
+     "NORMAL": {
+      "same": true,
+      "count": 3053,
+      "sha256": "75a528d6cc71d0f5"
+     },
+     "TEXCOORD_0": {
+      "same": true,
+      "count": 3053,
+      "sha256": "009fd89c7ca0ff10"
+     },
+     "COLOR_0": {
+      "same": true,
+      "count": 3053,
+      "sha256": "46eb99f254e85491"
+     },
+     "INDICES": {
+      "same": true,
+      "count": 3948,
+      "sha256": "84a4859f08f5d7cb"
+     }
+    }
+   },
+   {
+    "material": "BookGold",
+    "materialSlot": 4,
+    "attributes": {
+     "POSITION": {
+      "same": true,
+      "count": 418,
+      "sha256": "df7df884b0abe143"
+     },
+     "NORMAL": {
+      "same": true,
+      "count": 418,
+      "sha256": "848934b325af5937"
+     },
+     "TEXCOORD_0": {
+      "same": true,
+      "count": 418,
+      "sha256": "f62a83800dd19025"
+     },
+     "COLOR_0": {
+      "same": true,
+      "count": 418,
+      "sha256": "1fded94bd035e1ca"
+     },
+     "INDICES": {
+      "same": true,
+      "count": 1536,
+      "sha256": "c5c5542d601dfdd8"
+     }
+    }
+   }
+  ],
+  "identical": true,
+  "nodesBefore": 1,
+  "nodesAfter": 1,
+  "meshesBefore": 1,
+  "meshesAfter": 1,
+  "primitivesBefore": 5,
+  "primitivesAfter": 5
+ },
+ "sizeBudget": {
+  "glbBytes": 565912,
+  "glbMB": 0.54,
+  "under3MB": true
+ },
+ "pass": true
+}

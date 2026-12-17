@@ -1,0 +1,91 @@
+{
+ "source": "apps/desktop/resources/brand/momo/MoMo_v2_2mat_sub_mc.glb",
+ "grid": 1024,
+ "materials": {
+  "Body": {
+   "triangles": 4542,
+   "uvUnique": 1,
+   "uvBounds": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 4542,
+   "coveredPx": 0,
+   "overlapPx": 0,
+   "overlapRatio": null,
+   "uvAreaSum": 0.0,
+   "verdict": "ok"
+  },
+  "Hand": {
+   "triangles": 152,
+   "uvUnique": 1,
+   "uvBounds": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 152,
+   "coveredPx": 0,
+   "overlapPx": 0,
+   "overlapRatio": null,
+   "uvAreaSum": 0.0,
+   "verdict": "ok"
+  },
+  "BookCover": {
+   "triangles": 772,
+   "uvUnique": 115,
+   "uvBounds": [
+    0.0,
+    0.0,
+    1.0,
+    1.0
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 664,
+   "coveredPx": 900664,
+   "overlapPx": 0,
+   "overlapRatio": 0.0,
+   "uvAreaSum": 0.8589,
+   "verdict": "ok"
+  },
+  "Book": {
+   "triangles": 1316,
+   "uvUnique": 1,
+   "uvBounds": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 1316,
+   "coveredPx": 0,
+   "overlapPx": 0,
+   "overlapRatio": null,
+   "uvAreaSum": 0.0,
+   "verdict": "ok"
+  },
+  "BookGold": {
+   "triangles": 512,
+   "uvUnique": 297,
+   "uvBounds": [
+    0.0,
+    0.0,
+    1.0,
+    1.0
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 0,
+   "coveredPx": 1048576,
+   "overlapPx": 0,
+   "overlapRatio": 0.0,
+   "uvAreaSum": 1.0,
+   "verdict": "ok"
+  }
+ }
+}

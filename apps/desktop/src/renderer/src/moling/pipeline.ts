@@ -26,8 +26,22 @@ export interface MolingPipeline {
   bloom: UnrealBloomPass;
   resize(): void;
   pixelRatio(): number;
+  /** 画布绘制缓冲尺寸（设备像素），描边等屏幕空间效果按它换算 */
+  drawSize(): { width: number; height: number };
   render(): void;
+  /** 渲染当前帧并立刻导出 PNG dataURL，供 A/B 基准脚本取图 */
+  snapshot(): string;
+  /** 完整一帧（含 bloom 等后处理）的 draw call / 三角形统计 */
+  profile(): { calls: number; triangles: number };
   dispose(): void;
+}
+
+export interface PipelineOptions {
+  /**
+   * 固定像素比（默认按 DPR × SSAA 自适应）。
+   * 基准脚本用它把「球体 117 CSS px」精确映射到 128/256/512 输出像素。
+   */
+  pixelRatio?: number;
 }
 
 /**
@@ -94,7 +108,9 @@ const FINAL_SHADER = {
   `
 };
 
-export function createPipeline(canvas: HTMLCanvasElement): MolingPipeline | null {
+export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptions = {}): MolingPipeline | null {
+  const fixedRatio = options.pixelRatio && options.pixelRatio > 0 ? options.pixelRatio : null;
+  const ratioOf = () => fixedRatio ?? pixelRatio();
   const gl = canvas.getContext('webgl2', {
     alpha: true,
     premultipliedAlpha: true,
@@ -118,7 +134,7 @@ export function createPipeline(canvas: HTMLCanvasElement): MolingPipeline | null
     preserveDrawingBuffer: false
   });
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(pixelRatio());
+  renderer.setPixelRatio(ratioOf());
   renderer.setSize(STAGE_WIDTH, STAGE_HEIGHT, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -148,7 +164,7 @@ export function createPipeline(canvas: HTMLCanvasElement): MolingPipeline | null
     magFilter: THREE.LinearFilter
   });
   const composer = new EffectComposer(renderer, target);
-  composer.setPixelRatio(pixelRatio());
+  composer.setPixelRatio(ratioOf());
   composer.setSize(STAGE_WIDTH, STAGE_HEIGHT);
 
   const renderPass = new RenderPass(scene, camera);
@@ -189,14 +205,37 @@ export function createPipeline(canvas: HTMLCanvasElement): MolingPipeline | null
     composer,
     bloom,
     resize() {
-      renderer.setPixelRatio(pixelRatio());
-      composer.setPixelRatio(pixelRatio());
+      renderer.setPixelRatio(ratioOf());
+      composer.setPixelRatio(ratioOf());
       composer.setSize(STAGE_WIDTH, STAGE_HEIGHT);
     },
-    pixelRatio,
+    pixelRatio: ratioOf,
+    drawSize() {
+      const size = new THREE.Vector2();
+      renderer.getDrawingBufferSize(size);
+      return { width: Math.round(size.x), height: Math.round(size.y) };
+    },
     render() {
       if (disposed) return;
       composer.render();
+    },
+    snapshot() {
+      if (disposed) return '';
+      // preserveDrawingBuffer 关闭时，必须在同一个任务里「渲染完立刻读」才有像素
+      composer.render();
+      return canvas.toDataURL('image/png');
+    },
+    profile() {
+      if (disposed) return { calls: 0, triangles: 0 };
+      const info = renderer.info;
+      const prev = info.autoReset;
+      // 关掉自动重置：一次 composer.render() 的所有 pass 累加，才是真实 draw call
+      info.autoReset = false;
+      info.reset();
+      composer.render();
+      const out = { calls: info.render.calls, triangles: info.render.triangles };
+      info.autoReset = prev;
+      return out;
     },
     dispose() {
       if (disposed) return;

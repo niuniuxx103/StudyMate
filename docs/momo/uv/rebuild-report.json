@@ -1,0 +1,173 @@
+{
+ "input": "apps/desktop/resources/brand/momo/MoMo_v2_2mat_sub_mc.glb",
+ "blend": "release/momo-uv/MoMo_v2_source.blend",
+ "glb": "release/momo-uv/MoMo_v2_2mat_uv.glb",
+ "reUv": [
+  "Body",
+  "Hand",
+  "Book",
+  "BookCover",
+  "BookGold"
+ ],
+ "margin": 0.01,
+ "uvOps": {
+  "Body": {
+   "method": "smart-uv-project",
+   "packed": true,
+   "loops": 13626,
+   "rect": [
+    0.0,
+    0.0,
+    0.78,
+    0.78
+   ],
+   "scale": 0.8113
+  },
+  "Hand": {
+   "method": "smart-uv-project",
+   "packed": true,
+   "loops": 456,
+   "rect": [
+    0.78,
+    0.894,
+    1.0,
+    1.0
+   ],
+   "scale": 0.0861
+  },
+  "BookCover": {
+   "method": "smart-uv-project",
+   "packed": true,
+   "loops": 2316,
+   "rect": [
+    0.78,
+    0.0,
+    1.0,
+    0.538
+   ],
+   "scale": 0.2018
+  },
+  "Book": {
+   "method": "smart-uv-project",
+   "packed": true,
+   "loops": 3948,
+   "rect": [
+    0.0,
+    0.78,
+    0.78,
+    1.0
+   ],
+   "scale": 0.2018
+  },
+  "BookGold": {
+   "method": "smart-uv-project",
+   "packed": true,
+   "loops": 1536,
+   "rect": [
+    0.78,
+    0.538,
+    1.0,
+    0.894
+   ],
+   "scale": 0.2101
+  }
+ },
+ "imported": {
+  "label": "imported",
+  "mesh": "MoMo_v2",
+  "vertices": 6476,
+  "uniquePositions": 3669,
+  "triangles": 7294,
+  "materials": [
+   "Body",
+   "Hand",
+   "BookCover",
+   "Book",
+   "BookGold"
+  ],
+  "polysPerMaterial": {
+   "Body": 4542,
+   "Hand": 152,
+   "BookCover": 772,
+   "Book": 1316,
+   "BookGold": 512
+  },
+  "uvLayers": [
+   "UVMap"
+  ],
+  "uvUnique": 401,
+  "colorAttributes": [
+   "Color"
+  ],
+  "geometrySignature": "575e7ac0e7d8b824",
+  "bbox": [
+   [
+    -0.3815,
+    0.4023
+   ],
+   [
+    -0.5239,
+    0.3837
+   ],
+   [
+    0.0002,
+    1.0001
+   ]
+  ],
+  "glbBytes": 334412
+ },
+ "exported": {
+  "label": "exported-reimported",
+  "mesh": "MoMo_v2",
+  "vertices": 8226,
+  "uniquePositions": 3669,
+  "triangles": 7294,
+  "materials": [
+   "Body",
+   "Hand",
+   "BookCover",
+   "Book",
+   "BookGold"
+  ],
+  "polysPerMaterial": {
+   "Body": 4542,
+   "Hand": 152,
+   "BookCover": 772,
+   "Book": 1316,
+   "BookGold": 512
+  },
+  "uvLayers": [
+   "UVMap"
+  ],
+  "uvUnique": 7120,
+  "colorAttributes": [
+   "Color"
+  ],
+  "geometrySignature": "575e7ac0e7d8b824",
+  "bbox": [
+   [
+    -0.3815,
+    0.4023
+   ],
+   [
+    -0.5239,
+    0.3837
+   ],
+   [
+    0.0002,
+    1.0001
+   ]
+  ],
+  "glbBytes": 411420
+ },
+ "checks": {
+  "trianglesEqual": true,
+  "materialsEqual": true,
+  "uniquePositionsEqual": true,
+  "geometryIdentical": true,
+  "singleUvSet": true,
+  "uvImproved": true,
+  "vertexColorKept": true
+ },
+ "pass": true
+}

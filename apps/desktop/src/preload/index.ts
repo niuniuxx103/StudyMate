@@ -149,8 +149,6 @@ const api = {
   reviewInferHint: (payload: { taskId: number; level?: number }) =>
     ipcRenderer.invoke('cc:review.infer.hint', payload),
   reviewInferSource: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.source', payload),
-  reviewInferMode: (payload: { mode?: 'classic' | 'synthesis' } = {}) =>
-    ipcRenderer.invoke('cc:review.infer.mode', payload),
   reviewPause: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.pause', payload),
   reviewTaskComplete: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.task.complete', payload),
   reviewMindmapGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.mindmap.get', payload),

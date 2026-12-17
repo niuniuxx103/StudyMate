@@ -1159,10 +1159,6 @@ const api = {
     await ready();
     return { ok: false, message: 'Web 预览版暂不支持合成台' };
   },
-  async reviewInferMode() {
-    await ready();
-    return { ok: true, mode: 'classic' as const };
-  },
   async reviewPause(payload: { taskId: number }) {
     await ready();
     return pause(payload);

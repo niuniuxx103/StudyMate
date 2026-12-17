@@ -1905,9 +1905,6 @@ function registerIpc() {
   ipcMain.handle('cc:review.infer.source', (_event, payload: { taskId: number }) =>
     reviewCall('review.infer.source', { taskId: Number(payload?.taskId) })
   );
-  ipcMain.handle('cc:review.infer.mode', (_event, payload: { mode?: string } = {}) =>
-    reviewCall('review.infer.mode', payload?.mode ? { mode: String(payload.mode) } : {})
-  );
   ipcMain.handle('cc:review.pause', (_event, payload: { taskId: number }) =>
     reviewCall('review.pause', { taskId: Number(payload?.taskId) })
   );

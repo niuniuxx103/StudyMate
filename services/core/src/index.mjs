@@ -457,7 +457,6 @@ const DESKTOP_ONLY = new Set([
   METHODS.REVIEW_INFER_COMBINE,
   METHODS.REVIEW_INFER_HINT,
   METHODS.REVIEW_INFER_SOURCE,
-  METHODS.REVIEW_INFER_MODE,
   METHODS.REVIEW_PAUSE,
   METHODS.REVIEW_TASK_COMPLETE,
   METHODS.REVIEW_MINDMAP_GET,
@@ -900,9 +899,6 @@ async function dispatch(ws, msg) {
     case METHODS.REVIEW_INFER_SOURCE:
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       return makeResponse(msg.id, review.inferSource(params));
-    case METHODS.REVIEW_INFER_MODE:
-      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
-      return makeResponse(msg.id, review.inferenceMode(params));
     case METHODS.REVIEW_PAUSE:
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       return makeResponse(msg.id, review.pause(params));

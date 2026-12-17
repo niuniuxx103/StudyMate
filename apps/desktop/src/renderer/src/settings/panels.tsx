@@ -374,18 +374,10 @@ export function DataPanel({ model }: { model: SettingsModel }) {
         />
       </SettingsRow>
       <SettingsRow
-        label="线索推理玩法"
-        desc="经典：点选本轮的成立线索；合成：两张线索合成新线索，带推演力与具体原因。切换只影响尚未开始的推理任务，进行中的复习盘面不变。"
+        label="线索推理"
+        desc="未完成的推理任务统一使用合成台：两张线索合成一张新线索，带推演力与具体原因；已完成任务保留经典线索回看。"
       >
-        <Segmented
-          ariaLabel="线索推理玩法"
-          value={model.inferMode}
-          onChange={(value) => model.pickInferMode(value === 'synthesis' ? 'synthesis' : 'classic')}
-          options={[
-            { value: 'classic', label: '经典' },
-            { value: 'synthesis', label: '合成' }
-          ]}
-        />
+        <SettingsBadge tone="ok">合成台</SettingsBadge>
       </SettingsRow>
       <SettingsRow
         label="复习计划"

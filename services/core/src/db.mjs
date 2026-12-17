@@ -733,9 +733,8 @@ WHERE thread_id IN (
 `;
 
 /**
- * 0.6.44 线索推理合成玩法（M1，默认关闭）：
- * - 模式开关走 setting.review.inference.mode（classic | synthesis），默认 classic，
- *   关闭时 taskGet 不读也不写这些表，老的线索流程与数据完全不变；
+ * 0.6.44 线索推理合成玩法（M1）：
+ * - 合成台是未完成推理任务的默认路径，没有全局开关；已完成任务保留经典只读回放；
  * - review_infer_node / recipe / edge / attempt / progress 构成「推理台」底座，
  *   B 证据板连线与 C 推理链排序后续复用同一组表（relation 预留 support/refute/precede）；
  * - review_task.score：线索推理也要计分，roundScore 按 60% 练习 + 40% 推理 加权。

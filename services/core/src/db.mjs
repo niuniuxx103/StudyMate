@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -662,8 +662,6 @@ CREATE TABLE review_completion (
 
 INSERT OR IGNORE INTO setting (key, value, updated_at)
 VALUES ('review.enroll_after', CAST(strftime('%s','now') AS TEXT), CAST(strftime('%s','now') AS INTEGER));
-INSERT OR IGNORE INTO setting (key, value, updated_at)
-VALUES ('review.primary_lang', 'auto', CAST(strftime('%s','now') AS INTEGER));
 `;
 
 /**
@@ -1250,6 +1248,21 @@ function applyRollbackV22(db) {
   db.exec(ARTIFACT_V3_ROLLBACK);
 }
 
+/** v23：代码补全按「知识点 + 语言」缓存模型生成结果，切换语言命中后不重复调用。 */
+const CODE_LANG_CACHE_V23 = `
+CREATE TABLE IF NOT EXISTS review_code_lang_cache (
+  id           INTEGER PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kp_id        INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  lang         TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  answer_json  TEXT NOT NULL,
+  model        TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (course_id, kp_id, lang)
+);
+`;
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -1278,7 +1291,8 @@ const MIGRATIONS = [
   // 笔记深度分支原本占用 18（与周报撞号），合入 merge/final-main 后顺延为 20。
   { version: 20, name: 'kp-note-depth', sql: NOTE_DEPTH_V20 },
   { version: 21, name: 'course-form-practice-questions', apply: applyCourseFormV21 },
-  { version: 22, name: 'artifact-review-kinds', apply: applyArtifactReviewKinds }
+  { version: 22, name: 'artifact-review-kinds', apply: applyArtifactReviewKinds },
+  { version: 23, name: 'review-code-lang-cache', sql: CODE_LANG_CACHE_V23 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */

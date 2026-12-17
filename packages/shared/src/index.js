@@ -171,9 +171,8 @@ export const METHODS = {
   CHAT_IMAGE_ADD: 'chat.image.add',
   /** 复习：计划、4 轮执行、打卡、导图、费曼、清空 */
   REVIEW_BOOTSTRAP: 'review.bootstrap',
-  /** 用户主语言偏好（auto / python / c / java），代码题按此优先选素材 */
-  REVIEW_CODE_LANG_GET: 'review.codeLang.get',
-  REVIEW_CODE_LANG_SET: 'review.codeLang.set',
+  /** 代码补全按指定语言重新生成（python / c / java），结果按知识点+语言缓存 */
+  REVIEW_CODE_LANG_GENERATE: 'review.codeLang.generate',
   REVIEW_START_ROUND: 'review.startRound',
   REVIEW_TASK_GET: 'review.task.get',
   REVIEW_ANSWER_SUBMIT: 'review.answer.submit',

@@ -1880,11 +1880,10 @@ function registerIpc() {
   }
 
   ipcMain.handle('cc:review.bootstrap', () => reviewCall('review.bootstrap', {}, 30000));
-  ipcMain.handle('cc:review.codeLang.get', () => reviewCall('review.codeLang.get'));
   ipcMain.handle(
-    'cc:review.codeLang.set',
-    (_event, payload: { primaryLang?: 'auto' | 'python' | 'c' | 'java' } = {}) =>
-      reviewCall('review.codeLang.set', payload)
+    'cc:review.codeLang.generate',
+    (_event, payload: { questionId: number; lang?: 'python' | 'c' | 'java' } = { questionId: 0 }) =>
+      reviewCall('review.codeLang.generate', payload, 60000)
   );
   ipcMain.handle('cc:review.startRound', (_event, payload: { courseId?: number; roundId?: number } = {}) =>
     reviewCall('review.startRound', {

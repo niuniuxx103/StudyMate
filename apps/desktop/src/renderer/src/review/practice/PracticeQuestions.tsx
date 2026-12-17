@@ -16,13 +16,12 @@ export type CodeClozeVariant = {
   sourceLabel?: string;
   blanks: CodeClozeBlank[];
   blankCount: number;
-  languageNotice?: string | null;
+  fallbackNotice?: string | null;
   requestedLang?: string;
 };
 
 export type CodeClozePayload = CodeClozeVariant & {
   instruction?: string;
-  variants?: CodeClozeVariant[];
 };
 
 export type StepOrderItem = {
@@ -172,18 +171,27 @@ function splitTemplate(template: string) {
   });
 }
 
+const CODE_LANG_OPTIONS = ['python', 'c', 'java'] as const;
+
 export function CodeClozeQuestion({
   payload,
   value,
+  lang,
+  loading = false,
   disabled,
-  onChange
+  onChange,
+  onPickLang
 }: {
   payload: CodeClozePayload;
   value: string[];
+  lang: string;
+  loading?: boolean;
   disabled: boolean;
   onChange: (next: string[]) => void;
+  onPickLang: (lang: 'python' | 'c' | 'java') => void;
 }) {
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
+  const [langOpen, setLangOpen] = useState(false);
   const active = payload;
   const blanks = active.blanks || [];
   const lines = useMemo(() => splitTemplate(active.template || ''), [active.template]);
@@ -212,11 +220,47 @@ export function CodeClozeQuestion({
 
   return (
     <div className="practice-code-wrap">
-      {active.languageNotice ? <div className="notice practice-lang-notice">{active.languageNotice}</div> : null}
-      <p className="practice-hint">
-        <span className="practice-lang-badge">{languageLabel(active.lang)}</span>
-        {payload.instruction || '逐空填写；按 Tab 跳到下一个空。'}
-      </p>
+      {active.fallbackNotice ? <div className="notice practice-lang-notice">{active.fallbackNotice}</div> : null}
+      <div className="practice-code-toolbar">
+        <p className="practice-hint">
+          <span className="practice-lang-badge">{languageLabel(active.lang)}</span>
+          {payload.instruction || '逐空填写；按 Tab 跳到下一个空。'}
+        </p>
+        <div className="practice-lang-menu">
+          <button
+            type="button"
+            className="practice-lang-trigger"
+            aria-haspopup="listbox"
+            aria-expanded={langOpen}
+            disabled={loading}
+            onClick={() => setLangOpen((open) => !open)}
+          >
+            {loading ? '生成中…' : languageLabel(lang)}
+            <span className="practice-lang-caret" aria-hidden="true">
+              ▾
+            </span>
+          </button>
+          {langOpen && !loading ? (
+            <div className="practice-lang-options" role="listbox" aria-label="选择代码语言">
+              {CODE_LANG_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  role="option"
+                  aria-selected={option === lang}
+                  className={`practice-lang-option ${option === lang ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setLangOpen(false);
+                    onPickLang(option);
+                  }}
+                >
+                  {languageLabel(option)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
       <div className="practice-code" role="group" aria-label="代码补全">
         {lines.map((line) => (
           <div className="practice-code-line" key={line.no}>

@@ -138,9 +138,8 @@ const api = {
   }) => ipcRenderer.invoke('cc:products.open', payload),
   revealArtifacts: (courseId: number) => ipcRenderer.invoke('cc:products.reveal', { courseId }),
   reviewBootstrap: (payload?: Record<string, unknown>) => ipcRenderer.invoke('cc:review.bootstrap', payload || {}),
-  reviewCodeLangGet: () => ipcRenderer.invoke('cc:review.codeLang.get'),
-  reviewCodeLangSet: (payload: { primaryLang: 'auto' | 'python' | 'c' | 'java' }) =>
-    ipcRenderer.invoke('cc:review.codeLang.set', payload),
+  reviewCodeLangGenerate: (payload: { questionId: number; lang: 'python' | 'c' | 'java' }) =>
+    ipcRenderer.invoke('cc:review.codeLang.generate', payload),
   reviewStartRound: (payload: { courseId?: number; roundId?: number }) =>
     ipcRenderer.invoke('cc:review.startRound', payload),
   reviewTaskGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.task.get', payload),

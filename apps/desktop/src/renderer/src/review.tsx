@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import momoAvatar from '../../../resources/brand/momo/avatar-q-256.png';
 import feynmanBg from '../../../resources/backgrounds/polar-lights.jpg';
+import { readStoredCodeLang, writeStoredCodeLang, type CodeLang } from '@cc/shared/code-lang';
 import { MindMapView } from './mindmap/MindMapView';
 import type { MindMapSource } from './mindmap/types';
 import { ParticleEdge } from './particle-edge';
@@ -1814,8 +1815,6 @@ function FeynmanStage({
   );
 }
 
-const CODE_LANG_HINT_KEY = 'cc.review.codeLangHintSeen';
-
 /** 素材缺失时说明降级原因；不能把代码补全悄悄换成简答。 */
 function practiceNoticeOf(data: TaskData | null) {
   if (!data?.practice) return null;
@@ -1869,14 +1868,14 @@ function Runner({
   const [seal, setSeal] = useState<CheckinSeal | null>(null);
   const [answers, setAnswers] = useState<Record<number, unknown>>({});
   const [feedback, setFeedback] = useState<Record<number, { correct: boolean; explanation?: string; message?: string }>>({});
-  const [showCodeLangHint, setShowCodeLangHint] = useState(false);
+  const [codeLang, setCodeLang] = useState<CodeLang>(() => readStoredCodeLang(window.localStorage));
+  const [codeLangLoading, setCodeLangLoading] = useState(0);
 
   async function loadTask(id: number) {
     setBusy(true);
     setError(null);
     setFeedback({});
     setAnswers({});
-    setShowCodeLangHint(false);
     try {
       const res = (await window.cc.reviewTaskGet({ taskId: id })) as TaskData;
       if (!res?.ok) {
@@ -1914,22 +1913,69 @@ function Runner({
       setAnswers(nextAnswers);
       setFeedback(nextFeedback);
       setData(res);
-      // 首次遇到代码题提示一次：偏好入口在设置页，不在题目里反复打扰。
-      const hasCodeQuestion = (res.questions || []).some((question) => question.subtype === 'code_cloze');
-      if (hasCodeQuestion) {
-        try {
-          if (window.localStorage.getItem(CODE_LANG_HINT_KEY) !== '1') {
-            window.localStorage.setItem(CODE_LANG_HINT_KEY, '1');
-            setShowCodeLangHint(true);
-          }
-        } catch {
-          setShowCodeLangHint(true);
-        }
+      // 记住的语言与题目实际语言不一致时，按记忆语言重出一次；回退过的题不再自动重试。
+      const codeQuestion = (res.questions || []).find((question) => question.subtype === 'code_cloze');
+      if (
+        codeQuestion &&
+        codeQuestion.codeLang !== codeLang &&
+        (codeQuestion.payload as CodeClozePayload | null)?.requestedLang !== codeLang
+      ) {
+        void switchCodeLang(codeQuestion, codeLang, false);
       }
     } catch (err) {
       setError(String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function switchCodeLang(question: Question, target: CodeLang, remember = true) {
+    if (codeLangLoading) return;
+    if (target === question.codeLang) {
+      if (remember) {
+        setCodeLang(target);
+        writeStoredCodeLang(window.localStorage, target);
+      }
+      return;
+    }
+    if (!window.cc.reviewCodeLangGenerate) {
+      setError('当前版本不支持切换代码语言');
+      return;
+    }
+    if (remember) {
+      setCodeLang(target);
+      writeStoredCodeLang(window.localStorage, target);
+    }
+    setError(null);
+    setCodeLangLoading(question.id);
+    try {
+      const res = await window.cc.reviewCodeLangGenerate({ questionId: question.id, lang: target });
+      if (!res?.ok || !res.question) {
+        setError(res?.message || '切换语言失败');
+        return;
+      }
+      const updated = res.question as Question;
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              questions: (prev.questions || []).map((item) =>
+                item.id === question.id ? { ...item, ...updated } : item
+              )
+            }
+          : prev
+      );
+      const count = Number((updated.payload as CodeClozePayload | null)?.blankCount || 0);
+      setAnswers((prev) => ({ ...prev, [question.id]: Array.from({ length: count }, () => '') }));
+      setFeedback((prev) => {
+        const next = { ...prev };
+        delete next[question.id];
+        return next;
+      });
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setCodeLangLoading(0);
     }
   }
 
@@ -2182,14 +2228,6 @@ function Runner({
                 </span>
                 {data.course.kpCount === 0 ? <span className="badge badge-idle">知识点不足</span> : null}
               </div>
-              {showCodeLangHint ? (
-                <div className="notice review-code-lang-hint">
-                  <span>代码题按你的主语言出，可在设置里改。</span>
-                  <button type="button" className="btn btn-ghost" onClick={() => setShowCodeLangHint(false)}>
-                    知道了
-                  </button>
-                </div>
-              ) : null}
               {practiceNotice ? <div className="notice review-practice-notice">{practiceNotice}</div> : null}
               {(data.questions || []).map((question) => (
                 <div key={question.id} className="review-q">
@@ -2200,8 +2238,11 @@ function Runner({
                     <CodeClozeQuestion
                       payload={question.payload as CodeClozePayload}
                       value={Array.isArray(answers[question.id]) ? (answers[question.id] as string[]) : []}
+                      lang={codeLang}
+                      loading={codeLangLoading === question.id}
                       disabled={Boolean(feedback[question.id])}
                       onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+                      onPickLang={(next) => void switchCodeLang(question, next)}
                     />
                   ) : question.subtype === 'step_order' && question.payload ? (
                     <StepOrderQuestion

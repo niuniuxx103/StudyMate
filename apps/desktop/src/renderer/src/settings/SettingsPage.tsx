@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Snapshot, WorkbenchSettings } from '../env';
 import { resolveSkin } from '../pet-skins';
 import { AboutPanel, AppearancePanel, DataPanel, PetPanel, ServicePanel, StartupPanel } from './panels';
-import type { PrimaryCodeLang, SettingsModel, SettingsSection, SpeechMode } from './model';
+import type { SettingsModel, SettingsSection, SpeechMode } from './model';
 
 const SECTIONS: Array<{ id: SettingsSection; label: string }> = [
   { id: 'appearance', label: '外观' },
@@ -30,8 +30,6 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
   const [splashEnabled, setSplashEnabled] = useState(true);
   const [splashBacking, setSplashBacking] = useState(false);
   const [allowScreenCapture, setAllowScreenCapture] = useState(false);
-  const [primaryLang, setPrimaryLang] = useState<PrimaryCodeLang>('auto');
-  const [primaryLangMsg, setPrimaryLangMsg] = useState<string | null>(null);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,14 +46,6 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
       })
       .catch(() => {
         /* 使用默认值 */
-      });
-    void window.cc
-      .reviewCodeLangGet?.()
-      ?.then((value) => {
-        if (alive && value?.primaryLang) setPrimaryLang(value.primaryLang);
-      })
-      .catch(() => {
-        /* 使用默认跟随课程 */
       });
     return () => {
       alive = false;
@@ -77,25 +67,6 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
       await window.cc.uiSettingsSet({ splashBacking: enabled });
     } catch {
       /* 写入失败时保持本次选择，下次启动回退到已保存值 */
-    }
-  }
-
-  async function pickPrimaryLang(lang: PrimaryCodeLang) {
-    setPrimaryLang(lang);
-    setPrimaryLangMsg(null);
-    try {
-      const res = await window.cc.reviewCodeLangSet({ primaryLang: lang });
-      if (!res?.ok) {
-        setPrimaryLangMsg(res?.message || '保存失败');
-        return;
-      }
-      setPrimaryLangMsg(
-        res.invalidated
-          ? '已切换主语言；未完成的旧代码题会按新偏好重新生成。'
-          : '已保存，之后生成的代码题按此偏好选择语言。'
-      );
-    } catch {
-      setPrimaryLangMsg('保存失败，请稍后再试');
     }
   }
 
@@ -173,8 +144,6 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     splashEnabled,
     splashBacking,
     allowScreenCapture,
-    primaryLang,
-    primaryLangMsg,
     reviewMsg,
     pickSpeechMode: (mode) => void pickSpeechMode(mode),
     changeBubbleTarget: (delta) => void changeBubbleTarget(delta),
@@ -184,7 +153,6 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     pickSplashEnabled: (enabled) => void pickSplashEnabled(enabled),
     pickSplashBacking: (enabled) => void pickSplashBacking(enabled),
     pickAllowScreenCapture: (enabled) => void pickAllowScreenCapture(enabled),
-    pickPrimaryLang: (lang) => void pickPrimaryLang(lang),
     clearReview: () => void clearReview()
   };
 

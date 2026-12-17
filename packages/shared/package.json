@@ -13,6 +13,10 @@
     "./time": {
       "types": "./src/time.d.ts",
       "default": "./src/time.js"
+    },
+    "./code-lang": {
+      "types": "./src/code-lang.d.ts",
+      "default": "./src/code-lang.js"
     }
   }
 }

@@ -174,6 +174,96 @@ function seedPracticePlan(
   return { ts, kpIds };
 }
 
+const MODEL_CODE = {
+  Java: {
+    code: `public class Sum {
+  public static void main(String[] args) {
+    int n = 3;
+    int total = 0;
+    for (int i = 1; [[1]]; i++) {
+      total = total + i;
+    }
+    if ([[2]]) {
+      System.out.println(total);
+    }
+    if ([[3]]) {
+      System.out.println(n);
+    }
+  }
+}`,
+    answers: [
+      { hint: '循环条件', answer: 'i <= n' },
+      { hint: '判断条件', answer: 'total > 5' },
+      { hint: '判断条件', answer: 'n > 0' }
+    ]
+  },
+  Python: {
+    code: `def total_of(n):
+    total = 0
+    for i in range(1, n + 1):
+        [[1]]
+    if total > 5:
+        print(total)
+    while [[2]]:
+        total = total - 1
+    return [[3]]`,
+    answers: [
+      { hint: '循环体', answer: 'total = total + i' },
+      { hint: '循环条件', answer: 'total > 0' },
+      { hint: '返回值', answer: 'total' }
+    ]
+  },
+  C: {
+    code: `#include <stdio.h>
+
+int main() {
+  int n = 3;
+  int total = 0;
+  for (int i = 1; [[1]]; i++) {
+    total = total + i;
+  }
+  if ([[2]]) {
+    printf("%d", total);
+  }
+  if ([[3]]) {
+    printf("%d", n);
+  }
+  return 0;
+}`,
+    answers: [
+      { hint: '循环条件', answer: 'i <= n' },
+      { hint: '判断条件', answer: 'total > 5' },
+      { hint: '判断条件', answer: 'n > 0' }
+    ]
+  }
+};
+
+function fakeCodeLlm() {
+  const state = { calls: 0, fail: false };
+  return {
+    state,
+    keyInfo: () => ({ ready: true, model: 'fake-code' }),
+    jsonChat: async ({ messages }) => {
+      state.calls += 1;
+      if (state.fail) throw new Error('fake model failure');
+      const text = messages?.map((item) => item.content).join('\n') || '';
+      const lang = /语言 (Python|C|Java)/.exec(text)?.[1] || 'Java';
+      const sample = MODEL_CODE[lang] || MODEL_CODE.Java;
+      return {
+        content: JSON.stringify({
+          stem: `补全下面这段 ${lang} 代码中的关键位置，使「双向广搜」的流程成立。`,
+          code: sample.code,
+          answers: sample.answers,
+          explanation: '模型生成'
+        }),
+        usage: { promptTokens: 10, completionTokens: 10 },
+        model: 'fake-code',
+        ms: 1
+      };
+    }
+  };
+}
+
 // ── 1. 分型 ────────────────────────────────────────────────────────────
 
 test('五型分型：063 判为代码实现型（副：计算推导型），置信度与证据齐全', () => {
@@ -354,7 +444,7 @@ test('语言识别失败：标 unknown 仍可出题，但不套用语言关键�
   assert.equal(analyzeCodeMaterial('print(1)\nprint(2)\nprint(3)\nprint(4)', '裸代码', 'python').lang, 'python');
 });
 
-test('语言标记与多语言变体：课程语言优先，另一份作为换语言再练一次', () => {
+test('语言标记：优先于语法特征，不生成多语言变体', () => {
   assert.equal(normalizeLanguageTag('python'), 'python');
   assert.equal(normalizeLanguageTag('c'), 'c');
   assert.equal(normalizeLanguageTag('java'), 'java');
@@ -370,54 +460,11 @@ test('语言标记与多语言变体：课程语言优先，另一份作为换�
 
   const multi = `\`\`\`java\n${JAVA_CODE}\n\`\`\`\n\n\`\`\`python\n${PY_CODE}\n\`\`\``;
   assert.equal(detectCourseLanguage({ title: 'Python 算法课', codeTexts: [multi] }), 'python');
-  const built = buildCodeCloze({
-    kpId: 5,
-    kpTitle: '双向广搜',
-    codeText: multi,
-    courseLang: 'python',
-    seed: 15,
-    roundNo: 2
-  });
+  const built = buildCodeCloze({ kpId: 5, kpTitle: '双向广搜', codeText: multi, seed: 15, roundNo: 2 });
   assert.ok(built.question, built.reason);
-  assert.equal(built.question.codeLang, 'python');
-  assert.equal(built.question.payload.variants.length, 1);
-  assert.equal(built.question.payload.variants[0].lang, 'java');
-  const variantAnswer = built.question.answer.variants[0].blanks;
-  const graded = gradeCodeCloze(built.question.answer, { variantIndex: 1, blanks: variantAnswer });
-  assert.equal(graded.isCorrect, true);
-  assert.equal(graded.score, 1);
-});
-
-test('主语言命中：用户选 Java 时优先 Java 示例，不回退也不标注', () => {
-  const multi = `\`\`\`python\n${PY_CODE}\n\`\`\`\n\n\`\`\`java\n${JAVA_CODE}\n\`\`\``;
-  const built = buildCodeCloze({
-    kpId: 7,
-    kpTitle: '双向广搜',
-    codeText: multi,
-    courseLang: 'python',
-    preferredLang: 'java',
-    seed: 17,
-    roundNo: 2
-  });
-  assert.ok(built.question, built.reason);
-  assert.equal(built.question.codeLang, 'java');
-  assert.equal(built.question.payload.languageNotice, null);
-  assert.ok(built.question.payload.variants.some((item) => item.lang === 'python'));
-});
-
-test('主语言缺失：回退课程语言并标注「本课示例为 C」', () => {
-  const built = buildCodeCloze({
-    kpId: 8,
-    kpTitle: 'C 语言求和',
-    codeText: `\`\`\`c\n${C_CODE}\n\`\`\``,
-    courseLang: 'c',
-    preferredLang: 'java',
-    seed: 18,
-    roundNo: 2
-  });
-  assert.ok(built.question, built.reason);
-  assert.equal(built.question.codeLang, 'c');
-  assert.equal(built.question.payload.languageNotice, '本课示例为 C，已按课程语言出题。');
+  assert.equal(built.question.codeLang, 'java', '按素材顺序取第一份，不做课程语言排序');
+  assert.equal(built.question.payload.variants, undefined);
+  assert.equal(built.question.answer.variants, undefined);
 });
 
 test('C/Java 语言规则拒绝缺少分号与关键字不匹配的代码', () => {
@@ -429,10 +476,11 @@ test('C/Java 语言规则拒绝缺少分号与关键字不匹配的代码', () =
 
 // ── 4. 迁移 ────────────────────────────────────────────────────────────
 
-test('迁移 21/22：只加列、幂等、可回滚再升级', () => {
+test('迁移 21/22/23：加列建缓存表、幂等、可回滚再升级', () => {
   const { db } = openDatabase({ file: ':memory:' });
-  assert.equal(SCHEMA_VERSION, 22);
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 22);
+  assert.equal(SCHEMA_VERSION, 23);
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_code_lang_cache'").get());
   for (const column of ['form_type', 'form_confidence', 'form_signals_json', 'form_source', 'form_decided_at', 'form_prompted_at']) {
     assert.ok(columnsOf(db, 'course').includes(column), `course 缺列 ${column}`);
   }
@@ -482,7 +530,8 @@ test('迁移 21/22：只加列、幂等、可回滚再升级', () => {
   const redone = migrate(db);
   assert.ok(redone.applied.includes('course-form-practice-questions'));
   assert.ok(redone.applied.includes('artifact-review-kinds'));
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 22);
+  assert.ok(redone.applied.includes('review-code-lang-cache'));
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
   db.close();
 });
 
@@ -583,55 +632,89 @@ test('代码课无素材：practice 返回明确空态，代码补全不硬造',
   db.close();
 });
 
-test('代码课多语言示例：课程语言优先，Java 作为换语言变体随题目下发', async () => {
+test('代码题默认 Java：切 Python 生成一次，同语言再切命中缓存，旧作答保留', async () => {
   const { db } = openDatabase({ file: ':memory:' });
   const store = createStore({ db });
-  const review = createReview({ store, pack: null, llm: null });
-  seedPracticePlan(db, {
-    title: 'Python 算法讲解063【必备】双向广搜',
-    exampleText: `\`\`\`java\n${JAVA_CODE}\n\`\`\`\n\n\`\`\`python\n${PY_CODE}\n\`\`\``
-  });
+  const llm = fakeCodeLlm();
+  const review = createReview({ store, pack: null, llm });
+  seedPracticePlan(db, { exampleText: `\`\`\`c\n${C_CODE}\n\`\`\`` });
+
   const data = await review.taskGet({ taskId: 19 });
   const code = data.questions.find((question) => question.subtype === 'code_cloze');
   assert.ok(code, '应生成代码补全题');
-  assert.equal(code.codeLang, 'python', '课程标题是 Python，应优先 Python 示例');
-  // variants 留在库里供后端选，但下发给前端时只保留选中的一份。
-  assert.equal(code.payload.variants, undefined);
-  const stored = JSON.parse(
-    db.prepare('SELECT payload_json FROM review_question WHERE id = ?').get(code.id).payload_json
+  assert.equal(code.codeLang, 'java', '默认按 Java 出题');
+  assert.equal(llm.state.calls, 1, '本地素材不是 Java，应调一次模型');
+  assert.equal(code.payload.fallbackNotice, null);
+
+  const truth = JSON.parse(db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(code.id).answer_json);
+  await review.answerSubmit({
+    questionId: code.id,
+    answer: { blanks: truth.blanks },
+    today: '2026-12-08'
+  });
+  const answersBefore = Number(
+    db.prepare('SELECT COUNT(*) AS n FROM review_answer WHERE question_id = ?').get(code.id).n
   );
-  assert.equal(stored.variants.length, 1);
-  assert.equal(stored.variants[0].lang, 'java');
-  assert.ok(stored.variants[0].blankCount >= 3);
-  assert.equal(Object.prototype.hasOwnProperty.call(code, 'answer_json'), false);
+  assert.equal(answersBefore, 1);
+
+  const py = await review.codeLangGenerate({ questionId: code.id, lang: 'python' });
+  assert.equal(py.ok, true);
+  assert.equal(py.question.codeLang, 'python');
+  assert.equal(py.cacheHit, false);
+  assert.equal(llm.state.calls, 2, '切 Python 只触发一次生成');
+
+  const pyAgain = await review.codeLangGenerate({ questionId: code.id, lang: 'python' });
+  assert.equal(pyAgain.ok, true);
+  assert.equal(pyAgain.cacheHit, true);
+  assert.equal(pyAgain.question.codeLang, 'python');
+  assert.equal(llm.state.calls, 2, '同语言再次切换命中缓存，不再调模型');
+
+  const backToJava = await review.codeLangGenerate({ questionId: code.id, lang: 'java' });
+  assert.equal(backToJava.cacheHit, true, '默认 Java 结果也应进入缓存');
+  assert.equal(backToJava.question.codeLang, 'java');
+  assert.equal(llm.state.calls, 2);
+
+  const answersAfter = Number(
+    db.prepare('SELECT COUNT(*) AS n FROM review_answer WHERE question_id = ?').get(code.id).n
+  );
+  assert.equal(answersAfter, answersBefore, '切换语言不能删除已有作答记录');
   db.close();
 });
 
-test('切换主语言后旧代码题失效，按新偏好重出而不是复用 Python 题', async () => {
+test('模型生成失败：回退该知识点已有素材并标注，不静默换语言', async () => {
   const { db } = openDatabase({ file: ':memory:' });
   const store = createStore({ db });
+  const llm = fakeCodeLlm();
+  const review = createReview({ store, pack: null, llm });
+  seedPracticePlan(db, { exampleText: `\`\`\`c\n${C_CODE}\n\`\`\`` });
+  const data = await review.taskGet({ taskId: 19 });
+  const code = data.questions.find((question) => question.subtype === 'code_cloze');
+  assert.equal(code.codeLang, 'java');
+  assert.equal(llm.state.calls, 1);
+
+  llm.state.fail = true;
+  const result = await review.codeLangGenerate({ questionId: code.id, lang: 'python' });
+  assert.equal(result.ok, true);
+  assert.equal(result.fallback, true);
+  assert.equal(result.question.codeLang, 'c', '回退到已有 C 素材，不静默换语言');
+  assert.equal(result.question.payload.requestedLang, 'python');
+  assert.equal(result.question.payload.fallbackNotice, '已回退，模型未生成该语言题目');
+  assert.equal(llm.state.calls, 2);
+  db.close();
+});
+
+test('旧 review.primary_lang 启动时清理，且不再影响出题语言', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const ts = Math.floor(Date.now() / 1000);
+  db.prepare("INSERT INTO setting (key, value, updated_at) VALUES ('review.primary_lang', 'java', ?)").run(ts);
   const review = createReview({ store, pack: null, llm: null });
-  seedPracticePlan(db, {
-    title: 'Python 算法讲解063【必备】双向广搜',
-    exampleText: `\`\`\`python\n${PY_CODE}\n\`\`\`\n\n\`\`\`java\n${JAVA_CODE}\n\`\`\``
-  });
-  const first = await review.taskGet({ taskId: 19 });
-  const firstCode = first.questions.find((question) => question.subtype === 'code_cloze');
-  assert.equal(firstCode.codeLang, 'python');
-
-  const changed = review.codeLangSet({ primaryLang: 'java' });
-  assert.equal(changed.ok, true);
-  assert.equal(changed.primaryLang, 'java');
-  assert.ok(changed.invalidated >= 1);
-
-  const second = await review.taskGet({ taskId: 19 });
-  const secondCode = second.questions.find((question) => question.subtype === 'code_cloze');
-  assert.ok(secondCode, '切换偏好后应重新生成代码题');
-  assert.equal(secondCode.codeLang, 'java');
-  // SQLite 会复用被删行的 id，用题目内容确认是重出而不是复用旧题。
-  assert.notEqual(secondCode.payload.template, firstCode.payload.template);
-  assert.equal(review.codeLangGet().primaryLang, 'java');
-  assert.equal(review.codeLangSet({ primaryLang: 'ruby' }).ok, false);
+  assert.equal(db.prepare("SELECT value FROM setting WHERE key = 'review.primary_lang'").get(), undefined);
+  seedPracticePlan(db, { exampleText: `\`\`\`c\n${C_CODE}\n\`\`\`` });
+  const data = await review.taskGet({ taskId: 19 });
+  const code = data.questions.find((question) => question.subtype === 'code_cloze');
+  assert.equal(code.codeLang, 'c', '旧设置是 java，但没有模型时仍按已有 C 素材出题');
+  assert.equal(code.payload.fallbackNotice, '已回退，模型未生成该语言题目');
   db.close();
 });
 

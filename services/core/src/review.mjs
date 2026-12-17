@@ -20,9 +20,9 @@ import {
   analyzeCodeMaterial,
   buildCodeCloze,
   buildStepOrder,
-  detectCourseLanguage,
   gradeCodeCloze,
   gradeStepOrder,
+  normalizeLanguageTag,
   stepCandidates
 } from './review-practice.mjs';
 import {
@@ -198,6 +198,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
 
   // v2 起玩法开关废弃：启动时清掉老版本留下的配置行，避免库里躺着一个永远不生效的死键。
   db.prepare("DELETE FROM setting WHERE key = 'review.inference.mode'").run();
+  // 主语言偏好已废弃：语言改挂在代码框上，启动时清掉旧 setting 行。
+  db.prepare("DELETE FROM setting WHERE key = 'review.primary_lang'").run();
 
   function tx(fn) {
     db.exec('BEGIN');
@@ -218,58 +220,6 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
 
   function enrollAfter() {
     return Number(settingValue('review.enroll_after', 0)) || 0;
-  }
-
-  const PRIMARY_CODE_LANGS = new Set(['auto', 'python', 'c', 'java']);
-
-  /** 用户主语言：auto=跟随课程；其它值只接受 Python / C / Java。 */
-  function primaryCodeLang() {
-    const value = String(settingValue('review.primary_lang', 'auto') || 'auto');
-    return PRIMARY_CODE_LANGS.has(value) ? value : 'auto';
-  }
-
-  /**
-   * 切换主语言后，未完成任务的旧题不能复用：
-   * 删掉含代码补全的未完成任务的全部题目与作答，下一次 taskGet 按新偏好重出。
-   * 已完成任务保留历史，不追溯改写。
-   */
-  function invalidateCodeQuestions() {
-    const taskRows = db
-      .prepare(
-        `SELECT DISTINCT task_id FROM review_question
-         WHERE subtype = 'code_cloze'
-           AND task_id IN (SELECT id FROM review_task WHERE status <> 'done')`
-      )
-      .all();
-    if (!taskRows.length) return 0;
-    const taskIds = taskRows.map((row) => Number(row.task_id));
-    const marks = taskIds.map(() => '?').join(',');
-    tx(() => {
-      db.prepare(
-        `DELETE FROM review_answer
-         WHERE question_id IN (SELECT id FROM review_question WHERE task_id IN (${marks}))`
-      ).run(...taskIds);
-      db.prepare(`DELETE FROM review_question WHERE task_id IN (${marks})`).run(...taskIds);
-    });
-    return taskIds.length;
-  }
-
-  function codeLangGet() {
-    return { ok: true, primaryLang: primaryCodeLang() };
-  }
-
-  function codeLangSet({ primaryLang = 'auto' } = {}) {
-    const value = String(primaryLang || 'auto');
-    if (!PRIMARY_CODE_LANGS.has(value)) {
-      return { ok: false, message: '主语言只能是 auto / python / c / java' };
-    }
-    const before = primaryCodeLang();
-    db.prepare(
-      `INSERT INTO setting (key, value, updated_at) VALUES ('review.primary_lang', ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-    ).run(value, nowSec());
-    const invalidated = before === value ? 0 : invalidateCodeQuestions();
-    return { ok: true, primaryLang: value, invalidated };
   }
 
   /**
@@ -1299,9 +1249,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const form = guessKind(courseRow(courseId));
     return crypto
       .createHash('sha256')
-      .update(
-        `${REVIEW_PROMPT_VERSION}|${REVIEW_CONTEXT_VERSION}|${form}|${courseId}|${roundNo}|${kind}|${primaryCodeLang()}|${kps.map((kp) => `${kp.id}:${kp.updated_at}`).join(',')}`
-      )
+      .update(`${REVIEW_PROMPT_VERSION}|${REVIEW_CONTEXT_VERSION}|${form}|${courseId}|${roundNo}|${kind}|${kps.map((kp) => `${kp.id}:${kp.updated_at}`).join(',')}`)
       .digest('hex')
       .slice(0, 40);
   }
@@ -1413,7 +1361,6 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const stepSlots = [];
     const codeSlots = [];
     const materialsByKp = new Map();
-    const allCodeTexts = [];
     for (const kp of kps) {
       const note = notes.get(kp.id) || null;
       const steps = stepCandidates({
@@ -1424,10 +1371,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       const materials = codeMaterialsOf(kp, note);
       if (!materials.length) continue;
       materialsByKp.set(kp.id, materials);
-      for (const material of materials) allCodeTexts.push(material.codeText);
     }
-    const courseLang = detectCourseLanguage({ title: course.title, codeTexts: allCodeTexts });
-    const preferredLang = primaryCodeLang();
     let codeMaterialCount = 0;
     const codeReasons = new Set();
     for (const kp of kps) {
@@ -1441,15 +1385,13 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
         source: materials[0].source,
         sourceLabel: materials[0].sourceLabel,
         alternates: materials.slice(1),
-        courseLang,
-        preferredLang,
         seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
         roundNo
       });
       if (built.question) codeSlots.push(built.question);
       else if (built.reason) codeReasons.add(built.reason);
     }
-    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons, courseLang };
+    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons };
   }
 
   function practiceAvailabilityOf(inventory) {
@@ -1488,6 +1430,274 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const codeQuestions = inventory.codeSlots.slice(0, codeLimit);
     const questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
     return { questions: questions.slice(0, 5), availability: practiceAvailabilityOf(inventory), inventory };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 代码补全按用户选中的语言走模型重出；缓存键是「知识点 + 语言」。
+  // 只做静态解析与校验，绝不执行模型或用户代码。
+  // ---------------------------------------------------------------------------
+  const CODE_LANG_LABELS = { python: 'Python', c: 'C', java: 'Java' };
+
+  function normalizeCodeLang(value) {
+    const lang = normalizeLanguageTag(value);
+    return lang && CODE_LANG_LABELS[lang] ? lang : null;
+  }
+
+  function codeLangLabel(lang) {
+    return CODE_LANG_LABELS[lang] || '代码';
+  }
+
+  function codeLangCacheGet(courseId, kpId, lang) {
+    const row = db
+      .prepare('SELECT payload_json, answer_json FROM review_code_lang_cache WHERE course_id = ? AND kp_id = ? AND lang = ?')
+      .get(Number(courseId), Number(kpId), lang);
+    if (!row) return null;
+    const question = parseJson(row.payload_json, null);
+    const answer = parseJson(row.answer_json, null);
+    if (!question?.payload?.template || !Array.isArray(answer?.blanks)) return null;
+    return { ...question, answer };
+  }
+
+  function codeLangCacheSave(courseId, kpId, lang, question) {
+    db.prepare(
+      `INSERT INTO review_code_lang_cache (course_id, kp_id, lang, payload_json, answer_json, model, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(course_id, kp_id, lang) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         answer_json = excluded.answer_json,
+         model = excluded.model,
+         created_at = excluded.created_at`
+    ).run(
+      Number(courseId),
+      Number(kpId),
+      lang,
+      JSON.stringify(question),
+      JSON.stringify(question.answer),
+      llmModel(),
+      nowSec()
+    );
+  }
+
+  function stripCodeFence(code) {
+    return String(code || '')
+      .replace(/\r\n/g, '\n')
+      .trim()
+      .replace(/^```[a-zA-Z0-9+#-]*\s*\n?/, '')
+      .replace(/\n?```\s*$/, '')
+      .trim();
+  }
+
+  function generatedCodeQuestion(parsed, { kpId, kpTitle, lang, difficulty }) {
+    const code = stripCodeFence(parsed?.code);
+    if (!code || code.includes('```') || code.length > 4000) return null;
+    const rawAnswers = Array.isArray(parsed?.answers) ? parsed.answers : [];
+    if (rawAnswers.length < 3 || rawAnswers.length > 5) return null;
+    const placeholders = [...code.matchAll(/\[\[(\d+)\]\]/g)];
+    if (placeholders.length !== rawAnswers.length) return null;
+    if (placeholders.some((match, index) => Number(match[1]) !== index + 1)) return null;
+    if (code.replace(/\[\[\d+\]\]/g, '').includes('[[')) return null;
+    const blanks = rawAnswers.map((entry, index) => {
+      const item = typeof entry === 'string' ? { answer: entry } : entry || {};
+      const answer = clean(item.answer, 120);
+      if (!answer) return null;
+      return {
+        index: index + 1,
+        answer,
+        hint: clean(item.hint, 30) || `第 ${index + 1} 空`
+      };
+    });
+    if (blanks.some((blank) => !blank)) return null;
+    const filled = code.replace(/\[\[(\d+)\]\]/g, (match, num) => blanks[Number(num) - 1]?.answer || match);
+    const analysis = analyzeCodeMaterial(filled, kpTitle, lang);
+    if (!analysis.ok) return null;
+    return {
+      kpId: Number(kpId) || null,
+      type: 'code',
+      subtype: QUESTION_SUBTYPES.CODE_CLOZE,
+      stem:
+        clean(parsed?.stem, 300) ||
+        `补全下面这段 ${codeLangLabel(lang)} 代码中的关键位置，使「${clean(kpTitle, 60)}」的流程成立。`,
+      options: [],
+      payload: {
+        instruction: '逐空填写；只看空位附近的提示，不要改动空位以外的代码。',
+        template: code,
+        lang,
+        source: 'code_lang_model',
+        sourceLabel: `模型生成 · ${codeLangLabel(lang)}`,
+        blanks: blanks.map((blank) => ({ index: blank.index, hint: blank.hint })),
+        blankCount: blanks.length,
+        fallbackNotice: null
+      },
+      answer: { blanks: blanks.map((blank) => blank.answer) },
+      rubric: { perBlank: 1, pass: 0.75 },
+      codeLang: lang,
+      explanation: `完整参考代码：\n${filled}`,
+      difficulty: difficulty || '基础'
+    };
+  }
+
+  async function generateCodeForKp(course, kp, lang, { difficulty = '基础' } = {}) {
+    const cached = codeLangCacheGet(course.id, kp.id, lang);
+    if (cached) return { question: cached, cacheHit: true };
+    if (!llm?.keyInfo?.().ready) return { question: null, cacheHit: false, reason: 'llm_not_ready' };
+    const note = kpNoteMap(course.id).get(kp.id) || null;
+    const sourceCode =
+      note && note.state !== 'failed' && note.exampleKind === 'code' ? note.exampleText : kp.codeText || '';
+    const material = [
+      `知识点：${kp.title}`,
+      kp.summary ? `摘要：${kp.summary}` : '',
+      (kp.points || []).slice(0, 4).join('\n'),
+      sourceCode ? `已有示例（可参考，不必照抄）：\n${String(sourceCode).slice(0, 1800)}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const system =
+      '你是代码补全出题器。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '规则：\n' +
+      `1. 只出 ${codeLangLabel(lang)} 代码；代码必须语法完整、可读，但不要执行。\n` +
+      '2. 用 [[1]]、[[2]]… 在原位标记 3–5 个空，序号必须连续；空要落在循环/判断/返回值/赋值等关键位置。\n' +
+      '3. answers 与占位序号一一对应，每项是 {"hint":"短提示","answer":"精确答案"}；答案必须在代码中唯一。\n' +
+      '4. 题目只考给定知识点，不引入新材料；stem 用中文，可包含知识点名。\n' +
+      'JSON 形状：{"stem":"...","code":"... [[1]] ...","answers":[{"hint":"...","answer":"..."}],"explanation":"..."}';
+    const user = `${material}\n\n只输出 JSON，语言 ${codeLangLabel(lang)}。`;
+    try {
+      const used = await llm.jsonChat({
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user }
+        ],
+        maxTokens: 1800,
+        temperature: 0.3
+      });
+      recordUsage(course.id, 'pack_gen', used);
+      const parsed = parseJson(used?.content, null);
+      const question = generatedCodeQuestion(parsed, {
+        kpId: kp.id,
+        kpTitle: kp.title,
+        lang,
+        difficulty
+      });
+      if (!question) return { question: null, cacheHit: false, reason: 'invalid_model_output' };
+      codeLangCacheSave(course.id, kp.id, lang, question);
+      return { question, cacheHit: false };
+    } catch (err) {
+      log('review', '代码题按语言生成失败', { courseId: course.id, kpId: kp.id, lang, message: clean(err.message, 120) });
+      return { question: null, cacheHit: false, reason: 'llm_failed' };
+    }
+  }
+
+  function fallbackCodeForKp(course, kp) {
+    const note = kpNoteMap(course.id).get(kp.id) || null;
+    const materials = codeMaterialsOf(kp, note);
+    if (!materials.length) return null;
+    return buildCodeCloze({
+      kpId: kp.id,
+      kpTitle: kp.title,
+      codeText: materials[0].codeText,
+      source: materials[0].source,
+      sourceLabel: materials[0].sourceLabel,
+      alternates: materials.slice(1),
+      seed: Number(course.id) * 1009 + Number(kp.id),
+      roundNo: 2
+    });
+  }
+
+  function saveQuestionContent(row, question, sourceModel) {
+    db.prepare(
+      `UPDATE review_question
+       SET stem = ?, payload_json = ?, answer_json = ?, code_lang = ?, difficulty = ?, source_model = ?
+       WHERE id = ?`
+    ).run(
+      question.stem,
+      JSON.stringify(question.payload || {}),
+      JSON.stringify(question.answer || {}),
+      question.codeLang || null,
+      question.difficulty || row.difficulty || null,
+      sourceModel,
+      row.id
+    );
+    return db.prepare('SELECT * FROM review_question WHERE id = ?').get(row.id);
+  }
+
+  /** 默认代码题按 Java 出；本地素材已是 Java 就缓存复用，否则调模型生成。 */
+  async function upgradeDefaultCodeQuestion(course, built) {
+    const index = built.questions.findIndex((question) => question.subtype === QUESTION_SUBTYPES.CODE_CLOZE);
+    if (index < 0) return built;
+    const current = built.questions[index];
+    const kp = db.prepare('SELECT * FROM knowledge_point WHERE id = ?').get(Number(current.kpId));
+    if (!kp) return built;
+    if (current.codeLang === 'java') {
+      if (!codeLangCacheGet(course.id, kp.id, 'java')) codeLangCacheSave(course.id, kp.id, 'java', current);
+      return built;
+    }
+    const generated = await generateCodeForKp(course, kp, 'java', { difficulty: current.difficulty });
+    if (generated.question) {
+      built.questions[index] = generated.question;
+    } else {
+      current.payload = {
+        ...current.payload,
+        requestedLang: 'java',
+        fallbackNotice: '已回退，模型未生成该语言题目'
+      };
+    }
+    return built;
+  }
+
+  async function codeLangGenerate({ questionId, lang } = {}) {
+    const row = db.prepare('SELECT * FROM review_question WHERE id = ?').get(Number(questionId));
+    if (!row || row.subtype !== QUESTION_SUBTYPES.CODE_CLOZE) {
+      return { ok: false, message: '题目不存在或不是代码补全' };
+    }
+    const target = normalizeCodeLang(lang);
+    if (!target) return { ok: false, message: '语言只能是 Python / C / Java' };
+    const course = courseRow(row.course_id);
+    const kp = db.prepare('SELECT * FROM knowledge_point WHERE id = ?').get(Number(row.kp_id));
+    if (!course || !kp) return { ok: false, message: '知识点不存在' };
+    const generated = await generateCodeForKp(course, kp, target, {
+      difficulty: row.difficulty || '基础'
+    });
+    if (generated.question) {
+      const updated = saveQuestionContent(row, generated.question, 'ai-code-lang');
+      return {
+        ok: true,
+        question: sanitizeQuestion(updated),
+        cacheHit: Boolean(generated.cacheHit),
+        fallback: false,
+        lang: target
+      };
+    }
+    // 模型失败：回退到该知识点已有素材，题面明确标注，不静默换语言。
+    const fallback = fallbackCodeForKp(course, kp);
+    let question;
+    if (fallback?.question) {
+      question = fallback.question;
+      question.difficulty = row.difficulty || question.difficulty;
+    } else {
+      question = {
+        kpId: row.kp_id,
+        type: 'code',
+        subtype: QUESTION_SUBTYPES.CODE_CLOZE,
+        stem: row.stem,
+        payload: parseJson(row.payload_json, {}) || {},
+        answer: parseJson(row.answer_json, {}) || {},
+        codeLang: row.code_lang || 'unknown',
+        difficulty: row.difficulty || '基础'
+      };
+    }
+    question.payload = {
+      ...question.payload,
+      requestedLang: target,
+      fallbackNotice: '已回退，模型未生成该语言题目'
+    };
+    const updated = saveQuestionContent(row, question, 'local-code-fallback');
+    return {
+      ok: true,
+      question: sanitizeQuestion(updated),
+      cacheHit: false,
+      fallback: true,
+      lang: target,
+      message: '模型未生成该语言题目，已回退到已有素材'
+    };
   }
 
   function emptyPracticeState(course, roundNo) {
@@ -1811,7 +2021,9 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     // 实践类课程（计算推导 / 实践操作 / 代码实现）的专项练习由本地确定性生成，
     // 不再回落到「请写出关键代码步骤」这类无法验证的作文题。
     if (task.kind === 'exercise' && [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)) {
-      const built = buildPracticeQuestions(course, roundNo);
+      let built = buildPracticeQuestions(course, roundNo);
+      // 代码补全默认 Java：本地素材不是 Java 时按 Java 让模型重出，失败则保留本地素材并标注回退。
+      built = await upgradeDefaultCodeQuestion(course, built);
       if (built.questions.length) {
         insertQuestionList(task, course, built.questions, 'local-practice', nowSec());
         return db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
@@ -4180,7 +4392,6 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     clearAll,
     setKind,
     syncEnrollment,
-    codeLangGet,
-    codeLangSet
+    codeLangGenerate
   };
 }

@@ -35,24 +35,6 @@ const JAVA_KEYWORD_LINE =
   /\b(public|private|protected|class|interface|static|void|int|String|boolean|return|if|else|for|while|new|System|out|println)\b/;
 
 /** 语言标记归一化：只认已知语言，未知标记返回 null，交给语法特征判断。 */
-const LANGUAGE_LABELS = {
-  python: 'Python',
-  c: 'C',
-  java: 'Java',
-  javascript: 'JavaScript',
-  typescript: 'TypeScript',
-  cpp: 'C++',
-  sql: 'SQL',
-  go: 'Go',
-  rust: 'Rust',
-  shell: 'Shell'
-};
-
-function languageLabelOf(lang) {
-  if (!lang || lang === 'unknown') return '通用代码';
-  return LANGUAGE_LABELS[lang] || lang;
-}
-
 const LANG_ALIASES = {
   python: 'python',
   py: 'python',
@@ -603,7 +585,7 @@ function buildClozeFromText({
 /**
  * 从代码生成 3–5 个空。挖在循环条件、判断条件、返回值、赋值、比较符等
  * 「决定行为」的位置，不挖变量名；同一行最多一个空。
- * 多语言示例：优先课程语言，其余作为 payload.variants 的「换语言再练一次」。
+ * 多语言素材：按传入顺序取第一份可验证的代码；语言切换由独立的模型生成接口负责。
  */
 export function buildCodeCloze({
   kpId,
@@ -612,8 +594,6 @@ export function buildCodeCloze({
   source = 'kp_note_example',
   sourceLabel = '通用标准实现，非课上原话',
   alternates = [],
-  courseLang = null,
-  preferredLang = 'auto',
   seed = 1,
   roundNo = 2
 } = {}) {
@@ -640,22 +620,9 @@ export function buildCodeCloze({
     seenCode.add(key);
     return true;
   });
-  // 用户主语言优先；没有该语言素材时回退课程语言，再不行才用第一份可用素材。
-  const preferred = normalizeLanguageTag(preferredLang);
-  unique.sort((a, b) => {
-    const score = (item) => {
-      let value = 0;
-      if (preferred && item.lang === preferred) value -= 30;
-      if (courseLang && item.lang === courseLang) value -= 20;
-      if (item.lang === 'unknown') value += 5;
-      return value;
-    };
-    return score(a) - score(b) || a.order - b.order;
-  });
-
-  const built = [];
   let firstReason = null;
   let firstLang = null;
+  let built = null;
   for (const item of unique) {
     const result = buildClozeFromText({
       kpId,
@@ -672,56 +639,28 @@ export function buildCodeCloze({
       if (!firstLang) firstLang = result.lang;
       continue;
     }
-    // 同一语言只保留一份；课程语言排在最前，其余是可选变体。
-    if (built.some((entry) => entry.question.codeLang === result.question.codeLang)) continue;
-    built.push({ ...result, source: item.source, sourceLabel: item.sourceLabel });
-    if (built.length >= 3) break;
+    built = { ...result, source: item.source, sourceLabel: item.sourceLabel };
+    break;
   }
-  if (!built.length) {
+  if (!built) {
     return { question: null, reason: firstReason || 'no_code', lang: firstLang };
   }
-  const primary = built[0];
-  const variants = built.slice(1);
-  const question = primary.question;
-  let languageNotice = null;
-  if (preferred && primary.question.codeLang !== preferred) {
-    languageNotice =
-      courseLang && primary.question.codeLang === courseLang
-        ? `本课示例为 ${languageLabelOf(primary.question.codeLang)}，已按课程语言出题。`
-        : `本知识点没有 ${languageLabelOf(preferred)} 示例，已改用 ${languageLabelOf(primary.question.codeLang)}。`;
-  }
+  const question = built.question;
   question.payload = {
     ...question.payload,
-    source: primary.source,
-    sourceLabel: primary.sourceLabel,
-    requestedLang: preferred || 'auto',
-    languageNotice,
-    variants: variants.map((entry) => ({
-      lang: entry.question.codeLang,
-      template: entry.question.payload.template,
-      source: entry.source,
-      sourceLabel: entry.sourceLabel,
-      blanks: entry.question.payload.blanks,
-      blankCount: entry.question.payload.blankCount
-    }))
+    source: built.source,
+    sourceLabel: built.sourceLabel
   };
-  question.answer = {
-    blanks: primary.question.answer.blanks,
-    variants: variants.map((entry) => ({
-      lang: entry.question.codeLang,
-      blanks: entry.question.answer.blanks
-    }))
-  };
+  question.answer = { blanks: question.answer.blanks };
   question.variantSeed = variantSeedOf(
     seed,
-    `cloze:${kpId}:${roundNo}:${built.map((entry) => `${entry.question.codeLang}:${entry.question.payload.template.length}`).join('|')}`
+    `cloze:${kpId}:${roundNo}:${question.codeLang}:${question.payload.template.length}`
   );
   return {
     question,
     reason: null,
-    lang: primary.question.codeLang,
-    blankCount: primary.question.answer.blanks.length,
-    variantCount: variants.length
+    lang: question.codeLang,
+    blankCount: question.answer.blanks.length
   };
 }
 

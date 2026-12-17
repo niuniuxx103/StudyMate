@@ -360,23 +360,6 @@ export function DataPanel({ model }: { model: SettingsModel }) {
         <SettingsBadge tone="idle">保留</SettingsBadge>
       </SettingsRow>
       <SettingsRow
-        label="我的主语言"
-        desc="代码题优先使用该语言的示例；该知识点没有对应示例时回退课程语言，并在题目上标注。切换后未完成的旧代码题会按新偏好重出。"
-      >
-        <Segmented
-          ariaLabel="我的主语言"
-          value={model.primaryLang}
-          onChange={(value) => model.pickPrimaryLang(value as 'auto' | 'python' | 'c' | 'java')}
-          options={[
-            { value: 'auto', label: '跟随课程' },
-            { value: 'python', label: 'Python' },
-            { value: 'c', label: 'C' },
-            { value: 'java', label: 'Java' }
-          ]}
-        />
-      </SettingsRow>
-      {model.primaryLangMsg ? <SettingsNote>{model.primaryLangMsg}</SettingsNote> : null}
-      <SettingsRow
         label="允许录屏与截图"
         desc="关闭时窗口带系统级采集排除（WDA_EXCLUDEFROMCAPTURE），录屏、截图里它不会出现，只会露出背后的桌面；要演示、录课或做自动化验收时打开。"
       >

@@ -874,12 +874,9 @@ async function dispatch(ws, msg) {
     case METHODS.REVIEW_BOOTSTRAP:
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       return makeResponse(msg.id, review.bootstrap(params));
-    case METHODS.REVIEW_CODE_LANG_GET:
+    case METHODS.REVIEW_CODE_LANG_GENERATE: {
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
-      return makeResponse(msg.id, review.codeLangGet());
-    case METHODS.REVIEW_CODE_LANG_SET: {
-      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
-      const result = review.codeLangSet(params);
+      const result = await review.codeLangGenerate(params);
       return result.ok ? makeResponse(msg.id, result) : makeResponse(msg.id, null, makeError('REVIEW_FAILED', result.message));
     }
     case METHODS.REVIEW_START_ROUND: {

@@ -2,12 +2,28 @@
 
 export type InferNodeKind = 'fact' | 'condition' | 'claim' | 'derived' | 'distractor';
 
+/** 课程五型：卡牌属性直接沿用这套分型，不另造属性。 */
+export type InferForm = 'memory' | 'concept' | 'derivation' | 'practice' | 'code';
+
+export type InferRarity = 'common' | 'silver' | 'gold' | 'rainbow';
+
 export type InferNode = {
   key: string;
   kind: InferNodeKind;
   text: string;
   slot: number;
   state: 'raw' | 'used' | 'rejected' | 'derived';
+  /** 卡面标题：线索所属知识点标题，缺失时回落为节点类型。 */
+  title?: string;
+  /** 卡牌属性（知识点粒度五型）。 */
+  form?: InferForm;
+  formAlt?: InferForm | null;
+  /** 时间锚点（秒）：知识点在原片里的起点。 */
+  at?: number | null;
+  /** 合成深度：给定卡 0，每合一次 +1（require 前置也计一层）。 */
+  depth?: number;
+  /** 是否为终局配方产出。 */
+  final?: boolean;
 };
 
 export type InferEdgeRelation = 'combine' | 'support' | 'refute' | 'precede';

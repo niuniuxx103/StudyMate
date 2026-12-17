@@ -1,0 +1,299 @@
+/**
+ * 评审页素材：启动演示页 → 走完整操作 → 逐帧截图 + 性能采样。
+ * 运行：node tools/cardgame-demo/shoot.mjs
+ */
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../..');
+const dir = path.join(root, 'docs/review-cardgame/demo');
+const shots = path.join(root, 'docs/review-cardgame/shots');
+const PORT = 5199;
+const CHROME = ['/opt/google/chrome/chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(Boolean);
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.webp': 'image/webp',
+  '.png': 'image/png'
+};
+
+const server = createServer(async (req, res) => {
+  try {
+    const rel = decodeURIComponent((req.url || '/').split('?')[0]);
+    const file = path.join(dir, rel === '/' ? 'index.html' : rel);
+    if (!file.startsWith(dir)) throw new Error('bad path');
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(404);
+    res.end('not found');
+  }
+});
+await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const browser = await puppeteer.launch({
+  executablePath: CHROME,
+  headless: true,
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--hide-scrollbars']
+});
+const page = await browser.newPage();
+await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });
+const errors = [];
+page.on('pageerror', (error) => errors.push(String(error)));
+page.on('console', (message) => {
+  if (message.type() === 'error') errors.push(message.text());
+});
+
+await page.evaluateOnNewDocument(() => {
+  window.__rafActive = 0;
+  window.__rafPeak = 0;
+  const original = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => {
+    window.__rafActive += 1;
+    window.__rafPeak = Math.max(window.__rafPeak, window.__rafActive);
+    return original((time) => {
+      window.__rafActive -= 1;
+      callback(time);
+    });
+  };
+});
+
+const goto = async (early = false, slow = 1) => {
+  const suffix = slow > 1 ? `?slow=${slow}` : '';
+  await page.goto(`http://127.0.0.1:${PORT}/${suffix}`, {
+    waitUntil: early ? 'domcontentloaded' : 'networkidle0'
+  });
+  await page.waitForSelector('.cg-card');
+};
+
+const phase = () => page.evaluate(() => document.querySelector('.cg-stage')?.getAttribute('data-phase'));
+const idle = async (timeout = 16000) => {
+  await page.waitForFunction(() => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'idle', {
+    timeout
+  });
+};
+const focusCard = async (key, settle = 420) => {
+  const found = await page.evaluate((value) => {
+    const element = document.querySelector(`.cg-card[data-card-key="${value}"]`);
+    if (!element) return false;
+    element.focus({ preventScroll: true });
+    return true;
+  }, key);
+  if (!found) throw new Error(`找不到卡牌 ${key}`);
+  await sleep(settle);
+};
+const playCard = async (key, settle = 400) => {
+  await focusCard(key);
+  await page.keyboard.press('Enter');
+  await sleep(settle);
+};
+const shot = async (name) => {
+  await page.screenshot({ path: path.join(shots, `${name}.png`) });
+  console.log('截图', name, 'phase=', await phase());
+};
+/** 定格当前 CSS 过渡 / WAAPI，避免截图编码期间动画跑完。 */
+const freeze = () => page.evaluate(() => document.getAnimations().forEach((animation) => animation.pause()));
+const thaw = () => page.evaluate(() => document.getAnimations().forEach((animation) => animation.play()));
+
+import { mkdirSync } from 'node:fs';
+mkdirSync(shots, { recursive: true });
+
+// 截图链路用 3 倍慢放定格（只放慢定时器/WAAPI，不改组件）
+const SLOW = 3;
+
+// 1. 发牌
+await goto(true, SLOW);
+// 只放慢卡牌位移，截图能看清「从扇形移到卡槽」的中间状态
+await page.addStyleTag({
+  content: `.cg-card-pos{transition-duration:${340 * SLOW}ms !important}.cg-slot{transition-duration:${220 * SLOW}ms !important}`
+});
+await sleep(620);
+await freeze();
+await shot('01-dealing');
+await thaw();
+await idle(30000);
+await shot('02-fan');
+const beforeFocus = await page.evaluate(() => document.querySelector('.cg-card.is-focused .cg-card-title')?.textContent || '');
+await page.mouse.move(720, 600);
+await page.mouse.wheel({ deltaY: 180 });
+await sleep(700);
+const afterFocus = await page.evaluate(() => document.querySelector('.cg-card.is-focused .cg-card-title')?.textContent || '');
+await shot('03-wheel');
+
+// 2. 左键打出 → 落位
+await focusCard('c0a');
+await page.keyboard.press('Enter');
+await sleep(120);
+await freeze();
+await shot('04-flight');
+await thaw();
+await sleep(760);
+await shot('05-left-slot');
+
+// 3. 第二张落位 → 合成成功（银）
+await focusCard('c0b');
+await page.keyboard.press('Enter');
+await sleep(1250);
+await freeze();
+await shot('06-fusing');
+await thaw();
+await sleep(700);
+await shot('07-success-silver');
+await idle(20000);
+await sleep(300);
+
+// 4. 失败：干扰卡 → 抖墨
+await playCard('c0a', 650);
+await playCard('d1', 1450);
+await shot('08-fail-ink');
+await page.evaluate(() => document.querySelector('.cg-reason-close')?.click());
+await idle(20000);
+
+// 5. 合成链 → 金 → 炫彩
+await playCard('c1a', 650);
+await playCard('c1b', 900);
+await idle(20000);
+await focusCard('r1');
+await page.keyboard.press('Enter');
+await sleep(750);
+await focusCard('c2a');
+await page.keyboard.press('Enter');
+await sleep(1600);
+await shot('09-gold-result');
+await idle(20000);
+await sleep(300);
+
+// 触发下一批发牌：两次判断性错误（都用已发到手的干扰卡）
+await playCard('c0b', 650);
+await playCard('d1', 1450);
+await page.evaluate(() => document.querySelector('.cg-reason-close')?.click());
+await idle(20000);
+await playCard('c0a', 650);
+await playCard('d1', 1450);
+await page.waitForFunction(() => Boolean(document.querySelector('.cg-card[data-card-key="c3a"]')), { timeout: 30000 });
+await sleep(160);
+await freeze();
+await shot('10-deal-batch');
+await thaw();
+await idle(30000);
+
+// 6. 终局炫彩
+await playCard('r2', 650);
+await playCard('c3a', 900);
+await idle(20000);
+await focusCard('r3');
+await page.keyboard.press('Enter');
+await sleep(750);
+await focusCard('r4');
+await page.keyboard.press('Enter');
+await page.waitForFunction(
+  () => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'success',
+  { timeout: 20000 }
+);
+await sleep(320);
+await freeze();
+await shot('11-rainbow');
+await thaw();
+const rainbowTitle = await page.evaluate(
+  () => document.querySelector('.cg-result-banner .cg-result-title')?.textContent || ''
+);
+
+// 7. 台面 A（程序化绘制）
+await page.evaluate(() => {
+  const button = [...document.querySelectorAll('.cg-tool')].find((element) => element.textContent?.includes('台面'));
+  button?.click();
+});
+await sleep(500);
+await shot('12-desk-a');
+
+// 8. 常驻 rAF 检查：粒子结束后应归零
+await sleep(5200);
+const idleRaf = await page.evaluate(() => window.__rafActive);
+
+// 8. 性能：重开一局，无截图跑完整链路，采样帧间隔
+await goto();
+await idle();
+await page.evaluate(() => {
+  window.__frames = [];
+  window.__sampling = true;
+  let last = 0;
+  const loop = (time) => {
+    if (last) window.__frames.push(time - last);
+    last = time;
+    if (window.__sampling) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+});
+const scripted = [
+  ['c0a', 'c0b'],
+  ['c1a', 'c1b'],
+  ['r1', 'c2a']
+];
+for (const [a, b] of scripted) {
+  await playCard(a, 420);
+  await playCard(b, 1500);
+  await idle();
+}
+// 触发发牌
+for (const [a, b] of [
+  ['c0b', 'd1'],
+  ['c0a', 'd1']
+]) {
+  await playCard(a, 420);
+  await playCard(b, 3600);
+  await idle();
+}
+for (const [a, b] of [
+  ['r2', 'c3a'],
+  ['r3', 'r4']
+]) {
+  await playCard(a, 420);
+  await playCard(b, 2200);
+}
+const rafPeak = await page.evaluate(() => window.__rafPeak);
+const frames = await page.evaluate(() => {
+  window.__sampling = false;
+  const list = window.__frames.slice().sort((a, b) => a - b);
+  const pick = (p) => list[Math.min(list.length - 1, Math.max(0, Math.floor(list.length * p)))] || 0;
+  const avg = list.reduce((sum, value) => sum + value, 0) / Math.max(1, list.length);
+  return { count: list.length, avg, p50: pick(0.5), p95: pick(0.95), p99: pick(0.99), max: list[list.length - 1] || 0 };
+});
+
+// 9. 卡面对照图鉴
+await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
+await page.goto(`http://127.0.0.1:${PORT}/?gallery=1`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.gallery-stage');
+await new Promise((resolve) => setTimeout(resolve, 500));
+await page.screenshot({ path: path.join(shots, '13-cards.png'), fullPage: true });
+const rarityKeys = ['common', 'silver', 'gold', 'rainbow'];
+const cards = await page.$$('.gallery-card');
+for (let index = 0; index < Math.min(4, cards.length); index += 1) {
+  await cards[index].screenshot({ path: path.join(shots, `card-${rarityKeys[index]}.png`) });
+}
+
+console.log(
+  JSON.stringify(
+    {
+      errors,
+      focusBefore: beforeFocus.trim(),
+      focusAfter: afterFocus.trim(),
+      rainbowTitle: rainbowTitle.trim(),
+      idleRaf,
+      frames,
+      rafPeak
+    },
+    null,
+    2
+  )
+);
+
+await browser.close();
+server.close();

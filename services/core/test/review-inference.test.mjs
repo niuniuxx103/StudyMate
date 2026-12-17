@@ -133,6 +133,37 @@ test('打开 synthesis：台面只下发节点/边，不下发配方与真假', 
   db.close();
 });
 
+test('卡面元数据：五型属性、时间锚点、合成深度与终局标记', async () => {
+  const { db, review } = fresh();
+  const { task, data } = await startInference(review, db);
+  const forms = new Set(['memory', 'concept', 'derivation', 'practice', 'code']);
+  for (const node of data.infer.nodes) {
+    assert.ok(forms.has(node.form), `属性必须落在课程五型里：${node.form}`);
+    assert.equal(typeof node.title, 'string');
+    assert.equal(node.depth, 0, '给定卡初始深度为 0（普卡）');
+    assert.equal(node.final, false);
+    assert.ok(node.at === null || typeof node.at === 'number', '时间锚点要么为空要么是秒');
+    assert.equal('valid' in node, false);
+    assert.equal('reason' in node, false, '卡面元数据不能夹带答案');
+  }
+
+  const r0 = recipeNamed(recipesOf(db, task.id, 0), 'r0');
+  const first = review.inferCombine({ taskId: task.id, a: r0.in_a, b: r0.in_b });
+  assert.equal(first.result, 'ok');
+  const silver = first.nodes.find((node) => node.key === r0.recipe_key);
+  assert.equal(silver.depth, 1, '一次合成 = 银卡深度');
+  assert.equal(silver.final, false);
+
+  const rm = recipeNamed(recipesOf(db, task.id, 0), 'rm');
+  const second = review.inferCombine({ taskId: task.id, a: rm.in_a, b: rm.in_b });
+  assert.equal(second.result, 'ok');
+  const finalNode = second.nodes.find((node) => node.key === rm.recipe_key);
+  assert.equal(finalNode.depth, 2, 'require 前置链也计入深度');
+  assert.equal(finalNode.final, true, '终局配方产出要标记 final（炫彩）');
+  assert.equal('recipes' in second, false, '仍然不下发配方');
+  db.close();
+});
+
 test('六种判定：blocked/self/dup 免费，invalid/foreign 扣体力', async () => {
   const { db, review } = fresh();
   const { task, data } = await startInference(review, db);

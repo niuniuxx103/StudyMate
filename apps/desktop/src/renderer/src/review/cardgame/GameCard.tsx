@@ -1,0 +1,130 @@
+import type { CSSProperties } from 'react';
+import type { InferNode, InferRarity } from '../inference/types';
+import { FORM_META, RARITY_META, formatAnchor, formOf, nodeTitle } from './meta';
+
+export function GameCard({
+  node,
+  rarity,
+  focused,
+  disabled,
+  result,
+  onPlay,
+  onFocus
+}: {
+  node: InferNode;
+  rarity: InferRarity;
+  focused: boolean;
+  disabled: boolean;
+  result?: boolean;
+  onPlay: (key: string) => void;
+  onFocus: (key: string) => void;
+}) {
+  const form = formOf(node);
+  const meta = FORM_META[form];
+  const rarityMeta = RARITY_META[rarity];
+  const anchor = formatAnchor(node.at);
+  const used = node.state === 'used';
+  const derived = node.state === 'derived';
+  const className = [
+    'cg-card',
+    `is-${rarity}`,
+    `is-form-${form}`,
+    focused ? 'is-focused' : '',
+    result ? 'is-result' : '',
+    used ? 'is-used' : '',
+    derived ? 'is-derived' : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className="cg-card-deal" data-deal-key={node.key}>
+      <button
+        type="button"
+        className={className}
+        data-card-key={node.key}
+        data-rarity={rarity}
+        data-form={form}
+        tabIndex={focused ? 0 : -1}
+        disabled={disabled}
+        aria-label={`${meta.label}属性 ${rarityMeta.label}卡：${nodeTitle(node)}。${node.text}${
+          anchor ? `，时间锚点 ${anchor}` : ''
+        }${used ? '（已参与合成，仍可继续使用）' : ''}`}
+        title={node.text}
+        onClick={() => onPlay(node.key)}
+        onFocus={() => onFocus(node.key)}
+      >
+        <span className="cg-card-wash" aria-hidden />
+        <span className="cg-card-mark" aria-hidden>
+          {meta.glyph}
+        </span>
+        <span className="cg-card-frame" aria-hidden />
+        {rarity !== 'common' ? (
+          <span className="cg-card-corners" aria-hidden>
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        ) : null}
+        {rarity === 'gold' || rarity === 'rainbow' ? <span className="cg-card-foil" aria-hidden /> : null}
+        {rarity === 'rainbow' ? <span className="cg-card-holo" aria-hidden /> : null}
+
+        <span className="cg-card-head">
+          <span className="cg-attr">
+            <b>{meta.glyph}</b>
+            <em>{meta.label}</em>
+          </span>
+          <span className="cg-rarity">
+            <span className="cg-pips" aria-hidden>
+              {Array.from({ length: rarityMeta.pips }, (_, index) => (
+                <i key={index} />
+              ))}
+            </span>
+            <em>{rarityMeta.label}</em>
+          </span>
+        </span>
+
+        <span className="cg-card-title">{nodeTitle(node)}</span>
+        <span className="cg-card-rule" aria-hidden />
+        <span className="cg-card-text">{node.text}</span>
+
+        <span className="cg-card-foot">
+          <span className="cg-anchor" aria-hidden>
+            {anchor ? `▶ ${anchor}` : '· · ·'}
+          </span>
+          <span className="cg-slot-no" aria-hidden>
+            {String(Number(node.slot) + 1).padStart(2, '0')}
+          </span>
+        </span>
+
+        {derived && !node.final ? (
+          <span className="cg-card-stamp" aria-hidden>
+            {node.kind === 'claim' ? '结论' : '合成'}
+          </span>
+        ) : null}
+        {node.final ? (
+          <span className="cg-card-final" aria-hidden>
+            终局
+          </span>
+        ) : null}
+        {used ? (
+          <span className="cg-used" aria-hidden>
+            已参与
+          </span>
+        ) : null}
+        <span className="cg-card-glint" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+/** 卡牌在舞台里的坐标（左上角，px）。 */
+export type CardPose = { x: number; y: number; rot: number; scale: number; z: number };
+
+export function poseStyle(pose: CardPose): CSSProperties {
+  return {
+    transform: `translate3d(${Math.round(pose.x)}px, ${Math.round(pose.y)}px, 0) rotate(${pose.rot}deg) scale(${pose.scale})`,
+    zIndex: pose.z
+  };
+}

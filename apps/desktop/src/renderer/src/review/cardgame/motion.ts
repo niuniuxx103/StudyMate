@@ -1,0 +1,29 @@
+/** 卡牌工坊：三档节奏 + 发牌/合成/庆祝的专用时长；全部只动 transform / opacity。 */
+export const DUR = {
+  micro: 120,
+  move: 280,
+  fly: 340,
+  fuse: 300,
+  result: 680,
+  reason: 3200,
+  deal: 520,
+  dealStagger: 64,
+  celebrate: 1800,
+  round: 900
+} as const;
+
+/** 缓动：入场快出、退场收敛；合成产出允许一次轻微回弹。 */
+export const EASE = {
+  out: 'cubic-bezier(.2,.8,.2,1)',
+  inOut: 'cubic-bezier(.4,0,.2,1)',
+  spring: 'cubic-bezier(.34,1.24,.64,1)'
+} as const;
+
+/** 发牌：6 张首批，之后每次补 3 张。 */
+export const DEAL_SIZE = 6;
+export const DEAL_BATCH = 3;
+
+export function prefersReducedMotion() {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}

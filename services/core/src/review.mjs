@@ -2127,10 +2127,62 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   function inferNodesOf(taskId, roundIndex) {
     return db
       .prepare(
-        `SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ?
-         ORDER BY COALESCE(slot, 9999) ASC, id ASC`
+        `SELECT n.*, kp.title AS kp_title, kp.summary AS kp_summary, kp.points_json AS kp_points,
+                kp.code_text AS kp_code, kp.start_ms AS kp_start_ms
+           FROM review_infer_node n
+           LEFT JOIN knowledge_point kp ON kp.id = n.kp_id
+          WHERE n.task_id = ? AND n.round_index = ?
+          ORDER BY COALESCE(n.slot, 9999) ASC, n.id ASC`
       )
       .all(Number(taskId), Number(roundIndex));
+  }
+
+  /**
+   * 卡面属性：线索所属知识点的五型分型（与课程级判定同一套规则，只换输入粒度）。
+   * 纯本地正则、无模型调用；同一 kp 在一轮里只算一次。
+   */
+  function inferFormOf(course, row, cache) {
+    const fallback = guessKind(course);
+    if (!row || row.kp_id == null) return { form: fallback, formAlt: null, title: '' };
+    const key = Number(row.kp_id);
+    if (cache.has(key)) return cache.get(key);
+    const points = parseJson(row.kp_points, []);
+    const form = classifyCourseForm({
+      title: row.kp_title || '',
+      transcriptText: `${row.kp_summary || ''} ${Array.isArray(points) ? points.join(' ') : ''}`,
+      kps: [{ points: Array.isArray(points) ? points : [], codeText: row.kp_code || '' }],
+      hashSeed: `kp:${key}`
+    });
+    const payload = {
+      form: isFormType(form.primary) ? form.primary : fallback,
+      formAlt: isFormType(form.secondary) ? form.secondary : null,
+      title: clean(row.kp_title, 24)
+    };
+    cache.set(key, payload);
+    return payload;
+  }
+
+  /** 合成深度：给定卡 0；每合一次 +1；require 前置链也算一层。 */
+  function inferDepths(nodes, recipes, produced) {
+    const depth = new Map(nodes.map((node) => [String(node.node_key), 0]));
+    for (const recipe of recipes) {
+      const key = String(recipe.recipe_key);
+      if (!produced.has(key)) continue;
+      const a = depth.get(String(recipe.in_a)) ?? 0;
+      const b = depth.get(String(recipe.in_b)) ?? 0;
+      const req = recipe.require_key ? depth.get(String(recipe.require_key)) ?? 0 : 0;
+      depth.set(key, Math.max(a, b, req) + 1);
+    }
+    return depth;
+  }
+
+  /** 终局配方：必做配方里不再被其它必做配方 require 的那一条（按 id 取最后一条）。 */
+  function inferFinalKey(recipes) {
+    const required = recipes.filter((row) => !Number(row.optional));
+    if (!required.length) return null;
+    const asRequire = new Set(required.map((row) => String(row.require_key || '')).filter(Boolean));
+    const sinks = required.filter((row) => !asRequire.has(String(row.recipe_key)));
+    return String((sinks[sinks.length - 1] || required[required.length - 1]).recipe_key);
   }
 
   function inferEdgesOf(taskId, roundIndex) {
@@ -2193,6 +2245,10 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const produced = inferProducedKeys(task.id, current);
     const progress = inferProgressRow(task.id);
     const required = recipes.filter((row) => !Number(row.optional));
+    const course = courseRow(task.course_id);
+    const formCache = new Map();
+    const depths = inferDepths(nodes, recipes, produced);
+    const finalKey = inferFinalKey(recipes);
     const chainRows = db
       .prepare(
         `SELECT node_key, text, round_index FROM review_infer_node
@@ -2204,13 +2260,23 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       ok: true,
       roundIndex,
       roundTotal: totalRounds,
-      nodes: nodes.map((row) => ({
-        key: String(row.node_key),
-        kind: row.kind,
-        text: row.text,
-        slot: row.slot == null ? 0 : Number(row.slot),
-        state: row.state
-      })),
+      nodes: nodes.map((row) => {
+        const meta = inferFormOf(course, row, formCache);
+        const key = String(row.node_key);
+        return {
+          key,
+          kind: row.kind,
+          text: row.text,
+          slot: row.slot == null ? 0 : Number(row.slot),
+          state: row.state,
+          title: meta.title || (row.kp_id == null ? '' : clean(row.kp_title, 24)),
+          form: meta.form,
+          formAlt: meta.formAlt,
+          at: row.kp_start_ms == null ? null : Math.round(Number(row.kp_start_ms) / 1000),
+          depth: depths.get(key) ?? 0,
+          final: finalKey != null && key === finalKey && produced.has(key)
+        };
+      }),
       edges: edges.map((row) => ({ from: row.from_key, to: row.to_key, relation: row.relation })),
       stamina: Number(progress?.stamina ?? INFER_STAMINA_MAX),
       staminaMax: Number(progress?.stamina_max ?? INFER_STAMINA_MAX),

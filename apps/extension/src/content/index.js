@@ -93,10 +93,21 @@
       else if (ch === '}') {
         depth -= 1;
         if (depth === 0) {
+          const raw = text.slice(start, i + 1);
           try {
-            return JSON.parse(text.slice(start, i + 1));
+            return JSON.parse(raw);
           } catch {
-            return null;
+            // B 站 __INITIAL_STATE__ 里常带裸 undefined（不是合法 JSON），替换成 null 再解析
+            try {
+              return JSON.parse(
+                raw
+                  .replace(/:\s*undefined(?=\s*[,}\]])/g, ':null')
+                  .replace(/\[\s*undefined(?=\s*[,\]])/g, '[null')
+                  .replace(/,\s*undefined(?=\s*[,\]])/g, ',null')
+              );
+            } catch {
+              return null;
+            }
           }
         }
       }
@@ -125,10 +136,21 @@
         duration: Number(p && p.duration) || 0
       }))
       .filter((p) => p.page || p.cid);
+    const vdCid = Number(vd.cid || (state && state.epInfo && state.epInfo.cid)) || null;
+    const matchedPage = vdCid ? pageList.find((p) => p.cid === vdCid) : null;
+    let urlPage = 0;
+    try {
+      urlPage = Number(new URL(location.href).searchParams.get('p') || 0) || 0;
+    } catch {
+      urlPage = 0;
+    }
     return {
       pages,
       pageList,
       parts: pages.length,
+      // 当前是第几 P：优先匹配当前 cid 的页，其次 URL ?p=
+      currentPage: (matchedPage && matchedPage.page) || urlPage || null,
+      cid: vdCid,
       seasonId: rawSeasonId == null ? null : String(rawSeasonId),
       seasonTitle: rawSeasonTitle ? String(rawSeasonTitle).trim().slice(0, 200) : null,
       aid: vd.aid || (state && state.epInfo && state.epInfo.aid) || null,
@@ -142,6 +164,8 @@
     const meta = stateMeta(parsePageState());
     return {
       parts: meta.parts,
+      page: meta.currentPage,
+      cid: meta.cid,
       tname: meta.tname,
       owner: meta.owner,
       seasonId: meta.seasonId,
@@ -158,6 +182,8 @@
       zone: textOf(site.zone) || meta.tname || null,
       upName: textOf(site.upName) || meta.owner || null,
       parts: meta.parts,
+      page: meta.page,
+      cid: meta.cid,
       seasonId: meta.seasonId,
       seasonTitle: meta.seasonTitle,
       pages: meta.pages,

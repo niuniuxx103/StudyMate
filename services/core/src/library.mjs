@@ -86,7 +86,7 @@ function listDirs() {
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
-export function createLibrary({ store, deck, pack, log = () => {} }) {
+export function createLibrary({ store, deck, pack, log = () => {}, dataDir = null }) {
   function listSeries() {
     return store.db
       .prepare(
@@ -517,6 +517,7 @@ export function createLibrary({ store, deck, pack, log = () => {} }) {
         platform: first.platform || null,
         seriesTitle: first.series_title || null,
         deletedAt: Math.min(...items.map((item) => Number(item.deleted_at || 0))),
+        deletedReason: first.deleted_reason || 'user',
         purgeAfter,
         remainingDays: Math.max(0, Math.ceil((purgeAfter - now) / 86400)),
         courseCount: items.length,
@@ -571,6 +572,8 @@ export function createLibrary({ store, deck, pack, log = () => {} }) {
     const rows = deletedRows(batch);
     if (!rows.length) return { ok: false, message: '回收站记录不存在' };
     const restored = tx(() => {
+      // 恢复即视为重新访问：刷新 last_seen_at，避免刚恢复就被自动回收再次判定为长期未访问
+      const ts = nowSec();
       store.db
         .prepare(
           `UPDATE course SET series_id = NULL, series_order = NULL
@@ -581,10 +584,11 @@ export function createLibrary({ store, deck, pack, log = () => {} }) {
       return Number(
         store.db
           .prepare(
-            `UPDATE course SET deleted_at = NULL, deleted_reason = NULL, purge_after = NULL, deleted_batch = NULL
+            `UPDATE course SET deleted_at = NULL, deleted_reason = NULL, purge_after = NULL, deleted_batch = NULL,
+                    last_seen_at = ?
              WHERE deleted_batch = ? AND deleted_at IS NOT NULL`
           )
-          .run(batch).changes || 0
+          .run(ts, batch).changes || 0
       );
     });
     log('library', '从回收站恢复课程', { batch, restored });
@@ -631,6 +635,205 @@ export function createLibrary({ store, deck, pack, log = () => {} }) {
     return { ok: true, deleted };
   }
 
+  // ---- 自动回收空课程 ----
+  // 规则：超过 idleDays 没再访问 + 无课件/知识点/笔记/对话/复习/导出等用户内容 + 累计观看不足 maxWatchSec。
+  // 字幕不单独作为保护条件（误开几秒也可能写入整集字幕）；只软删除进回收站（auto_empty），保留 retentionDays 天可恢复；过期后自动彻底删除。
+  const AUTO_EMPTY_DEFAULTS = {
+    idleDays: 7,
+    maxWatchSec: 120,
+    retentionDays: 14
+  };
+  const AUTO_EMPTY_BLOCK_TABLES = [
+    'slide',
+    'knowledge_point',
+    'kp_note',
+    'kp_relation',
+    'board_frame',
+    'chat_thread',
+    'artifact',
+    'doc_chunk',
+    'review_plan',
+    'review_task',
+    'review_card',
+    'review_completion',
+    'review_clue',
+    'review_checkin',
+    'review_weak_point',
+    'review_mindmap',
+    'weekly_archive'
+  ];
+
+  function countRows(table, courseId) {
+    try {
+      return Number(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE course_id = ?`).get(courseId)?.n || 0);
+    } catch {
+      return 0;
+    }
+  }
+
+  function courseHasProtectedContent(courseId) {
+    for (const table of AUTO_EMPTY_BLOCK_TABLES) {
+      if (countRows(table, courseId) > 0) return true;
+    }
+    return false;
+  }
+
+  function sweepAutoEmpty(input = {}) {
+    const now = Number(input.now) > 0 ? Number(input.now) : nowSec();
+    const idleDays = Number.isFinite(Number(input.idleDays)) ? Math.max(0, Number(input.idleDays)) : AUTO_EMPTY_DEFAULTS.idleDays;
+    const maxWatchSec = Number.isFinite(Number(input.maxWatchSec))
+      ? Math.max(0, Number(input.maxWatchSec))
+      : AUTO_EMPTY_DEFAULTS.maxWatchSec;
+    const retentionDays = Number.isFinite(Number(input.retentionDays))
+      ? Math.max(1, Number(input.retentionDays))
+      : AUTO_EMPTY_DEFAULTS.retentionDays;
+    const dryRun = Boolean(input.dryRun);
+    const cutoff = now - Math.round(idleDays * 86400);
+    const rows = store.db
+      .prepare(
+        `SELECT c.id, c.title, c.created_at, c.last_seen_at, c.source,
+                (SELECT COUNT(*) FROM transcript_segment t WHERE t.course_id = c.id) AS transcripts,
+                (SELECT COALESCE(SUM(
+                    CASE WHEN ss.ended_at IS NOT NULL THEN MAX(0, ss.ended_at - ss.started_at)
+                         ELSE MAX(0, ? - ss.started_at) END), 0)
+                 FROM session ss WHERE ss.course_id = c.id) AS watch_sec
+         FROM course c
+         WHERE c.deleted_at IS NULL
+           AND COALESCE(c.last_seen_at, c.created_at) <= ?
+         ORDER BY c.id ASC`
+      )
+      .all(now, cutoff);
+    const candidates = [];
+    for (const row of rows) {
+      const id = Number(row.id);
+      const transcripts = Number(row.transcripts || 0);
+      const watchSec = Number(row.watch_sec || 0);
+      // 字幕存在也算保护：看过 >= 阈值就保留；只有“没看够”的空课程才会被回收
+      if (watchSec >= maxWatchSec) continue;
+      if (activeJobsForCourses([id]) > 0) continue;
+      if (courseHasProtectedContent(id)) continue;
+      candidates.push({
+        id,
+        title: row.title,
+        source: row.source || 'auto',
+        transcripts,
+        watchSec,
+        lastSeenAt: Number(row.last_seen_at || row.created_at || 0)
+      });
+    }
+    if (dryRun) {
+      return {
+        ok: true,
+        dryRun: true,
+        thresholds: { idleDays, maxWatchSec, retentionDays },
+        candidates,
+        ids: candidates.map((c) => c.id)
+      };
+    }
+    if (!candidates.length) {
+      return { ok: true, deleted: 0, courses: [], thresholds: { idleDays, maxWatchSec, retentionDays } };
+    }
+    const purgeAfter = now + Math.round(retentionDays * 86400);
+    const stamp = now.toString(36);
+    const update = store.db.prepare(
+      `UPDATE course SET deleted_at = ?, deleted_reason = 'auto_empty', purge_after = ?, deleted_batch = ?
+       WHERE id = ? AND deleted_at IS NULL`
+    );
+    const close = store.db.prepare(
+      `UPDATE session SET ended_at = ?, end_reason = 'auto_empty_cleanup'
+       WHERE course_id = ? AND ended_at IS NULL`
+    );
+    const deletedIds = [];
+    const result = tx(() => {
+      for (const candidate of candidates) {
+        const batch = `auto-empty-${stamp}-${candidate.id}`;
+        const changed = Number(update.run(now, purgeAfter, batch, candidate.id).changes || 0);
+        if (changed > 0) {
+          close.run(now, candidate.id);
+          deletedIds.push(candidate.id);
+        }
+      }
+      return deletedIds.length;
+    });
+    if (result > 0) {
+      log('library', '自动回收空课程', {
+        deleted: result,
+        courseIds: deletedIds,
+        thresholds: { idleDays, maxWatchSec, retentionDays }
+      });
+    }
+    return {
+      ok: true,
+      deleted: result,
+      courses: candidates.filter((c) => deletedIds.includes(c.id)),
+      thresholds: { idleDays, maxWatchSec, retentionDays }
+    };
+  }
+
+  function purgeExpiredAutoEmpty(input = {}) {
+    const now = Number(input.now) > 0 ? Number(input.now) : nowSec();
+    const batches = store.db
+      .prepare(
+        `SELECT DISTINCT deleted_batch AS batch FROM course
+         WHERE deleted_at IS NOT NULL AND deleted_reason = 'auto_empty'
+           AND purge_after > 0 AND purge_after <= ?`
+      )
+      .all(now)
+      .map((r) => String(r.batch || ''))
+      .filter(Boolean);
+    if (!batches.length) return { ok: true, purged: 0, batches: [] };
+    let purged = 0;
+    const doneBatches = [];
+    const errors = [];
+    for (const batch of batches) {
+      const prep = preparePurge({ batch });
+      if (!prep.ok) {
+        errors.push({ batch, message: prep.message });
+        continue;
+      }
+      let fileError = null;
+      for (const dir of prep.paths) {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+        } catch (err) {
+          fileError = err.message || String(err);
+          break;
+        }
+      }
+      if (!fileError && dataDir) {
+        const captureRoot = path.resolve(dataDir, 'captures', 'courses');
+        for (const id of prep.courseIds) {
+          const dir = path.resolve(captureRoot, String(id));
+          if (!dir.startsWith(captureRoot + path.sep)) continue;
+          try {
+            fs.rmSync(dir, { recursive: true, force: true });
+          } catch (err) {
+            fileError = err.message || String(err);
+            break;
+          }
+        }
+      }
+      if (fileError) {
+        errors.push({ batch, message: `清理课程文件失败：${fileError}` });
+        continue;
+      }
+      const finished = finishPurge({ batch });
+      if (finished.ok) {
+        purged += Number(finished.deleted || 0);
+        doneBatches.push(batch);
+      }
+    }
+    if (purged > 0) log('library', '自动彻底删除过期空课程', { purged, batches: doneBatches });
+    return { ok: true, purged, batches: doneBatches, ...(errors.length ? { errors } : {}) };
+  }
+
+  function autoCleanup(input = {}) {
+    const sweep = sweepAutoEmpty(input);
+    if (input.dryRun) return { ok: true, dryRun: true, sweep };
+    const purge = purgeExpiredAutoEmpty(input);
+    return { ok: true, sweep, purge };
+  }
+
   return {
     index,
     register,
@@ -644,6 +847,10 @@ export function createLibrary({ store, deck, pack, log = () => {} }) {
     restoreTrash,
     preparePurge,
     finishPurge,
+    sweepAutoEmpty,
+    purgeExpiredAutoEmpty,
+    autoCleanup,
+    AUTO_EMPTY_DEFAULTS,
     ROOT_DIR
   };
 }

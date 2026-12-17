@@ -43,8 +43,11 @@ const NEGATIVE_KEYWORDS = [
 const EDU_ZONES = ['知识', '教育', '校园学习', '校园', '技术', '计算机技术', '编程', '数学', '英语', '考研', '公开课', '职业职场'];
 const FUN_ZONES = ['游戏', '音乐', '影视', '动画', '鬼畜', '舞蹈', '生活', '美食', '时尚', '娱乐', '搞笑'];
 
-const BILI_VIDEO_PATH = /^\/(video|bangumi\/play)\//;
-const LIVE_PATH = /^\/live\//;
+// B 站会按浏览器语言把地址重写成带语言前缀的路径（如 /zh-Hans/video/BV…/?p=36），
+// 视频页/直播页判定必须兼容这层可选前缀，否则真实页面上会被当成“不是 B 站视频页”。
+const BILI_LOCALE_PREFIX = '(?:\\/[A-Za-z]{2,5}(?:-[A-Za-z]{2,4})?)?';
+const BILI_VIDEO_PATH = new RegExp(`^${BILI_LOCALE_PREFIX}\\/(video|bangumi\\/play)\\/`);
+const LIVE_PATH = new RegExp(`^${BILI_LOCALE_PREFIX}\\/live\\/`);
 
 const COURSE_KEYWORD_RES = COURSE_KEYWORDS.map((k) => new RegExp(k, 'i'));
 const NEGATIVE_KEYWORD_RES = NEGATIVE_KEYWORDS.map((k) => new RegExp(k, 'i'));
@@ -52,10 +55,13 @@ const NEGATIVE_KEYWORD_RES = NEGATIVE_KEYWORDS.map((k) => new RegExp(k, 'i'));
 export function normalizeUrl(rawUrl) {
   try {
     const url = new URL(String(rawUrl || ''));
+    // 分 P 序号是同一 BV 不同集的区分依据，不能丢（?p=47 → 保留）
+    const p = Number(url.searchParams.get('p') || 0);
+    const pageSuffix = Number.isFinite(p) && p > 1 ? `?p=${Math.floor(p)}` : '';
     const bv = url.pathname.match(/\/(BV[0-9A-Za-z]+)/);
-    if (bv) return `${url.origin}/video/${bv[1]}`;
+    if (bv) return `${url.origin}/video/${bv[1]}${pageSuffix}`;
     const av = url.pathname.match(/\/(av\d+)/i);
-    if (av) return `${url.origin}/video/${av[1].toLowerCase()}`;
+    if (av) return `${url.origin}/video/${av[1].toLowerCase()}${pageSuffix}`;
     return `${url.origin}${url.pathname}`;
   } catch {
     return String(rawUrl || '');
@@ -161,31 +167,45 @@ export function judgeScene(page, options = {}) {
     signals.push('duration>=30min');
   }
 
-  const keywordHits = matchKeywords(title, COURSE_KEYWORD_RES);
+  // 关键词匹配前去掉分集序号前缀（"036-配合…" → "配合…"）；《合集》《全集》这类不含数字前缀的标题不受影响
+  const titleForMatch = title.replace(/^\s*0*[0-9]{1,3}\s*[-_.、．]\s*(?=\S)/, '');
+  const keywordHits = matchKeywords(titleForMatch, COURSE_KEYWORD_RES);
   if (keywordHits.length) {
     score += Math.min(0.45, 0.18 * keywordHits.length);
     signals.push(`keyword:${keywordHits.slice(0, 3).join('/')}`);
   }
 
-  // 多分 P 视频通常是系列课；单个视频不计分
+  // 多分 P 视频通常是系列课；单个视频不计分。扩展没解析到 parts 时用 URL 的 ?p= 兜底
   const parts = Number((page && page.parts) || 0);
+  let urlP = 0;
+  try {
+    urlP = Number(new URL(String((page && page.url) || '')).searchParams.get('p') || 0) || 0;
+  } catch {
+    urlP = 0;
+  }
+  const multiPart = parts > 1 || urlP > 1;
   if (parts > 1) {
     score += 0.12;
     signals.push(`parts:${parts}`);
+  } else if (urlP > 1) {
+    score += 0.12;
+    signals.push(`url-p:${Math.floor(urlP)}`);
   }
 
-  const negativeHits = matchKeywords(title, NEGATIVE_KEYWORD_RES);
+  const negativeHits = matchKeywords(titleForMatch, NEGATIVE_KEYWORD_RES);
   if (negativeHits.length) {
     score -= Math.min(0.6, 0.3 * negativeHits.length);
     signals.push(`negative:${negativeHits.slice(0, 3).join('/')}`);
   }
 
+  let funZone = false;
   if (zone) {
     if (EDU_ZONES.some((z) => zone.includes(z))) {
       score += 0.25;
       signals.push(`zone-edu:${zone}`);
     } else if (FUN_ZONES.some((z) => zone.includes(z))) {
       score -= 0.35;
+      funZone = true;
       signals.push(`zone-fun:${zone}`);
     }
   }
@@ -207,6 +227,20 @@ export function judgeScene(page, options = {}) {
   } else if (confidence < opts.keywordThreshold) {
     verdict = 'not_course';
     reason = negativeHits.length ? `命中娱乐特征「${negativeHits[0]}」` : '课程特征不足';
+  }
+  // 多 P 视频（URL 带 ?p=N 或扩展上报 parts>1）且是长视频、无娱乐特征：
+  // 分集标题往往不含「课程/入门」等关键词（0.43 < 0.5），按系列分集兜底为候选。
+  if (!candidate && !negativeHits.length && !funZone && multiPart && durationSec >= 600) {
+    candidate = true;
+    verdict = 'course_weak';
+    reason = `多 P 视频分集（第 ${Math.floor(parts > 1 ? parts : urlP)} P）`;
+    signals.push('multi-part-episode');
+  } else if (!candidate && !negativeHits.length && !funZone && opts.knownBvid) {
+    // 同一 BV 已有确认过的课程（身份由 identity.mjs/store 判定后传入）：后续分集直接继承候选资格
+    candidate = true;
+    verdict = 'course_weak';
+    reason = '同一视频已确认课程的后续分集';
+    signals.push('known-bvid');
   }
 
   return {

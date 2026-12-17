@@ -1,0 +1,12 @@
+const { DatabaseSync } = require('node:sqlite');
+const path = require('node:path');
+const file = path.join(process.env.LOCALAPPDATA, 'CourseCompanion', 'data', 'cc.db');
+const db = new DatabaseSync(file, { readOnly: true });
+console.log('user_version=', db.prepare('PRAGMA user_version').get().user_version);
+console.log('review_clue columns=', db.prepare("PRAGMA table_info('review_clue')").all().map(r => r.name).join(','));
+console.log('chat_message columns=', db.prepare("PRAGMA table_info('chat_message')").all().map(r => r.name).join(','));
+console.log('desktop chat rows(time_reliable=0)=', db.prepare("SELECT COUNT(*) n FROM chat_message WHERE time_reliable = 0").get().n);
+console.log('chat_message total=', db.prepare("SELECT COUNT(*) n FROM chat_message").get().n);
+console.log('course count=', db.prepare("SELECT COUNT(*) n FROM course").get().n);
+console.log('knowledge_point count=', db.prepare("SELECT COUNT(*) n FROM knowledge_point").get().n);
+console.log('tables=', db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(r=>r.name).join(','));

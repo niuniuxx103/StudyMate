@@ -1,0 +1,54 @@
+StudyMate
+导航
+对话
+资料
+复习
+课程
+用量
+设置
+«
+StudyMate
+本地服务已连接
+扩展已连接
+显示 / 隐藏悬浮窗
+设置
+
+外观、桌宠、启动与服务，改完即时保存。
+
+更改即时生效
+外观
+桌宠
+启动
+服务
+数据
+关于
+服务
+
+本地服务、浏览器扩展与模型密钥。密钥只保存在本机用户目录，不上传、不写进课程数据。
+
+本机服务已连接
+本地服务
+
+本机 Node core · C:\Users\hp\AppData\Local\CourseCompanion\runtime\endpoint.json
+
+已连接
+浏览器扩展
+
+Edge · 版本 0.2.18
+
+已连接
+模型密钥
+已配置
+
+向 DeepSeek 申请密钥后粘贴到这里。没有密钥时，对话、知识点、笔记与复习都会停用；其余界面仍可正常浏览。
+
+保存
+测试连接
+清除
+读取来源
+进程环境变量
+模型
+deepseek-chat
+保存位置
+C:\Users\hp\AppData\Roaming\StudyMate\llm.json
+也可以用系统环境变量配置

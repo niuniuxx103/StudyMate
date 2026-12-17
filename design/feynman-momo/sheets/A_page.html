@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    width:2400px;height:1500px;overflow:hidden;position:relative;
+    background:#F6F2E8;color:#16262E;
+    font-family:"Noto Sans CJK SC",sans-serif;
+  }
+  .stage{position:absolute;left:0;top:76px;width:1140px;height:1424px;overflow:hidden;}
+  .stage img{
+    width:100%;height:100%;object-fit:cover;object-position:50% 6%;
+    -webkit-mask-image:linear-gradient(90deg,#000 72%,rgba(0,0,0,.55) 88%,transparent 100%);
+  }
+  .stage .grain{position:absolute;inset:0;background:linear-gradient(180deg,rgba(246,242,232,0) 62%,rgba(246,242,232,.55) 82%,rgba(246,242,232,.98) 96%);}
+  .stage .cap{position:absolute;left:64px;bottom:58px;font-size:17px;letter-spacing:.3em;color:#7C8B8C;text-transform:uppercase;}
+  .stage .name{position:absolute;left:64px;bottom:96px;font-family:"Noto Serif CJK SC",serif;font-size:40px;letter-spacing:.08em;color:#20363E;}
+  .stage .name span{font-size:18px;letter-spacing:.24em;color:#8A6E3C;margin-left:16px;vertical-align:middle;}
+
+  .topbar{position:absolute;left:0;top:0;width:2400px;height:76px;border-bottom:1px solid rgba(22,38,46,.12);display:flex;align-items:center;padding:0 40px;gap:26px;}
+  .brand{font-family:"Noto Serif CJK SC",serif;font-size:26px;letter-spacing:.14em;}
+  .topbar .dot{width:7px;height:7px;border-radius:50%;background:#2E6F94;}
+  .crumb{font-size:19px;color:#6A7B7E;letter-spacing:.06em;}
+  .crumb b{color:#20363E;font-weight:600;}
+  .win{position:absolute;right:40px;top:26px;display:flex;gap:16px;}
+  .win i{display:block;width:16px;height:16px;border:1.4px solid rgba(22,38,46,.45);}
+
+  .bubble{
+    position:absolute;left:690px;top:470px;width:880px;padding:44px 52px 46px;
+    background:#FFFFFF;border:2.5px solid #16262E;border-radius:34px 40px 36px 10px;
+    box-shadow:12px 16px 0 rgba(22,38,46,.09);
+  }
+  .bubble .who{display:flex;align-items:center;gap:12px;font-size:17px;letter-spacing:.22em;color:#7A8A8B;margin-bottom:18px;}
+  .bubble .live{width:10px;height:10px;border-radius:50%;background:#2E6F94;box-shadow:0 0 0 5px rgba(46,111,148,.14);}
+  .bubble p{font-size:32px;line-height:1.62;letter-spacing:.01em;color:#132430;}
+  .bubble p b{font-weight:700;color:#2E6F94;}
+  .bubble .tail{position:absolute;left:-104px;bottom:2px;width:108px;height:100px;}
+  .bubble .tail svg{width:108px;height:100px;overflow:visible;}
+  .anchor{position:absolute;left:566px;top:712px;width:24px;height:24px;border-radius:50%;
+    border:2px dashed rgba(46,111,148,.5);}
+  .anchor:after{content:"";position:absolute;inset:7px;border-radius:50%;background:rgba(46,111,148,.9);}
+
+  .panel{position:absolute;left:1636px;top:150px;width:754px;}
+  .tag{display:inline-block;font-size:16px;letter-spacing:.28em;color:#8A6E3C;border:1px solid rgba(138,110,60,.35);padding:8px 14px;}
+  h2{font-family:"Noto Serif CJK SC",serif;font-size:50px;font-weight:600;margin-top:22px;letter-spacing:.02em;}
+  .meta{margin-top:12px;font-size:19px;color:#6A7B7E;letter-spacing:.05em;}
+  .meta b{color:#2E6F94;}
+  .card{margin-top:44px;border-top:1px solid rgba(22,38,46,.14);}
+  .row{display:flex;gap:26px;padding:24px 0;border-bottom:1px solid rgba(22,38,46,.10);}
+  .row .k{width:118px;font-size:22px;font-weight:600;letter-spacing:.08em;color:#20363E;flex:none;}
+  .row .v{font-size:20px;line-height:1.5;color:#5D7075;}
+  .input{margin-top:40px;border:1.5px solid rgba(22,38,46,.25);border-radius:16px;background:#FFFDF6;padding:24px 26px;height:170px;position:relative;}
+  .input .ph{font-size:20px;color:#8B9999;line-height:1.6;}
+  .input .send{position:absolute;right:20px;bottom:18px;background:#2E6F94;color:#F7F3E8;font-size:19px;letter-spacing:.12em;padding:12px 24px;border-radius:10px;}
+  .foot{margin-top:18px;font-size:16px;color:#93A0A1;letter-spacing:.06em;display:flex;justify-content:space-between;}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">StudyMate</div>
+    <div class="dot"></div>
+    <div class="crumb">复习 · 第 2 轮 · <b>费曼讲解</b></div>
+    <div class="win"><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="stage">
+    <img src="../art/A_bust.png" alt="">
+    <div class="grain"></div>
+    <div class="name">墨墨<span>你的同桌 · 也是那个没听懂的人</span></div>
+    <div class="cap">Direction A · Half-body in page</div>
+  </div>
+
+  <div class="anchor"></div>
+
+  <div class="bubble">
+    <div class="tail"><svg viewBox="0 0 108 100" width="108" height="100"><path d="M106 2 L4 92 L106 74" fill="#FFFFFF" stroke="#16262E" stroke-width="2.6" stroke-linejoin="round"/></svg></div>
+    <div class="who"><span class="live"></span>墨墨　正在听</div>
+    <p>先别急着背定义。假设对面<b>完全没学过编程</b>：你会先讲它解决什么麻烦，还是先讲它怎么排？</p>
+  </div>
+
+  <div class="panel">
+    <div class="tag">费曼讲解 · 第 2 轮</div>
+    <h2>用你的话，把这步讲给我听</h2>
+    <div class="meta">本轮还剩 <b>3 次追问</b> · 讲不清的地方我会当场打断</div>
+
+    <div class="card">
+      <div class="row"><div class="k">是什么</div><div class="v">它指什么、定义与边界</div></div>
+      <div class="row"><div class="k">为什么</div><div class="v">为什么需要它、因果与目的</div></div>
+      <div class="row"><div class="k">怎么用</div><div class="v">在什么场景、按什么步骤用</div></div>
+      <div class="row"><div class="k">易错点</div><div class="v">容易混淆、漏条件或想当然的地方</div></div>
+    </div>
+
+    <div class="input">
+      <div class="ph">用你自己的话讲这一步；讲不清的地方，我会追问。</div>
+      <div class="send">讲完了</div>
+    </div>
+    <div class="foot"><span>Enter 换行 · Ctrl + Enter 发送</span><span>气泡锚点跟随嘴部，滚动时不脱离</span></div>
+  </div>
+</body>
+</html>

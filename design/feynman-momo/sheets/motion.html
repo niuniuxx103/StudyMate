@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{width:2600px;height:1700px;overflow:hidden;position:relative;
+    background:radial-gradient(800px 600px at 90% 2%,rgba(46,111,148,.10),transparent 62%),#F1EDE3;
+    color:#10222B;font-family:"Noto Sans CJK SC",sans-serif;}
+  .frame{position:absolute;inset:48px;border:1px solid rgba(16,34,43,.14);}
+  .kicker{position:absolute;left:110px;top:112px;font-size:19px;letter-spacing:.34em;color:#2E6F94;}
+  h1{position:absolute;left:104px;top:150px;font-family:"Noto Serif CJK SC",serif;font-size:82px;font-weight:600;line-height:1.1;}
+  .lead{position:absolute;left:114px;top:260px;font-size:21px;line-height:1.6;color:#54686D;width:2360px;}
+
+  .art{position:absolute;left:104px;top:390px;width:700px;height:1000px;border:1px solid rgba(16,34,43,.14);overflow:hidden;}
+  .art img{width:100%;height:100%;object-fit:cover;object-position:50% 4%;}
+  .mk{position:absolute;width:28px;height:28px;border-radius:50%;background:#2E6F94;color:#F7F3E8;
+    font-size:15px;line-height:28px;text-align:center;box-shadow:0 0 0 4px rgba(241,237,227,.75);}
+  .legend{position:absolute;left:104px;top:1404px;width:700px;font-size:16px;letter-spacing:.06em;color:#6B7B7E;}
+  .legend b{color:#2E6F94;font-weight:600;}
+  .param{position:absolute;left:1760px;top:1108px;width:750px;}
+  .param h3{font-size:18px;letter-spacing:.3em;color:#8A6E3C;margin-bottom:10px;}
+  .prow{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(16,34,43,.09);font-size:17px;color:#52666B;}
+  .prow b{color:#20363E;font-weight:600;font-family:"Noto Sans Mono CJK SC",monospace;font-size:16px;}
+
+  .list{position:absolute;left:900px;top:390px;width:800px;}
+  .list h3, .motion h3{font-size:18px;letter-spacing:.3em;color:#8A6E3C;margin-bottom:8px;}
+  .list .sum{font-size:20px;color:#41565C;margin-bottom:18px;}
+  .list .sum b{font-family:"Noto Serif CJK SC",serif;font-size:32px;color:#2E6F94;}
+  .lrow{display:flex;align-items:baseline;gap:14px;padding:11px 0;border-bottom:1px solid rgba(16,34,43,.09);}
+  .lrow .n{font-family:"Noto Sans Mono CJK SC",monospace;font-size:16px;color:#93A0A1;width:26px;flex:none;}
+  .lrow .t{font-size:20px;color:#20363E;width:300px;flex:none;}
+  .lrow .d{font-size:17px;color:#6B7B7E;}
+  .lrow .tag{margin-left:auto;font-size:14px;letter-spacing:.1em;color:#8A6E3C;border:1px solid rgba(138,110,60,.35);padding:2px 8px;}
+
+  .motion{position:absolute;left:1760px;top:390px;width:750px;}
+  .m{margin-top:22px;border-top:1px solid rgba(16,34,43,.25);padding-top:18px;}
+  .m .top{display:flex;align-items:baseline;gap:14px;}
+  .m .name{font-size:28px;font-weight:600;color:#16262E;}
+  .m .st{font-size:14px;letter-spacing:.1em;padding:4px 10px;border:1px solid;margin-left:auto;}
+  .m .st.ok{color:#1F6B4F;border-color:rgba(31,107,79,.4);background:rgba(31,107,79,.07);}
+  .m .st.need{color:#9A5A1E;border-color:rgba(154,90,30,.4);background:rgba(154,90,30,.07);}
+  .m .desc{font-size:18px;line-height:1.65;color:#52666B;margin-top:10px;}
+  .m .desc b{color:#20363E;font-weight:600;}
+
+  .foot{position:absolute;left:110px;top:1500px;width:2380px;display:flex;justify-content:space-between;align-items:baseline;}
+  .foot .concl{font-size:23px;color:#20363E;line-height:1.6;max-width:1980px;}
+  .foot .concl b{color:#2E6F94;}
+  .foot .no{font-size:15px;letter-spacing:.26em;color:#93A0A1;}
+</style>
+</head>
+<body>
+  <div class="frame"></div>
+  <div class="kicker">MOTION FEASIBILITY　／　分层与动效</div>
+  <h1>一张半身像，拆成 14 层</h1>
+  <div class="lead">目标不是做序列帧动画，而是把五官和身体拆开：前端用 CSS / GSAP 驱动位移、旋转、遮罩与序列图切换，就能做出眨眼、说话、呼吸和歪头。真正需要画师补的只有“闭眼”“5 档嘴”“手势”。</div>
+
+  <div class="art">
+    <img src="../art/A_bust.png" alt="">
+    <div class="mk" style="left:332px;top:150px;">1</div>
+    <div class="mk" style="left:560px;top:318px;">2</div>
+    <div class="mk" style="left:500px;top:470px;">3</div>
+    <div class="mk" style="left:250px;top:806px;">4</div>
+  </div>
+
+  <div class="legend"><b>①</b> 头发层 ×1　<b>②</b> 眼 3 层 + 眉 2 层　<b>③</b> 嘴 5 档　<b>④</b> 身体 1 + 书 1</div>
+
+  <div class="list">
+    <h3>分层清单 · 半身像</h3>
+    <div class="sum">共 <b>14</b> 张必需层，另有 4 张可选</div>
+    <div class="lrow"><div class="n">01</div><div class="t">身体 + 服装</div><div class="d">呼吸时整体缩放</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">02</div><div class="t">书本道具</div><div class="d">独立浮动，不跟手指形变</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">03</div><div class="t">头底（皮肤）</div><div class="d">不含五官，承接所有表情层</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">04</div><div class="t">头发（后 + 前合并）</div><div class="d">整体轻微摆动即可</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">05</div><div class="t">眉 · 左 / 右</div><div class="d">分开才能做“单眉抬”的疑惑</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">06</div><div class="t">眼 · 左 / 右（眼白 + 虹膜）</div><div class="d">虹膜可再拆，做视线移动</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">07</div><div class="t">上眼睑 · 闭眼</div><div class="d">眨眼第二帧</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">08</div><div class="t">嘴 · 闭 / 微张 / 中 / 大 / 圆</div><div class="d">5 档，按节奏轮换</div><div class="tag">必需</div></div>
+    <div class="lrow"><div class="n">09</div><div class="t">上眼睑 · 半闭</div><div class="d">困倦 / 思考可用</div><div class="tag">可选</div></div>
+    <div class="lrow"><div class="n">10</div><div class="t">前发独立层</div><div class="d">发梢随呼吸飘</div><div class="tag">可选</div></div>
+    <div class="lrow"><div class="n">11</div><div class="t">腮红 / 星屑</div><div class="d">情绪与光效叠加</div><div class="tag">可选</div></div>
+    <div class="lrow"><div class="n">12</div><div class="t">手部姿势（托腮 / 抬手）</div><div class="d">宣传片与“思考”动作用</div><div class="tag">可选</div></div>
+  </div>
+
+  <div class="motion">
+    <h3>四类动作 · 可行性</h3>
+    <div class="m">
+      <div class="top"><div class="name">眨眼</div><div class="st need">需补画 2 张</div></div>
+      <div class="desc">上眼睑序列帧 2 张（闭、半闭）。前端每 3–5 秒随机触发一次，闭眼 90ms、开眼 120ms；<b>纯前端可完成</b>，不需要序列视频。</div>
+    </div>
+    <div class="m">
+      <div class="top"><div class="name">嘴型开合</div><div class="st need">需补画 5 张</div></div>
+      <div class="desc">5 档嘴图。按输入框打字节奏或回复流式文本切换，20–30fps 轮换即可；<b>真·对口型不建议</b>——要音素对齐，成本高、收益低。</div>
+    </div>
+    <div class="m">
+      <div class="top"><div class="name">呼吸</div><div class="st ok">0 张 · 纯前端</div></div>
+      <div class="desc">身体组 <b>scaleY 1.012 + translateY 1–2px</b>，4 秒正弦循环；书本反向位移 1px 做延迟，就有重量感。</div>
+    </div>
+    <div class="m">
+      <div class="top"><div class="name">思考歪头</div><div class="st ok">0 张 · 纯前端</div></div>
+      <div class="desc">头部组 <b>rotate 4–6°</b> + 眼球偏移 + 眉毛下压，配合“思考”表情即可；若要手托下巴，补 1 张手臂层。</div>
+    </div>
+  </div>
+
+  <div class="param">
+    <h3>动效参数建议</h3>
+    <div class="prow"><span>眨眼间隔 / 单次时长</span><b>3–5s 随机 · 210ms</b></div>
+    <div class="prow"><span>呼吸周期 / 幅度</span><b>4s · scaleY 1.012</b></div>
+    <div class="prow"><span>歪头角度 / 触发</span><b>4–6° · 用户停顿 &gt; 8s</b></div>
+    <div class="prow"><span>嘴型切换</span><b>20–30fps · 3 档轮换</b></div>
+    <div class="prow"><span>星屑漂移</span><b>12–18s 循环</b></div>
+  </div>
+
+  <div class="foot">
+    <div class="concl">结论：<b>本轮不必做动效序列</b>。先把半身像拆成 14 层，眨眼 / 嘴型 / 呼吸 / 歪头 4 类动作全部交给前端；只在宣传片要“讲解手势”时，再补 3 张手部姿势。</div>
+    <div class="no">MOTION SPEC v1</div>
+  </div>
+</body>
+</html>

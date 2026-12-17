@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --paper:#F1EDE3; --ink:#10222B; --lake:#2E6F94; --lake-d:#123A52;
+    --gold:#B08A3E; --muted:#6B7B7E; --line:rgba(16,34,43,.16);
+  }
+  body{
+    width:3400px; height:2300px; overflow:hidden;
+    background:
+      radial-gradient(1200px 800px at 78% 8%, rgba(46,111,148,.07), transparent 60%),
+      radial-gradient(900px 900px at 8% 92%, rgba(176,138,62,.08), transparent 65%),
+      var(--paper);
+    font-family:"Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
+    color:var(--ink); position:relative;
+  }
+  body:after{
+    content:""; position:absolute; inset:0; pointer-events:none; opacity:.35;
+    background-image:radial-gradient(rgba(16,34,43,.16) .8px, transparent .8px);
+    background-size:4px 4px;
+  }
+  .frame{ position:absolute; inset:56px; border:1px solid var(--line); }
+  .spine{
+    position:absolute; left:-108px; top:50%; transform:rotate(-90deg) translateX(-50%);
+    transform-origin:left top; font-size:19px; letter-spacing:.42em; color:var(--muted);
+    text-transform:uppercase; white-space:nowrap;
+  }
+  .art{
+    position:absolute; left:132px; top:150px; width:1120px; height:2000px;
+    overflow:hidden; border-radius:2px;
+    box-shadow:0 40px 90px rgba(16,34,43,.18);
+  }
+  .art img{ width:100%; height:100%; object-fit:cover; object-position:50% 12%; }
+  .art .veil{
+    position:absolute; inset:0;
+    background:linear-gradient(180deg, rgba(241,237,227,0) 62%, rgba(241,237,227,.55) 88%, rgba(241,237,227,.92) 100%);
+  }
+  .art .tag{
+    position:absolute; left:36px; bottom:34px; font-size:21px; letter-spacing:.24em;
+    color:#274049; text-transform:uppercase;
+  }
+  .kicker{ position:absolute; left:1400px; top:168px; font-size:22px; letter-spacing:.36em; color:var(--lake); }
+  h1{
+    position:absolute; left:1392px; top:206px; font-family:"Noto Serif CJK SC",serif;
+    font-size:158px; font-weight:600; letter-spacing:.02em; line-height:1;
+  }
+  h1 em{ font-style:normal; color:var(--lake); }
+  .sub{
+    position:absolute; left:1404px; top:400px; font-size:38px; color:#3C5259; letter-spacing:.04em;
+  }
+  .sub b{ color:var(--gold); font-weight:600; }
+  .rule{ position:absolute; left:1404px; top:486px; width:1830px; height:1px; background:var(--line); }
+  .lead{
+    position:absolute; left:1404px; top:520px; width:1830px; font-size:27px; line-height:1.75; color:#41565C;
+  }
+  .expr{ position:absolute; top:700px; display:flex; gap:26px; left:1404px; }
+  .expr figure{ width:344px; }
+  .expr .box{
+    width:344px; height:344px; overflow:hidden; border-radius:3px; background:#e6e1d5;
+    border:1px solid var(--line);
+  }
+  .expr img{ width:100%; height:100%; object-fit:cover; object-position:50% 2%; }
+  .expr figcaption{ margin-top:16px; font-size:22px; letter-spacing:.18em; color:#2C4A54; }
+  .expr figcaption span{ display:block; margin-top:6px; font-size:15px; letter-spacing:.06em; color:var(--muted); }
+
+  .side{ position:absolute; left:2510px; top:700px; width:730px; }
+  .side h3{ font-size:19px; letter-spacing:.3em; color:var(--gold); margin-bottom:20px; }
+  .side p{ font-size:23px; line-height:1.85; color:#334C54; }
+  .side p + p{ margin-top:18px; }
+  .side .sep{ height:1px; background:var(--line); margin:30px 0; }
+  .side strong{ font-weight:600; color:var(--ink); }
+
+  .pal{ position:absolute; left:1404px; top:1206px; display:grid; grid-template-columns:262px 262px 262px; gap:26px 22px; }
+  .chip{ width:262px; }
+  .chip .sw{ height:96px; width:100%; border:1px solid rgba(16,34,43,.12); }
+  .chip .hex{ margin-top:12px; font-size:17px; letter-spacing:.08em; color:#41565C; font-family:"Noto Sans Mono CJK SC",monospace; }
+  .chip .nm{ font-size:18px; margin-top:4px; color:#2A444E; }
+
+  .full{ position:absolute; left:2640px; top:1236px; width:600px; text-align:left; }
+  .full .ph{ width:600px; height:700px; overflow:hidden; border:1px solid var(--line); background:#e8e3d6; }
+  .full img{ width:100%; height:100%; object-fit:cover; object-position:50% 8%; transform:scale(1.18); transform-origin:50% 10%; }
+  .full .cap{ margin-top:16px; font-size:19px; letter-spacing:.2em; color:var(--muted); }
+
+  .spec{ position:absolute; left:1404px; top:1640px; width:880px; }
+  .spec h3{ font-size:18px; letter-spacing:.3em; color:var(--gold); margin-bottom:18px; }
+  .spec ul{ list-style:none; }
+  .spec li{ font-size:22px; line-height:1.9; color:#3A4F56; padding-left:26px; position:relative; }
+  .spec li:before{ content:"—"; position:absolute; left:0; color:var(--lake); }
+
+  .bottom{ position:absolute; left:1404px; top:2118px; width:1830px; display:flex; justify-content:space-between; font-size:19px; letter-spacing:.14em; color:var(--muted); }
+  .bottom b{ color:#2C4A54; font-weight:600; }
+  .num{ position:absolute; right:140px; bottom:132px; font-family:"Noto Serif CJK SC",serif; font-size:120px; color:rgba(46,111,148,.14); line-height:1; }
+</style>
+</head>
+<body>
+  <div class="frame"></div>
+  <div class="spine">StudyMate · Character Direction 01 · 2026</div>
+  <div class="art">
+    <img src="../art/A_bust.png" alt="">
+    <div class="veil"></div>
+    <div class="tag">Half-body · 主用形态</div>
+  </div>
+
+  <div class="kicker">DIRECTION　A　／　墨滴学园</div>
+  <h1>把墨滴画成<em>学长</em></h1>
+  <div class="sub">纸感水彩 · 温柔授课 · <b>5.8–6 头身</b></div>
+  <div class="rule"></div>
+  <div class="lead">保留原 IP 的墨蓝与金，把它从“会眨眼的墨水滴”升级成“坐在你旁边讲题的学长”。线条细、上色薄、留白多，放在费曼页左侧 380px 宽时不会抢走对话，近看又有纸纹和金色星屑的质感。</div>
+
+  <div class="expr">
+    <figure><div class="box"><img src="../art/A_expr1.png" style="object-position:50% 24%"></div><figcaption>讲解<span>嘴微张，视线在用户身上</span></figcaption></figure>
+    <figure><div class="box"><img src="../art/A_expr2.png" style="object-position:50% 24%"></div><figcaption>思考<span>眼往上看，手托下巴</span></figcaption></figure>
+    <figure><div class="box"><img src="../art/A_expr3.png" style="object-position:50% 24%"></div><figcaption>疑惑<span>单眉抬，轻微歪头</span></figcaption></figure>
+  </div>
+
+  <div class="side">
+    <h3>IP 保留清单</h3>
+    <p><strong>发色</strong>　墨蓝 #123A52，发内撒金屑；发顶一根墨滴回卷呆毛，是识别记号。</p>
+    <p><strong>服装主色</strong>　湖蓝 #2E6F94 针织开衫，内搭米白衬衫，领口一枚金色四角星。</p>
+    <p><strong>书本道具</strong>　米白页芯 + 墨绿布封面 + 金色书口，永远抱在胸前。</p>
+    <div class="sep"></div>
+    <p><strong>拟人化处理</strong>　去掉 Q 版大头与圆形身体，改为 5.8–6 头身少年体态；用眼神和手势承担“一对一”的专注感，而不是靠放大表情。</p>
+  </div>
+
+  <div class="pal">
+    <div class="chip"><div class="sw" style="background:#123A52"></div><div class="hex">#123A52</div><div class="nm">墨蓝发 / 深描边</div></div>
+    <div class="chip"><div class="sw" style="background:#2E6F94"></div><div class="hex">#2E6F94</div><div class="nm">湖蓝服装主色</div></div>
+    <div class="chip"><div class="sw" style="background:#57A0C4"></div><div class="hex">#57A0C4</div><div class="nm">亮部 / 高光</div></div>
+    <div class="chip"><div class="sw" style="background:#F7F2E4"></div><div class="hex">#F7F2E4</div><div class="nm">米白页芯 / 衬衫</div></div>
+    <div class="chip"><div class="sw" style="background:#FFD801"></div><div class="hex">#FFD801</div><div class="nm">金瞳 / 星屑</div></div>
+    <div class="chip"><div class="sw" style="background:#1F4A38"></div><div class="hex">#1F4A38</div><div class="nm">墨绿布书封</div></div>
+  </div>
+
+  <div class="full">
+    <div class="ph"><img src="../art/A_full.png" alt=""></div>
+    <div class="cap">全身像 · 宣传片 / 关于页使用</div>
+  </div>
+
+  <div class="spec">
+    <h3>落地约束</h3>
+    <ul>
+      <li>费曼页左侧预留 380–420px 宽，半身像胸口以上必须完整，书本不能被裁</li>
+      <li>嘴部坐标固定为锚点，气泡尾巴从这里引出；头像与气泡同一层，不随滚动漂移</li>
+      <li>线宽在 1680px 稿下不低于 3px，缩到 380px 仍要读得清眉眼</li>
+    </ul>
+  </div>
+
+  <div class="bottom">
+    <span>形态　半身像 / 全身像 / 三表情 / 页面示意</span>
+    <span>动效　眼 3 层 · 嘴 5 档 · 身体 2 层 · <b>可纯前端驱动</b></span>
+    <span>状态　概念稿 v1 · 待选定</span>
+  </div>
+  <div class="num">A</div>
+</body>
+</html>

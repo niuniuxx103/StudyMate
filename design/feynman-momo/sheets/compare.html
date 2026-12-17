@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{width:3000px;height:1700px;overflow:hidden;position:relative;
+    background:radial-gradient(900px 700px at 84% 4%,rgba(46,111,148,.10),transparent 60%),#F1EDE3;
+    color:#10222B;font-family:"Noto Sans CJK SC",sans-serif;}
+  .frame{position:absolute;inset:48px;border:1px solid rgba(16,34,43,.14);}
+  .head{position:absolute;left:120px;top:118px;display:flex;align-items:flex-end;gap:40px;}
+  .kicker{font-size:20px;letter-spacing:.36em;color:#2E6F94;margin-bottom:16px;}
+  h1{font-family:"Noto Serif CJK SC",serif;font-size:112px;font-weight:600;line-height:1;}
+  .head p{font-size:24px;color:#54686D;line-height:1.6;padding-bottom:10px;max-width:760px;}
+  .cols{position:absolute;left:120px;top:360px;display:flex;gap:60px;}
+  .col{width:1350px;display:flex;gap:36px;}
+  .col .ph{width:500px;height:620px;overflow:hidden;border:1px solid rgba(16,34,43,.16);flex:none;}
+  .col .ph img{width:100%;height:100%;object-fit:cover;object-position:50% 8%;}
+  .col.dark .ph{background:#0B1720;border-color:rgba(239,231,215,.2);}
+  .col.dark .ph img{transform:scale(1.16);transform-origin:50% 18%;}
+  .col .txt{width:814px;}
+  .col .lab{font-size:19px;letter-spacing:.3em;color:#8A6E3C;}
+  .col h2{font-family:"Noto Serif CJK SC",serif;font-size:62px;font-weight:600;margin-top:12px;}
+  .col .one{font-size:23px;color:#41565C;margin-top:14px;line-height:1.6;}
+  .col ul{list-style:none;margin-top:26px;}
+  .col li{font-size:21px;line-height:1.95;color:#334C54;padding-left:22px;position:relative;}
+  .col li:before{content:"";position:absolute;left:0;top:14px;width:9px;height:9px;border:1px solid #2E6F94;}
+  .col.dark li:before{border-color:#B08A3E;}
+
+  table{position:absolute;left:120px;top:1050px;width:2760px;border-collapse:collapse;}
+  th,td{text-align:left;padding:20px 26px;border-bottom:1px solid rgba(16,34,43,.12);font-size:21px;color:#334C54;}
+  th{font-size:17px;letter-spacing:.22em;color:#7C8B8C;font-weight:400;border-bottom:1px solid rgba(16,34,43,.3);}
+  td.crit{width:520px;color:#7A6A46;letter-spacing:.1em;font-size:19px;}
+  td.a{width:1120px;}
+  td.b{width:1120px;}
+  tr:last-child td{border-bottom:none;}
+  .reco{position:absolute;left:120px;top:1592px;width:2760px;display:flex;justify-content:space-between;align-items:baseline;}
+  .reco .txt{font-size:24px;color:#20363E;}
+  .reco .txt b{color:#2E6F94;}
+  .reco .no{font-size:16px;letter-spacing:.28em;color:#93A0A1;}
+</style>
+</head>
+<body>
+  <div class="frame"></div>
+  <div class="head">
+    <div>
+      <div class="kicker">STYLE COMPARISON　／　两条路，选一条</div>
+      <h1>温柔学长，还是逆光少年</h1>
+    </div>
+    <p>两个方向都守住了同一套 IP：墨蓝发 + 金色星屑、湖蓝主色、米白页芯 + 墨绿布封的书。<br>差别在“第一眼情绪”，这决定它站在页面里像同桌，还是像封面。</p>
+  </div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="ph"><img src="../art/A_bust.png" alt=""></div>
+      <div class="txt">
+        <div class="lab">DIRECTION A</div>
+        <h2>墨滴学园</h2>
+        <div class="one">纸感水彩 · 细墨线 · 温柔、克制、耐看</div>
+        <ul>
+          <li>5.8–6 头身，开衫松垮，姿态柔和</li>
+          <li>低饱和冷色 + 大面积留白，不抢对话</li>
+          <li>适合：费曼页常驻、长时间盯着不累</li>
+        </ul>
+      </div>
+    </div>
+    <div class="col dark">
+      <div class="ph"><img src="../art/B_bust.png" alt=""></div>
+      <div class="txt">
+        <div class="lab">DIRECTION B</div>
+        <h2>夜航墨星</h2>
+        <div class="one">墨线赛璐璐 · 硬阴影 · 清冷、有压迫感</div>
+        <ul>
+          <li>6 头身，立领夹克，肩线与逆光更利</li>
+          <li>深色底让金色星屑发光，缩略也有剪影</li>
+          <li>适合：宣传片主视觉、深色模式</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <table>
+    <tr><th>对比项</th><th>方向 A · 墨滴学园</th><th>方向 B · 夜航墨星</th></tr>
+    <tr><td class="crit">头身比 / 体态</td><td class="a">5.8–6 头身，肩窄、重心低，像坐在旁边</td><td class="b">6 头身，肩线利、重心高，像站着讲课</td></tr>
+    <tr><td class="crit">线条与上色</td><td class="a">细墨线 + 水彩晕染，纸纹可见，层次靠留白</td><td class="b">粗墨线 + 双层赛璐璐，暗部压深，靠逆光切形</td></tr>
+    <tr><td class="crit">第一眼情绪</td><td class="a">“这个学长愿意听我讲完”</td><td class="b">“这个人在盯我，讲不清会被追问”</td></tr>
+    <tr><td class="crit">缩到 380px 可读性</td><td class="a">眉眼清楚，但浅色边缘容易糊进纸底</td><td class="b">剪影更强，深底上更稳，小尺寸更抓眼</td></tr>
+    <tr><td class="crit">落地成本</td><td class="a">中：水彩纹理拆层后需要保留纸纹，修图略费工</td><td class="b">低：赛璐璐平涂，拆层与补画最快</td></tr>
+    <tr><td class="crit">与现有 3D 低模的衔接</td><td class="a">气质一致（同色系、同道具），但材质差异大，需明确“2D 才是主形象”</td><td class="b">差异最大，适合当宣传片的“另一个墨墨”，页面仍可用 A</td></tr>
+  </table>
+
+  <div class="reco">
+    <div class="txt">建议：<b>产品内用 A 立住“同桌”</b>，宣传片片头/片尾用 B 的逆光构图做记忆点——同一 IP，两种光线。</div>
+    <div class="no">CONCEPT v1 · 待确认</div>
+  </div>
+</body>
+</html>

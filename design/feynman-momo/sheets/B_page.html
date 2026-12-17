@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    width:2400px;height:1500px;overflow:hidden;position:relative;
+    background:
+      radial-gradient(1000px 800px at 8% 4%, rgba(46,111,148,.22), transparent 62%),
+      #0A161E;
+    color:#EFE7D7;font-family:"Noto Sans CJK SC",sans-serif;
+  }
+  .stage{position:absolute;left:0;top:76px;width:1140px;height:1424px;overflow:hidden;}
+  .stage img{width:100%;height:100%;object-fit:cover;object-position:50% 6%;
+    -webkit-mask-image:linear-gradient(90deg,#000 70%,rgba(0,0,0,.5) 88%,transparent 100%);}
+  .stage .grain{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,22,30,0) 62%,rgba(10,22,30,.6) 84%,rgba(10,22,30,.98) 98%);}
+  .stage .cap{position:absolute;left:64px;bottom:58px;font-size:17px;letter-spacing:.3em;color:#8FA3A7;text-transform:uppercase;}
+  .stage .name{position:absolute;left:64px;bottom:96px;font-family:"Noto Serif CJK SC",serif;font-size:40px;letter-spacing:.08em;color:#F1E8D6;}
+  .stage .name span{font-size:18px;letter-spacing:.24em;color:#C0A566;margin-left:16px;vertical-align:middle;}
+
+  .topbar{position:absolute;left:0;top:0;width:2400px;height:76px;border-bottom:1px solid rgba(239,231,215,.14);display:flex;align-items:center;padding:0 40px;gap:26px;}
+  .brand{font-family:"Noto Serif CJK SC",serif;font-size:26px;letter-spacing:.14em;}
+  .dot{width:7px;height:7px;border-radius:50%;background:#D8B45C;}
+  .crumb{font-size:19px;color:#93A7AC;letter-spacing:.06em;}
+  .crumb b{color:#F1E8D6;font-weight:600;}
+  .win{position:absolute;right:40px;top:26px;display:flex;gap:16px;}
+  .win i{display:block;width:16px;height:16px;border:1.4px solid rgba(239,231,215,.45);}
+
+  .bubble{
+    position:absolute;left:730px;top:630px;width:900px;padding:42px 50px 44px;
+    background:#10242E;border:2.5px solid #EFE7D7;border-radius:34px 40px 36px 10px;
+    box-shadow:0 26px 70px rgba(0,0,0,.55);
+  }
+  .bubble .who{display:flex;align-items:center;gap:12px;font-size:17px;letter-spacing:.22em;color:#93A7AC;margin-bottom:16px;}
+  .bubble .live{width:10px;height:10px;border-radius:50%;background:#D8B45C;box-shadow:0 0 0 5px rgba(216,180,92,.16);}
+  .bubble p{font-size:32px;line-height:1.62;color:#F7F0DF;}
+  .bubble p b{font-weight:700;color:#8FC7DE;}
+  .bubble .tail{position:absolute;left:-60px;bottom:2px;width:108px;height:100px;}
+  .bubble .tail svg{width:108px;height:100px;overflow:visible;}
+
+  .panel{position:absolute;left:1636px;top:150px;width:754px;}
+  .tag{display:inline-block;font-size:16px;letter-spacing:.28em;color:#C0A566;border:1px solid rgba(192,165,102,.45);padding:8px 14px;}
+  h2{font-family:"Noto Serif CJK SC",serif;font-size:50px;font-weight:600;margin-top:22px;letter-spacing:.02em;}
+  .meta{margin-top:12px;font-size:19px;color:#93A7AC;letter-spacing:.05em;}
+  .meta b{color:#8FC7DE;}
+  .card{margin-top:44px;border-top:1px solid rgba(239,231,215,.16);}
+  .row{display:flex;gap:26px;padding:24px 0;border-bottom:1px solid rgba(239,231,215,.12);}
+  .row .k{width:118px;font-size:22px;font-weight:600;letter-spacing:.08em;color:#F1E8D6;flex:none;}
+  .row .v{font-size:20px;line-height:1.5;color:#A9BABE;}
+  .input{margin-top:40px;border:1.5px solid rgba(239,231,215,.28);border-radius:16px;background:#0E2029;padding:24px 26px;height:170px;position:relative;}
+  .input .ph{font-size:20px;color:#7F9296;line-height:1.6;}
+  .input .send{position:absolute;right:20px;bottom:18px;background:#D8B45C;color:#0A161E;font-size:19px;font-weight:600;letter-spacing:.12em;padding:12px 24px;border-radius:10px;}
+  .foot{margin-top:18px;font-size:16px;color:#7F9296;letter-spacing:.06em;display:flex;justify-content:space-between;}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">StudyMate</div>
+    <div class="dot"></div>
+    <div class="crumb">复习 · 第 2 轮 · <b>费曼讲解</b></div>
+    <div class="win"><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="stage">
+    <img src="../art/B_bust.png" alt="">
+    <div class="grain"></div>
+    <div class="name">墨墨<span>你的同桌 · 也是那个没听懂的人</span></div>
+    <div class="cap">Direction B · Half-body in page</div>
+  </div>
+
+  <div class="bubble">
+    <div class="tail"><svg viewBox="0 0 108 100"><path d="M106 2 L4 92 L106 74" fill="#10242E" stroke="#EFE7D7" stroke-width="2.6" stroke-linejoin="round"/></svg></div>
+    <div class="who"><span class="live"></span>墨墨　正在听</div>
+    <p>停一下，别复述课本。如果对面<b>从没见过算法</b>，你会用哪个日常动作解释「分区」？</p>
+  </div>
+
+  <div class="panel">
+    <div class="tag">费曼讲解 · 第 2 轮</div>
+    <h2>用你的话，把这步讲给我听</h2>
+    <div class="meta">本轮还剩 <b>3 次追问</b> · 讲不清的地方我会当场打断</div>
+
+    <div class="card">
+      <div class="row"><div class="k">是什么</div><div class="v">它指什么、定义与边界</div></div>
+      <div class="row"><div class="k">为什么</div><div class="v">为什么需要它、因果与目的</div></div>
+      <div class="row"><div class="k">怎么用</div><div class="v">在什么场景、按什么步骤用</div></div>
+      <div class="row"><div class="k">易错点</div><div class="v">容易混淆、漏条件或想当然的地方</div></div>
+    </div>
+
+    <div class="input">
+      <div class="ph">用你自己的话讲这一步；讲不清的地方，我会追问。</div>
+      <div class="send">讲完了</div>
+    </div>
+    <div class="foot"><span>Enter 换行 · Ctrl + Enter 发送</span><span>气泡锚点跟随嘴部，滚动时不脱离</span></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --paper:#0A161E; --ink:#EFE7D7; --lake:#6FB3D4; --lake-d:#2E6F94;
+    --gold:#D8B45C; --muted:#93A7AC; --line:rgba(239,231,215,.15);
+  }
+  body{
+    width:3400px; height:2300px; overflow:hidden;
+    background:
+      radial-gradient(1100px 900px at 82% 6%, rgba(46,111,148,.30), transparent 62%),
+      radial-gradient(900px 700px at 10% 96%, rgba(216,180,92,.10), transparent 60%),
+      var(--paper);
+    font-family:"Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
+    color:var(--ink); position:relative;
+  }
+  body:after{
+    content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+    background-image:radial-gradient(rgba(239,231,215,.10) .8px, transparent .8px);
+    background-size:4px 4px;
+  }
+  .frame{ position:absolute; inset:56px; border:1px solid var(--line); }
+  .spine{
+    position:absolute; left:-108px; top:50%; transform:rotate(-90deg) translateX(-50%);
+    transform-origin:left top; font-size:19px; letter-spacing:.42em; color:var(--muted);
+    text-transform:uppercase; white-space:nowrap;
+  }
+  .art{
+    position:absolute; left:132px; top:150px; width:1120px; height:2000px;
+    overflow:hidden; border:1px solid rgba(239,231,215,.10);
+    box-shadow:0 50px 120px rgba(0,0,0,.55);
+  }
+  .art img{ width:100%; height:100%; object-fit:cover; object-position:50% 8%; }
+  .art .veil{
+    position:absolute; inset:0;
+    background:linear-gradient(180deg, rgba(10,22,30,0) 60%, rgba(10,22,30,.55) 88%, rgba(10,22,30,.95) 100%);
+  }
+  .art .tag{ position:absolute; left:36px; bottom:34px; font-size:21px; letter-spacing:.24em; color:#CBB27C; text-transform:uppercase; }
+  .kicker{ position:absolute; left:1400px; top:168px; font-size:22px; letter-spacing:.36em; color:var(--gold); }
+  h1{
+    position:absolute; left:1392px; top:206px; font-family:"Noto Serif CJK SC",serif;
+    font-size:158px; font-weight:600; letter-spacing:.02em; line-height:1;
+  }
+  h1 em{ font-style:normal; color:var(--lake); }
+  .sub{ position:absolute; left:1404px; top:400px; font-size:38px; color:#C9D6D8; letter-spacing:.04em; }
+  .sub b{ color:var(--gold); font-weight:600; }
+  .rule{ position:absolute; left:1404px; top:486px; width:1830px; height:1px; background:var(--line); }
+  .lead{ position:absolute; left:1404px; top:520px; width:1830px; font-size:27px; line-height:1.75; color:#B8C7CA; }
+  .expr{ position:absolute; top:700px; display:flex; gap:26px; left:1404px; }
+  .expr figure{ width:344px; }
+  .expr .box{ width:344px; height:344px; overflow:hidden; border:1px solid var(--line); background:#0F2530; }
+  .expr img{ width:100%; height:100%; object-fit:cover; object-position:50% 2%; }
+  .expr figcaption{ margin-top:16px; font-size:22px; letter-spacing:.18em; color:#DCE6E4; }
+  .expr figcaption span{ display:block; margin-top:6px; font-size:15px; letter-spacing:.06em; color:var(--muted); }
+
+  .side{ position:absolute; left:2510px; top:700px; width:730px; }
+  .side h3{ font-size:19px; letter-spacing:.3em; color:var(--gold); margin-bottom:20px; }
+  .side p{ font-size:23px; line-height:1.85; color:#C2D0D2; }
+  .side p + p{ margin-top:18px; }
+  .side .sep{ height:1px; background:var(--line); margin:30px 0; }
+  .side strong{ font-weight:600; color:#F3ECDC; }
+
+  .pal{ position:absolute; left:1404px; top:1206px; display:grid; grid-template-columns:262px 262px 262px; gap:26px 22px; }
+  .chip{ width:262px; }
+  .chip .sw{ height:96px; width:100%; border:1px solid rgba(239,231,215,.18); }
+  .chip .hex{ margin-top:12px; font-size:17px; letter-spacing:.08em; color:#B8C7CA; font-family:"Noto Sans Mono CJK SC",monospace; }
+  .chip .nm{ font-size:18px; margin-top:4px; color:#D6E0DE; }
+
+  .full{ position:absolute; left:2640px; top:1236px; width:600px; }
+  .full .ph{ width:600px; height:700px; overflow:hidden; border:1px solid var(--line); background:#0F2530; }
+  .full img{ width:100%; height:100%; object-fit:cover; object-position:50% 8%; transform:scale(1.18); transform-origin:50% 10%; }
+  .full .cap{ margin-top:16px; font-size:19px; letter-spacing:.2em; color:var(--muted); }
+
+  .spec{ position:absolute; left:1404px; top:1640px; width:880px; }
+  .spec h3{ font-size:18px; letter-spacing:.3em; color:var(--gold); margin-bottom:18px; }
+  .spec ul{ list-style:none; }
+  .spec li{ font-size:22px; line-height:1.9; color:#C2D0D2; padding-left:26px; position:relative; }
+  .spec li:before{ content:"—"; position:absolute; left:0; color:var(--lake); }
+
+  .bottom{ position:absolute; left:1404px; top:2118px; width:1830px; display:flex; justify-content:space-between; font-size:19px; letter-spacing:.14em; color:var(--muted); }
+  .bottom b{ color:#E6EEE9; font-weight:600; }
+  .num{ position:absolute; right:140px; bottom:132px; font-family:"Noto Serif CJK SC",serif; font-size:120px; color:rgba(216,180,92,.16); line-height:1; }
+</style>
+</head>
+<body>
+  <div class="frame"></div>
+  <div class="spine">StudyMate · Character Direction 02 · 2026</div>
+  <div class="art">
+    <img src="../art/B_bust.png" alt="">
+    <div class="veil"></div>
+    <div class="tag">Half-body · 主用形态</div>
+  </div>
+
+  <div class="kicker">DIRECTION　B　／　夜航墨星</div>
+  <h1>让墨滴<em>逆光</em>站着</h1>
+  <div class="sub">墨线赛璐璐 · 清冷少年感 · <b>6 头身</b></div>
+  <div class="rule"></div>
+  <div class="lead">同一套 IP 换成更硬的墨线、更狠的逆光：深色底上金色星屑会亮起来，湖蓝夹克被金边勾住轮廓。适合宣传片主视觉与费曼页的深色皮肤，远看有剪影，近看有版画颗粒。</div>
+
+  <div class="expr">
+    <figure><div class="box"><img src="../art/B_expr1.png" style="object-position:50% 18%"></div><figcaption>讲解<span>直视用户，嘴张开在讲</span></figcaption></figure>
+    <figure><div class="box"><img src="../art/B_expr2.png" style="object-position:50% 18%"></div><figcaption>思考<span>视线偏上，眉压眼</span></figcaption></figure>
+    <figure><div class="box"><img src="../art/B_expr3.png" style="object-position:50% 18%"></div><figcaption>疑惑<span>歪头 + 单眉抬 + 汗滴</span></figcaption></figure>
+  </div>
+
+  <div class="side">
+    <h3>IP 保留清单</h3>
+    <p><strong>发色</strong>　深墨蓝 #123A52，暗部压到近黑，金色星屑在发间当高光点。</p>
+    <p><strong>服装主色</strong>　湖蓝 #2E6F94 立领夹克，深墨滚边，领口挂一枚金色<strong>书签</strong>形胸针。</p>
+    <p><strong>书本道具</strong>　米白页芯 + 墨绿布封 + 金书口，夹在臂下，随时能抽出来讲一页。</p>
+    <div class="sep"></div>
+    <p><strong>拟人化处理</strong>　6 头身、肩线更利，用逆光和低视角制造“被老师盯住”的压迫感；眉眼距离压紧，笑起来也不软。</p>
+  </div>
+
+  <div class="pal">
+    <div class="chip"><div class="sw" style="background:#0B1720"></div><div class="hex">#0B1720</div><div class="nm">夜底色 / 页面背景</div></div>
+    <div class="chip"><div class="sw" style="background:#123A52"></div><div class="hex">#123A52</div><div class="nm">墨蓝发 / 暗部</div></div>
+    <div class="chip"><div class="sw" style="background:#2E6F94"></div><div class="hex">#2E6F94</div><div class="nm">湖蓝夹克主色</div></div>
+    <div class="chip"><div class="sw" style="background:#D8B45C"></div><div class="hex">#D8B45C</div><div class="nm">逆光金边</div></div>
+    <div class="chip"><div class="sw" style="background:#EFE7D7"></div><div class="hex">#EFE7D7</div><div class="nm">米白页芯</div></div>
+    <div class="chip"><div class="sw" style="background:#1F4A38"></div><div class="hex">#1F4A38</div><div class="nm">墨绿布书封</div></div>
+  </div>
+
+  <div class="full">
+    <div class="ph"><img src="../art/B_full.png" alt=""></div>
+    <div class="cap">全身像 · 宣传片主视觉候选</div>
+  </div>
+
+  <div class="spec">
+    <h3>落地约束</h3>
+    <ul>
+      <li>深色皮肤下金色描边不得少于 2px，否则 380px 缩略时轮廓消失</li>
+      <li>面部受光面亮度不低于 25%，保证小尺寸下眉眼可读</li>
+      <li>星屑单独一层，随呼吸缓慢漂浮；切换暗色/亮色主题时不重画</li>
+    </ul>
+  </div>
+
+  <div class="bottom">
+    <span>形态　半身像 / 全身像 / 三表情 / 页面示意</span>
+    <span>动效　眼 3 层 · 嘴 5 档 · 发丝 1 层 · <b>可纯前端驱动</b></span>
+    <span>状态　概念稿 v1 · 待选定</span>
+  </div>
+  <div class="num">B</div>
+</body>
+</html>

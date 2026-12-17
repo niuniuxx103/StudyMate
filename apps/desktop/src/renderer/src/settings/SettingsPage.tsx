@@ -31,6 +31,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
   const [splashBacking, setSplashBacking] = useState(false);
   const [allowScreenCapture, setAllowScreenCapture] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [inferMode, setInferMode] = useState<'classic' | 'synthesis'>('classic');
 
   useEffect(() => {
     let alive = true;
@@ -46,6 +47,21 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
       })
       .catch(() => {
         /* 使用默认值 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void window.cc
+      .reviewInferMode()
+      .then((res) => {
+        if (alive && res?.mode) setInferMode(res.mode);
+      })
+      .catch(() => {
+        /* 保持默认 classic */
       });
     return () => {
       alive = false;
@@ -128,6 +144,16 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     setReviewMsg(res?.ok ? `已清空 ${res.cleared ?? 0} 门课程的复习计划` : res?.message || '清空失败');
   }
 
+  async function pickInferMode(mode: 'classic' | 'synthesis') {
+    setInferMode(mode);
+    try {
+      const res = await window.cc.reviewInferMode({ mode });
+      if (res?.mode) setInferMode(res.mode);
+    } catch {
+      /* 写入失败时保持本次选择，下次进入设置回退到已保存值 */
+    }
+  }
+
   const model: SettingsModel = {
     snapshot,
     activeSkin,
@@ -145,6 +171,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     splashBacking,
     allowScreenCapture,
     reviewMsg,
+    inferMode,
     pickSpeechMode: (mode) => void pickSpeechMode(mode),
     changeBubbleTarget: (delta) => void changeBubbleTarget(delta),
     pickSkin: (id) => void pickSkin(id),
@@ -153,7 +180,8 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
     pickSplashEnabled: (enabled) => void pickSplashEnabled(enabled),
     pickSplashBacking: (enabled) => void pickSplashBacking(enabled),
     pickAllowScreenCapture: (enabled) => void pickAllowScreenCapture(enabled),
-    clearReview: () => void clearReview()
+    clearReview: () => void clearReview(),
+    pickInferMode: (mode) => void pickInferMode(mode)
   };
 
   const current = SECTIONS.find((item) => item.id === section) || SECTIONS[1];

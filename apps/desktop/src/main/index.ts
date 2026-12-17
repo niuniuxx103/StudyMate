@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { ENDPOINT_FILE, LOG_DIR, MAIN_LOG, log } from './logger';
 import { BRAND, MOMO } from '../shared/brand';
+import { METHODS } from '@cc/shared';
 import {
   beginPetDrag,
   createOverlay,
@@ -93,7 +94,7 @@ function logPetReject(where: string, res: { code: string; message: string }) {
 }
 
 interface PetJob {
-  kind: 'deck' | 'pack' | 'both';
+  kind: 'deck' | 'pack' | 'export' | 'both';
   state: 'running' | 'done' | 'error';
   message: string | null;
   startedAt: number;
@@ -329,14 +330,39 @@ async function openProductsFolder(courseIdArg?: number | null) {
 }
 
 /**
+ * 把 core 的资料包进度同步到当前生成任务：
+ * 详细版讲解要分批调用模型，界面必须显示「已完成 12/80」，不能只转圈。
+ */
+function syncJobProgress() {
+  const job = petRuntime.job;
+  if (!job || job.state !== 'running' || job.kind === 'deck') return;
+  const progress = getBridgeState().packProgress;
+  if (!progress) return;
+  if (progress.courseId != null && job.courseId != null && progress.courseId !== job.courseId) return;
+  // 超过 15 秒的旧进度不再复用，避免上一次任务残留的文案
+  if (Date.now() - progress.at > 15000) return;
+  let detail: string | null = null;
+  if (progress.phase === 'notes' && progress.total > 0) {
+    detail = `正在生成知识点讲解 ${progress.done}/${progress.total}${
+      progress.cached ? `（已复用 ${progress.cached} 个）` : ''
+    }`;
+  } else if (progress.message) {
+    detail = progress.message;
+  }
+  if (detail && detail !== job.detail) {
+    petRuntime.job = { ...job, detail };
+  }
+}
+
+/**
  * 统一构建任务：任务态只存在主进程，菜单与学习成果页共用。
  * 门面（渲染层）切页/卸载后重新挂载时，从 snapshot 恢复“生成中/已完成”，
  * 避免出现“按钮可点但点了被拒”的矛盾状态。
  */
 async function runBuildJob(
-  kind: 'deck' | 'pack',
+  kind: 'deck' | 'pack' | 'export',
   courseId: number,
-  options: { kinds?: string[]; force?: boolean } = {}
+  options: { kinds?: string[]; force?: boolean; formats?: string[]; template?: string; linkMode?: string } = {}
 ) {
   if (petRuntime.job?.state === 'running') {
     return { ok: false, reason: 'busy', error: '上一次生成还没有结束' };
@@ -347,7 +373,12 @@ async function runBuildJob(
     message: null,
     startedAt: Date.now(),
     courseId,
-    detail: kind === 'deck' ? '正在组卷课件 PPT…' : '正在生成学习资料包（笔记 / 计划 / 复习）…'
+    detail:
+      kind === 'deck'
+        ? '正在组卷课件 PPT…'
+        : kind === 'export'
+          ? '正在导出 Anki 卡包 / Markdown 笔记…'
+          : '正在生成学习资料包（笔记 / 计划 / 复习）…'
   };
   broadcast();
 
@@ -381,10 +412,10 @@ async function runBuildJob(
           startedAt: Date.now()
         };
       }
-    } else {
+    } else if (kind === 'pack') {
       const kinds =
         Array.isArray(options.kinds) && options.kinds.length ? options.kinds : ['notes', 'plan', 'review'];
-      const res = await requestCore('p4.packBuild', { courseId, kinds, force: Boolean(options.force) }, 300000);
+      const res = await requestCore('p4.packBuild', { courseId, kinds, force: Boolean(options.force) }, 900000);
       result = (res?.result ?? res?.error ?? null) as Record<string, any> | null;
       const count = result?.files
         ? Array.isArray(result.files)
@@ -397,6 +428,35 @@ async function runBuildJob(
             state: 'done',
             courseId,
             message: result.reused ? '资料包已是最新，可直接打开' : `资料包已生成：${count || 3} 个文件`,
+            startedAt: Date.now()
+          }
+        : {
+            kind,
+            state: 'error',
+            courseId,
+            message: readableReason(result?.reason, result?.error),
+            startedAt: Date.now()
+          };
+    } else {
+      const res = await requestCore(
+        'p4.packExport',
+        {
+          courseId,
+          formats: options.formats,
+          template: options.template,
+          force: Boolean(options.force),
+          linkMode: options.linkMode
+        },
+        600000
+      );
+      result = (res?.result ?? res?.error ?? null) as Record<string, any> | null;
+      const names = Object.keys(result?.files || {});
+      petRuntime.job = result?.ok
+        ? {
+            kind,
+            state: 'done',
+            courseId,
+            message: result.reused ? '导出产物已是最新' : `导出完成：${names.join(' / ') || '无文件'}`,
             startedAt: Date.now()
           }
         : {
@@ -480,7 +540,11 @@ async function runQuickGenerate(courseId: number, origin = 'ipc') {
     deckRes = (deck?.result ?? deck?.error ?? null) as Record<string, any> | null;
 
     step('正在生成结构化笔记…');
-    const pack = await requestCore('p4.packBuild', { courseId, kinds: ['notes'], force: false }, 300000);
+    const pack = await requestCore(
+      'p4.packBuild',
+      { courseId, kinds: ['notes'], force: false },
+      900000
+    );
     packRes = (pack?.result ?? pack?.error ?? null) as Record<string, any> | null;
 
     const deckOk = Boolean(deckRes?.ok);
@@ -1249,6 +1313,7 @@ function registerIpc() {
     }
   };
   const maskKey = (key: string) => (key ? `${key.slice(0, 3)}****${key.slice(-4)}` : '');
+  const envApiKey = () => String(process.env.DEEPSEEK_API_KEY || '').trim();
   const llmState = () => {
     const { apiKey, updatedAt } = readLlmConfig();
     return {
@@ -1256,7 +1321,7 @@ function registerIpc() {
       masked: maskKey(apiKey),
       updatedAt,
       file: llmConfigFile(),
-      envOverride: Boolean(String(process.env.DEEPSEEK_API_KEY || '').trim()),
+      envOverride: Boolean(envApiKey()),
       model: String(process.env.CC_LLM_MODEL || 'deepseek-chat')
     };
   };
@@ -1291,8 +1356,13 @@ function registerIpc() {
     return { ok: true, state: llmState() };
   });
   ipcMain.handle('cc:llm.test', async (_event, payload?: { apiKey?: string }) => {
-    const key = String(payload?.apiKey || '').trim() || readLlmConfig().apiKey;
+    const draft = String(payload?.apiKey || '').trim();
+    const saved = readLlmConfig().apiKey;
+    const env = envApiKey();
+    const key = draft || saved || env;
+    const origin = draft ? 'draft' : saved ? 'settings' : env ? 'env' : null;
     if (!key) return { ok: false, message: '还没有可用密钥' };
+    log('llm', '测试密钥连接', { masked: maskKey(key), origin });
     const base = String(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
@@ -1374,6 +1444,19 @@ function registerIpc() {
     const res = await requestCore('usage.summary', params || {});
     return res?.result ?? null;
   });
+
+  /** 学习周报：只读聚合 + 可选润色；渲染层不碰 SQLite */
+  ipcMain.handle('cc:report.weekly.get', async (_event, params: { weekStart?: string } = {}) => {
+    const res = await requestCore(METHODS.WEEKLY_REPORT_GET, params || {}, 15000);
+    return res?.result ?? null;
+  });
+  ipcMain.handle(
+    'cc:report.weekly.generate',
+    async (_event, params: { weekStart?: string; useLlm?: boolean } = {}) => {
+      const res = await requestCore(METHODS.WEEKLY_REPORT_GENERATE, params || {}, 60000);
+      return res?.result ?? null;
+    }
+  );
 
   /** ---------- 独立聊天客户端：会话 / 消息 / 图片 ---------- */
 
@@ -1642,6 +1725,62 @@ function registerIpc() {
     }
   );
 
+  /** 导出前预估：知识点数、配图数、是否需要重新调用模型；只读，不落盘 */
+  ipcMain.handle(
+    'cc:products.preview',
+    async (
+      _event,
+      payload: { courseId: number; formats?: string[]; template?: string; linkMode?: string }
+    ) => {
+      const courseId = Number(payload?.courseId);
+      if (!courseId) return { ok: false, reason: 'no-course' };
+      const res = await requestCore(
+        'p4.packPreview',
+        {
+          courseId,
+          formats: payload?.formats,
+          template: payload?.template,
+          linkMode: payload?.linkMode
+        },
+        8000
+      );
+      return res?.result ?? res?.error ?? null;
+    }
+  );
+
+  /** 导出 Word / Anki 卡包 / Markdown 双链；不传 formats 时等价旧的资料包生成 */
+  ipcMain.handle(
+    'cc:products.export',
+    async (
+      _event,
+      payload: {
+        courseId: number;
+        formats?: string[];
+        template?: string;
+        linkMode?: string;
+        force?: boolean;
+      }
+    ) => {
+      const courseId = Number(payload?.courseId);
+      if (!courseId) return { ok: false, reason: 'no-course' };
+      const formats = Array.isArray(payload?.formats) && payload.formats.length ? payload.formats : undefined;
+      const result = await runBuildJob('export', courseId, {
+        formats,
+        template: payload?.template,
+        linkMode: payload?.linkMode,
+        force: Boolean(payload?.force)
+      });
+      log('ipc', '导出学习资料', {
+        courseId,
+        formats: formats || ['word'],
+        ok: Boolean(result?.ok),
+        reused: Boolean(result?.reused),
+        reason: result?.reason
+      });
+      return result;
+    }
+  );
+
   /** 一键生成：PPT + 结构化笔记；结束提醒与最近视频补生成共用 */
   ipcMain.handle('cc:products.quick', async (_event, payload: { courseId: number }) => {
     const courseId = Number(payload?.courseId) || currentCourseId();
@@ -1677,7 +1816,7 @@ function registerIpc() {
       const res = await requestCore('p3.deckStatus', { courseId });
       return res?.result?.path ?? null;
     }
-    if (kind === 'notes' || kind === 'plan' || kind === 'review') {
+    if (kind === 'notes' || kind === 'plan' || kind === 'review' || kind === 'apkg' || kind === 'markdown') {
       const res = await requestCore('p4.packStatus', { courseId });
       return res?.result?.items?.[kind]?.path ?? null;
     }
@@ -1748,6 +1887,26 @@ function registerIpc() {
   );
   ipcMain.handle('cc:review.clue.submit', (_event, payload: { clueId: number }) =>
     reviewCall('review.clue.submit', { clueId: Number(payload?.clueId) })
+  );
+  // 线索推理合成（M1）：台面读取、合成判定、提示、回看原文与模式开关
+  ipcMain.handle('cc:review.infer.get', (_event, payload: { taskId: number }) =>
+    reviewCall('review.infer.get', { taskId: Number(payload?.taskId) }, 120000)
+  );
+  ipcMain.handle('cc:review.infer.combine', (_event, payload: { taskId: number; a: string; b: string }) =>
+    reviewCall('review.infer.combine', {
+      taskId: Number(payload?.taskId),
+      a: String(payload?.a || ''),
+      b: String(payload?.b || '')
+    })
+  );
+  ipcMain.handle('cc:review.infer.hint', (_event, payload: { taskId: number; level?: number }) =>
+    reviewCall('review.infer.hint', { taskId: Number(payload?.taskId), level: Number(payload?.level) || 1 })
+  );
+  ipcMain.handle('cc:review.infer.source', (_event, payload: { taskId: number }) =>
+    reviewCall('review.infer.source', { taskId: Number(payload?.taskId) })
+  );
+  ipcMain.handle('cc:review.infer.mode', (_event, payload: { mode?: string } = {}) =>
+    reviewCall('review.infer.mode', payload?.mode ? { mode: String(payload.mode) } : {})
   );
   ipcMain.handle('cc:review.pause', (_event, payload: { taskId: number }) =>
     reviewCall('review.pause', { taskId: Number(payload?.taskId) })
@@ -4511,7 +4670,10 @@ app.whenReady().then(async () => {
   workbenchWin.on('focus', () => broadcast());
   workbenchWin.on('blur', () => broadcast());
   registerIpc();
-  subscribe(() => broadcast());
+  subscribe(() => {
+    syncJobProgress();
+    broadcast();
+  });
 
   void startCore();
   captureRunner.start();

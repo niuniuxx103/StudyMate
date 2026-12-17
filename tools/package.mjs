@@ -18,13 +18,14 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE = path.join(ROOT, 'release');
 const STAGE = path.join(RELEASE, 'stage');
 const APP = path.join(STAGE, 'app');
+const OUT = path.join(RELEASE, 'out');
 const DIR_ONLY = process.argv.includes('--dir');
+const NO_ASR = process.argv.includes('--no-asr');
 
 /** 打包步骤留痕：崩溃时 stdout 可能丢掉，这里直接落盘 */
 const STEP_LOG = path.join(ROOT, 'work', 'tmp', 'pkg-steps.log');
@@ -69,6 +70,79 @@ function copyDir(from, to) {
   }
 }
 
+/** 文件或目录的字节数；路径不存在算 0 */
+function sizeOf(target) {
+  let stat;
+  try {
+    stat = fs.statSync(target);
+  } catch {
+    return 0;
+  }
+  if (stat.isFile()) return stat.size;
+  let total = 0;
+  for (const entry of fs.readdirSync(target)) total += sizeOf(path.join(target, entry));
+  return total;
+}
+
+const mb = (bytes) => (bytes / 1024 / 1024).toFixed(1);
+
+/**
+ * 打包前清理旧产物。
+ *
+ * electron-builder 只覆盖同名文件、不会清空 out/win-unpacked：上一轮带 ASR 的
+ * resources/asr 会原样留着，于是 --no-asr 打出来的安装包依然是 276 MB。
+ * 这里无条件删掉 win-unpacked；--no-asr 时再删掉 stage/asr 与旧安装包，
+ * 避免 out/ 里残留一个带 ASR 的 setup.exe 被当成本轮产物。
+ */
+function cleanOutputs(root = ROOT, noAsr = NO_ASR) {
+  const release = path.join(root, 'release');
+  const unpacked = path.join(release, 'out', 'win-unpacked');
+  // Windows 上残留进程可能占住文件，多试几次
+  fs.rmSync(unpacked, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  console.log(`[package] 清理旧产物 → ${path.relative(root, unpacked)}`);
+
+  if (!noAsr) return;
+  fs.rmSync(path.join(release, 'stage', 'asr'), { recursive: true, force: true });
+  const out = path.join(release, 'out');
+  if (!fs.existsSync(out)) return;
+  for (const name of fs.readdirSync(out)) {
+    if (!/^StudyMate-.*-setup\.exe(\.blockmap)?$/i.test(name)) continue;
+    fs.rmSync(path.join(out, name), { force: true });
+    console.log(`[package] 清理旧安装包 → ${name}`);
+  }
+}
+
+/**
+ * --no-asr 断言：产物里只要还有 resources/asr 就以非零码退出。
+ * 宁可打包失败，也不要再静默产出一个带 249MB 模型的安装包。
+ */
+function assertNoAsr(root = ROOT) {
+  const asr = path.join(root, 'release', 'out', 'win-unpacked', 'resources', 'asr');
+  if (!fs.existsSync(asr)) {
+    console.log('[package] 断言通过：win-unpacked 不含 resources/asr');
+    return;
+  }
+  throw new Error(
+    `--no-asr 断言失败：${path.relative(root, asr)} 仍然存在（${mb(sizeOf(asr))} MB）。` +
+      '说明打包前的清理没生效（旧 win-unpacked 或 release/stage/asr 残留），产物会带上 ASR 模型。'
+  );
+}
+
+/** 体积核对：ASR 是否带包，用数字说话 */
+function reportSizes(root = ROOT) {
+  const out = path.join(root, 'release', 'out');
+  const asr = path.join(out, 'win-unpacked', 'resources', 'asr');
+  console.log('\n[package] 体积核对：');
+  console.log(`  win-unpacked 合计 ${mb(sizeOf(path.join(out, 'win-unpacked')))} MB`);
+  console.log(`  resources/asr ${fs.existsSync(asr) ? `${mb(sizeOf(asr))} MB` : '不存在'}`);
+  if (!fs.existsSync(out)) return;
+  for (const name of fs.readdirSync(out)) {
+    if (/^StudyMate-.*-setup\.exe$/i.test(name)) {
+      console.log(`  ${name} ${mb(fs.statSync(path.join(out, name)).size)} MB`);
+    }
+  }
+}
+
 function pickNodeRuntime() {
   const exe = process.env.CC_NODE_EXE || process.execPath;
   if (!fs.existsSync(exe)) throw new Error(`找不到 Node 运行时：${exe}`);
@@ -96,6 +170,7 @@ async function stageCore() {
   const outfile = path.join(STAGE, 'core', 'index.cjs');
   fs.mkdirSync(path.dirname(outfile), { recursive: true });
   step('core: esbuild start');
+  const { build } = await import('esbuild');
   await build({
     entryPoints: [path.join(ROOT, 'services', 'core', 'src', 'index.mjs')],
     bundle: true,
@@ -156,7 +231,9 @@ function findFile(dir, name, depth = 6) {
  *   asr/model/model.int8.onnx + tokens.txt
  */
 function stageAsr() {
-  if (process.argv.includes('--no-asr')) {
+  if (NO_ASR) {
+    // stage 目录同样不清空，残留的 stage/asr 会被 extraResources 再打进去
+    fs.rmSync(path.join(STAGE, 'asr'), { recursive: true, force: true });
     console.log('[package] 跳过 ASR（--no-asr）');
     return null;
   }
@@ -212,17 +289,8 @@ function stageAsr() {
     ].join('\n'),
     'utf8'
   );
-  const size = fs
-    .readdirSync(out, { recursive: true })
-    .reduce((sum, name) => {
-      try {
-        const stat = fs.statSync(path.join(out, String(name)));
-        return sum + (stat.isFile() ? stat.size : 0);
-      } catch {
-        return sum;
-      }
-    }, 0);
-  console.log(`[package] ASR 已内置 → ${path.relative(ROOT, out)} (${(size / 1024 / 1024).toFixed(1)} MB)`);
+  const size = sizeOf(out);
+  console.log(`[package] ASR 已内置 → ${path.relative(ROOT, out)} (${mb(size)} MB)`);
   return out;
 }
 
@@ -284,6 +352,9 @@ function zipExtension() {
 async function main() {
   fs.mkdirSync(STAGE, { recursive: true });
   step('start');
+  // 必须在 electron-builder 之前：它只覆盖同名文件，旧 win-unpacked 里的 ASR 会留到新包里
+  cleanOutputs();
+  step('outputs cleaned');
   const runtime = pickNodeRuntime();
   step(`node runtime ${runtime.version}`);
   await stageCore();
@@ -307,7 +378,11 @@ async function main() {
   });
   step('electron-builder done');
 
-  const outDir = path.join(RELEASE, 'out');
+  // 兜底断言：--no-asr 却仍带 ASR，直接失败，不再静默产出 276MB 安装包
+  if (NO_ASR) assertNoAsr();
+  reportSizes();
+
+  const outDir = OUT;
   console.log(`\n[package] 完成，产物目录：${outDir}`);
   for (const name of fs.readdirSync(outDir)) {
     if (name === 'win-unpacked' || name.endsWith('.exe') || name.endsWith('.zip')) {
@@ -316,7 +391,12 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(`\n[package] 失败：${err.message}`);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`\n[package] 失败：${err.message}`);
+    process.exit(1);
+  });
+}
+
+// 供桩目录自检（清理 + 断言）复用，正常打包不会走到这里
+export { cleanOutputs, assertNoAsr, reportSizes, sizeOf };

@@ -3,6 +3,8 @@
  * 桌面端、扩展、本地服务三侧只允许从这里取常量，禁止各自硬编码。
  */
 
+export { DEDUPE_DEFAULTS, hammingHex } from './dedupe.js';
+
 export const PROTOCOL_VERSION = 1;
 
 /**
@@ -85,6 +87,10 @@ export const METHODS = {
   /** P4：学习资料包（结构化笔记 / 学习计划 / 复习计划） */
   P4_PACK_BUILD: 'p4.packBuild',
   P4_PACK_STATUS: 'p4.packStatus',
+  /** 导出：Word / Anki 卡包 / Markdown 双链（formats 可选，缺省等价旧行为） */
+  P4_PACK_EXPORT: 'p4.packExport',
+  /** 导出前预估：知识点数、锚点数、配图数、是否需要重新调用模型 */
+  P4_PACK_PREVIEW: 'p4.packPreview',
   /** 桌宠话痨气泡生成（内容型 / 元话型） */
   BUBBLE_GENERATE: 'bubble.generate',
   /** 扩展 → core：seek 落定/完成/跳过（内部方法） */
@@ -124,6 +130,12 @@ export const METHODS = {
   REVIEW_TASK_GET: 'review.task.get',
   REVIEW_ANSWER_SUBMIT: 'review.answer.submit',
   REVIEW_CLUE_SUBMIT: 'review.clue.submit',
+  /** 线索推理合成（M1）：台面、合成、提示、原文与模式开关 */
+  REVIEW_INFER_GET: 'review.infer.get',
+  REVIEW_INFER_COMBINE: 'review.infer.combine',
+  REVIEW_INFER_HINT: 'review.infer.hint',
+  REVIEW_INFER_SOURCE: 'review.infer.source',
+  REVIEW_INFER_MODE: 'review.infer.mode',
   REVIEW_PAUSE: 'review.pause',
   REVIEW_TASK_COMPLETE: 'review.task.complete',
   REVIEW_MINDMAP_GET: 'review.mindmap.get',
@@ -136,7 +148,10 @@ export const METHODS = {
   RAG_REINDEX: 'rag.reindex',
   RAG_STATS: 'rag.stats',
   RAG_SEARCH: 'rag.search',
-  USAGE_SUMMARY: 'usage.summary'
+  USAGE_SUMMARY: 'usage.summary',
+  /** 学习周报：本地自然周聚合；默认模板，可选 LLM 润色（数字不可改） */
+  WEEKLY_REPORT_GET: 'report.weekly.get',
+  WEEKLY_REPORT_GENERATE: 'report.weekly.generate'
 };
 
 /** 事件（evt.域.动作） */
@@ -152,7 +167,9 @@ export const EVENTS = {
   KP_LIST: 'evt.kp.list',
   CHAT_DELTA: 'evt.chat.delta',
   CHAT_MESSAGE: 'evt.chat.message',
-  USAGE_UPDATED: 'evt.usage.updated'
+  USAGE_UPDATED: 'evt.usage.updated',
+  /** 资料包长任务进度：notes/plan/review 分批推进，客户端据此显示真实进度 */
+  P4_PACK_PROGRESS: 'evt.p4.pack.progress'
 };
 
 /** 授权动作：allow 开启本次会话；deny 暂不；mute 本次不再询问（当前课程 24h） */

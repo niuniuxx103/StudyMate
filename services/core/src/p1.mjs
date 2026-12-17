@@ -3,11 +3,12 @@
  * 只做决策与落库，不做截图（截图在桌面主进程，几何判定也在那里）。
  */
 import crypto from 'node:crypto';
-import { EVENTS, CONSENT_ACTIONS, CONSENT_STATES } from '@cc/shared';
+import { EVENTS, CONSENT_ACTIONS, CONSENT_STATES, DEDUPE_DEFAULTS, hammingHex } from '@cc/shared';
 import { judgeScene, decideConsent, SCENE_DEFAULTS, RULES_VERSION } from './scene.mjs';
 import { advanceCoverage, mergeIntervals } from './coverage.mjs';
 import { coverageOf } from './subtitle.mjs';
 import { BRAND } from './brand.mjs';
+import { resolveIdentity, identityConflicts } from './identity.mjs';
 
 const DISMISS_TTL_MS = 10 * 60 * 1000;
 
@@ -579,6 +580,28 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     return crypto.createHash('sha256').update(key).digest('hex');
   }
 
+  /**
+   * 冲突另建时的指纹：canonical key + 第几次拆分。
+   * 同一 canonical key 下已有课程但被判为「不是同一集」时使用，保证 fingerprint 唯一且可重放。
+   */
+  function desktopSplitFingerprint(canonicalKey, attempt = 0) {
+    return crypto.createHash('sha256').update(`bilibili_desktop|split|${canonicalKey}|${attempt}`).digest('hex');
+  }
+
+  /** 同 canonical key 下选一条可续用的课程；标题类身份按 5% 时长差 / 6 小时间隔判冲突 */
+  function pickCanonicalCourse(identity, { durationMs, nowMs = Date.now() } = {}) {
+    const candidates = identity.canonicalKey ? store.coursesByCanonical(identity.canonicalKey) : [];
+    for (const course of candidates) {
+      const prevStable = ['bvid', 'aid_cid', 'season_episode'].includes(course.courseIdentity);
+      const conflict = identityConflicts(
+        { stable: prevStable, totalDurationMs: course.totalDurationMs, lastSeenAt: course.lastSeenAt, layer: course.courseIdentity },
+        { stable: identity.stable, durationMs, nowMs, layer: identity.layer }
+      );
+      if (!conflict) return { course, conflict: false };
+    }
+    return { course: null, conflict: candidates.length > 0 };
+  }
+
   function desktopUrl(title, aid, cid) {
     if (aid) return `https://www.bilibili.com/video/av${aid}${cid ? `?cid=${cid}` : ''}`;
     return `bilibili-desktop://window/${encodeURIComponent(String(title || '').trim())}`;
@@ -608,10 +631,15 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     store.ensureJob(course.id, 'slides');
   }
 
-  /** 重启后只收到 tickLocal 时，按标题/ aid 找回已有课程与未结束会话 */
+  /** 重启后只收到 tickLocal 时，按标题/ aid / canonical key 找回已有课程与未结束会话 */
   function adoptDesktopCourse(page) {
     const fp = desktopFingerprint(page.title, page.aid);
-    const course = store.getCourse(fp);
+    let course = store.getCourse(fp);
+    if (!course) {
+      // 冲突另建过的课程指纹不再等于标题指纹，按身份兜底找回最近一次采集
+      const identity = resolveIdentity({ title: page.title, aid: page.aid, cid: page.cid, url: page.url });
+      course = identity.canonicalKey ? store.coursesByCanonical(identity.canonicalKey)[0] || null : null;
+    }
     if (!course) return null;
     state.course = course;
     const existing = store.openSessionOf(course.id);
@@ -635,37 +663,92 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     }
     const aid = Number(payload.aid) || null;
     const cid = Number(payload.cid) || null;
-    const fingerprint = desktopFingerprint(title, aid);
+    const durationMs = payload.durationMs == null ? null : Number(payload.durationMs);
+    const seasonId = payload.seasonId == null || payload.seasonId === '' ? null : String(payload.seasonId);
     const url = desktopUrl(title, aid, cid);
-    const existing = store.getCourse(fingerprint);
+    const identity = resolveIdentity({ title, aid, cid, url, seasonId, durationMs });
+    const nowMs = Date.now();
+
+    // 1) 旧指纹：同标题 / av 号续采（软删由 upsertCourse 恢复），但同名不同集要按身份拆开
+    const fingerprint = desktopFingerprint(title, aid);
+    const legacy = store.getCourse(fingerprint);
+    const legacyStable = Boolean(legacy) && ['bvid', 'aid_cid', 'season_episode'].includes(legacy.courseIdentity);
+    const legacyUsable =
+      Boolean(legacy) &&
+      !legacy.deletedAt &&
+      !identityConflicts(
+        {
+          stable: legacyStable,
+          totalDurationMs: legacy.totalDurationMs,
+          lastSeenAt: legacy.lastSeenAt,
+          layer: legacy.courseIdentity
+        },
+        { stable: identity.stable, durationMs, nowMs, layer: identity.layer }
+      );
+
+    // 2) canonical key：同一集（时长接近、强媒体 id 相同）直接续用；否则视为冲突，另建课程
+    let target = legacyUsable ? legacy : null;
+    let conflict = false;
+    if (!target) {
+      const picked = pickCanonicalCourse(identity, { durationMs, nowMs });
+      target = picked.course;
+      conflict = picked.conflict || Boolean(legacy);
+    }
 
     // 同一时刻只保留一个桌面采集会话；换课时先收尾旧会话
-    if (state.session && state.session.courseId !== (existing && existing.id)) {
+    if (state.session && state.session.courseId !== (target && target.id)) {
       endSession('desktop_switch');
     }
 
-    const course = store.upsertCourse({
-      fingerprint,
-      platform: 'bilibili_desktop',
-      title,
-      upName: null,
-      zone: null,
-      url,
-      totalDurationMs: payload.durationMs == null ? null : Number(payload.durationMs),
-      sceneConfidence: 1,
-      sceneReason: 'desktop_client',
-      source: 'manual'
-    });
+    let course = target;
+    if (course) {
+      course = store.upsertCourse({
+        fingerprint: course.fingerprint,
+        platform: 'bilibili_desktop',
+        title,
+        upName: null,
+        zone: null,
+        url,
+        totalDurationMs: durationMs,
+        sceneConfidence: 1,
+        sceneReason: 'desktop_client',
+        source: 'manual'
+      });
+    } else {
+      // 首次采集沿用旧指纹（与历史数据、重启恢复保持连续）；
+      // 只有判为「同名不同集」时才派生拆分母指纹，保证两集不再落到同一条记录。
+      let fp = fingerprint;
+      if (conflict) {
+        fp = desktopSplitFingerprint(identity.canonicalKey || title, 0);
+        for (let attempt = 1; store.getCourse(fp) && attempt <= 50; attempt += 1) {
+          fp = desktopSplitFingerprint(identity.canonicalKey || title, attempt);
+        }
+      }
+      course = store.upsertCourse({
+        fingerprint: fp,
+        platform: 'bilibili_desktop',
+        title,
+        upName: null,
+        zone: null,
+        url,
+        totalDurationMs: durationMs,
+        sceneConfidence: 1,
+        sceneReason: 'desktop_client',
+        source: 'manual'
+      });
+    }
     if (!course) {
       return { ok: false, error: { code: 'COURSE_FAILED', message: '课程创建失败' } };
     }
+    course = store.setCourseIdentity(course.id, identity, { source: 'capture', conflict }) || course;
+    const reused = Boolean(target);
 
     state.course = course;
     state.scene = desktopScene(course);
     state.manualStopped = null;
     state.ask = null;
     state.settled = null;
-    state.dismissed.delete(fingerprint);
+    state.dismissed.delete(course.fingerprint);
     state.consent = { state: CONSENT_STATES.ALLOWED, source: 'desktop_toggle', suppressUntil: null };
 
     if (!state.session) {
@@ -684,13 +767,13 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     emitCapture();
     // 字幕覆盖：桌面端据此决定优先字幕轨还是补 ASR，并记录本节课走的路径
     const transcript = store.allTranscript(course.id);
-    const durationMs = Number(course.totalDurationMs) || 0;
+    const courseDurationMs = Number(course.totalDurationMs) || 0;
     // 覆盖率只统计字幕轨（UP 主上传/智能字幕），ASR 不算“已有字幕”，
     // 否则上一轮 ASR 全覆盖会让新会话误判为字幕优先而不再转写。
     const subtitleRows = transcript.filter(
       (s) => s.source === 'official_sub' || s.source === 'ai_sub'
     );
-    const cov = coverageOf(subtitleRows, durationMs);
+    const cov = coverageOf(subtitleRows, courseDurationMs);
     const count = (src) => transcript.filter((s) => s.source === src).length;
     return {
       ok: true,
@@ -701,14 +784,19 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
         title: course.title,
         platform: course.platform || 'bilibili_desktop',
         url: course.url,
-        timeReliable: false
+        timeReliable: false,
+        canonicalKey: course.canonicalKey || null,
+        identityLayer: course.courseIdentity || null,
+        episodeNo: course.episodeNo,
+        identityConflict: Boolean(course.identityConflict),
+        mixedSuspected: Boolean(course.mixedSuspected)
       },
-      reused: Boolean(existing),
+      reused,
       subtitle: {
         segments: transcript.length,
         coveredMs: cov.coveredMs,
         coverage: cov.ratio,
-        durationMs: durationMs || null,
+        durationMs: courseDurationMs || null,
         official: count('official_sub'),
         ai: count('ai_sub'),
         asr: count('asr')
@@ -744,6 +832,19 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     if (!course) return { ok: false, error: { code: 'NO_COURSE', message: '课程不存在' } };
     const next = Number(payload.totalMs) || 0;
     const updated = next > 0 ? store.setCourseDuration(courseId, next) : course;
+    // 时长变长后重新解析身份：标题+时长桶这一层要跟着新时长走，
+    // 否则同一集下次开播会因桶位变化被判成另一门课。
+    if (updated && next > 0) {
+      const identity = resolveIdentity({
+        title: updated.title,
+        url: updated.url,
+        seasonId: updated.seasonId,
+        durationMs: updated.totalDurationMs
+      });
+      if (identity.canonicalKey && identity.canonicalKey !== updated.canonicalKey) {
+        store.setCourseIdentity(courseId, identity, { source: 'progress' });
+      }
+    }
     return { ok: true, courseId, totalDurationMs: updated?.totalDurationMs ?? null };
   }
 
@@ -829,24 +930,30 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
 
   /**
    * 桌面端上报一帧结果。
-   * payload: {action:'new'|'same'|'dropped', pageNo?, phash?, imagePath?, width?, height?, timeMs?, reason?, metrics?}
+   * payload: {action:'new'|'same'|'dropped', pageNo?, pageKey?, phash?, imagePath?, width?, height?,
+   *           timeMs?, reason?, quality?, metrics?}
+   * metrics: {laplacian, uniqueColors, dominantRatio, contentBbox, edgeCount}，来自采集侧质量门。
    */
   function slideReport(payload = {}) {
     if (!state.course) return { ok: false, error: { code: 'NO_COURSE', message: '当前没有课程' } };
     const courseId = state.course.id;
+    const sessionId = state.session?.id || null;
     const timeMs = Math.round(Number(payload.timeMs || (state.page?.currentTime || 0) * 1000));
     const action = payload.action;
+    const quality = payload.metrics
+      ? { ...payload.metrics, reason: payload.quality && payload.quality !== 'ok' ? payload.quality : null }
+      : payload.quality && payload.quality !== 'ok'
+        ? { reason: payload.quality }
+        : null;
     let stored = null;
 
     if (action === 'new') {
       const byKey = payload.pageKey ? store.findSlideByPageKey(courseId, payload.pageKey) : null;
+      // 模糊判重只在当前采集会话内做；跨会话的相似页是新一集的首页，不能被上一集吞掉。
       const dup =
         byKey ||
         (payload.phash
-          ? store.findSimilarSlideRaw(courseId, payload.phash, 0, (a, b) => {
-              // 只做"完全相同哈希"的兜底；模糊判重由桌面端流水线负责（需位图）
-              return a === b ? 0 : 64;
-            })
+          ? store.findSimilarSlideRaw(courseId, payload.phash, DEDUPE_DEFAULTS.sameThreshold, hammingHex, sessionId)
           : null);
       if (dup) {
         store.touchSlide(dup.id, timeMs);
@@ -854,6 +961,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
       } else {
         stored = store.addSlide({
           courseId,
+          sessionId,
           firstMs: timeMs,
           lastMs: timeMs,
           phash: payload.phash,
@@ -864,7 +972,8 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
           pageType: payload.pageType || 'slide',
           pageKey: payload.pageKey || null,
           titleText: payload.titleText || null,
-          inkScore: payload.inkScore == null ? null : Number(payload.inkScore)
+          inkScore: payload.inkScore == null ? null : Number(payload.inkScore),
+          quality
         });
         store.recordDedupe({ courseId, kind: 'slide', hash: payload.phash, refId: stored.id });
         store.recordBlock({
@@ -887,7 +996,8 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
           height: payload.height || slide.height,
           phash: payload.phash || slide.phash,
           inkScore: payload.inkScore == null ? null : Number(payload.inkScore),
-          lastMs: timeMs
+          lastMs: timeMs,
+          quality
         });
       }
       state.capture = { ...state.capture, last: stored || state.capture.last, lastAt: Date.now(), active: true };

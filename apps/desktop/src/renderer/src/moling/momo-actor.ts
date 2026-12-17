@@ -1,11 +1,21 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { ActorView, MolingActor } from './actor';
 import type { MolingExpression } from './types';
 import type { MolingPalette } from './theme';
 
-import glbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_sub_mc.glb?url';
+import glbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_toon.glb?url';
+/**
+ * 无贴图的旧 GLB：legacy 模式的唯一依赖，同时是「带贴图 GLB 加载失败」时的白模兜底。
+ * 几何与新 GLB 逐点一致、且不依赖任何 KTX2 解码器，所以 legacy 与降级都靠它 —— 不要当历史文件删掉。
+ */
+import legacyGlbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_sub_mc.glb?url';
+/** 2K albedo 主路径是 KTX2（154 KB），PNG 只在解码失败时兜底；两者由 3D 侧同批交付 */
+import albedoKtx2Url from '../../../../resources/brand/momo/v2/albedo_2k.ktx2?url';
+import albedoPngUrl from '../../../../resources/brand/momo/v2/albedo_2k.png?url';
+import aoPngUrl from '../../../../resources/brand/momo/v2/ao_1k.png?url';
 import face3Url from '../../../../resources/brand/momo/face3_nomouth.png';
 import face4Url from '../../../../resources/brand/momo/face4_nomouth.png';
 import face5Url from '../../../../resources/brand/momo/face5_nomouth.png';
@@ -20,12 +30,18 @@ import mouthInfoJson from '../../../../resources/brand/momo/mouth.json';
 /** 与产品球场同尺度：1 世界单位 = 117 CSS px。GLB 自身高 1.0，正好铺满 117px。 */
 const BALL_PX = 117;
 
+/** 桌宠着色模式：legacy 为线上现状，v2 为 toon 质感版；默认 legacy，可一键切回。 */
+export type MomoRenderMode = 'legacy' | 'v2';
+
 const CFG = {
   EYE_SEP: 0.335,
   EYE_MID: new THREE.Vector2(-0.015, 0.505),
   FACE_OFF: 0.0035,
   MOUTH_OFF: 0.0008
 };
+
+/** 贴图自带基色时把材质常量色收白，避免颜色被乘两次 */
+const WHITE = new THREE.Color(1, 1, 1);
 
 interface FaceSpec {
   srcNoMouth: string;
@@ -107,6 +123,21 @@ interface MomoUniforms {
   uGrain: THREE.IUniform<number>;
   uGrainTex: THREE.IUniform<THREE.Texture>;
   uGrainScale: THREE.IUniform<number>;
+  /** 0 = legacy（线上现状），1 = v2 toon */
+  uV2: THREE.IUniform<number>;
+  uRampSteps: THREE.IUniform<number>;
+  uRim2Color: THREE.IUniform<THREE.Color>;
+  uRim2: THREE.IUniform<number>;
+  uV2Gain: THREE.IUniform<number>;
+  uOutlineCol: THREE.IUniform<THREE.Color>;
+  uOutlineWidth: THREE.IUniform<number>;
+  uShadowCol: THREE.IUniform<THREE.Color>;
+  uShadowOpacity: THREE.IUniform<number>;
+  uAlbedo: THREE.IUniform<THREE.Texture | null>;
+  uAlbedoOn: THREE.IUniform<number>;
+  uAO: THREE.IUniform<THREE.Texture | null>;
+  uAOOn: THREE.IUniform<number>;
+  uResolution: THREE.IUniform<THREE.Vector2>;
 }
 
 function makeGrainTexture() {
@@ -164,13 +195,40 @@ function makeUniforms(): MomoUniforms {
     lidR: { value: 0 },
     uTint: { value: new THREE.Vector3(1, 1, 1) },
     uSkin: { value: new THREE.Color('#243a3d') },
-    uEyeGlow: { value: 0.16 }
+    uEyeGlow: { value: 0.16 },
+    uV2: { value: 0 },
+    // 三档 toon：暗部 / 中间调 / 亮部；数值即分界处的档位数
+    uRampSteps: { value: 3 },
+    uRim2Color: { value: new THREE.Color('#bfeefc') },
+    uRim2: { value: 1.15 },
+    uV2Gain: { value: 0.94 },
+    uOutlineCol: { value: new THREE.Color('#05080b') },
+    // 描边宽度按 CSS px 记（117px 球基准），着色器里换算成设备像素，屏幕空间恒定
+    uOutlineWidth: { value: 1.35 },
+    uShadowCol: { value: new THREE.Color('#03060a') },
+    uShadowOpacity: { value: 0.46 },
+    uAlbedo: { value: null },
+    uAlbedoOn: { value: 0 },
+    uAO: { value: null },
+    uAOOn: { value: 0 },
+    uResolution: { value: new THREE.Vector2(180, 180) }
   };
 }
 
-function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
+/** v2 需要一张 1×1 白图占位，让 three 生成 vMapUv/vUv，后续换真 albedo 不用改 shader */
+function makeWhiteTexture() {
+  const data = new Uint8Array([255, 255, 255, 255]);
+  const tex = new THREE.DataTexture(data, 1, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
+    // 1×1 白图：只为让 three 生成 vMapUv（albedo 到货后直接换 uAlbedo，不改 shader）
+    map: whiteTex,
     roughness: 0.3,
     metalness: 0,
     clearcoat: 0,
@@ -202,6 +260,8 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
       'uniform vec3 uBlue; uniform vec3 uBlueDark; uniform vec3 uBlueLight; uniform vec3 uBlueRim;\n' +
       'uniform float uBlueY0; uniform float uBlueY1; uniform float uBlueGlow; uniform float uHandPrim;\n' +
       'uniform vec3 uHandCol; uniform vec3 uHandSeam; uniform vec3 uHandEdge; uniform float uTone; uniform float uHandV2; uniform float uHandV3; uniform float uHandFix;\n' +
+      'uniform float uV2; uniform float uRampSteps; uniform vec3 uRim2Color; uniform float uRim2; uniform float uV2Gain;\n' +
+      'uniform sampler2D uAlbedo; uniform float uAlbedoOn; uniform sampler2D uAO; uniform float uAOOn;\n' +
       NOISE_GLSL +
       sh.fragmentShader
         .replace(
@@ -280,6 +340,17 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
         }
         // 产品后期走 ACES，暗部会被压暗；按参考 demo 的直接输出做线性补偿
         if (uHandPrim < 0.5) inkCol *= uTone;
+        // 2K albedo / AO 到货后从这里接管底色（材质名不变，仅换贴图源；legacy 不受影响）
+        if (uV2 > 0.5 && uAlbedoOn > 0.5) {
+          vec3 alb = texture2D(uAlbedo, vMapUv).rgb;
+          // albedo 里已经烘进 uTone 2.2 的线性补偿，这里不能再乘一次
+          inkCol = mix(inkCol, alb, 0.88);
+        }
+        // AO 已按「抬底 0.5 + 0.5*ao」合成进 albedo；贴图路径再乘一次会把页芯压黑，
+        // 所以只在没有 albedo（纯程序化兜底）时才单独用 AO 图。
+        if (uV2 > 0.5 && uAOOn > 0.5) {
+          inkCol *= mix(1.0, texture2D(uAO, vMapUv).r, 0.70);
+        }
         diffuseColor.rgb = inkCol;
       `
         )
@@ -366,10 +437,208 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean) {
         }
         #include <dithering_fragment>
       `
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          /* glsl */ `
+        if (uV2 > 0.5) {
+          // v2：跳过物理光照，用视角无关的主光方向做三档 toon；
+          // 档位分界用 fwidth 过渡 1px，128px 小尺寸下也不会锯齿
+          vec3 Nw = normalize(transpose(mat3(viewMatrix)) * normalize(vNormal));
+          // 主光方向与场景 key 光一致；不用 half-lambert，否则正面全落在亮档、分色看不出来
+          vec3 Lk = normalize(vec3(-0.59, 0.56, 0.53));
+          float ndl = clamp(dot(Nw, Lk), 0.0, 1.0);
+          float x = ndl * uRampSteps;
+          float rw = clamp(fwidth(x) * 1.9, 0.03, 0.38);
+          float band = (floor(x) + smoothstep(1.0 - rw, 1.0 + rw, fract(x))) / uRampSteps;
+          vec3 base = diffuseColor.rgb;
+          // 3 档硬分色：把连续 ramp 收成 0 / 0.5 / 1 三档，暗部偏冷、亮部回正
+          float lv = clamp(floor(band * uRampSteps + 0.5) / (uRampSteps - 1.0), 0.0, 1.0);
+          vec3 v2Col = base * mix(vec3(0.34, 0.44, 0.62), vec3(0.99, 0.98, 0.96), lv);
+          float spec = pow(clamp(dot(Nw, normalize(Lk + vec3(0.25, 0.15, 1.0))), 0.0, 1.0), 26.0);
+          v2Col += vec3(0.20, 0.26, 0.30) * spec * smoothstep(0.55, 1.0, band);
+          // 背光边缘光：从右后上方来的冷光，只出现在轮廓内侧
+          float rimF = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+          float back = clamp(dot(Nw, normalize(vec3(0.52, 0.38, -0.76))), 0.0, 1.0);
+          v2Col += uRim2Color * rimF * back * uRim2;
+          // 轮廓内侧压一道暗边，让剪影更"收"，也压住底色发灰
+          v2Col *= mix(0.74, 1.0, smoothstep(0.0, 0.22, abs(dot(normalize(vNormal), normalize(vViewPosition)))));
+          v2Col += base * vec3(0.08, 0.11, 0.14) * smoothstep(0.0, 1.0, Nw.y * 0.5 + 0.5);
+          // 保留星点/水光等既有自发光，压到 0.6 免得盖过 toon 分色
+          v2Col += totalEmissiveRadiance * 0.6;
+          gl_FragColor = vec4(v2Col * uV2Gain, diffuseColor.a);
+        } else {
+          #include <opaque_fragment>
+        }
+      `
         );
   };
-  mat.customProgramCacheKey = () => 'momo-body-v6';
+  mat.customProgramCacheKey = () => 'momo-body-v7';
   return mat;
+}
+
+/**
+ * v2 反向外壳描边：把 Body + Hand 合成一份「剪影几何」，在裁剪空间沿法线外扩固定像素。
+ * 合成成一份是为了让描边只多 1 个 draw call；顶点位置每帧从源几何同步，形变（呼吸/摆臂）跟着走。
+ */
+interface OutlineHull {
+  mesh: THREE.Mesh;
+  sync(): void;
+}
+
+const OUTLINE_VERT = /* glsl */ `
+  uniform vec2 uResolution;
+  uniform float uWidthPx;
+  void main() {
+    vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec3 nView = normalize(normalMatrix * normal);
+    vec2 dir = (projectionMatrix * vec4(nView, 0.0)).xy;
+    float len = length(dir);
+    dir = len > 1e-5 ? dir / len : vec2(0.0, 1.0);
+    // 除以 w 之前先在裁剪空间外扩，宽度只跟像素有关，不随距离/缩放变粗
+    clip.xy += dir * (uWidthPx * 2.0 / uResolution) * clip.w;
+    gl_Position = clip;
+  }
+`;
+
+const OUTLINE_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  void main() {
+    gl_FragColor = vec4(uColor, 1.0);
+  }
+`;
+
+function buildOutlineHull(
+  body: THREE.Mesh,
+  hand: THREE.Mesh | null,
+  MU: MomoUniforms,
+  canvas: HTMLCanvasElement
+): OutlineHull {
+  const parts = hand ? [body, hand] : [body];
+  const slices = parts.map((part) => {
+    const geo = part.geometry;
+    const index = geo.index;
+    const count = index ? index.count : (geo.attributes.position as THREE.BufferAttribute).count;
+    return { geo, count };
+  });
+  const total = slices.reduce((n, s) => n + s.count, 0);
+  const positions = new Float32Array(total * 3);
+  const normals = new Float32Array(total * 3);
+
+  const write = (geo: THREE.BufferGeometry, offset: number) => {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const nor = geo.attributes.normal as THREE.BufferAttribute;
+    const index = geo.index;
+    let o = offset * 3;
+    const read = (i: number) => {
+      positions[o] = pos.getX(i);
+      positions[o + 1] = pos.getY(i);
+      positions[o + 2] = pos.getZ(i);
+      normals[o] = nor.getX(i);
+      normals[o + 1] = nor.getY(i);
+      normals[o + 2] = nor.getZ(i);
+      o += 3;
+    };
+    if (index) {
+      for (let i = 0; i < index.count; i += 1) read(index.getX(i));
+    } else {
+      for (let i = 0; i < pos.count; i += 1) read(i);
+    }
+  };
+
+  let cursor = 0;
+  const ranges = slices.map((slice) => {
+    const start = cursor;
+    cursor += slice.count;
+    write(slice.geo, start);
+    return { geo: slice.geo, start };
+  });
+
+  const geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 2);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uResolution: MU.uResolution,
+      uWidthPx: { value: 2 },
+      uColor: MU.uOutlineCol
+    },
+    vertexShader: OUTLINE_VERT,
+    fragmentShader: OUTLINE_FRAG,
+    side: THREE.BackSide,
+    transparent: false,
+    depthWrite: true,
+    depthTest: true
+  });
+  const scratch = new THREE.Vector2();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  mesh.onBeforeRender = (renderer) => {
+    renderer.getDrawingBufferSize(scratch);
+    mat.uniforms.uResolution.value.copy(scratch);
+    // uOutlineWidth 以「117px 球基准」的 CSS px 记，换算成当前绘制缓冲的设备像素
+    const cssH = canvas.clientHeight || 180;
+    mat.uniforms.uWidthPx.value = MU.uOutlineWidth.value * (scratch.y / cssH);
+  };
+
+  return {
+    mesh,
+    sync() {
+      for (const range of ranges) write(range.geo, range.start);
+      posAttr.needsUpdate = true;
+    }
+  };
+}
+
+/** v2 脚下接触阴影：软椭圆，贴在球底下方，只在轮廓外露出 */
+function makeShadowAlphaTexture() {
+  const N = 64;
+  const data = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y += 1) {
+    for (let x = 0; x < N; x += 1) {
+      const dx = (x + 0.5) / N * 2 - 1;
+      const dy = ((y + 0.5) / N * 2 - 1) * 1.6;
+      const r = Math.min(1, Math.hypot(dx, dy));
+      const a = 1 - r;
+      const v = Math.round(255 * a * a * (3 - 2 * a));
+      const i = (y * N + x) * 4;
+      // alphaMap 取绿通道，所以衰减要写进 g
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, N, N);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildContactShadow(MU: MomoUniforms): THREE.Mesh {
+  const alpha = makeShadowAlphaTexture();
+  const mat = new THREE.MeshBasicMaterial({
+    color: MU.uShadowCol.value,
+    alphaMap: alpha,
+    transparent: true,
+    opacity: MU.uShadowOpacity.value,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.FrontSide
+  });
+  mat.userData.alphaTex = alpha;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+  mesh.scale.set(0.74, 0.26, 1);
+  mesh.position.set(0, -0.585, -0.55);
+  mesh.renderOrder = 9;
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
@@ -749,37 +1018,112 @@ interface MomoAssets {
   scene: THREE.Group;
   faceTex: Record<string, THREE.Texture>;
   atlas: THREE.Texture;
+  albedo: THREE.Texture | null;
+  /** 实际生效的 albedo 来源：ktx2 主路径 / png 兜底 / 无（纯程序化） */
+  albedoSource: 'ktx2' | 'png' | 'none';
+  ao: THREE.Texture | null;
 }
 
-/** GLB 与眼嘴贴图按 URL 只加载一次；切换形象时克隆几何，避免重复解码造成空白帧。 */
-const assetPromises = new Map<string, Promise<MomoAssets>>();
+/**
+ * KTX2 转码器（basis transcoder 由 public/basis/ 提供）。
+ * 只用来解外部 albedo：GLB 内嵌的那份 KHR_texture_basisu 在解析前就被摘掉了（见 stripEmbeddedTextures），
+ * 避免同一张 2K 图被解两次（一次进显存再丢掉），也避免不挂解码器时 GLTFLoader 把 image/ktx2 当普通图片解失败。
+ */
+let ktx2Loader: KTX2Loader | null = null;
 
-function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): Promise<MomoAssets> {
-  const cached = assetPromises.get(url);
+function ktx2Transcoder(renderer: THREE.WebGLRenderer): KTX2Loader {
+  if (!ktx2Loader) {
+    // 路径按「页面所在目录」算，不能写死 /basis/：桌面打包版页面是 file://、web 预览是子路径部署，
+    // 写死绝对路径这两种情况都会 404 —— KTX2 会静默退回 PNG（不白模，但白丢 260KB 体积优势）。
+    const transcoderPath = new URL('./basis/', document.baseURI).href;
+    ktx2Loader = new KTX2Loader().setTranscoderPath(transcoderPath).detectSupport(renderer);
+  }
+  return ktx2Loader;
+}
+
+/**
+ * 把 GLB 里内嵌的 KTX2 贴图摘掉再解析。
+ * - 渲染层统一走外部 albedo（KTX2 主路径 / PNG 兜底），内嵌那份只会被重复解码一次再丢掉；
+ * - 不挂 KTX2Loader 时 GLTFLoader 仍会拿 image/ktx2 当普通图片解，控制台会留一条失败报错。
+ * 只删 JSON 里的 images/textures 与材质的 baseColorTexture 引用，几何 / UV / 顶点色字节一律不动。
+ */
+function stripEmbeddedTextures(buf: ArrayBuffer): ArrayBuffer {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546c67) return buf; // 不是 GLB，原样交给 loader
+  const jsonLen = dv.getUint32(12, true);
+  interface GlbJson {
+    images?: unknown[];
+    textures?: unknown[];
+    materials?: { pbrMetallicRoughness?: { baseColorTexture?: unknown } }[];
+  }
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen))) as GlbJson;
+  if (!json.images && !json.textures) return buf;
+  delete json.images;
+  delete json.textures;
+  for (const mat of json.materials ?? []) {
+    if (mat.pbrMetallicRoughness) delete mat.pbrMetallicRoughness.baseColorTexture;
+  }
+  // 重建 GLB：JSON chunk 用空格补齐到 4 字节，BIN chunk（含自己的头）原样搬到后面
+  const text = new TextEncoder().encode(JSON.stringify(json));
+  const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
+  padded.set(text);
+  const binChunk = new Uint8Array(buf, 20 + jsonLen);
+  const out = new Uint8Array(12 + 8 + padded.length + binChunk.length);
+  const outDv = new DataView(out.buffer);
+  outDv.setUint32(0, 0x46546c67, true); // glTF
+  outDv.setUint32(4, 2, true);
+  outDv.setUint32(8, out.length, true);
+  outDv.setUint32(12, padded.length, true);
+  outDv.setUint32(16, 0x4e4f534a, true); // JSON
+  out.set(padded, 20);
+  out.set(binChunk, 20 + padded.length);
+  return out.buffer;
+}
+
+/** 加载模型：先取二进制、摘掉内嵌贴图，再交给 GLTFLoader.parse */
+async function loadBodyScene(url: string): Promise<THREE.Group> {
+  const buf = (await new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url)) as ArrayBuffer;
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  return new Promise<THREE.Group>((resolve, reject) => {
+    loader.parse(stripEmbeddedTextures(buf), '', (gltf) => resolve(gltf.scene), reject);
+  });
+}
+
+/** 贴图统一按 sRGB 解码、开 mip 与 4x 各向异性；AO 等线性数据由调用方改回 NoColorSpace */
+function loadTex(url: string, renderer?: THREE.WebGLRenderer): Promise<THREE.Texture> {
+  return new Promise<THREE.Texture>((resolve, reject) => {
+    new THREE.TextureLoader().load(
+      url,
+      (t) => {
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
+        resolve(t);
+      },
+      undefined,
+      reject
+    );
+  });
+}
+
+interface MomoBase {
+  scene: THREE.Group;
+  faceTex: Record<string, THREE.Texture>;
+  atlas: THREE.Texture;
+  ao: THREE.Texture | null;
+}
+
+/** 与 WebGL 无关的部分（几何 + 眼嘴贴图 + AO）只加载一次；预加载与真正挂载共用这份缓存 */
+const basePromises = new Map<string, Promise<MomoBase>>();
+
+function loadMomoBase(url: string = glbUrl): Promise<MomoBase> {
+  const cached = basePromises.get(url);
   if (cached) return cached;
   const pending = (async () => {
-    const scene = await new Promise<THREE.Group>((resolve, reject) => {
-      const loader = new GLTFLoader();
-      loader.setMeshoptDecoder(MeshoptDecoder);
-      loader.load(url, (g) => resolve(g.scene), undefined, reject);
-    });
-    const texLoader = new THREE.TextureLoader();
-    const loadTex = (url: string) =>
-      new Promise<THREE.Texture>((resolve, reject) => {
-        texLoader.load(
-          url,
-          (t) => {
-            t.colorSpace = THREE.SRGBColorSpace;
-            t.minFilter = THREE.LinearMipmapLinearFilter;
-            t.magFilter = THREE.LinearFilter;
-            t.generateMipmaps = true;
-            t.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
-            resolve(t);
-          },
-          undefined,
-          reject
-        );
-      });
+    const scene = await loadBodyScene(url);
     const faceTex: Record<string, THREE.Texture> = {};
     await Promise.all(
       FACE_KEYS.map(async (key) => {
@@ -788,15 +1132,69 @@ function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): P
     );
     const atlas = await loadTex(mouthAtlasUrl);
     atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
-    return { scene, faceTex, atlas };
+    // AO 是线性数据，不能按 sRGB 解码；它已经合成进 albedo，仅在没有 albedo 时单独使用
+    const ao = await loadTex(aoPngUrl).catch((err) => {
+      console.warn('[momo] AO 贴图加载失败，v2 只用 albedo', err);
+      return null;
+    });
+    if (ao) {
+      ao.colorSpace = THREE.NoColorSpace;
+      ao.flipY = false;
+      ao.needsUpdate = true;
+    }
+    return { scene, faceTex, atlas, ao };
   })();
-  assetPromises.set(url, pending);
+  basePromises.set(url, pending);
   return pending;
 }
 
-/** 首帧前预加载 GLB 与眼嘴贴图；与 createMomoActor 共用同一个 Promise。 */
+/**
+ * albedo 跟 renderer 绑定（KTX2 需要 WebGL 上下文转码），所以单独缓存：
+ * 预加载阶段没有 renderer，绝不能把「PNG/空」的结果写进桌宠要用的那份缓存。
+ */
+const albedoPromises = new Map<string, Promise<{ tex: THREE.Texture | null; source: MomoAssets['albedoSource'] }>>();
+
+function loadAlbedo(renderer?: THREE.WebGLRenderer) {
+  const key = renderer ? 'ktx2' : 'none';
+  const cached = albedoPromises.get(key);
+  if (cached) return cached;
+  const pending = (async () => {
+    if (!renderer) return { tex: null as THREE.Texture | null, source: 'none' as const };
+    try {
+      const tex = await ktx2Transcoder(renderer).loadAsync(albedoKtx2Url);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      return { tex, source: 'ktx2' as const };
+    } catch (err) {
+      // KTX2 失败退 PNG；再失败就纯程序化——三档都不会白模
+      console.warn('[momo] KTX2 albedo 解码失败，退回 PNG 兜底', err);
+      try {
+        const tex = await loadTex(albedoPngUrl, renderer);
+        // glTF 的 UV 原点在左上，和 KTX2 的 rd 方向一致；TextureLoader 默认 flipY=true 会整体上下翻
+        tex.flipY = false;
+        tex.needsUpdate = true;
+        return { tex, source: 'png' as const };
+      } catch (err2) {
+        console.warn('[momo] albedo PNG 也失败，v2 保持纯程序化着色', err2);
+        return { tex: null as THREE.Texture | null, source: 'none' as const };
+      }
+    }
+  })();
+  albedoPromises.set(key, pending);
+  return pending;
+}
+
+function loadMomoAssets(renderer?: THREE.WebGLRenderer, url: string = glbUrl): Promise<MomoAssets> {
+  return Promise.all([loadMomoBase(url), loadAlbedo(renderer)]).then(([base, albedo]) => ({
+    ...base,
+    albedo: albedo.tex,
+    albedoSource: albedo.source
+  }));
+}
+
+/** 首帧前预加载 GLB、眼嘴贴图与 AO；贴图留给真正挂载时按 renderer 能力决定 KTX2 / PNG */
 export function preloadMomoAssets() {
-  return loadMomoAssets();
+  return loadMomoBase();
 }
 
 /**
@@ -813,7 +1211,11 @@ export function createMomoActor(
   handStyle: 'current' | 'v2' | 'v3' | 'm' | 'm2' = 'current',
   glbUrlOverride?: string,
   /** 预览用：不按表情走映射，直接钉死脸层键与嘴型格，方便看单张贴图效果 */
-  faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean }
+  faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean },
+  /** 着色模式：legacy = 线上现状（默认），v2 = toon 分色 + 描边 + 接触阴影 */
+  renderMode: MomoRenderMode = 'legacy',
+  /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
+  useTextures = true
 ): MolingActor {
   const MU = makeUniforms();
   // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
@@ -853,6 +1255,18 @@ export function createMomoActor(
   let handMesh: THREE.Mesh | null = null;
   let bodyMat: THREE.MeshPhysicalMaterial | null = null;
   let handMat: THREE.MeshPhysicalMaterial | null = null;
+  const whiteTex = makeWhiteTexture();
+  let outline: OutlineHull | null = null;
+  let contactShadow: THREE.Mesh | null = null;
+  let mode: MomoRenderMode = renderMode;
+  let effectsOn = true;
+  /** v2 下是否用 2K 贴图（legacy 永远不用） */
+  let texturesOn = useTextures;
+  let albedoAsset: THREE.Texture | null = null;
+  let albedoFrom: MomoAssets['albedoSource'] = 'none';
+  let aoAsset: THREE.Texture | null = null;
+  /** 书本三槽：贴图路径下换成 atlas（色值已烘进图里），否则回到运行时常量色 */
+  const bookSlots: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
   const deforms: DeformTarget[] = [];
   let bodyRest: Float32Array | null = null;
   let handRest: Float32Array | null = null;
@@ -1184,7 +1598,13 @@ export function createMomoActor(
 
   async function boot() {
     try {
-      const assets = await loadMomoAssets(renderer, glbUrlOverride);
+      // 新 GLB 带 2K 贴图；万一加载链路本身出问题，退回几何逐点一致的旧 GLB，
+      // 宁可少一层细节也不能出现空模/白模，模型一定要能出来。
+      const assets = await loadMomoAssets(renderer, glbUrlOverride).catch((err) => {
+        if (glbUrlOverride) throw err;
+        console.warn('[momo] 带贴图 GLB 加载失败，回退无贴图 GLB', err);
+        return loadMomoAssets(renderer, legacyGlbUrl);
+      });
       if (disposed) return;
       const gltf = assets.scene.clone(true);
       gltf.traverse((o) => {
@@ -1217,7 +1637,7 @@ export function createMomoActor(
           };
           const t = tuned[matName] ?? [1, 1, 1, 0.8, 0, 0.05];
           const [r, g, b, rough, metal, emi] = t;
-          mesh.material = new THREE.MeshStandardMaterial({
+          const bookMat = new THREE.MeshStandardMaterial({
             color: new THREE.Color(r, g, b),
             roughness: rough,
             metalness: metal,
@@ -1225,6 +1645,9 @@ export function createMomoActor(
             vertexColors: false,
             envMapIntensity: 0.85
           });
+          mesh.material = bookMat;
+          // v2 用 atlas（折痕/书脊阴影/金环渐变都烘在图里），legacy 仍用上面这套常量色
+          bookSlots.push({ mat: bookMat, base: new THREE.Color(r, g, b) });
           void src;
           mesh.frustumCulled = false;
           // 道具跟随身体的臂摆微形变，但整块刚性平移（权重取均值），避免书面被剪切变形
@@ -1238,7 +1661,7 @@ export function createMomoActor(
           return;
         }
         const isHand = Boolean(mesh.material && (mesh.material as THREE.Material).name === 'Hand');
-        const mat = bodyMaterial(MU, isHand);
+        const mat = bodyMaterial(MU, isHand, whiteTex);
         mesh.material = mat;
         mesh.frustumCulled = false;
         const target = prepareRest(mesh.geometry);
@@ -1261,6 +1684,20 @@ export function createMomoActor(
       MU.uYMax.value = bb.max.y;
       bodyGroup.add(gltf);
       bodyGroup.updateMatrixWorld(true);
+
+      // v2 资源：描边外壳（Body+Hand 合成 1 份几何）与脚下接触阴影
+      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, handMesh, MU, canvas);
+      bodyGroup.add(outline.mesh);
+      contactShadow = buildContactShadow(MU);
+      scene.add(contactShadow);
+
+      // 2K albedo / AO：只建立资源引用，是否真的参与着色由 applyRenderMode()/setTextures() 决定
+      albedoAsset = assets.albedo;
+      albedoFrom = assets.albedoSource;
+      aoAsset = assets.ao;
+      MU.uAlbedo.value = assets.albedo;
+      MU.uAO.value = assets.ao;
+      applyRenderMode(mode);
 
       mouthMat = mouthMaterial(MU, assets.atlas);
       for (const key of FACE_KEYS) {
@@ -1298,6 +1735,48 @@ export function createMomoActor(
       }
       pos.needsUpdate = true;
     }
+    // 描边是独立几何，形变后必须同步，否则边缘会和身体错开
+    if (mode === 'v2') outline?.sync();
+  }
+
+  function applyRenderMode(next: MomoRenderMode) {
+    mode = next;
+    MU.uV2.value = next === 'v2' ? 1 : 0;
+    applyTextures();
+    applyEffects();
+  }
+
+  /**
+   * 贴图只在 v2 且 texturesOn 时接管，legacy 一行都不碰。
+   * albedo 有则用 albedo（AO 已烘进去），没有才单独用 AO；两者都没有就是纯程序化，仍然有墨色，不会白模。
+   */
+  function applyTextures() {
+    const useAlbedo = mode === 'v2' && texturesOn && albedoAsset !== null;
+    const useAo = mode === 'v2' && texturesOn && !useAlbedo && aoAsset !== null;
+    MU.uAlbedoOn.value = useAlbedo ? 1 : 0;
+    MU.uAOOn.value = useAo ? 1 : 0;
+    for (const slot of bookSlots) {
+      const map = useAlbedo ? albedoAsset : null;
+      if (slot.mat.map !== map) {
+        slot.mat.map = map;
+        slot.mat.needsUpdate = true;
+      }
+      // atlas 里三个书槽的基色就是下面这张 tuned 表，换成贴图时把常量色收白，避免叠暗两次
+      slot.mat.color.copy(map ? WHITE : slot.base);
+    }
+  }
+
+  /** 基准/回退用：关掉贴图即「纯程序化 v2」，贴图出问题时一键退回 */
+  function setTextures(on: boolean) {
+    texturesOn = on;
+    applyTextures();
+  }
+
+  /** 基准用：单独关掉描边/阴影，量「几何剪影」是否真的没动 */
+  function applyEffects() {
+    const on = effectsOn && mode === 'v2';
+    if (outline) outline.mesh.visible = on;
+    if (contactShadow) contactShadow.visible = on;
   }
 
   function update(dt: number, t: number, view: ActorView) {
@@ -1401,6 +1880,14 @@ export function createMomoActor(
   function dispose() {
     disposed = true;
     scene.remove(root);
+    if (contactShadow) {
+      scene.remove(contactShadow);
+      contactShadow.geometry.dispose();
+      const shadowMat = contactShadow.material as THREE.MeshBasicMaterial;
+      shadowMat.alphaMap?.dispose();
+      shadowMat.dispose();
+      contactShadow = null;
+    }
     scene.remove(hemi);
     scene.remove(key);
     scene.remove(rim);
@@ -1426,6 +1913,12 @@ export function createMomoActor(
     mouthMat?.dispose();
     bodyMat?.dispose();
     handMat?.dispose();
+    if (outline) {
+      outline.mesh.geometry.dispose();
+      (outline.mesh.material as THREE.Material).dispose();
+      outline = null;
+    }
+    whiteTex.dispose();
     MU.uGrainTex.value.dispose();
   }
 
@@ -1442,6 +1935,24 @@ export function createMomoActor(
       applyExpression(expr);
     },
     setTalking,
+    setRenderMode(next) {
+      applyRenderMode(next);
+    },
+    setEffects(on: boolean) {
+      effectsOn = on;
+      applyEffects();
+    },
+    setTextures(on: boolean) {
+      setTextures(on);
+    },
+    textureInfo() {
+      return { albedo: albedoFrom, ao: aoAsset !== null, on: MU.uAlbedoOn.value > 0.5 };
+    },
+    renderMode: () => mode,
+    /** 基准/预览用：绕 Y 轴（yaw）与 X 轴（pitch）转模型，灯光与相机保持不动 */
+    setOrbit(yawDeg: number, pitchDeg = 0) {
+      root.rotation.set(THREE.MathUtils.degToRad(pitchDeg), THREE.MathUtils.degToRad(yawDeg), 0);
+    },
     update,
     ready,
     seamDebug,

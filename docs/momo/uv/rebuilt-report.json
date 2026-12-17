@@ -1,0 +1,91 @@
+{
+ "source": "release/momo-uv/MoMo_v2_2mat_uv.glb",
+ "grid": 1024,
+ "materials": {
+  "Body": {
+   "triangles": 4542,
+   "uvUnique": 2813,
+   "uvBounds": [
+    0.01,
+    0.0101,
+    0.77,
+    0.7699
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 0,
+   "coveredPx": 154569,
+   "overlapPx": 38,
+   "overlapRatio": 0.0002,
+   "uvAreaSum": 0.1475,
+   "verdict": "overlap"
+  },
+  "Hand": {
+   "triangles": 152,
+   "uvUnique": 140,
+   "uvBounds": [
+    0.8514,
+    0.9042,
+    0.9286,
+    0.99
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 0,
+   "coveredPx": 3257,
+   "overlapPx": 42,
+   "overlapRatio": 0.0129,
+   "uvAreaSum": 0.0031,
+   "verdict": "overlap"
+  },
+  "BookCover": {
+   "triangles": 772,
+   "uvUnique": 1400,
+   "uvBounds": [
+    0.79,
+    0.1688,
+    0.99,
+    0.3688
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 0,
+   "coveredPx": 27856,
+   "overlapPx": 0,
+   "overlapRatio": 0.0,
+   "uvAreaSum": 0.0262,
+   "verdict": "ok"
+  },
+  "Book": {
+   "triangles": 1316,
+   "uvUnique": 2352,
+   "uvBounds": [
+    0.2901,
+    0.79,
+    0.4899,
+    0.99
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 0,
+   "coveredPx": 27350,
+   "overlapPx": 0,
+   "overlapRatio": 0.0,
+   "uvAreaSum": 0.0262,
+   "verdict": "ok"
+  },
+  "BookGold": {
+   "triangles": 512,
+   "uvUnique": 415,
+   "uvBounds": [
+    0.79,
+    0.6114,
+    0.99,
+    0.8204
+   ],
+   "outOfRangePx": 0,
+   "zeroAreaTris": 0,
+   "coveredPx": 17244,
+   "overlapPx": 0,
+   "overlapRatio": 0.0,
+   "uvAreaSum": 0.0165,
+   "verdict": "ok"
+  }
+ }
+}

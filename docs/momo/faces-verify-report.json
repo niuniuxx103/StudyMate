@@ -1,0 +1,591 @@
+{
+ "tolerancePx": 2.0,
+ "assetDir": "apps/desktop/resources/brand/momo",
+ "faces": [
+  {
+   "face": "3",
+   "file": "face3_nomouth.png",
+   "canvas": [
+    320,
+    180
+   ],
+   "specCanvas": [
+    320,
+    180
+   ],
+   "deltasPx": {
+    "eyesAlpha": [
+     [
+      -0.7,
+      -0.4,
+      0.4,
+      0.4
+     ],
+     [
+      -0.3,
+      0.2,
+      0.1,
+      -0.0
+     ]
+    ],
+    "eyesNorm": [
+     [
+      -6.4,
+      -9.2,
+      6.5,
+      9.7
+     ],
+     [
+      -6.9,
+      -8.1,
+      7.1,
+      8.8
+     ]
+    ],
+    "eyesInk": [
+     [
+      8.9,
+      14.1,
+      -5.8,
+      -13.2
+     ],
+     [
+      12.4,
+      16.4,
+      -11.3,
+      -15.0
+     ]
+    ]
+   },
+   "worstEyesAlphaDeltaPx": 0.7,
+   "eyesAlphaDerived": [
+    [
+     0.1812,
+     0.0611,
+     0.3875,
+     0.6
+    ],
+    [
+     0.6813,
+     0.1889,
+     0.925,
+     0.7389
+    ]
+   ],
+   "links": {
+    "src": {
+     "path": "faces/v2/face3.png",
+     "exists": true
+    },
+    "srcNoMouth": {
+     "path": "face3_nomouth.png",
+     "exists": true
+    }
+   },
+   "problems": []
+  },
+  {
+   "face": "4",
+   "file": "face4_nomouth.png",
+   "canvas": [
+    320,
+    178
+   ],
+   "specCanvas": [
+    320,
+    178
+   ],
+   "deltasPx": {
+    "eyesAlpha": [
+     [
+      -0.4,
+      -0.3,
+      0.6,
+      0.2
+     ],
+     [
+      -0.5,
+      -0.6,
+      -0.2,
+      -0.2
+     ]
+    ],
+    "eyesNorm": [
+     [
+      -5.7,
+      -8.3,
+      6.3,
+      8.6
+     ],
+     [
+      -5.8,
+      -8.2,
+      5.5,
+      7.7
+     ]
+    ],
+    "eyesInk": [
+     [
+      10.2,
+      14.4,
+      -8.9,
+      -13.8
+     ],
+     [
+      9.4,
+      13.8,
+      -8.9,
+      -13.5
+     ]
+    ]
+   },
+   "worstEyesAlphaDeltaPx": 0.6,
+   "eyesAlphaDerived": [
+    [
+     0.175,
+     0.1236,
+     0.3781,
+     0.6461
+    ],
+    [
+     0.7063,
+     0.1348,
+     0.9,
+     0.6348
+    ]
+   ],
+   "links": {
+    "src": {
+     "path": "faces/v2/face4.png",
+     "exists": true
+    },
+    "srcNoMouth": {
+     "path": "face4_nomouth.png",
+     "exists": true
+    }
+   },
+   "problems": []
+  },
+  {
+   "face": "5",
+   "file": "face5_nomouth.png",
+   "canvas": [
+    320,
+    156
+   ],
+   "specCanvas": [
+    320,
+    156
+   ],
+   "deltasPx": {
+    "eyesAlpha": [
+     [
+      -0.4,
+      -0.6,
+      0.0,
+      0.3
+     ],
+     [
+      -0.3,
+      -0.5,
+      0.3,
+      0.3
+     ]
+    ],
+    "eyesNorm": [
+     [
+      -5.8,
+      -10.0,
+      5.7,
+      10.1
+     ],
+     [
+      -6.5,
+      -8.7,
+      6.9,
+      8.9
+     ]
+    ],
+    "eyesInk": [
+     [
+      6.9,
+      13.8,
+      -4.5,
+      -12.9
+     ],
+     [
+      13.2,
+      17.2,
+      -12.0,
+      -16.1
+     ]
+    ]
+   },
+   "worstEyesAlphaDeltaPx": 0.6,
+   "eyesAlphaDerived": [
+    [
+     0.1281,
+     0.0962,
+     0.3,
+     0.7308
+    ],
+    [
+     0.6156,
+     0.1603,
+     0.8625,
+     0.8205
+    ]
+   ],
+   "links": {
+    "src": {
+     "path": "faces/v2/face5.png",
+     "exists": true
+    },
+    "srcNoMouth": {
+     "path": "face5_nomouth.png",
+     "exists": true
+    }
+   },
+   "problems": []
+  },
+  {
+   "face": "6",
+   "file": "face6_nomouth.png",
+   "canvas": [
+    320,
+    180
+   ],
+   "specCanvas": [
+    320,
+    180
+   ],
+   "deltasPx": {
+    "eyesAlpha": [
+     [
+      0.0,
+      16.6,
+      1.1,
+      -16.1
+     ],
+     [
+      -0.4,
+      23.7,
+      2.7,
+      -2.9
+     ]
+    ],
+    "eyesNorm": [
+     [
+      -7.4,
+      12.5,
+      8.5,
+      -12.2
+     ],
+     [
+      -7.9,
+      20.1,
+      10.1,
+      0.7
+     ]
+    ],
+    "eyesInk": [
+     [
+      4.8,
+      21.0,
+      -3.8,
+      -20.5
+     ],
+     [
+      4.4,
+      28.0,
+      -2.2,
+      -7.2
+     ]
+    ]
+   },
+   "worstEyesAlphaDeltaPx": 23.7,
+   "eyesAlphaDerived": [
+    [
+     0.1781,
+     0.2556,
+     0.3937,
+     0.4056
+    ],
+    [
+     0.6781,
+     0.3778,
+     0.9344,
+     0.55
+    ]
+   ],
+   "links": {
+    "src": {
+     "path": "faces/v2/face6.png",
+     "exists": true
+    },
+    "srcNoMouth": {
+     "path": "face6_nomouth.png",
+     "exists": true
+    }
+   },
+   "inkNormalized": true,
+   "inkRgbUniqueCount": 1,
+   "problems": []
+  },
+  {
+   "face": "7",
+   "file": "face7_nomouth.png",
+   "canvas": [
+    320,
+    180
+   ],
+   "specCanvas": [
+    320,
+    180
+   ],
+   "deltasPx": {
+    "eyesAlpha": [
+     [
+      0.3,
+      26.8,
+      0.4,
+      5.3
+     ],
+     [
+      1.7,
+      30.4,
+      0.1,
+      4.4
+     ]
+    ],
+    "eyesNorm": [
+     [
+      -5.4,
+      22.4,
+      6.5,
+      9.7
+     ],
+     [
+      -4.9,
+      26.0,
+      7.1,
+      8.8
+     ]
+    ],
+    "eyesInk": [
+     [
+      9.9,
+      33.8,
+      -5.8,
+      0.0
+     ],
+     [
+      14.4,
+      35.7,
+      -11.3,
+      -0.9
+     ]
+    ]
+   },
+   "worstEyesAlphaDeltaPx": 30.4,
+   "eyesAlphaDerived": [
+    [
+     0.1844,
+     0.3389,
+     0.3875,
+     0.6
+    ],
+    [
+     0.6875,
+     0.4667,
+     0.925,
+     0.7389
+    ]
+   ],
+   "links": {
+    "src": {
+     "path": "faces/v2/face7.png",
+     "exists": true
+    },
+    "srcNoMouth": {
+     "path": "face7_nomouth.png",
+     "exists": true
+    }
+   },
+   "problems": []
+  },
+  {
+   "face": "8",
+   "file": "face8_nomouth.png",
+   "canvas": [
+    320,
+    180
+   ],
+   "specCanvas": [
+    320,
+    180
+   ],
+   "deltasPx": {
+    "eyesAlpha": [
+     [
+      -0.9,
+      7.6,
+      1.1,
+      -6.6
+     ],
+     [
+      -1.3,
+      5.2,
+      3.1,
+      -5.0
+     ]
+    ],
+    "eyesNorm": [
+     [
+      -6.6,
+      -1.2,
+      7.6,
+      2.7
+     ],
+     [
+      -8.8,
+      -3.1,
+      10.1,
+      3.8
+     ]
+    ],
+    "eyesInk": [
+     [
+      8.8,
+      22.1,
+      -4.6,
+      -20.2
+     ],
+     [
+      10.5,
+      21.4,
+      -8.3,
+      -20.0
+     ]
+    ]
+   },
+   "worstEyesAlphaDeltaPx": 7.6,
+   "eyesAlphaDerived": [
+    [
+     0.1781,
+     0.1056,
+     0.3937,
+     0.5611
+    ],
+    [
+     0.6781,
+     0.2167,
+     0.9344,
+     0.7111
+    ]
+   ],
+   "links": {
+    "src": {
+     "path": "faces/v2/face8.png",
+     "exists": true
+    },
+    "srcNoMouth": {
+     "path": "face8_nomouth.png",
+     "exists": true
+    }
+   },
+   "inkNormalized": true,
+   "inkRgbUniqueCount": 1,
+   "problems": []
+  },
+  {
+   "face": "9",
+   "file": "face9_nomouth.png",
+   "canvas": [
+    320,
+    180
+   ],
+   "specCanvas": [
+    320,
+    180
+   ],
+   "deltasPx": {
+    "eyesAlpha": [
+     [
+      0.0,
+      16.6,
+      1.1,
+      -16.1
+     ],
+     [
+      -0.4,
+      23.7,
+      2.7,
+      -2.9
+     ]
+    ],
+    "eyesNorm": [
+     [
+      -7.4,
+      12.5,
+      8.5,
+      -12.2
+     ],
+     [
+      -7.9,
+      20.1,
+      10.1,
+      0.7
+     ]
+    ],
+    "eyesInk": [
+     [
+      4.8,
+      21.0,
+      -3.8,
+      -20.5
+     ],
+     [
+      4.4,
+      28.0,
+      -2.2,
+      -7.2
+     ]
+    ]
+   },
+   "worstEyesAlphaDeltaPx": 23.7,
+   "eyesAlphaDerived": [
+    [
+     0.1781,
+     0.2556,
+     0.3937,
+     0.4056
+    ],
+    [
+     0.6781,
+     0.3778,
+     0.9344,
+     0.55
+    ]
+   ],
+   "links": {
+    "src": {
+     "path": "faces/v2/face9.png",
+     "exists": true
+    },
+    "srcNoMouth": {
+     "path": "face9_nomouth.png",
+     "exists": true
+    }
+   },
+   "problems": []
+  }
+ ],
+ "failures": [],
+ "warnings": [
+  "face6: eyesAlpha 与实测眼框最大偏差 23.7px（建议值见报告 eyesAlphaDerived）",
+  "face7: eyesAlpha 与实测眼框最大偏差 30.4px（建议值见报告 eyesAlphaDerived）",
+  "face8: eyesAlpha 与实测眼框最大偏差 7.6px（建议值见报告 eyesAlphaDerived）",
+  "face9: eyesAlpha 与实测眼框最大偏差 23.7px（建议值见报告 eyesAlphaDerived）"
+ ]
+}

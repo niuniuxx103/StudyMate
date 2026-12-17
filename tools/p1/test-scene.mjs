@@ -128,11 +128,14 @@ check('非 B 站站点不判定', () => {
 });
 
 console.log('\n[2/3] 指纹与 URL 归一');
-check('BV 号相同的不同参数得到同一指纹', () => {
-  const a = fingerprintOf({ url: 'https://www.bilibili.com/video/BV1xx411c7mD?p=2&spm_id_from=333.788', title: '高等数学 第3讲' });
-  const b = fingerprintOf({ url: 'https://www.bilibili.com/video/BV1xx411c7mD/', title: '高等数学 第3讲' });
-  assert.equal(a, b);
-  assert.equal(normalizeUrl('https://www.bilibili.com/video/BV1xx411c7mD?p=3'), 'https://www.bilibili.com/video/BV1xx411c7mD');
+check('同一分 P 的冗余参数归一为同一指纹，不同分 P 分开', () => {
+  const p2a = fingerprintOf({ url: 'https://www.bilibili.com/video/BV1xx411c7mD?p=2&spm_id_from=333.788', title: '高等数学 第3讲' });
+  const p2b = fingerprintOf({ url: 'https://www.bilibili.com/video/BV1xx411c7mD?p=2', title: '高等数学 第3讲' });
+  const base = fingerprintOf({ url: 'https://www.bilibili.com/video/BV1xx411c7mD/', title: '高等数学 第3讲' });
+  assert.equal(p2a, p2b);
+  assert.notEqual(p2a, base);
+  assert.equal(normalizeUrl('https://www.bilibili.com/video/BV1xx411c7mD?p=3'), 'https://www.bilibili.com/video/BV1xx411c7mD?p=3');
+  assert.equal(normalizeUrl('https://www.bilibili.com/video/BV1xx411c7mD?p=1&spm_id_from=333.788'), 'https://www.bilibili.com/video/BV1xx411c7mD');
 });
 check('标题变化会生成新指纹（课程换讲）', () => {
   const a = fingerprintOf({ url: 'https://www.bilibili.com/video/BV1xx411c7mD', title: '第1讲' });

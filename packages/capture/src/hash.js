@@ -119,8 +119,8 @@ export const QUALITY_DEFAULTS = {
   minLaplacian: 25,
   /** 唯一色数下限：低于此值视为纯色/黑屏/加载态 */
   minUniqueColors: 12,
-  /** 主色占比上限：高于此值视为几乎纯色 */
-  maxDominantRatio: 0.985
+  /** 主色占比上限：高于此值视为几乎纯色（高像素密度下稀疏白底课件可到 ~0.987，仍不应判空） */
+  maxDominantRatio: 0.99
 };
 
 /**

@@ -329,15 +329,20 @@ async function main() {
       assert.equal(sceneEvt.params.consent.state, 'unknown');
       assert.equal(sceneEvt.params.scene.fingerprint.length, 64);
     });
-    check('课程已落库（含 UP 主/分区）', () => {
-      assert.ok(sceneEvt.params.course.id > 0);
-      assert.equal(sceneEvt.params.course.upName, 'E2E 讲师');
-      assert.match(sceneEvt.params.course.zone, /计算机技术/);
+    check('未授权前不落库（只有内存 pending 草稿）', () => {
+      assert.equal(sceneEvt.params.course, null);
     });
+    let beforeAllow = await desktop.req('db.health');
+    check('课程表仍为 0 门', () => assert.equal(beforeAllow.result.counts.courses, 0));
 
-    console.log('\n[3/6] 授权与会话');
+    console.log('\n[3/6] 授权后建课与会话');
     const consent = await desktop.req('scene.consent', { action: 'allow' });
     check('scene.consent allow 成功', () => assert.equal(consent.result.ok, true));
+    check('授权后才落库（含 UP 主/分区）', () => {
+      assert.ok(consent.result.course.id > 0);
+      assert.equal(consent.result.course.upName, 'E2E 讲师');
+      assert.match(consent.result.course.zone, /计算机技术/);
+    });
     check('已建立会话', () => assert.ok(consent.result.session && consent.result.session.id > 0));
     const check1 = await desktop.req('capture.check');
     check('capture.check 允许截帧', () => {

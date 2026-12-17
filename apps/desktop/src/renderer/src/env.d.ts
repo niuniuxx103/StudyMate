@@ -225,7 +225,7 @@ export interface Snapshot {
     consentOpen: boolean;
     side: 'left' | 'right';
     job: {
-      kind: 'deck' | 'pack' | 'both';
+      kind: 'deck' | 'pack' | 'export' | 'both';
       state: 'running' | 'done' | 'error';
       message: string | null;
       startedAt: number;
@@ -278,7 +278,55 @@ export interface PackStatus {
   rev?: string;
   kpCount?: number;
   artifactsDir?: string;
-  items: Record<'notes' | 'plan' | 'review', ProductItem>;
+  items: Record<'notes' | 'plan' | 'review' | 'apkg' | 'markdown', ProductItem>;
+}
+
+/** 导出格式：Word 资料包 / Anki 卡包 / Markdown 双链 */
+export type PackExportFormat = 'word' | 'apkg' | 'markdown';
+
+export interface PackPreview {
+  ok: boolean;
+  reason?: string;
+  courseId: number;
+  kpCount: number;
+  imageCount: number;
+  formats: PackExportFormat[];
+  template: 'concise' | 'detailed';
+  linkMode: 'wiki' | 'markdown';
+  needsModel: boolean;
+  batches: number;
+  estimatedSeconds: number;
+  estimatedCostCny: number;
+}
+
+export interface PackExportFile {
+  kind: string;
+  path: string;
+  indexPath?: string;
+  bytes?: number;
+  cards?: number;
+  media?: number;
+  files?: number;
+  added?: number;
+  unchanged?: number;
+}
+
+export interface PackExportResult {
+  ok: boolean;
+  reason?: string;
+  error?: string;
+  reused?: boolean;
+  template?: string;
+  files: Record<string, PackExportFile>;
+  warnings?: string[];
+  stats?: {
+    kps: number;
+    anchors: number;
+    images: number;
+    cards: number;
+    costCny: number | null;
+    seconds: number;
+  };
 }
 
 export interface ProductsStatus {
@@ -501,6 +549,19 @@ export interface CcApi {
   productsStatus(courseId: number): Promise<ProductsStatus>;
   buildDeck(courseId: number, force?: boolean): Promise<BuildResult | null>;
   buildPack(payload: { courseId: number; kinds?: string[]; force?: boolean }): Promise<BuildResult | null>;
+  exportPack(payload: {
+    courseId: number;
+    formats?: PackExportFormat[];
+    template?: 'concise' | 'detailed';
+    linkMode?: 'wiki' | 'markdown';
+    force?: boolean;
+  }): Promise<PackExportResult | null>;
+  previewPack(payload: {
+    courseId: number;
+    formats?: PackExportFormat[];
+    template?: 'concise' | 'detailed';
+    linkMode?: 'wiki' | 'markdown';
+  }): Promise<PackPreview | null>;
   quickGenerate(courseId: number): Promise<{
     ok: boolean;
     reason?: string;
@@ -508,7 +569,10 @@ export interface CcApi {
     pack?: BuildResult | null;
   }>;
   desktopRecent(): Promise<RecentCoursesResult>;
-  openArtifact(payload: { courseId: number; kind: 'deck' | 'notes' | 'plan' | 'review' }): Promise<{ ok: boolean; message?: string }>;
+  openArtifact(payload: {
+    courseId: number;
+    kind: 'deck' | 'notes' | 'plan' | 'review' | 'apkg' | 'markdown';
+  }): Promise<{ ok: boolean; message?: string }>;
   revealArtifacts(courseId: number): Promise<{ ok: boolean; message?: string; path?: string }>;
   reviewBootstrap(payload?: { today?: string }): Promise<any>;
   reviewStartRound(payload: { courseId?: number; roundId?: number }): Promise<any>;

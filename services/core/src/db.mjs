@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -901,6 +901,42 @@ function applyRollbackV15(db) {
   ]);
 }
 
+/**
+ * 0.6.44 学习周报：
+ * - weekly_report 缓存一周的事实与文案；week_start 唯一，重新生成时覆盖；
+ * - weekly_archive 是 append-only 的复习事件归档：打卡按月清理、第 4 轮清理会删计划/轮次/
+ *   任务/薄弱点，删除前把要消失的明细写进这里，跨周后周报仍能复算；
+ * - 两张表都只由周报聚合读写，不改写任何课程、字幕、知识点历史。
+ */
+const WEEKLY_V17 = `
+CREATE TABLE IF NOT EXISTS weekly_report (
+  id           INTEGER PRIMARY KEY,
+  week_start   TEXT NOT NULL,
+  week_end     TEXT NOT NULL,
+  facts_json   TEXT NOT NULL,
+  narrative    TEXT,
+  model        TEXT,
+  generated_at INTEGER NOT NULL,
+  UNIQUE (week_start)
+);
+CREATE INDEX IF NOT EXISTS idx_weekly_report_start ON weekly_report(week_start DESC);
+
+CREATE TABLE IF NOT EXISTS weekly_archive (
+  id         INTEGER PRIMARY KEY,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  kind       TEXT NOT NULL CHECK (kind IN ('checkin','task','weak','low_score')),
+  day_key    TEXT NOT NULL,
+  course_id  INTEGER,
+  kp_id      INTEGER,
+  ref_id     INTEGER,
+  value      REAL,
+  meta_json  TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_weekly_archive_day ON weekly_archive(day_key);
+CREATE INDEX IF NOT EXISTS idx_weekly_archive_kind ON weekly_archive(kind, day_key);
+`;
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -919,7 +955,8 @@ const MIGRATIONS = [
   { version: 15, name: 'review-inference-m1', sql: REVIEW_INFER_V15, run: addReviewTaskScore },
   // 合并说明：review 与 data 两条分支都曾叫 v15。保留 review 为 15，数据地基顺延为 16，
   // 这样 v14 旧库按 15→16 顺序一次升到位；两条迁移都写成幂等，重复执行安全。
-  { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 }
+  { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 },
+  { version: 17, name: 'weekly-report', sql: WEEKLY_V17 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */

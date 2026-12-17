@@ -14,7 +14,8 @@ import type {
   ProductsStatus,
   RecentCourse,
   Snapshot,
-  TrashBatch
+  TrashBatch,
+  WeeklyReport
 } from './env';
 
 /** 学习成果页：只做展示与触发，不承载对话；课程上下文仍由对话页自动注入。 */
@@ -99,6 +100,96 @@ function formatBytesLoose(bytes?: number) {
   if (!n) return '0B';
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))}KB`;
   return `${(n / 1024 / 1024).toFixed(1)}MB`;
+}
+
+function shiftDayKey(key: string, delta: number) {
+  const [y, m, d] = String(key || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const date = new Date(y, m - 1, d + delta);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function weeklyRange(startKey?: string, endKey?: string) {
+  if (!startKey || !endKey) return '';
+  const last = shiftDayKey(endKey, -1);
+  return `${startKey.slice(5)} 至 ${last.slice(5)}`;
+}
+
+function weeklyDuration(seconds?: number | null) {
+  if (seconds == null) return '—';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
+}
+
+/** 资料页顶部：本周学习卡片；详情与桌宠播报都读同一份 report.weekly.get */
+function WeeklyStudyCard() {
+  const [data, setData] = useState<WeeklyReport | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    window.cc
+      .weeklyReportGet()
+      .then((res) => {
+        if (alive) setData(res);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const facts = data?.facts;
+  return (
+    <section className="card weekly-card">
+      <div className="card-head">
+        <h2>本周学习</h2>
+        <span className="muted">{data ? weeklyRange(data.weekStart, data.weekEnd) : '加载中…'}</span>
+      </div>
+      {failed ? (
+        <p className="muted">周报暂时读不出来，稍后刷新试试。</p>
+      ) : !facts ? (
+        <p className="muted">正在汇总本周学习记录…</p>
+      ) : !facts.hasData ? (
+        <p className="muted">本周还没有可统计的学习记录；看课或复习后这里会自动出现。</p>
+      ) : (
+        <>
+          <div className="weekly-stats">
+            <div className="weekly-stat">
+              <strong>{facts.study.days ?? '—'}</strong>
+              <span>学习天数</span>
+            </div>
+            <div className="weekly-stat">
+              <strong>{weeklyDuration(facts.session.onSiteSeconds)}</strong>
+              <span>在场时长</span>
+            </div>
+            <div className="weekly-stat">
+              <strong>{facts.kp.added ?? '—'}</strong>
+              <span>新增知识点</span>
+            </div>
+            <div className="weekly-stat">
+              <strong>{facts.checkin.days == null ? '—' : `${facts.checkin.days}/${facts.checkin.total}`}</strong>
+              <span>复习打卡</span>
+            </div>
+          </div>
+          <div className="weekly-foot">
+            <span className="muted">
+              {facts.weak[0]
+                ? `薄弱：${facts.weak[0].kpTitle}（${facts.weak[0].count} 次）`
+                : '本周暂无薄弱章节'}
+              {' · 时长为会话墙钟，含暂停/挂机'}
+            </span>
+            <NavLink className="btn btn-ghost" to="/review">
+              查看详情
+            </NavLink>
+          </div>
+        </>
+      )}
+    </section>
+  );
 }
 
 interface LibraryGroup {
@@ -2334,6 +2425,8 @@ export function AchievementsPage({ snapshot }: { snapshot: Snapshot | null }) {
           」；对话页顶部会提示，已有对话不会清空。
         </div>
       ) : null}
+
+      {activeView !== 'trash' ? <WeeklyStudyCard /> : null}
 
       {activeView !== 'trash' ? (
         <RecentVideosCard

@@ -41,6 +41,8 @@ export declare const METHODS: {
   readonly SUBTITLE_PULL: 'page.subtitle.pull';
   readonly P1_STATUS: 'p1.status';
   readonly DB_HEALTH: 'db.health';
+  readonly WEEKLY_REPORT_GET: 'report.weekly.get';
+  readonly WEEKLY_REPORT_GENERATE: 'report.weekly.generate';
 };
 
 export declare const EVENTS: {

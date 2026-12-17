@@ -1,11 +1,18 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import momoAvatar from '../../../resources/brand/momo/avatar-q-256.png';
 import feynmanBg from '../../../resources/backgrounds/polar-lights.jpg';
+import { readStoredCodeLang, writeStoredCodeLang, type CodeLang } from '@cc/shared/code-lang';
 import { MindMapView } from './mindmap/MindMapView';
 import type { MindMapSource } from './mindmap/types';
 import { ParticleEdge } from './particle-edge';
 import { InferenceStage } from './review/inference/InferenceStage';
 import type { InferBoard } from './review/inference/types';
+import {
+  CodeClozeQuestion,
+  StepOrderQuestion,
+  type CodeClozePayload,
+  type StepOrderPayload
+} from './review/practice/PracticeQuestions';
 import type { WeeklyFacts, WeeklyReport } from './env';
 
 /** 复习页：当前月打卡、今日计划、完整计划与 4 轮执行器。 */
@@ -92,15 +99,31 @@ type Bootstrap = {
   message?: string;
 };
 
+type PracticeAvailability = {
+  stepOrder: { available: boolean; candidates: number; reason: string | null };
+  codeCloze: { available: boolean; candidates: number; reason: string | null };
+};
+
 type Question = {
   id: number;
   type: 'single' | 'multi' | 'fill' | 'short' | 'code';
+  subtype?: 'step_order' | 'code_cloze' | string | null;
   seq: number;
   stem: string;
   options: string[];
+  payload?: CodeClozePayload | StepOrderPayload | null;
+  codeLang?: string | null;
   answered?: boolean;
   lastCorrect?: boolean | null;
-  lastAnswer?: { index?: number; indexes?: number[]; text?: string } | null;
+  lastAnswer?: {
+    index?: number;
+    indexes?: number[];
+    text?: string;
+    blanks?: string[];
+    order?: string[];
+    variantIndex?: number;
+  } | null;
+  lastFeedback?: string | null;
   explanation?: string | null;
 };
 
@@ -171,6 +194,8 @@ type TaskData = {
   /** 线索推理模式：classic 走旧气泡流程，synthesis 走合成台 */
   inferMode?: 'classic' | 'synthesis';
   infer?: InferBoard;
+  practice?: PracticeAvailability;
+  emptyState?: { code: string; message: string };
 };
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -1790,6 +1815,32 @@ function FeynmanStage({
   );
 }
 
+/** 素材缺失时说明降级原因；不能把代码补全悄悄换成简答。 */
+function practiceNoticeOf(data: TaskData | null) {
+  if (!data?.practice) return null;
+  const questions = data.questions || [];
+  const hasCode = questions.some((question) => question.subtype === 'code_cloze');
+  const hasStep = questions.some((question) => question.subtype === 'step_order');
+  const codeAvailable = data.practice.codeCloze?.available !== false;
+  const stepAvailable = data.practice.stepOrder?.available !== false;
+  if (!codeAvailable && !hasCode) {
+    if (!stepAvailable && !hasStep) {
+      return '本课没有可信代码，步骤也不足 3 条，已退回概念简答；补充笔记或深度讲解后再试。';
+    }
+    return data.practice.codeCloze?.reason === 'code_not_reliable'
+      ? '代码素材未通过健全性检查，已改用步骤排序。'
+      : '本知识点没有可信代码，已改用步骤排序。';
+  }
+  if (!stepAvailable && !hasStep && codeAvailable) {
+    return '本课可用步骤不足 3 条，本次只出代码补全。';
+  }
+  return null;
+}
+
+function isPracticeQuestion(question: Question) {
+  return question.subtype === 'code_cloze' || question.subtype === 'step_order';
+}
+
 function Runner({
   round,
   initialTaskId,
@@ -1816,7 +1867,9 @@ function Runner({
   const [toast, setToast] = useState<string | null>(null);
   const [seal, setSeal] = useState<CheckinSeal | null>(null);
   const [answers, setAnswers] = useState<Record<number, unknown>>({});
-  const [feedback, setFeedback] = useState<Record<number, { correct: boolean; explanation?: string }>>({});
+  const [feedback, setFeedback] = useState<Record<number, { correct: boolean; explanation?: string; message?: string }>>({});
+  const [codeLang, setCodeLang] = useState<CodeLang>(() => readStoredCodeLang(window.localStorage));
+  const [codeLangLoading, setCodeLangLoading] = useState(0);
 
   async function loadTask(id: number) {
     setBusy(true);
@@ -1831,27 +1884,98 @@ function Runner({
       }
       // 重新进入时把已答题目、选择和判定恢复出来，不要求从头再做。
       const nextAnswers: Record<number, unknown> = {};
-      const nextFeedback: Record<number, { correct: boolean; explanation?: string }> = {};
+      const nextFeedback: Record<number, { correct: boolean; explanation?: string; message?: string }> = {};
       for (const question of res.questions || []) {
+        if (question.subtype === 'step_order') {
+          const ids = ((question.payload as StepOrderPayload | null)?.steps || []).map((step) => step.id);
+          const last = Array.isArray(question.lastAnswer?.order) ? question.lastAnswer.order.map(String) : [];
+          nextAnswers[question.id] = last.length === ids.length ? last : ids;
+        } else if (question.subtype === 'code_cloze') {
+          const payload = question.payload as CodeClozePayload | null;
+          const count = payload?.blankCount || 0;
+          const last = Array.isArray(question.lastAnswer?.blanks) ? question.lastAnswer.blanks.map(String) : [];
+          nextAnswers[question.id] = last.length === count ? last : Array.from({ length: count }, () => '');
+        } else if (question.answered && question.lastAnswer) {
+          if (question.type === 'single') nextAnswers[question.id] = Number(question.lastAnswer.index);
+          else if (question.type === 'multi') {
+            nextAnswers[question.id] = Array.isArray(question.lastAnswer.indexes)
+              ? question.lastAnswer.indexes
+              : [];
+          } else nextAnswers[question.id] = String(question.lastAnswer.text ?? '');
+        }
         if (!question.answered || !question.lastAnswer) continue;
-        if (question.type === 'single') nextAnswers[question.id] = Number(question.lastAnswer.index);
-        else if (question.type === 'multi') {
-          nextAnswers[question.id] = Array.isArray(question.lastAnswer.indexes)
-            ? question.lastAnswer.indexes
-            : [];
-        } else nextAnswers[question.id] = String(question.lastAnswer.text ?? '');
         nextFeedback[question.id] = {
           correct: Boolean(question.lastCorrect),
-          explanation: question.explanation || undefined
+          explanation: question.explanation || undefined,
+          message: question.lastFeedback || undefined
         };
       }
       setAnswers(nextAnswers);
       setFeedback(nextFeedback);
       setData(res);
+      // 记住的语言与题目实际语言不一致时，按记忆语言重出一次；回退过的题不再自动重试。
+      const codeQuestion = (res.questions || []).find((question) => question.subtype === 'code_cloze');
+      if (
+        codeQuestion &&
+        codeQuestion.codeLang !== codeLang &&
+        (codeQuestion.payload as CodeClozePayload | null)?.requestedLang !== codeLang
+      ) {
+        void switchCodeLang(codeQuestion, codeLang, false);
+      }
     } catch (err) {
       setError(String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function switchCodeLang(question: Question, target: CodeLang, remember = true) {
+    if (codeLangLoading) return;
+    if (target === question.codeLang) {
+      if (remember) {
+        setCodeLang(target);
+        writeStoredCodeLang(window.localStorage, target);
+      }
+      return;
+    }
+    if (!window.cc.reviewCodeLangGenerate) {
+      setError('当前版本不支持切换代码语言');
+      return;
+    }
+    if (remember) {
+      setCodeLang(target);
+      writeStoredCodeLang(window.localStorage, target);
+    }
+    setError(null);
+    setCodeLangLoading(question.id);
+    try {
+      const res = await window.cc.reviewCodeLangGenerate({ questionId: question.id, lang: target });
+      if (!res?.ok || !res.question) {
+        setError(res?.message || '切换语言失败');
+        return;
+      }
+      const updated = res.question as Question;
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              questions: (prev.questions || []).map((item) =>
+                item.id === question.id ? { ...item, ...updated } : item
+              )
+            }
+          : prev
+      );
+      const count = Number((updated.payload as CodeClozePayload | null)?.blankCount || 0);
+      setAnswers((prev) => ({ ...prev, [question.id]: Array.from({ length: count }, () => '') }));
+      setFeedback((prev) => {
+        const next = { ...prev };
+        delete next[question.id];
+        return next;
+      });
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setCodeLangLoading(0);
     }
   }
 
@@ -1877,25 +2001,47 @@ function Runner({
   }, [taskId]);
 
   async function submitQuestion(question: Question) {
-    const answer = answers[question.id];
+    const value = answers[question.id];
     const type = question.type;
-    if (type === 'single' && answer == null) return setError('请选择一个选项');
-    if (type === 'multi' && (!Array.isArray(answer) || answer.length === 0)) return setError('请至少选择一个选项');
-    if ((type === 'fill' || type === 'short' || type === 'code') && !String(answer || '').trim()) {
-      return setError('请先作答');
+    let answer: unknown;
+    if (question.subtype === 'code_cloze') {
+      const payload = question.payload as CodeClozePayload | null;
+      const count = payload?.blankCount || 0;
+      const blanks = Array.isArray(value) ? value.map((item) => String(item ?? '')) : [];
+      if (!count || blanks.length !== count || blanks.some((item) => !item.trim())) {
+        return setError('请先补全所有空');
+      }
+      answer = { blanks };
+    } else if (question.subtype === 'step_order') {
+      const ids = ((question.payload as StepOrderPayload | null)?.steps || []).map((step) => step.id);
+      const picked = Array.isArray(value) ? value.map(String) : [];
+      const order = picked.length === ids.length ? picked : ids;
+      if (!order.length) return setError('请先把所有步骤排进列表');
+      answer = { order };
+    } else {
+      if (type === 'single' && value == null) return setError('请选择一个选项');
+      if (type === 'multi' && (!Array.isArray(value) || value.length === 0)) return setError('请至少选择一个选项');
+      if ((type === 'fill' || type === 'short' || type === 'code') && !String(value || '').trim()) {
+        return setError('请先作答');
+      }
+      answer = type === 'single' ? { index: Number(value) } : type === 'multi' ? { indexes: value } : { text: value };
     }
     setBusy(true);
     setError(null);
     try {
-      const res = await window.cc.reviewAnswerSubmit({
-        questionId: question.id,
-        answer: type === 'single' ? { index: Number(answer) } : type === 'multi' ? { indexes: answer } : { text: answer }
-      });
+      const res = await window.cc.reviewAnswerSubmit({ questionId: question.id, answer });
       if (!res?.ok) {
         setError(res?.message || '提交失败');
         return;
       }
-      setFeedback((prev) => ({ ...prev, [question.id]: { correct: Boolean(res.isCorrect), explanation: res.explanation } }));
+      setFeedback((prev) => ({
+        ...prev,
+        [question.id]: {
+          correct: Boolean(res.isCorrect),
+          explanation: res.explanation,
+          message: res.feedback || undefined
+        }
+      }));
       if (res.completion?.roundCompleted) {
         setToast(`第 ${current.roundNo} 轮已完成`);
       }
@@ -1953,6 +2099,7 @@ function Runner({
 
   const activeTask = current.tasks.find((task) => task.id === taskId);
   const allDone = current.tasks.every((task) => task.status === 'done');
+  const practiceNotice = data && (data.questions || []).length ? practiceNoticeOf(data) : null;
 
   return (
     <div className="review-runner-overlay">
@@ -2081,12 +2228,30 @@ function Runner({
                 </span>
                 {data.course.kpCount === 0 ? <span className="badge badge-idle">知识点不足</span> : null}
               </div>
+              {practiceNotice ? <div className="notice review-practice-notice">{practiceNotice}</div> : null}
               {(data.questions || []).map((question) => (
                 <div key={question.id} className="review-q">
                   <div className="review-q-stem">
                     {question.seq}. {question.stem}
                   </div>
-                  {question.type === 'single' || question.type === 'multi' ? (
+                  {question.subtype === 'code_cloze' && question.payload ? (
+                    <CodeClozeQuestion
+                      payload={question.payload as CodeClozePayload}
+                      value={Array.isArray(answers[question.id]) ? (answers[question.id] as string[]) : []}
+                      lang={codeLang}
+                      loading={codeLangLoading === question.id}
+                      disabled={Boolean(feedback[question.id])}
+                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+                      onPickLang={(next) => void switchCodeLang(question, next)}
+                    />
+                  ) : question.subtype === 'step_order' && question.payload ? (
+                    <StepOrderQuestion
+                      payload={question.payload as StepOrderPayload}
+                      value={Array.isArray(answers[question.id]) ? (answers[question.id] as string[]) : []}
+                      disabled={Boolean(feedback[question.id])}
+                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+                    />
+                  ) : question.type === 'single' || question.type === 'multi' ? (
                     <div className="review-options">
                       {question.options.map((option, index) => {
                         const checked =
@@ -2128,8 +2293,11 @@ function Runner({
                   )}
                   {feedback[question.id] ? (
                     <div className={`review-feedback ${feedback[question.id].correct ? 'is-ok' : 'is-bad'}`}>
-                      {feedback[question.id].correct ? '正确' : '再想想'}
-                      {feedback[question.id].explanation ? ` · ${feedback[question.id].explanation}` : ''}
+                      {feedback[question.id].correct ? (feedback[question.id].message ? '已通过' : '正确') : '再想想'}
+                      {feedback[question.id].message ? ` · ${feedback[question.id].message}` : ''}
+                      {!isPracticeQuestion(question) && feedback[question.id].explanation
+                        ? ` · ${feedback[question.id].explanation}`
+                        : null}
                     </div>
                   ) : (
                     <button className="btn btn-primary" disabled={busy} onClick={() => void submitQuestion(question)}>
@@ -2138,7 +2306,11 @@ function Runner({
                   )}
                 </div>
               ))}
-              {data.questions?.length === 0 ? <p className="muted">这一轮暂时没有可用题目，请稍后重建知识点。</p> : null}
+              {data.questions?.length === 0 ? (
+                <p className="muted">
+                  {data.emptyState?.message || '这一轮暂时没有可用题目，请稍后重建知识点。'}
+                </p>
+              ) : null}
               {activeTask.status === 'done' ? <p className="muted">本任务已完成。</p> : null}
             </div>
           )}

@@ -147,7 +147,7 @@ test('迁移 20：只加 kp_note / kp_relation，旧库不改写，重复执行�
   const reopened = openDatabase({ file });
   assert.equal(reopened.migration.from, 16);
   assert.equal(reopened.migration.to, SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 22, '笔记深度为 20，之后 21 分型/新题型、22 复习产物 kind');
+  assert.equal(SCHEMA_VERSION, 23, '笔记深度为 20，之后 21 分型/新题型、22 复习产物 kind、23 代码语言缓存');
   assert.ok(reopened.migration.applied.includes('kp-note-depth'));
   const tables = reopened.db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -290,6 +290,17 @@ test('讲解批次：4 个一批、source_hash 命中 0 调用、证据造假走
   assert.equal(fallback.state, 'partial');
   assert.ok(fallback.note.evidence.length > 0);
   assert.ok(fallback.note.evidence.every((item) => task.evidence.valid.has(item.ref)));
+
+  // 代码例子的围栏语言标记必须保留，供专项练习识别 Python/C/Java。
+  const fenced = validateNote(
+    {
+      explanation: LONG_EXPLANATION,
+      evidence: [task.evidence.items[0].id],
+      example: { kind: 'code', text: '```python\nprint(1)\n```' }
+    },
+    task
+  );
+  assert.equal(fenced.note.exampleText, '```python\nprint(1)\n```');
 
   // 关联只能来自相邻知识点
   const badLink = validateNote(

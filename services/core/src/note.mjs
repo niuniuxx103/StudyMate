@@ -108,6 +108,15 @@ function clip(text, limit) {
   return body.length > limit ? `${body.slice(0, limit)}…` : body;
 }
 
+/** 代码例子不能走 stripTags：反引号语言标记、# 注释、* 都要保留。 */
+function clipCode(text, limit) {
+  const body = String(text ?? '')
+    .replace(/\s*\[[tbs]:\d+\]/g, '')
+    .replace(/\r\n/g, '\n')
+    .trim();
+  return body.length > limit ? body.slice(0, limit) : body;
+}
+
 function parseJsonLoose(raw) {
   let text = String(raw || '').trim();
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -157,7 +166,10 @@ export function buildNotePayload(course, kp, evidence, neighbors = [], seed = nu
     seed: seed
       ? {
           explanation: clip(seed.explanation, MAX_EXPLANATION),
-          example: { kind: seed.exampleKind || 'none', text: clip(seed.exampleText, MAX_EXAMPLE) },
+          example: {
+            kind: seed.exampleKind || 'none',
+            text: seed.exampleKind === 'code' ? clipCode(seed.exampleText, MAX_EXAMPLE) : clip(seed.exampleText, MAX_EXAMPLE)
+          },
           pitfall: clip(seed.pitfalls?.[0]?.text, MAX_PITFALL),
           quotes: (seed.evidence || [])
             .map((row) => row.quote)
@@ -214,7 +226,7 @@ export function validateNote(hit, { kp, evidence, neighbors = [] }) {
   const example = hit?.example && typeof hit.example === 'object' ? hit.example : {};
   let exampleKind = String(example.kind || 'none').trim();
   if (!EXAMPLE_KINDS.has(exampleKind)) exampleKind = example.text ? 'case' : 'none';
-  let exampleText = clip(example.text, MAX_EXAMPLE);
+  let exampleText = exampleKind === 'code' ? clipCode(example.text, MAX_EXAMPLE) : clip(example.text, MAX_EXAMPLE);
   if (!exampleText) exampleKind = 'none';
   if (exampleKind === 'none') exampleText = '';
 
@@ -280,7 +292,7 @@ export function fallbackNote({ kp, evidence, neighbors = [], seed = null, reason
 
   // 例子：只有抽取阶段真的抓到才写；没有就明确空态，不编题
   let exampleKind = seed?.exampleKind || 'none';
-  let exampleText = clip(seed?.exampleText, MAX_EXAMPLE);
+  let exampleText = exampleKind === 'code' ? clipCode(seed?.exampleText, MAX_EXAMPLE) : clip(seed?.exampleText, MAX_EXAMPLE);
   if (!exampleText || !EXAMPLE_KINDS.has(exampleKind) || exampleKind === 'none') {
     exampleKind = 'none';
     exampleText = '';

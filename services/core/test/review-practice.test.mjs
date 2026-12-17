@@ -14,8 +14,11 @@ import {
   analyzeCodeMaterial,
   buildCodeCloze,
   buildStepOrder,
+  detectCourseLanguage,
+  extractCodeVariants,
   gradeCodeCloze,
   gradeStepOrder,
+  normalizeLanguageTag,
   stepCandidates
 } from '../src/review-practice.mjs';
 
@@ -35,6 +38,61 @@ const CODE = `function bfs(start, target) {
   return false;
 }`;
 
+const PY_CODE = `def bfs(graph, start):
+    queue = [start]
+    visited = set([start])
+    while queue:
+        node = queue.pop(0)
+        if node not in visited:
+            print(node)
+        for nxt in graph[node]:
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
+    return visited`;
+
+const C_CODE = `#include <stdio.h>
+
+int main() {
+  int n = 3;
+  int sum = 0;
+  for (int i = 1; i <= n; i++) {
+    sum = sum + i;
+    if (sum > 5) {
+      printf("%d", sum);
+    }
+    if (n > 0) {
+      printf("%d", n);
+    }
+  }
+  return sum;
+}`;
+
+const JAVA_CODE = `public class Sum {
+  public static void main(String[] args) {
+    int n = 3;
+    int total = 0;
+    for (int i = 1; i <= n; i++) {
+      total = total + i;
+    }
+    if (total > 5) {
+      System.out.println(total);
+    } else {
+      System.out.println(0);
+    }
+    if (n > 0) {
+      System.out.println(n);
+    }
+  }
+}`;
+
+const UNKNOWN_CODE = `alpha = 7
+beta = 9
+gamma = alpha + beta
+if gamma > 3
+    delta = 5
+return delta`;
+
 const STEPS = [
   '初始化两个队列并标记起点终点',
   '每次选择元素较少的一侧扩展一层',
@@ -50,7 +108,10 @@ function columnsOf(db, table) {
   return db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name);
 }
 
-function seedPracticePlan(db, { courseId = 19, title = '算法讲解063【必备】双向广搜', withKps = true } = {}) {
+function seedPracticePlan(
+  db,
+  { courseId = 19, title = '算法讲解063【必备】双向广搜', withKps = true, exampleText = CODE } = {}
+) {
   const ts = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
   db.prepare(
     `INSERT INTO course (id, fingerprint, platform, title, url, created_at, last_seen_at, form_type, form_confidence)
@@ -106,11 +167,101 @@ function seedPracticePlan(db, { courseId = 19, title = '算法讲解063【必备
     courseId,
     kpIds[0],
     '先初始化队列；然后标记已访问；接着扩展一层；最后回溯路径。',
-    CODE,
+    exampleText,
     ts,
     ts
   );
   return { ts, kpIds };
+}
+
+const MODEL_CODE = {
+  Java: {
+    code: `public class Sum {
+  public static void main(String[] args) {
+    int n = 3;
+    int total = 0;
+    for (int i = 1; [[1]]; i++) {
+      total = total + i;
+    }
+    if ([[2]]) {
+      System.out.println(total);
+    }
+    if ([[3]]) {
+      System.out.println(n);
+    }
+  }
+}`,
+    answers: [
+      { hint: '循环条件', answer: 'i <= n' },
+      { hint: '判断条件', answer: 'total > 5' },
+      { hint: '判断条件', answer: 'n > 0' }
+    ]
+  },
+  Python: {
+    code: `def total_of(n):
+    total = 0
+    for i in range(1, n + 1):
+        [[1]]
+    if total > 5:
+        print(total)
+    while [[2]]:
+        total = total - 1
+    return [[3]]`,
+    answers: [
+      { hint: '循环体', answer: 'total = total + i' },
+      { hint: '循环条件', answer: 'total > 0' },
+      { hint: '返回值', answer: 'total' }
+    ]
+  },
+  C: {
+    code: `#include <stdio.h>
+
+int main() {
+  int n = 3;
+  int total = 0;
+  for (int i = 1; [[1]]; i++) {
+    total = total + i;
+  }
+  if ([[2]]) {
+    printf("%d", total);
+  }
+  if ([[3]]) {
+    printf("%d", n);
+  }
+  return 0;
+}`,
+    answers: [
+      { hint: '循环条件', answer: 'i <= n' },
+      { hint: '判断条件', answer: 'total > 5' },
+      { hint: '判断条件', answer: 'n > 0' }
+    ]
+  }
+};
+
+function fakeCodeLlm() {
+  const state = { calls: 0, fail: false };
+  return {
+    state,
+    keyInfo: () => ({ ready: true, model: 'fake-code' }),
+    jsonChat: async ({ messages }) => {
+      state.calls += 1;
+      if (state.fail) throw new Error('fake model failure');
+      const text = messages?.map((item) => item.content).join('\n') || '';
+      const lang = /语言 (Python|C|Java)/.exec(text)?.[1] || 'Java';
+      const sample = MODEL_CODE[lang] || MODEL_CODE.Java;
+      return {
+        content: JSON.stringify({
+          stem: `补全下面这段 ${lang} 代码中的关键位置，使「双向广搜」的流程成立。`,
+          code: sample.code,
+          answers: sample.answers,
+          explanation: '模型生成'
+        }),
+        usage: { promptTokens: 10, completionTokens: 10 },
+        model: 'fake-code',
+        ms: 1
+      };
+    }
+  };
 }
 
 // ── 1. 分型 ────────────────────────────────────────────────────────────
@@ -249,12 +400,87 @@ test('代码补全：无代码 / 行数不足 / 括号不配对 / OCR 噪声都�
   assert.equal(analyzed.ok, false);
 });
 
+// ── 3b. 多语言代码补全 ─────────────────────────────────────────────────
+
+test('Python 正例：语言标记优先，def/print/缩进规则通过并可判分', () => {
+  const code = `\`\`\`python\n${PY_CODE}\n\`\`\``;
+  const built = buildCodeCloze({ kpId: 1, kpTitle: '广度优先搜索', codeText: code, seed: 11, roundNo: 2 });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.codeLang, 'python');
+  assert.ok(built.question.payload.blankCount >= 3);
+  assert.equal(built.question.answer.blanks.length, built.question.payload.blankCount);
+  const exact = gradeCodeCloze(built.question.answer, built.question.answer.blanks);
+  assert.equal(exact.isCorrect, true);
+  assert.equal(exact.score, 1);
+});
+
+test('C 正例：识别 #include/printf，分号与括号校验通过', () => {
+  const code = `\`\`\`c\n${C_CODE}\n\`\`\``;
+  const built = buildCodeCloze({ kpId: 2, kpTitle: 'C 语言求和', codeText: code, seed: 12, roundNo: 2 });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.codeLang, 'c');
+  assert.ok(built.question.payload.blankCount >= 3);
+  assert.equal(gradeCodeCloze(built.question.answer, built.question.answer.blanks).isCorrect, true);
+});
+
+test('Java 正例：识别 public static void main / System.out，分号与括号校验通过', () => {
+  const code = `\`\`\`java\n${JAVA_CODE}\n\`\`\``;
+  const built = buildCodeCloze({ kpId: 3, kpTitle: 'Java 求和', codeText: code, seed: 13, roundNo: 2 });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.codeLang, 'java');
+  assert.ok(built.question.payload.blankCount >= 3);
+  assert.equal(gradeCodeCloze(built.question.answer, built.question.answer.blanks).isCorrect, true);
+});
+
+test('语言识别失败：标 unknown 仍可出题，但不套用语言关键字规则', () => {
+  const analysis = analyzeCodeMaterial(UNKNOWN_CODE, '通用伪代码');
+  assert.equal(analysis.ok, true, analysis.reason);
+  assert.equal(analysis.lang, 'unknown');
+  const built = buildCodeCloze({ kpId: 4, kpTitle: '通用伪代码', codeText: UNKNOWN_CODE, seed: 14, roundNo: 2 });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.codeLang, 'unknown');
+  assert.ok(built.question.payload.blankCount >= 3);
+  assert.equal(gradeCodeCloze(built.question.answer, built.question.answer.blanks).isCorrect, true);
+  assert.equal(analyzeCodeMaterial('print(1)\nprint(2)\nprint(3)\nprint(4)', '裸代码', 'python').lang, 'python');
+});
+
+test('语言标记：优先于语法特征，不生成多语言变体', () => {
+  assert.equal(normalizeLanguageTag('python'), 'python');
+  assert.equal(normalizeLanguageTag('c'), 'c');
+  assert.equal(normalizeLanguageTag('java'), 'java');
+  assert.equal(normalizeLanguageTag('plain'), null);
+  const variants = extractCodeVariants(`\`\`\`python\nprint(1)\n\`\`\`\n\`\`\`c\nprintf("x");\n\`\`\``);
+  assert.deepEqual(variants.map((item) => item.tag), ['python', 'c']);
+
+  // 标记优先于语法特征：#include 在 Python 里是注释，不能被误判成 C。
+  const taggedPython = `\`\`\`python\n#include <stdio.h>\nvalues = [1, 2, 3]\ntotal = len(values)\nfor value in range(3):\n    total = total + value\nif total > 3:\n    print(total)\nreturn total\n\`\`\``;
+  const tagged = buildCodeCloze({ kpId: 6, kpTitle: '语言标记', codeText: taggedPython, seed: 16, roundNo: 2 });
+  assert.ok(tagged.question, tagged.reason);
+  assert.equal(tagged.question.codeLang, 'python');
+
+  const multi = `\`\`\`java\n${JAVA_CODE}\n\`\`\`\n\n\`\`\`python\n${PY_CODE}\n\`\`\``;
+  assert.equal(detectCourseLanguage({ title: 'Python 算法课', codeTexts: [multi] }), 'python');
+  const built = buildCodeCloze({ kpId: 5, kpTitle: '双向广搜', codeText: multi, seed: 15, roundNo: 2 });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.codeLang, 'java', '按素材顺序取第一份，不做课程语言排序');
+  assert.equal(built.question.payload.variants, undefined);
+  assert.equal(built.question.answer.variants, undefined);
+});
+
+test('C/Java 语言规则拒绝缺少分号与关键字不匹配的代码', () => {
+  const badC = '#include <stdio.h>\nint main() {\n  int n = 3\n  printf("%d", n);\n  return 0;\n}';
+  assert.equal(analyzeCodeMaterial(badC, 'C 语言', 'c').reason, 'missing_semicolon');
+  const badJava = 'public void run() {\n  int n = 1;\n  n = n + 1;\n  return;\n}';
+  assert.equal(analyzeCodeMaterial(badJava, 'Java', 'java').reason, 'language_keyword_missing');
+});
+
 // ── 4. 迁移 ────────────────────────────────────────────────────────────
 
-test('迁移 21/22：只加列、幂等、可回滚再升级', () => {
+test('迁移 21/22/23：加列建缓存表、幂等、可回滚再升级', () => {
   const { db } = openDatabase({ file: ':memory:' });
-  assert.equal(SCHEMA_VERSION, 22);
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 22);
+  assert.equal(SCHEMA_VERSION, 23);
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_code_lang_cache'").get());
   for (const column of ['form_type', 'form_confidence', 'form_signals_json', 'form_source', 'form_decided_at', 'form_prompted_at']) {
     assert.ok(columnsOf(db, 'course').includes(column), `course 缺列 ${column}`);
   }
@@ -304,7 +530,8 @@ test('迁移 21/22：只加列、幂等、可回滚再升级', () => {
   const redone = migrate(db);
   assert.ok(redone.applied.includes('course-form-practice-questions'));
   assert.ok(redone.applied.includes('artifact-review-kinds'));
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 22);
+  assert.ok(redone.applied.includes('review-code-lang-cache'));
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
   db.close();
 });
 
@@ -359,6 +586,12 @@ test('代码课专项练习：生成步骤排序 + 代码补全，作答前不�
   assert.ok(clozeResult.feedback.includes('第 1 空'));
   assert.equal(Object.prototype.hasOwnProperty.call(clozeResult, 'correctAnswer'), false);
 
+  // 重新进入任务时，上一轮的错空提示也要能恢复，而不是只剩「答错」。
+  const refreshed = await review.taskGet({ taskId: 19 });
+  const refreshedCloze = refreshed.questions.find((question) => question.id === cloze.id);
+  assert.ok(refreshedCloze.lastFeedback.includes('第 1 空'));
+  assert.deepEqual(refreshedCloze.lastAnswer.blanks, wrong);
+
   const answerRow = db.prepare('SELECT judge_source, pasted FROM review_answer WHERE question_id = ?').get(cloze.id);
   assert.equal(answerRow.judge_source, 'local');
   assert.equal(Number(answerRow.pasted), 1);
@@ -396,6 +629,92 @@ test('代码课无素材：practice 返回明确空态，代码补全不硬造',
   assert.equal(data.practice.codeCloze.available, false);
   assert.equal(data.practice.codeCloze.reason, 'no_code_material');
   assert.ok(data.emptyState.message.includes('代码'));
+  db.close();
+});
+
+test('代码题默认 Java：切 Python 生成一次，同语言再切命中缓存，旧作答保留', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const llm = fakeCodeLlm();
+  const review = createReview({ store, pack: null, llm });
+  seedPracticePlan(db, { exampleText: `\`\`\`c\n${C_CODE}\n\`\`\`` });
+
+  const data = await review.taskGet({ taskId: 19 });
+  const code = data.questions.find((question) => question.subtype === 'code_cloze');
+  assert.ok(code, '应生成代码补全题');
+  assert.equal(code.codeLang, 'java', '默认按 Java 出题');
+  assert.equal(llm.state.calls, 1, '本地素材不是 Java，应调一次模型');
+  assert.equal(code.payload.fallbackNotice, null);
+
+  const truth = JSON.parse(db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(code.id).answer_json);
+  await review.answerSubmit({
+    questionId: code.id,
+    answer: { blanks: truth.blanks },
+    today: '2026-12-08'
+  });
+  const answersBefore = Number(
+    db.prepare('SELECT COUNT(*) AS n FROM review_answer WHERE question_id = ?').get(code.id).n
+  );
+  assert.equal(answersBefore, 1);
+
+  const py = await review.codeLangGenerate({ questionId: code.id, lang: 'python' });
+  assert.equal(py.ok, true);
+  assert.equal(py.question.codeLang, 'python');
+  assert.equal(py.cacheHit, false);
+  assert.equal(llm.state.calls, 2, '切 Python 只触发一次生成');
+
+  const pyAgain = await review.codeLangGenerate({ questionId: code.id, lang: 'python' });
+  assert.equal(pyAgain.ok, true);
+  assert.equal(pyAgain.cacheHit, true);
+  assert.equal(pyAgain.question.codeLang, 'python');
+  assert.equal(llm.state.calls, 2, '同语言再次切换命中缓存，不再调模型');
+
+  const backToJava = await review.codeLangGenerate({ questionId: code.id, lang: 'java' });
+  assert.equal(backToJava.cacheHit, true, '默认 Java 结果也应进入缓存');
+  assert.equal(backToJava.question.codeLang, 'java');
+  assert.equal(llm.state.calls, 2);
+
+  const answersAfter = Number(
+    db.prepare('SELECT COUNT(*) AS n FROM review_answer WHERE question_id = ?').get(code.id).n
+  );
+  assert.equal(answersAfter, answersBefore, '切换语言不能删除已有作答记录');
+  db.close();
+});
+
+test('模型生成失败：回退该知识点已有素材并标注，不静默换语言', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const llm = fakeCodeLlm();
+  const review = createReview({ store, pack: null, llm });
+  seedPracticePlan(db, { exampleText: `\`\`\`c\n${C_CODE}\n\`\`\`` });
+  const data = await review.taskGet({ taskId: 19 });
+  const code = data.questions.find((question) => question.subtype === 'code_cloze');
+  assert.equal(code.codeLang, 'java');
+  assert.equal(llm.state.calls, 1);
+
+  llm.state.fail = true;
+  const result = await review.codeLangGenerate({ questionId: code.id, lang: 'python' });
+  assert.equal(result.ok, true);
+  assert.equal(result.fallback, true);
+  assert.equal(result.question.codeLang, 'c', '回退到已有 C 素材，不静默换语言');
+  assert.equal(result.question.payload.requestedLang, 'python');
+  assert.equal(result.question.payload.fallbackNotice, '已回退，模型未生成该语言题目');
+  assert.equal(llm.state.calls, 2);
+  db.close();
+});
+
+test('旧 review.primary_lang 启动时清理，且不再影响出题语言', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const ts = Math.floor(Date.now() / 1000);
+  db.prepare("INSERT INTO setting (key, value, updated_at) VALUES ('review.primary_lang', 'java', ?)").run(ts);
+  const review = createReview({ store, pack: null, llm: null });
+  assert.equal(db.prepare("SELECT value FROM setting WHERE key = 'review.primary_lang'").get(), undefined);
+  seedPracticePlan(db, { exampleText: `\`\`\`c\n${C_CODE}\n\`\`\`` });
+  const data = await review.taskGet({ taskId: 19 });
+  const code = data.questions.find((question) => question.subtype === 'code_cloze');
+  assert.equal(code.codeLang, 'c', '旧设置是 java，但没有模型时仍按已有 C 素材出题');
+  assert.equal(code.payload.fallbackNotice, '已回退，模型未生成该语言题目');
   db.close();
 });
 

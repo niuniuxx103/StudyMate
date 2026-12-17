@@ -1,0 +1,1023 @@
+From bdcb0376d67c24aa985321c2311845d23db368e1 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 09:21:20 +0800
+Subject: [PATCH] =?UTF-8?q?feat(review):=20FSRS=20=E5=A4=8D=E4=B9=A0?=
+ =?UTF-8?q?=E6=8E=92=E7=A8=8B=E5=BD=B1=E5=AD=90=E6=A8=A1=E5=BC=8F=EF=BC=88?=
+ =?UTF-8?q?v19=20=E8=BF=81=E7=A7=BB=EF=BC=8C=E5=9B=9B=E8=BD=AE=E6=8E=92?=
+ =?UTF-8?q?=E6=9C=9F=E4=B8=8D=E5=8F=98=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 新增 review_card / review_log / fsrs_param 三张表，评分 1–4；
+  卡片与日志只挂 course/kp，第 4 轮清理保留，round_id/task_id 走 SET NULL
+- 新增 services/core/src/fsrs.mjs：FSRS-4.5 纯本地纯函数（固定权重、无模型调用），
+  同一输入同一输出；权重优先读 fsrs_param，缺失回退默认值
+- 影子链路：课程入组/活跃计划补 new 卡；题目判分后按 0.9/0.75/0.6 映射评分写卡与日志；
+  bootstrap 追加 fsrs / fsrsDue / fsrsSuggestedKps 供对照
+- 四轮排班、打卡、到期与清理语义不变；未新增 RPC，packages/shared 契约未改
+- 迁移号 19（18 为周报），applyFsrsV19 幂等，rollbackV19 只拆三张表
+- 新增 fsrs-shadow.test.mjs（迁移幂等/回滚、确定性、评分单调、lapse、清理保留卡片）
+---
+ services/core/src/db.mjs                | 133 +++++++++++-
+ services/core/src/fsrs.mjs              | 235 +++++++++++++++++++++
+ services/core/src/review.mjs            | 217 +++++++++++++++++++
+ services/core/test/export-pack.test.mjs |   8 +-
+ services/core/test/fsrs-shadow.test.mjs | 268 ++++++++++++++++++++++++
+ 5 files changed, 855 insertions(+), 6 deletions(-)
+ create mode 100644 services/core/src/fsrs.mjs
+ create mode 100644 services/core/test/fsrs-shadow.test.mjs
+
+diff --git a/services/core/src/db.mjs b/services/core/src/db.mjs
+index 0eafc13..9e575ca 100644
+--- a/services/core/src/db.mjs
++++ b/services/core/src/db.mjs
+@@ -7,7 +7,7 @@ import fs from 'node:fs';
+ import path from 'node:path';
+ import { DatabaseSync } from 'node:sqlite';
+ 
+-export const SCHEMA_VERSION = 18;
++export const SCHEMA_VERSION = 19;
+ 
+ const BASE_SCHEMA = `
+ -- 元信息
+@@ -973,6 +973,111 @@ CREATE INDEX IF NOT EXISTS idx_weekly_archive_day ON weekly_archive(day_key);
+ CREATE INDEX IF NOT EXISTS idx_weekly_archive_kind ON weekly_archive(kind, day_key);
+ `;
+ 
++/**
++ * 0.6.45 FSRS 影子排程（v19）：
++ * - review_card / review_log 只挂 course 与 knowledge_point，**不挂 review_plan**：
++ *   第 4 轮 finalizePlan 删计划/轮次/任务时卡片与日志必须留下，否则跨轮记忆状态断档；
++ * - review_log.round_id / task_id 用 ON DELETE SET NULL，清理后日志仍可复算；
++ * - fsrs_param 存固定版本的权重 JSON，缺失时由 review.mjs 用 FSRS-4.5 默认值兜底；
++ * - 迁移把「正在复习（active plan）」课程的现存 active 知识点补成 new 卡（幂等，不覆盖已有卡）；
++ *   已完成四轮的课程不自动补卡，避免给已结课内容制造到期队列。
++ *
++ * 回滚（19 → 18）：rollbackV19(db) 或手工执行
++ *   DROP TABLE IF EXISTS review_log; DROP TABLE IF EXISTS review_card; DROP TABLE IF EXISTS fsrs_param;
++ *   PRAGMA user_version = 18;
++ * 只删这三张表，四轮计划、周报与课程数据保持原样。
++ */
++const FSRS_V19 = `
++CREATE TABLE IF NOT EXISTS review_card (
++  id             INTEGER PRIMARY KEY,
++  course_id      INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
++  kp_id          INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
++  state          TEXT NOT NULL DEFAULT 'new'
++                 CHECK (state IN ('new','learning','review','relearning','suspended')),
++  stability      REAL,
++  difficulty     REAL,
++  due_at         INTEGER,
++  last_review_at INTEGER,
++  reps           INTEGER NOT NULL DEFAULT 0,
++  lapses         INTEGER NOT NULL DEFAULT 0,
++  elapsed_days   INTEGER NOT NULL DEFAULT 0,
++  scheduled_days INTEGER NOT NULL DEFAULT 0,
++  retrievability REAL,
++  seeded_from    TEXT,
++  created_at     INTEGER NOT NULL,
++  updated_at     INTEGER NOT NULL,
++  UNIQUE (course_id, kp_id)
++);
++CREATE INDEX IF NOT EXISTS idx_review_card_due ON review_card(state, due_at);
++CREATE INDEX IF NOT EXISTS idx_review_card_course ON review_card(course_id);
++
++CREATE TABLE IF NOT EXISTS review_log (
++  id               INTEGER PRIMARY KEY,
++  card_id          INTEGER NOT NULL REFERENCES review_card(id) ON DELETE CASCADE,
++  course_id        INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
++  kp_id            INTEGER REFERENCES knowledge_point(id) ON DELETE SET NULL,
++  rating           INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 4),
++  state_before     TEXT,
++  stability_before REAL,
++  difficulty_before REAL,
++  stability_after  REAL,
++  difficulty_after REAL,
++  due_before       INTEGER,
++  due_after        INTEGER,
++  reviewed_at      INTEGER NOT NULL,
++  duration_ms      INTEGER,
++  source           TEXT NOT NULL CHECK (source IN ('task','standalone','exam','seed')),
++  round_id         INTEGER REFERENCES review_round(id) ON DELETE SET NULL,
++  task_id          INTEGER REFERENCES review_task(id) ON DELETE SET NULL,
++  created_at       INTEGER NOT NULL
++);
++CREATE INDEX IF NOT EXISTS idx_review_log_card ON review_log(card_id, reviewed_at);
++CREATE INDEX IF NOT EXISTS idx_review_log_course_time ON review_log(course_id, reviewed_at);
++
++CREATE TABLE IF NOT EXISTS fsrs_param (
++  id          INTEGER PRIMARY KEY,
++  version     TEXT NOT NULL,
++  params_json TEXT NOT NULL,
++  created_at  INTEGER NOT NULL,
++  UNIQUE (version)
++);
++`;
++
++/** 默认权重与 services/core/src/fsrs.mjs 的 DEFAULT_PARAMS 一致；迁移里只落版本行，计算仍以代码为准 */
++const FSRS_V19_DEFAULT_PARAMS =
++  '[0.4872,1.4003,3.7145,13.8206,5.1618,1.2298,0.8975,0.031,1.6474,0.1367,1.0461,2.1072,0.0793,0.3246,1.587,0.2272,2.8755]';
++
++/** v19 迁移函数：建表后补默认参数行与 active plan 课程的新卡，重复执行安全 */
++function applyFsrsV19(db) {
++  db.exec(FSRS_V19);
++  const now = Math.floor(Date.now() / 1000);
++  db.prepare('INSERT OR IGNORE INTO fsrs_param (version, params_json, created_at) VALUES (?, ?, ?)').run(
++    'fsrs-4.5',
++    FSRS_V19_DEFAULT_PARAMS,
++    now
++  );
++  db.exec(`
++    INSERT OR IGNORE INTO review_card
++      (course_id, kp_id, state, due_at, reps, lapses, elapsed_days, scheduled_days, seeded_from, created_at, updated_at)
++    SELECT kp.course_id, kp.id, 'new', ${now}, 0, 0, 0, 0, 'seed', ${now}, ${now}
++    FROM knowledge_point kp
++    WHERE kp.state = 'active'
++      AND EXISTS (SELECT 1 FROM review_plan p WHERE p.course_id = kp.course_id AND p.status = 'active')
++      AND NOT EXISTS (SELECT 1 FROM review_card rc WHERE rc.course_id = kp.course_id AND rc.kp_id = kp.id)
++  `);
++}
++
++/** v19 回滚：只拆本迁移新增的三张表，四轮与周报数据不动 */
++function applyRollbackV19(db) {
++  db.exec('DROP INDEX IF EXISTS idx_review_log_course_time');
++  db.exec('DROP INDEX IF EXISTS idx_review_log_card');
++  db.exec('DROP TABLE IF EXISTS review_log');
++  db.exec('DROP INDEX IF EXISTS idx_review_card_course');
++  db.exec('DROP INDEX IF EXISTS idx_review_card_due');
++  db.exec('DROP TABLE IF EXISTS review_card');
++  db.exec('DROP TABLE IF EXISTS fsrs_param');
++}
++
+ const MIGRATIONS = [
+   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
+   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
+@@ -996,7 +1101,8 @@ const MIGRATIONS = [
+   // SCHEMA_VERSION 取最大值 18；两条迁移都幂等，停在被单条分支升到 17 的库
+   // 由 migrate() 里的自愈分支补齐对方对象（先 17 后 18、先 18 后 17 都可）。
+   { version: 17, name: 'artifact-export-kinds', apply: applyArtifactExportKinds },
+-  { version: 18, name: 'weekly-report', sql: WEEKLY_V18 }
++  { version: 18, name: 'weekly-report', sql: WEEKLY_V18 },
++  { version: 19, name: 'fsrs-shadow-schedule', apply: applyFsrsV19 }
+ ];
+ 
+ /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
+@@ -1060,6 +1166,29 @@ export function rollbackV15(db, log = () => {}) {
+   return { from: current, to: 14, rolledBack: true, countsBefore, countsAfter };
+ }
+ 
++/**
++ * 回滚 v19：只删 FSRS 影子排程的三张表，四轮计划、周报与历史行数不变。
++ * 仅允许在 v19 上回滚；重复调用是空操作。
++ */
++export function rollbackV19(db, log = () => {}) {
++  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
++  if (current < 19) return { from: current, to: current, rolledBack: false };
++  if (current > SCHEMA_VERSION) throw new Error(`rollbackV19: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
++  const countsBefore = tableRowCounts(db);
++  db.exec('BEGIN');
++  try {
++    applyRollbackV19(db);
++    db.exec('PRAGMA user_version = 18');
++    db.exec('COMMIT');
++  } catch (err) {
++    db.exec('ROLLBACK');
++    throw err;
++  }
++  const countsAfter = tableRowCounts(db);
++  log('db', '已回滚 FSRS 影子排程到 v18', { countsBefore, countsAfter });
++  return { from: current, to: 18, rolledBack: true, countsBefore, countsAfter };
++}
++
+ export function migrate(db, log = () => {}) {
+   const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+   const applied = [];
+diff --git a/services/core/src/fsrs.mjs b/services/core/src/fsrs.mjs
+new file mode 100644
+index 0000000..8f5ce68
+--- /dev/null
++++ b/services/core/src/fsrs.mjs
+@@ -0,0 +1,235 @@
++/**
++ * FSRS 复习排程：纯本地纯函数，不联网、不调用模型。
++ *
++ * 口径（docs/截图去重-系列标识-周报与FSRS-方案.md §4）：
++ * - 版本固定 FSRS-4.5（17 个权重），权重从 fsrs_param 读，缺失/损坏时用本文件默认值；
++ * - 评分 1–4：1 重来 / 2 困难 / 3 良好 / 4 容易；
++ * - 记忆状态 (stability, difficulty)，到期由目标保留率反推间隔；
++ * - 第一版只做影子模式：本模块只被 review.mjs 的后台影子链路调用，
++ *   四轮排班、打卡、清理与用户可见行为完全不受影响。
++ *
++ * 纪律：schedule/preview 不读系统时间，now 由调用方传入，同一输入必得同一输出。
++ */
++
++export const FSRS_VERSION = 'fsrs-4.5';
++
++/** FSRS-4.5 默认权重（w[0..16]），顺序与 py-fsrs 4.5 一致。 */
++export const DEFAULT_PARAMS = Object.freeze([
++  0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246,
++  1.587, 0.2272, 2.8755
++]);
++
++/** 遗忘曲线常数：R(t,S) = (1 + FACTOR * t / S) ^ DECAY */
++export const FACTOR = 19 / 81;
++export const DECAY = -0.5;
++
++/** 目标保留率：与 FSRS 默认一致，0.9 */
++export const DESIRED_RETENTION = 0.9;
++
++/** 评分口径：1 重来 / 2 困难 / 3 良好 / 4 容易 */
++export const RATINGS = Object.freeze({ AGAIN: 1, HARD: 2, GOOD: 3, EASY: 4 });
++export const RATING_LABELS = Object.freeze({ 1: '重来', 2: '困难', 3: '良好', 4: '容易' });
++
++export const DAY_SEC = 86400;
++/** 同一张卡最短 10 分钟后才可能再次到期，避免“重来”把间隔压到 0 */
++export const MIN_INTERVAL_SEC = 600;
++/** 最长间隔 100 年，防止损坏权重把 due_at 推到不可表示的时间 */
++export const MAX_INTERVAL_DAYS = 36500;
++
++const PARAM_COUNT = DEFAULT_PARAMS.length;
++
++function clamp(value, min, max) {
++  return Math.min(max, Math.max(min, value));
++}
++
++function num(value) {
++  const n = Number(value);
++  return Number.isFinite(n) ? n : null;
++}
++
++function round(value, digits = 4) {
++  const factor = 10 ** digits;
++  return Math.round(value * factor) / factor;
++}
++
++/** 评分归一到 1–4；非法值按 3（良好）处理，避免脏数据把卡片带偏。 */
++export function normalizeRating(rating) {
++  const n = Math.round(Number(rating));
++  if (!Number.isFinite(n)) return RATINGS.GOOD;
++  return clamp(n, RATINGS.AGAIN, RATINGS.EASY);
++}
++
++/**
++ * 题目得分 → 评分（保守映射）：蒙对不轻易算“容易”。
++ * score 为 0–1 的判分结果，缺失时不计分（调用方跳过）。
++ */
++export function ratingFromScore(score) {
++  if (score == null || score === '') return null;
++  const n = Number(score);
++  if (!Number.isFinite(n)) return null;
++  if (n >= 0.9) return RATINGS.EASY;
++  if (n >= 0.75) return RATINGS.GOOD;
++  if (n >= 0.6) return RATINGS.HARD;
++  return RATINGS.AGAIN;
++}
++
++/** 只接受 17 个有限数的数组；其余一律退回默认权重 */
++export function normalizeParams(params) {
++  if (!Array.isArray(params) || params.length !== PARAM_COUNT) return [...DEFAULT_PARAMS];
++  const clean = params.map((item) => num(item));
++  if (clean.some((item) => item == null)) return [...DEFAULT_PARAMS];
++  return clean;
++}
++
++/** fsrs_param.params_json → 权重数组；JSON 损坏时用默认值 */
++export function parseParamsJson(text) {
++  if (!text) return [...DEFAULT_PARAMS];
++  try {
++    return normalizeParams(JSON.parse(text));
++  } catch {
++    return [...DEFAULT_PARAMS];
++  }
++}
++
++/** 首次稳定性 S0(G) = w[G-1] */
++export function initialStability(rating, params) {
++  const w = normalizeParams(params);
++  return Math.max(w[normalizeRating(rating) - 1], 0.1);
++}
++
++/** 首次难度 D0(G) = w[4] - exp(w[5] * (G-1)) + 1，clamp 1..10 */
++export function initialDifficulty(rating, params) {
++  const w = normalizeParams(params);
++  const g = normalizeRating(rating);
++  return clamp(w[4] - Math.exp(w[5] * (g - 1)) + 1, 1, 10);
++}
++
++/** 可提取率 R(t,S) */
++export function retrievability(elapsedDays, stability) {
++  const s = num(stability);
++  const t = num(elapsedDays);
++  if (s == null || s <= 0 || t == null || t <= 0) return 1;
++  return clamp((1 + FACTOR * (t / s)) ** DECAY, 0, 1);
++}
++
++/** 由稳定性与目标保留率反推间隔（天） */
++export function intervalDaysFor(stability, retention = DESIRED_RETENTION) {
++  const s = num(stability);
++  const r = clamp(num(retention) ?? DESIRED_RETENTION, 0.7, 0.99);
++  if (s == null || s <= 0) return 0;
++  return clamp((s / FACTOR) * (r ** (1 / DECAY) - 1), 0, MAX_INTERVAL_DAYS);
++}
++
++/** 难度更新：先按评分线性调整，再向初始难度均值回归 */
++function nextDifficulty(difficulty, rating, params) {
++  const w = normalizeParams(params);
++  const d = num(difficulty) ?? initialDifficulty(RATINGS.GOOD, w);
++  const g = normalizeRating(rating);
++  const next = d - w[6] * (g - 3);
++  return clamp(w[7] * w[4] + (1 - w[7]) * next, 1, 10);
++}
++
++/** 遗忘后的稳定性：lapse 单独下降，不直接清零 */
++function forgetStability(difficulty, stability, r, params) {
++  const w = normalizeParams(params);
++  return Math.max(
++    w[11] * difficulty ** -w[12] * ((stability + 1) ** w[13] - 1) * Math.exp((1 - r) * w[14]),
++    0.01
++  );
++}
++
++/** 成功回忆后的稳定性；困难打折、容易加成 */
++function recallStability(difficulty, stability, r, rating, params) {
++  const w = normalizeParams(params);
++  const g = normalizeRating(rating);
++  const hardPenalty = g === RATINGS.HARD ? w[15] : 1;
++  const easyBonus = g === RATINGS.EASY ? w[16] : 1;
++  return Math.max(
++    stability *
++      (1 +
++        Math.exp(w[8]) *
++          (11 - difficulty) *
++          stability ** -w[9] *
++          (Math.exp((1 - r) * w[10]) - 1) *
++          hardPenalty *
++          easyBonus),
++    0.01
++  );
++}
++
++/**
++ * 计算一次评分后的卡片状态。
++ * @param {object} input
++ * @param {object} [input.card] review_card 行或其等价对象（可为新卡）
++ * @param {number} input.rating 1–4
++ * @param {number} input.now epoch 秒
++ * @param {number[]} [input.params] 权重，缺省用默认值
++ */
++export function schedule({ card = null, rating, now, params } = {}) {
++  const w = normalizeParams(params);
++  const g = normalizeRating(rating);
++  const nowSec = Math.floor(num(now) ?? 0);
++  const prevStability = num(card?.stability);
++  const isNew = prevStability == null || prevStability <= 0 || Number(card?.reps || 0) === 0;
++
++  const lastReview = num(card?.last_review_at);
++  const elapsedDays = lastReview == null || lastReview <= 0 ? 0 : Math.max(0, (nowSec - lastReview) / DAY_SEC);
++  const difficultyBefore = num(card?.difficulty);
++
++  let stability;
++  let difficulty;
++  if (isNew) {
++    stability = initialStability(g, w);
++    difficulty = initialDifficulty(g, w);
++  } else {
++    const r = retrievability(elapsedDays, prevStability);
++    difficulty = nextDifficulty(difficultyBefore, g, w);
++    stability =
++      g === RATINGS.AGAIN
++        ? forgetStability(difficultyBefore ?? difficulty, prevStability, r, w)
++        : recallStability(difficultyBefore ?? difficulty, prevStability, r, g, w);
++  }
++
++  const intervalDays = intervalDaysFor(stability);
++  const intervalSec = Math.max(MIN_INTERVAL_SEC, Math.round(intervalDays * DAY_SEC));
++  const dueAt = nowSec + intervalSec;
++  const state =
++    g === RATINGS.AGAIN
++      ? isNew
++        ? 'learning'
++        : 'relearning'
++      : intervalDays >= 1
++        ? 'review'
++        : 'learning';
++
++  return {
++    rating: g,
++    state,
++    stability: round(stability, 6),
++    difficulty: round(difficulty, 6),
++    dueAt,
++    intervalDays: round(intervalDays, 2),
++    scheduledDays: clamp(Math.round(intervalDays), 1, MAX_INTERVAL_DAYS),
++    elapsedDays: Math.round(elapsedDays),
++    reps: Number(card?.reps || 0) + 1,
++    lapses: Number(card?.lapses || 0) + (g === RATINGS.AGAIN ? 1 : 0),
++    retrievability: round(retrievability(elapsedDays, prevStability), 4),
++    dueBefore: num(card?.due_at)
++  };
++}
++
++/** 四种评分各自的下次间隔（UI 按钮预览用；不落库） */
++export function preview({ card = null, now, params } = {}) {
++  const out = {};
++  for (const rating of [RATINGS.AGAIN, RATINGS.HARD, RATINGS.GOOD, RATINGS.EASY]) {
++    const next = schedule({ card, rating, now, params });
++    out[rating] = {
++      rating,
++      label: RATING_LABELS[rating],
++      intervalDays: next.intervalDays,
++      dueAt: next.dueAt,
++      state: next.state
++    };
++  }
++  return out;
++}
+diff --git a/services/core/src/review.mjs b/services/core/src/review.mjs
+index 0bcf54b..a27b4bc 100644
+--- a/services/core/src/review.mjs
++++ b/services/core/src/review.mjs
+@@ -7,6 +7,13 @@ import fs from 'node:fs';
+ import path from 'node:path';
+ import { buildReviewContext, pickReviewKps, REVIEW_CONTEXT_VERSION } from './review-context.mjs';
+ import { tokenize } from './retrieval.mjs';
++import {
++  DESIRED_RETENTION,
++  FSRS_VERSION,
++  parseParamsJson,
++  ratingFromScore,
++  schedule as fsrsSchedule
++} from './fsrs.mjs';
+ 
+ const DAY_MS = 86400000;
+ /** 提示词/上下文版本：参与 review_ai_cache 签名，升级后旧缓存自动失效。 */
+@@ -258,6 +265,195 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+     return db.prepare('SELECT * FROM course WHERE id = ? AND deleted_at IS NULL').get(courseId) || null;
+   }
+ 
++  // ---------------------------------------------------------------------------
++  // FSRS 影子排程（v19）：只算“今天到期哪些卡、建议复习什么”，供与四轮对照。
++  // 线程纪律：不读也不写 review_plan/review_round/review_task 的排期字段，
++  // 不改变打卡口径与清理语义；卡片与日志只挂 course/kp，第 4 轮清理后仍在。
++  // ---------------------------------------------------------------------------
++
++  /** 权重从 fsrs_param 读（固定版本），缺失或损坏时退回 FSRS-4.5 默认值 */
++  function fsrsParams() {
++    const row = db.prepare('SELECT params_json FROM fsrs_param WHERE version = ?').get(FSRS_VERSION);
++    return parseParamsJson(row?.params_json);
++  }
++
++  function fsrsCard(courseId, kpId) {
++    return (
++      db
++        .prepare('SELECT * FROM review_card WHERE course_id = ? AND kp_id = ?')
++        .get(Number(courseId), Number(kpId)) || null
++    );
++  }
++
++  function ensureCard(courseId, kpId, seededFrom = 'plan') {
++    const existing = fsrsCard(courseId, kpId);
++    if (existing) return existing;
++    const ts = nowSec();
++    db.prepare(
++      `INSERT OR IGNORE INTO review_card
++         (course_id, kp_id, state, due_at, reps, lapses, elapsed_days, scheduled_days, seeded_from, created_at, updated_at)
++       VALUES (?, ?, 'new', ?, 0, 0, 0, 0, ?, ?, ?)`
++    ).run(Number(courseId), Number(kpId), ts, seededFrom, ts, ts);
++    return fsrsCard(courseId, kpId);
++  }
++
++  /** 补齐一门课的卡片：只补 active 知识点，已有卡不动（幂等） */
++  function seedCards(courseId, seededFrom = 'plan') {
++    const kps = db
++      .prepare("SELECT id FROM knowledge_point WHERE course_id = ? AND state = 'active'")
++      .all(Number(courseId));
++    for (const kp of kps) ensureCard(courseId, kp.id, seededFrom);
++    return kps.length;
++  }
++
++  /**
++   * 记一次评分：同一事务写 review_card + review_log，只更新记忆状态。
++   * 返回本次排程结果；知识点不存在/已删时返回 null。
++   */
++  function rateCard({
++    courseId,
++    kpId,
++    rating,
++    source = 'task',
++    roundId = null,
++    taskId = null,
++    durationMs = null,
++    now = nowSec()
++  }) {
++    const kp = db
++      .prepare("SELECT id FROM knowledge_point WHERE id = ? AND course_id = ? AND state = 'active'")
++      .get(Number(kpId), Number(courseId));
++    if (!kp || rating == null) return null;
++    return tx(() => {
++      const before = ensureCard(courseId, kpId, source === 'seed' ? 'seed' : 'task');
++      const next = fsrsSchedule({ card: before, rating, now, params: fsrsParams() });
++      db.prepare(
++        `UPDATE review_card
++            SET state = ?, stability = ?, difficulty = ?, due_at = ?, last_review_at = ?,
++                reps = ?, lapses = ?, elapsed_days = ?, scheduled_days = ?, retrievability = ?, updated_at = ?
++          WHERE id = ?`
++      ).run(
++        next.state,
++        next.stability,
++        next.difficulty,
++        next.dueAt,
++        now,
++        next.reps,
++        next.lapses,
++        next.elapsedDays,
++        next.scheduledDays,
++        next.retrievability,
++        now,
++        before.id
++      );
++      db.prepare(
++        `INSERT INTO review_log
++           (card_id, course_id, kp_id, rating, state_before, stability_before, difficulty_before,
++            stability_after, difficulty_after, due_before, due_after, reviewed_at, duration_ms,
++            source, round_id, task_id, created_at)
++         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
++      ).run(
++        before.id,
++        Number(courseId),
++        Number(kpId),
++        next.rating,
++        before.state,
++        before.stability,
++        before.difficulty,
++        next.stability,
++        next.difficulty,
++        before.due_at,
++        next.dueAt,
++        now,
++        durationMs == null ? null : Number(durationMs),
++        source,
++        roundId == null ? null : Number(roundId),
++        taskId == null ? null : Number(taskId),
++        now
++      );
++      return next;
++    });
++  }
++
++  /** 题目判分后写影子评分；kp_id 为空或判分失败直接跳过，任何异常都不影响作答 */
++  function shadowRateQuestion(question, task, graded) {
++    if (!question?.kp_id || graded?.score == null) return null;
++    const rating = ratingFromScore(graded.score);
++    if (rating == null) return null;
++    try {
++      return rateCard({
++        courseId: question.course_id,
++        kpId: question.kp_id,
++        rating,
++        source: 'task',
++        roundId: task?.round_id ?? null,
++        taskId: task?.id ?? null
++      });
++    } catch (err) {
++      log('review', 'FSRS 影子评分失败（不影响作答）', {
++        questionId: question.id,
++        message: clean(err.message, 120)
++      });
++      return null;
++    }
++  }
++
++  /** 活跃计划课程的卡片补齐；已有卡片的课程跳过，避免每次 bootstrap 全表写 */
++  function seedShadowCards() {
++    const rows = db.prepare("SELECT DISTINCT course_id FROM review_plan WHERE status = 'active'").all();
++    for (const row of rows) {
++      const courseId = Number(row.course_id);
++      const hit = db.prepare('SELECT 1 AS hit FROM review_card WHERE course_id = ? LIMIT 1').get(courseId);
++      if (hit) continue;
++      try {
++        seedCards(courseId, 'plan');
++      } catch (err) {
++        log('review', 'FSRS 补卡失败（不阻断复习）', { courseId, message: clean(err.message, 120) });
++      }
++    }
++  }
++
++  /** 今天到期哪些卡：按 due_at 升序，只统计未暂停且知识点仍 active 的卡 */
++  function fsrsSnapshot(today) {
++    const dueBefore = Math.floor(utcOf(today) / 1000) + 86399;
++    const rows = db
++      .prepare(
++        `SELECT rc.id AS card_id, rc.course_id, rc.kp_id, rc.state, rc.due_at, rc.stability, rc.difficulty,
++                kp.title AS kp_title, c.title AS course_title
++           FROM review_card rc
++           JOIN knowledge_point kp ON kp.id = rc.kp_id AND kp.state = 'active'
++           JOIN course c ON c.id = rc.course_id AND c.deleted_at IS NULL
++          WHERE rc.state <> 'suspended' AND rc.due_at IS NOT NULL AND rc.due_at <= ?
++          ORDER BY rc.due_at ASC, rc.id ASC`
++      )
++      .all(dueBefore);
++    const dueItems = rows.slice(0, 5).map((row) => ({
++      cardId: Number(row.card_id),
++      courseId: Number(row.course_id),
++      courseTitle: row.course_title,
++      kpId: Number(row.kp_id),
++      title: clean(row.kp_title, 80),
++      state: row.state,
++      dueAt: Number(row.due_at),
++      overdueDays: Math.max(0, diffDays(dateKeyOf(new Date(Number(row.due_at) * 1000)), today)),
++      stability: row.stability == null ? null : Number(row.stability),
++      difficulty: row.difficulty == null ? null : Number(row.difficulty)
++    }));
++    const counts = { new: 0, learning: 0, review: 0, relearning: 0, suspended: 0 };
++    for (const row of db.prepare('SELECT state, COUNT(*) AS n FROM review_card GROUP BY state').all()) {
++      if (row.state in counts) counts[row.state] = Number(row.n);
++    }
++    return {
++      version: FSRS_VERSION,
++      mode: 'shadow',
++      desiredRetention: DESIRED_RETENTION,
++      dueCount: rows.length,
++      dueItems,
++      suggestedKps: dueItems.map((item) => ({ kpId: item.kpId, courseId: item.courseId, title: item.title })),
++      counts
++    };
++  }
++
+   function activePlan(courseId) {
+     return db.prepare("SELECT * FROM review_plan WHERE course_id = ? AND status = 'active'").get(courseId) || null;
+   }
+@@ -398,6 +594,12 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+         insertRound.run(planId, courseId, index + 1, offset, due, status, ts, ts);
+       });
+       created += 1;
++      // FSRS 影子：课程进入复习时补齐新卡（幂等，不覆盖已有记忆状态，不影响排期）。
++      try {
++        seedCards(courseId, 'plan');
++      } catch (err) {
++        log('review', 'FSRS 补卡失败（不阻断入组）', { courseId, message: clean(err.message, 120) });
++      }
+       log('review', '课程进入复习计划', { courseId, planId, anchor, firstDue, kind, generation });
+     }
+     return created;
+@@ -556,6 +758,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+       log('review', '复习明细归档失败（不阻断清理）', { planId, message: clean(err.message, 120) });
+     }
+     db.prepare('DELETE FROM review_weak_point WHERE course_id = ?').run(plan.course_id);
++    // FSRS 卡片与日志不随计划清理：它们只挂 course/kp，review_log.round_id/task_id 走 SET NULL，
++    // 这样第 4 轮之后长期记忆状态不断档，后续共存/切换才有依据（本版只影子对照）。
+     db.prepare('DELETE FROM review_plan WHERE id = ?').run(planId);
+     log('review', '第 4 轮完成，复习数据已清理', { courseId: plan.course_id, title: course?.title, score });
+     return db.prepare('SELECT * FROM review_completion WHERE course_id = ?').get(plan.course_id);
+@@ -745,6 +949,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+       `INSERT INTO review_answer (question_id, attempt, answer_json, is_correct, score, feedback, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`
+     ).run(question.id, attempt, JSON.stringify(answer ?? null), graded.isCorrect ? 1 : 0, graded.score, graded.feedback || null, nowSec());
++    // FSRS 影子：判分后顺手记一次评分；只写卡片/日志，不影响题目、任务与四轮排期。
++    shadowRateQuestion(question, task, graded);
+     const total = Number(db.prepare('SELECT COUNT(*) AS n FROM review_question WHERE task_id = ?').get(task.id).n || 0);
+     const answered = Number(
+       db
+@@ -3315,6 +3521,13 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+     const created = syncEnrollment(today);
+     purgeOldCheckins(today);
+     refreshAll(today);
++    // FSRS 影子：只补卡与统计，不参与上面的四轮刷新与今日计划。
++    try {
++      seedShadowCards();
++    } catch (err) {
++      log('review', 'FSRS 影子补卡失败（不阻断 bootstrap）', { message: clean(err.message, 120) });
++    }
++    const fsrs = fsrsSnapshot(today);
+     const calendar = monthCalendar(today);
+     const plans = db.prepare("SELECT * FROM review_plan WHERE status = 'active' ORDER BY updated_at DESC").all();
+     const todayPlan = [];
+@@ -3382,6 +3595,10 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+       todayPlan,
+       fullPlan,
+       completions,
++      // FSRS 影子：仅供对照，四轮计划与打卡口径不受影响。
++      fsrs,
++      fsrsDue: { count: fsrs.dueCount, items: fsrs.dueItems },
++      fsrsSuggestedKps: fsrs.suggestedKps,
+       canGenerateAny: todayPlan.some((item) => item.canGenerate)
+     };
+   }
+diff --git a/services/core/test/export-pack.test.mjs b/services/core/test/export-pack.test.mjs
+index 63b6c60..ab80392 100644
+--- a/services/core/test/export-pack.test.mjs
++++ b/services/core/test/export-pack.test.mjs
+@@ -13,7 +13,7 @@ process.env.CC_LIBRARY_DIR = root;
+ const { createPack } = await import('../src/pack.mjs');
+ const { createExport } = await import('../src/export.mjs');
+ const { NOTE_FIELDS } = await import('../src/apkg.mjs');
+-const { openDatabase, migrate } = await import('../src/db.mjs');
++const { openDatabase, migrate, SCHEMA_VERSION } = await import('../src/db.mjs');
+ 
+ function sha1(buffer) {
+   return crypto.createHash('sha1').update(buffer).digest('hex');
+@@ -400,7 +400,7 @@ test('迁移 17：artifact 表可容纳新 kind，旧 base_rev 文本值原样
+   ).run(courseId, legacyRev);
+ 
+   const result = migrate(db);
+-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 18, '合并后 SCHEMA_VERSION 取最大值 18');
++  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION, '升级后取当前 SCHEMA_VERSION');
+   assert.ok(result.applied.includes('artifact-export-kinds'));
+ 
+   const legacy = db.prepare("SELECT * FROM artifact WHERE kind = 'notes'").get();
+@@ -454,7 +454,7 @@ test('合并兼容：停在中间版本 17 的库按任一顺序都能补齐导
+   exportOnly.db.exec('DROP TABLE weekly_archive; DROP TABLE weekly_report; PRAGMA user_version = 17;');
+   const exportOnlyResult = migrate(exportOnly.db);
+   assert.equal(exportOnlyResult.from, 17);
+-  assert.equal(Number(exportOnly.db.prepare('PRAGMA user_version').get().user_version), 18);
++  assert.equal(Number(exportOnly.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
+   assert.ok(hasTable(exportOnly.db, 'weekly_report'), '导出分支升到 17 的库要补齐周报表');
+   assert.ok(hasTable(exportOnly.db, 'weekly_archive'));
+   assert.ok(artifactKinds(exportOnly.db).includes('anki_apkg'), 'artifact 已重建过就不应再被重建');
+@@ -468,7 +468,7 @@ test('合并兼容：停在中间版本 17 的库按任一顺序都能补齐导
+   assert.ok(!artifactKinds(weeklyOnly.db).includes('anki_apkg'), '先确认还原成旧 CHECK');
+   const weeklyOnlyResult = migrate(weeklyOnly.db);
+   assert.equal(weeklyOnlyResult.from, 17);
+-  assert.equal(Number(weeklyOnly.db.prepare('PRAGMA user_version').get().user_version), 18);
++  assert.equal(Number(weeklyOnly.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
+   assert.ok(artifactKinds(weeklyOnly.db).includes('anki_apkg'), '周报分支升到 17 的库要补齐导出的新 kind');
+   assert.ok(hasTable(weeklyOnly.db, 'weekly_report'), '已有的周报表不能被重建掉');
+   const course = weeklyOnly.db
+diff --git a/services/core/test/fsrs-shadow.test.mjs b/services/core/test/fsrs-shadow.test.mjs
+new file mode 100644
+index 0000000..42a2d48
+--- /dev/null
++++ b/services/core/test/fsrs-shadow.test.mjs
+@@ -0,0 +1,268 @@
++/**
++ * FSRS 影子排程回归（v19）：
++ * - 迁移：三张表 + 默认权重行；重复执行不重复建；可回滚到 v18 并能再升级；
++ * - 算法：同一输入同一输出、评分越高间隔越长、lapse 后稳定性下降并进入 relearning；
++ * - 影子链路：四轮排期/到日/清理完全不变，评分只写 review_card / review_log；
++ * - 第 4 轮清理后卡片与日志仍在，且能继续算出到期；
++ * - 权重优先从 fsrs_param 读，缺省回退 FSRS-4.5 默认值。
++ *
++ * 运行：node --test services/core/test/fsrs-shadow.test.mjs
++ */
++import assert from 'node:assert/strict';
++import test from 'node:test';
++
++import { openDatabase, migrate, rollbackV19, SCHEMA_VERSION } from '../src/db.mjs';
++import { createStore } from '../src/store.mjs';
++import { createReview } from '../src/review.mjs';
++import { DEFAULT_PARAMS, FSRS_VERSION, schedule, preview, ratingFromScore } from '../src/fsrs.mjs';
++
++function tableNames(db) {
++  return new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
++}
++
++function seedCourse(db, id, title, notesAt) {
++  const ts = notesAt;
++  db.prepare(
++    `INSERT INTO course (id, fingerprint, platform, title, url, created_at, last_seen_at)
++     VALUES (?, ?, 'bilibili', ?, ?, ?, ?)`
++  ).run(id, `fp-${id}`, title, `https://example.com/${id}`, ts, ts);
++  db.prepare(
++    `INSERT INTO artifact (course_id, kind, path, base_rev, bytes, sha256, generated_at, state)
++     VALUES (?, 'notes', ?, 0, 1024, 'sha', ?, 'ready')`
++  ).run(id, `C:/courses/${id}/artifacts/notes.docx`, notesAt);
++  const insert = db.prepare(
++    `INSERT INTO knowledge_point
++       (course_id, seq, title, summary, points_json, start_ms, end_ms, content_hash, created_at, updated_at)
++     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
++  );
++  for (let i = 1; i <= 5; i += 1) {
++    insert.run(
++      id,
++      i,
++      `知识点 ${i}`,
++      `第 ${i} 个知识点的摘要`,
++      JSON.stringify([`要点 ${i}-A`]),
++      i * 1000,
++      i * 1000 + 900,
++      `hash-${id}-${i}`,
++      ts,
++      ts
++    );
++  }
++}
++
++function fresh() {
++  const { db } = openDatabase({ file: ':memory:' });
++  const store = createStore({ db });
++  const review = createReview({ store, pack: null, llm: null });
++  const cutoff = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
++  db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.enroll_after', ?, ?)").run(
++    String(cutoff),
++    cutoff
++  );
++  return { db, review, cutoff };
++}
++
++function completeRound(review, courseId, today) {
++  const started = review.startRound({ courseId, today });
++  assert.equal(started.ok, true, started.message);
++  for (const task of started.round.tasks) {
++    const res = review.taskComplete({ taskId: task.id, today });
++    assert.equal(res.ok, true, res.message);
++  }
++  return started.round;
++}
++
++test('v19 迁移：建表与默认权重行；重复执行幂等；可回滚到 v18 再升级', () => {
++  const { db } = openDatabase({ file: ':memory:' });
++  assert.equal(SCHEMA_VERSION, 19);
++  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 19);
++  const tables = tableNames(db);
++  for (const name of ['review_card', 'review_log', 'fsrs_param']) assert.ok(tables.has(name), `缺表 ${name}`);
++
++  const param = db.prepare('SELECT * FROM fsrs_param WHERE version = ?').get(FSRS_VERSION);
++  assert.ok(param, '必须落一行默认权重');
++  assert.deepEqual(JSON.parse(param.params_json), [...DEFAULT_PARAMS]);
++
++  // 重复迁移：不应重复应用，也不应复制参数行
++  const again = migrate(db);
++  assert.deepEqual(again.applied, []);
++  assert.equal(Number(db.prepare('SELECT COUNT(*) AS n FROM fsrs_param').get().n), 1);
++
++  const rolled = rollbackV19(db);
++  assert.equal(rolled.rolledBack, true);
++  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 18);
++  const after = tableNames(db);
++  for (const name of ['review_card', 'review_log', 'fsrs_param']) assert.ok(!after.has(name), `回滚后不应留着 ${name}`);
++
++  const redo = migrate(db);
++  assert.ok(redo.applied.includes('fsrs-shadow-schedule'));
++  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 19);
++  assert.ok(tableNames(db).has('review_card'));
++  db.close();
++});
++
++test('算法：同一输入同一输出，评分越高间隔越长', () => {
++  const now = 1_790_000_000;
++  const first = schedule({ card: null, rating: 3, now });
++  const second = schedule({ card: null, rating: 3, now });
++  assert.deepEqual(first, second, '固定 now/rating 必须完全可复现');
++  assert.equal(preview({ card: null, now })[3].intervalDays, first.intervalDays);
++
++  const intervals = [1, 2, 3, 4].map((rating) => schedule({ card: null, rating, now }).intervalDays);
++  for (let i = 1; i < intervals.length; i += 1) {
++    assert.ok(intervals[i] > intervals[i - 1], `评分 ${i + 1} 的间隔应大于评分 ${i}：${intervals}`);
++  }
++  assert.equal(schedule({ card: null, rating: 1, now }).state, 'learning');
++
++  // 已复习过的卡同样保持单调
++  const card = { stability: 20, difficulty: 5, last_review_at: now - 20 * 86400, reps: 5, lapses: 0, due_at: now };
++  const reviewed = [1, 2, 3, 4].map((rating) => schedule({ card, rating, now }).intervalDays);
++  for (let i = 1; i < reviewed.length; i += 1) {
++    assert.ok(reviewed[i] > reviewed[i - 1], `再次复习也要单调：${reviewed}`);
++  }
++});
++
++test('算法：lapse 后稳定性下降、lapses+1、进入 relearning', () => {
++  const now = 1_790_000_000;
++  const card = { stability: 20, difficulty: 5, last_review_at: now - 20 * 86400, reps: 5, lapses: 0, due_at: now };
++  const lapse = schedule({ card, rating: 1, now });
++  assert.ok(lapse.stability < 20, `lapse 后稳定性必须下降：${lapse.stability}`);
++  assert.equal(lapse.lapses, 1);
++  assert.equal(lapse.state, 'relearning');
++  assert.ok(lapse.dueAt > now);
++});
++
++test('评分映射：0.9 以上容易、0.75 良好、0.6 困难、以下重来', () => {
++  assert.equal(ratingFromScore(1), 4);
++  assert.equal(ratingFromScore(0.9), 4);
++  assert.equal(ratingFromScore(0.8), 3);
++  assert.equal(ratingFromScore(0.75), 3);
++  assert.equal(ratingFromScore(0.6), 2);
++  assert.equal(ratingFromScore(0), 1);
++  assert.equal(ratingFromScore(null), null);
++});
++
++test('影子模式：四轮排期不变，作答只写卡片与日志', async () => {
++  const { db, review, cutoff } = fresh();
++  seedCourse(db, 19, '算法讲解063 双向广搜', cutoff - 100);
++  const day1 = review.bootstrap({ today: '2026-12-05' });
++  assert.equal(day1.fsrs.mode, 'shadow');
++  assert.equal(day1.fsrsDue.count, 0, '新卡未排期，今天没有到期');
++  assert.equal(Number(db.prepare('SELECT COUNT(*) AS n FROM review_card WHERE course_id = 19').get().n), 5, '入组即补卡');
++
++  const tomorrow = review.bootstrap({ today: '2026-12-06' });
++  const dueBefore = tomorrow.fullPlan[0].rounds.map((round) => round.dueDate);
++  const started = review.startRound({ courseId: 19, today: '2026-12-06' });
++  assert.equal(started.ok, true, started.message);
++  const task = started.round.tasks[0];
++  const kp = db.prepare('SELECT id FROM knowledge_point WHERE course_id = 19 ORDER BY seq LIMIT 1').get();
++  db.prepare(
++    `INSERT INTO review_question (task_id, course_id, kp_id, seq, type, stem, options_json, answer_json, created_at)
++     VALUES (?, 19, ?, 1, 'single', '题干', '["A","B"]', '{"value":1}', ?)`
++  ).run(task.id, kp.id, cutoff);
++  const question = db.prepare('SELECT id FROM review_question WHERE task_id = ?').get(task.id);
++  const answer = await review.answerSubmit({ questionId: question.id, answer: { index: 1 }, today: '2026-12-06' });
++  assert.equal(answer.ok, true);
++  assert.equal(answer.isCorrect, true);
++
++  const card = db.prepare('SELECT * FROM review_card WHERE course_id = 19 AND kp_id = ?').get(kp.id);
++  assert.equal(card.reps, 1);
++  assert.equal(card.lapses, 0);
++  assert.equal(card.state, 'review');
++  assert.ok(card.stability > 0);
++  assert.ok(card.due_at > card.last_review_at);
++  const log = db.prepare('SELECT * FROM review_log WHERE card_id = ?').get(card.id);
++  assert.equal(log.rating, 4, '满分应映射为容易');
++  assert.equal(log.source, 'task');
++  assert.equal(Number(log.round_id), Number(started.round.id));
++  assert.equal(Number(log.task_id), Number(task.id));
++
++  // 四轮到期日不受影响
++  const after = review.bootstrap({ today: '2026-12-06' });
++  assert.deepEqual(
++    after.fullPlan[0].rounds.map((round) => round.dueDate),
++    dueBefore,
++    'FSRS 影子不得改动四轮排期'
++  );
++  db.close();
++});
++
++test('第 4 轮清理：保留卡片与日志，日志外键置空且仍可算到期', async () => {
++  const { db, review, cutoff } = fresh();
++  seedCourse(db, 19, '算法讲解063 双向广搜', cutoff - 100);
++  review.bootstrap({ today: '2026-12-05' });
++  review.bootstrap({ today: '2026-12-06' });
++
++  // 第 1 轮里先作答一次，制造卡片与日志
++  const started = review.startRound({ courseId: 19, today: '2026-12-06' });
++  const task = started.round.tasks[0];
++  const kp = db.prepare('SELECT id FROM knowledge_point WHERE course_id = 19 ORDER BY seq LIMIT 1').get();
++  db.prepare(
++    `INSERT INTO review_question (task_id, course_id, kp_id, seq, type, stem, options_json, answer_json, created_at)
++     VALUES (?, 19, ?, 1, 'single', '题干', '["A","B"]', '{"value":0}', ?)`
++  ).run(task.id, kp.id, cutoff);
++  const question = db.prepare('SELECT id FROM review_question WHERE task_id = ?').get(task.id);
++  await review.answerSubmit({ questionId: question.id, answer: { index: 0 }, today: '2026-12-06' });
++  assert.equal(Number(db.prepare('SELECT COUNT(*) AS n FROM review_log').get().n), 1);
++
++  for (const remain of started.round.tasks.filter((item) => item.id !== task.id)) {
++    review.taskComplete({ taskId: remain.id, today: '2026-12-06' });
++  }
++  for (const day of ['2026-12-08', '2026-12-12', '2026-12-20']) {
++    review.bootstrap({ today: day });
++    completeRound(review, 19, day);
++  }
++
++  assert.equal(Number(db.prepare('SELECT COUNT(*) AS n FROM review_plan').get().n), 0);
++  assert.equal(Number(db.prepare('SELECT COUNT(*) AS n FROM review_task').get().n), 0);
++  assert.equal(Number(db.prepare('SELECT COUNT(*) AS n FROM review_card WHERE course_id = 19').get().n), 5, '卡片必须保留');
++  const logs = db.prepare('SELECT * FROM review_log').all();
++  assert.equal(logs.length, 1, '日志必须保留');
++  assert.equal(logs[0].round_id, null, '轮次清理后日志外键应为空');
++  assert.equal(logs[0].task_id, null, '任务清理后日志外键应为空');
++
++  // 到期计算仍然可用：把卡片提前到今天，bootstrap 能给出建议
++  const dueSec = Math.floor(Date.UTC(2026, 11, 21) / 1000) + 3600;
++  db.prepare('UPDATE review_card SET due_at = ? WHERE course_id = 19').run(dueSec);
++  const after = review.bootstrap({ today: '2026-12-21' });
++  assert.equal(after.fsrsDue.count, 5);
++  assert.equal(after.fsrsDue.items.length, 5);
++  assert.equal(after.fsrsSuggestedKps[0].kpId, kp.id);
++  assert.equal(after.fullPlan.length, 0, '四轮计划已结束，影子数据仍独立存在');
++  db.close();
++});
++
++test('权重优先读 fsrs_param：改参数后同一张卡的间隔随之变化', async () => {
++  const { db, review, cutoff } = fresh();
++  seedCourse(db, 19, '算法讲解063 双向广搜', cutoff - 100);
++  review.bootstrap({ today: '2026-12-05' });
++  const started0 = review.bootstrap({ today: '2026-12-06' });
++  const round = review.startRound({ courseId: 19, today: '2026-12-06' });
++  const task = round.round.tasks[0];
++  const kp = db
++    .prepare('SELECT id FROM knowledge_point WHERE course_id = 19 ORDER BY seq LIMIT 1')
++    .get();
++  db.prepare(
++    `INSERT INTO review_question (task_id, course_id, kp_id, seq, type, stem, options_json, answer_json, created_at)
++     VALUES (?, 19, ?, 1, 'single', '题干', '["A","B"]', '{"value":1}', ?)`
++  ).run(task.id, kp.id, cutoff);
++  const question = db.prepare('SELECT id FROM review_question WHERE task_id = ?').get(task.id);
++  await review.answerSubmit({ questionId: question.id, answer: { index: 1 }, today: '2026-12-06' });
++  const base = db.prepare('SELECT * FROM review_card WHERE course_id = 19 AND kp_id = ?').get(kp.id);
++  const baseSpan = Number(base.due_at) - Number(base.last_review_at);
++  assert.ok(started0.fsrs.version === FSRS_VERSION);
++
++  // 把“容易”的初始稳定性调大，间隔应显著变长
++  const custom = [...DEFAULT_PARAMS];
++  custom[3] = DEFAULT_PARAMS[3] * 4;
++  db.prepare('UPDATE fsrs_param SET params_json = ? WHERE version = ?').run(JSON.stringify(custom), FSRS_VERSION);
++  db.prepare(
++    "UPDATE review_card SET state = 'new', stability = NULL, difficulty = NULL, reps = 0, last_review_at = NULL WHERE id = ?"
++  ).run(base.id);
++  await review.answerSubmit({ questionId: question.id, answer: { index: 1 }, today: '2026-12-06' });
++  const tuned = db.prepare('SELECT * FROM review_card WHERE id = ?').get(base.id);
++  const tunedSpan = Number(tuned.due_at) - Number(tuned.last_review_at);
++  assert.ok(tunedSpan > baseSpan * 2, `自定义权重应把间隔拉长：${tunedSpan} vs ${baseSpan}`);
++  db.close();
++});
+-- 
+2.47.3
+

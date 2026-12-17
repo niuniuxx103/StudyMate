@@ -221,6 +221,45 @@ export function createStore({ db, log = () => {} }) {
 
     insCitation: db.prepare('INSERT OR IGNORE INTO kp_citation (kp_id, segment_id) VALUES (?, ?)'),
 
+    /* ---- 知识点深度讲解（kp_note / kp_relation，v18） ---- */
+    kpNoteByKp: db.prepare('SELECT * FROM kp_note WHERE kp_id = ? AND template = ?'),
+    kpNotesOf: db.prepare('SELECT * FROM kp_note WHERE course_id = ? AND template = ? ORDER BY kp_id'),
+    insKpNote: db.prepare(`
+      INSERT INTO kp_note (course_id, kp_id, template, prompt_version, explanation, example_text, example_kind,
+                           pitfalls_json, links_json, evidence_json, source_hash, state, model,
+                           prompt_tokens, completion_tokens, cost_cny, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(kp_id, template) DO UPDATE SET
+        course_id = excluded.course_id,
+        prompt_version = excluded.prompt_version,
+        explanation = excluded.explanation,
+        example_text = excluded.example_text,
+        example_kind = excluded.example_kind,
+        pitfalls_json = excluded.pitfalls_json,
+        links_json = excluded.links_json,
+        evidence_json = excluded.evidence_json,
+        source_hash = excluded.source_hash,
+        state = excluded.state,
+        model = excluded.model,
+        prompt_tokens = excluded.prompt_tokens,
+        completion_tokens = excluded.completion_tokens,
+        cost_cny = excluded.cost_cny,
+        updated_at = excluded.updated_at
+    `),
+    kpNoteStats: db.prepare(`
+      SELECT template, state, COUNT(*) AS n, COALESCE(SUM(cost_cny), 0) AS cost
+      FROM kp_note WHERE course_id = ? GROUP BY template, state
+    `),
+    delKpNotes: db.prepare('DELETE FROM kp_note WHERE course_id = ?'),
+    kpRelationsOf: db.prepare(`
+      SELECT * FROM kp_relation WHERE course_id = ? ORDER BY from_kp_id, id
+    `),
+    delKpRelationsFrom: db.prepare('DELETE FROM kp_relation WHERE from_kp_id = ?'),
+    insKpRelation: db.prepare(`
+      INSERT OR IGNORE INTO kp_relation (course_id, from_kp_id, to_kp_id, kind, reason, confidence, source, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `),
+
     kpRecent: db.prepare(`
       SELECT * FROM knowledge_point WHERE course_id = ? AND state = 'active'
       ORDER BY start_ms DESC LIMIT ?
@@ -1130,6 +1169,155 @@ export function createStore({ db, log = () => {} }) {
     q.insCitation.run(kpId, segmentId);
   }
 
+  /* ---------------- 知识点深度讲解（kp_note / kp_relation，v18） ---------------- */
+
+  function parseJsonArray(value) {
+    try {
+      const parsed = JSON.parse(value || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function mapKpNote(row) {
+    if (!row) return null;
+    return {
+      kpId: Number(row.kp_id),
+      courseId: Number(row.course_id),
+      template: row.template,
+      promptVersion: row.prompt_version,
+      explanation: row.explanation || '',
+      exampleText: row.example_text || '',
+      exampleKind: row.example_kind || 'none',
+      pitfalls: parseJsonArray(row.pitfalls_json),
+      links: parseJsonArray(row.links_json),
+      evidence: parseJsonArray(row.evidence_json),
+      sourceHash: row.source_hash,
+      state: row.state,
+      model: row.model || null,
+      promptTokens: Number(row.prompt_tokens || 0),
+      completionTokens: Number(row.completion_tokens || 0),
+      costCny: Number(row.cost_cny || 0),
+      createdAt: Number(row.created_at || 0) * 1000,
+      updatedAt: Number(row.updated_at || 0) * 1000
+    };
+  }
+
+  /** 写入/覆盖一个知识点的讲解；唯一键 (kp_id, template)，重算直接覆盖旧版本 */
+  function upsertKpNote({
+    courseId,
+    kpId,
+    template = 'detailed',
+    promptVersion,
+    explanation = null,
+    exampleText = null,
+    exampleKind = 'none',
+    pitfalls = [],
+    links = [],
+    evidence = [],
+    sourceHash,
+    state = 'ready',
+    model = null,
+    promptTokens = 0,
+    completionTokens = 0,
+    costCny = 0
+  }) {
+    if (!courseId || !kpId || !sourceHash) throw new Error('upsertKpNote: 缺少 courseId / kpId / sourceHash');
+    const ts = nowSec();
+    q.insKpNote.run(
+      Number(courseId),
+      Number(kpId),
+      template,
+      promptVersion || 'unknown',
+      explanation == null ? null : String(explanation),
+      exampleText == null ? null : String(exampleText),
+      exampleKind || 'none',
+      JSON.stringify(Array.isArray(pitfalls) ? pitfalls : []),
+      JSON.stringify(Array.isArray(links) ? links : []),
+      JSON.stringify(Array.isArray(evidence) ? evidence : []),
+      String(sourceHash),
+      state,
+      model,
+      Math.round(promptTokens || 0),
+      Math.round(completionTokens || 0),
+      Number(costCny || 0),
+      ts,
+      ts
+    );
+    return getKpNote(kpId, template);
+  }
+
+  function getKpNote(kpId, template = 'detailed') {
+    return mapKpNote(q.kpNoteByKp.get(Number(kpId), template));
+  }
+
+  function listKpNotes(courseId, template = 'detailed') {
+    return q.kpNotesOf.all(Number(courseId), template).map(mapKpNote);
+  }
+
+  /** 导出/状态卡用：按模板与状态汇总条数与已花成本 */
+  function kpNoteStats(courseId) {
+    const out = {};
+    for (const row of q.kpNoteStats.all(Number(courseId))) {
+      const bucket = (out[row.template] = out[row.template] || {
+        template: row.template,
+        total: 0,
+        ready: 0,
+        partial: 0,
+        failed: 0,
+        costCny: 0
+      });
+      const n = Number(row.n || 0);
+      bucket.total += n;
+      if (bucket[row.state] !== undefined) bucket[row.state] += n;
+      bucket.costCny += Number(row.cost || 0);
+    }
+    return out;
+  }
+
+  /** 关联按「起点」整体替换：重算一个知识点时不会残留上一次的旧边 */
+  function replaceKpRelations({ courseId, fromKpId, links = [], source = 'llm' }) {
+    q.delKpRelationsFrom.run(Number(fromKpId));
+    const ts = nowSec();
+    let saved = 0;
+    for (const link of links) {
+      const to = Number(link?.toKpId || 0);
+      if (!to || to === Number(fromKpId)) continue;
+      q.insKpRelation.run(
+        Number(courseId),
+        Number(fromKpId),
+        to,
+        link.kind,
+        link.reason == null ? null : String(link.reason).slice(0, 80),
+        link.confidence == null ? null : Number(link.confidence),
+        source,
+        ts
+      );
+      saved += 1;
+    }
+    return saved;
+  }
+
+  function listKpRelations(courseId) {
+    return q.kpRelationsOf.all(Number(courseId)).map((row) => ({
+      id: Number(row.id),
+      courseId: Number(row.course_id),
+      fromKpId: Number(row.from_kp_id),
+      toKpId: Number(row.to_kp_id),
+      kind: row.kind,
+      reason: row.reason || '',
+      confidence: row.confidence == null ? null : Number(row.confidence),
+      source: row.source,
+      createdAt: Number(row.created_at || 0) * 1000
+    }));
+  }
+
+  /** 清空一门课的全部讲解（关联由 kp_relation 级联清理，重建时按起点覆盖） */
+  function deleteKpNotes(courseId) {
+    return Number(q.delKpNotes.run(Number(courseId)).changes || 0);
+  }
+
   function kpDetails(row) {
     if (!row) return null;
     let points = [];
@@ -1582,6 +1770,13 @@ export function createStore({ db, log = () => {} }) {
     listTranscript,
     allTranscript,
     addCitation,
+    upsertKpNote,
+    getKpNote,
+    listKpNotes,
+    kpNoteStats,
+    deleteKpNotes,
+    replaceKpRelations,
+    listKpRelations,
     recentKnowledgePoints,
     insertUsage,
     usageSummary,

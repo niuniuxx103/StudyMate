@@ -50,6 +50,7 @@ export declare const EVENTS: {
   readonly SCENE_STATE: 'evt.scene.state';
   readonly CAPTURE_STATE: 'evt.capture.state';
   readonly P1_STATE: 'evt.p1.state';
+  readonly P4_PACK_PROGRESS: 'evt.p4.pack.progress';
 };
 
 export declare const CONSENT_ACTIONS: {

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 18;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -901,6 +901,63 @@ function applyRollbackV15(db) {
   ]);
 }
 
+/**
+ * 0.6.45 笔记深度（P1）：知识点「讲解 / 例子 / 易错 / 关联 / 证据」。
+ * - 只新建两张派生表，不回填、不改写任何历史行：knowledge_point 仍是用户手记与
+ *   抽取链路的主表，检索、气泡、复习等高频读路径不受影响；
+ * - 旧知识点没有 kp_note 时导出照旧走三段式，重新生成后才拿到讲解；
+ * - 旧产物靠 FORMAT_REV / PACK_VERSION 升版变 stale 后重生成，不需要迁移旧数据；
+ * - 迁移号从 18 起：17 已被「导出 apkg / Markdown」与「周报」两条并行分支占用，
+ *   这里直接跳号，避免两条分支合入时版本号相撞。
+ * 回滚（确认没有进行中的导出）：
+ *   DROP TABLE IF EXISTS kp_relation;
+ *   DROP TABLE IF EXISTS kp_note;
+ *   PRAGMA user_version = 16;
+ */
+const NOTE_DEPTH_V18 = `
+CREATE TABLE IF NOT EXISTS kp_note (
+  id                INTEGER PRIMARY KEY,
+  course_id         INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kp_id             INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  -- seed：抽取阶段留下的讲解草稿；detailed：导出时按证据重写的深度讲解
+  template          TEXT NOT NULL CHECK (template IN ('seed','concise','detailed')),
+  prompt_version    TEXT NOT NULL,
+  explanation       TEXT,
+  example_text      TEXT,
+  example_kind      TEXT CHECK (example_kind IS NULL OR example_kind IN ('code','case','formula','none')),
+  pitfalls_json     TEXT NOT NULL DEFAULT '[]',
+  links_json        TEXT NOT NULL DEFAULT '[]',
+  evidence_json     TEXT NOT NULL DEFAULT '[]',
+  -- kp.updated_at + 证据签名 + prompt_version + template：命中即 0 次模型调用
+  source_hash       TEXT NOT NULL,
+  state             TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','partial','failed')),
+  model             TEXT,
+  prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_cny          REAL NOT NULL DEFAULT 0,
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL,
+  UNIQUE (kp_id, template)
+);
+CREATE INDEX IF NOT EXISTS idx_kp_note_course ON kp_note(course_id, template);
+CREATE INDEX IF NOT EXISTS idx_kp_note_hash ON kp_note(source_hash);
+
+CREATE TABLE IF NOT EXISTS kp_relation (
+  id         INTEGER PRIMARY KEY,
+  course_id  INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  from_kp_id INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  to_kp_id   INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('prerequisite','contrast','extension','same-topic')),
+  reason     TEXT,
+  confidence REAL,
+  source     TEXT NOT NULL DEFAULT 'llm' CHECK (source IN ('llm','rule')),
+  created_at INTEGER NOT NULL,
+  UNIQUE (from_kp_id, to_kp_id, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_kp_relation_course ON kp_relation(course_id, from_kp_id);
+CREATE INDEX IF NOT EXISTS idx_kp_relation_to ON kp_relation(to_kp_id, kind);
+`;
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -919,7 +976,9 @@ const MIGRATIONS = [
   { version: 15, name: 'review-inference-m1', sql: REVIEW_INFER_V15, run: addReviewTaskScore },
   // 合并说明：review 与 data 两条分支都曾叫 v15。保留 review 为 15，数据地基顺延为 16，
   // 这样 v14 旧库按 15→16 顺序一次升到位；两条迁移都写成幂等，重复执行安全。
-  { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 }
+  { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 },
+  // 17 预留给并行分支（导出 apkg/Markdown、周报）；笔记深度直接排 18，避免合入时撞号。
+  { version: 18, name: 'kp-note-depth', sql: NOTE_DEPTH_V18 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */

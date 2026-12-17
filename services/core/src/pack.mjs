@@ -36,19 +36,24 @@ import {
   convertMillimetersToTwip
 } from 'docx';
 import { buildSeekUrl, formatTimecode, isHttpUrl } from '@cc/shared/time';
+import { EVENTS } from '@cc/shared';
 import sharp from 'sharp';
 import { BRAND } from './brand.mjs';
+import { createNotes, linkKindLabel } from './note.mjs';
 
 const ROOT_DIR =
   process.env.CC_LIBRARY_DIR || path.join(os.homedir(), 'Documents', 'CourseCompanion');
 /** 产物类型 → artifact.kind（必须是 artifact 表 CHECK 约束允许的既有值） */
 export const PACK_KINDS = { notes: 'notes', plan: 'study_plan', review: 'review_plan' };
 const FILE_NAMES = { notes: '结构化笔记.docx', plan: '学习计划.docx', review: '复习计划.docx' };
-/** 5：Word 版式 v5 + 可读时间锚点；同时用于让旧产物自动过期 */
-const PACK_VERSION = 5;
-const FORMAT_REV = 'docx-kp-v5';
-/** 每次送给模型的知识点数量（只影响分批，不影响标题结构） */
-const KP_PER_GROUP = 8;
+/**
+ * 6：v18 起笔记带「讲解 / 例子 / 易错 / 关联 / 证据」；同时用于让旧产物自动过期。
+ * 旧包不删不改，只在 status 里标 stale，用户重新生成即可拿到深度讲解。
+ */
+const PACK_VERSION = 6;
+const FORMAT_REV = 'docx-kp-v6';
+/** 每次送给模型的知识点数量（只影响分批，不影响标题结构）：深度讲解按 4 个一批 */
+const KP_PER_GROUP = 4;
 /** 每个知识点最多带入的转录证据条数 */
 const EVIDENCE_LIMIT = 14;
 
@@ -861,8 +866,9 @@ function modelChars(model) {
   return n;
 }
 
-export function createPack({ store, llm, log = () => {} }) {
+export function createPack({ store, llm, log = () => {}, emit = () => {} }) {
   const running = new Set();
+  const notes = createNotes({ store, llm, log, emit });
 
   function courseOf(courseId) {
     return store.getCourseById(courseId);
@@ -1282,6 +1288,109 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
       const anchors = extra.anchorsByKp?.get(kp.id) || new Map();
       blocks.push({ type: 'heading', level: 2, text: `${pad(kp.seq ?? kp.id, 2)} ${kp.title}` });
       blocks.push({ type: 'meta', text: `视频位置 ${kpRange(kp)} · 第 ${pad(kp.seq ?? kp.id, 2)} 节` });
+      if (layout.id === 'detailed') {
+        // 详细版：一句话 → 讲解 → 例子 → 易错 → 关联 → 证据；空态必须写出来，避免用户以为漏了
+        const lead = String(kp.summary || (kp.points || [])[0] || '').trim();
+        if (lead) {
+          const runs = runModelsOf(lead, anchors);
+          collectAnchorModels(runs, usedAnchors);
+          blocks.push({ type: 'paragraph', runs });
+        }
+        blocks.push({ type: 'label', text: '讲解' });
+        if (String(sec.explanation || '').trim()) {
+          const runs = runModelsOf(sec.explanation, anchors);
+          collectAnchorModels(runs, usedAnchors);
+          blocks.push({ type: 'paragraph', runs });
+        } else {
+          blocks.push({ type: 'meta', text: '讲解未生成（未配置模型或调用失败），重新生成可获得讲解。' });
+        }
+        blocks.push({ type: 'label', text: '例子' });
+        if (sec.example) {
+          if (sec.exampleKind === 'code') {
+            blocks.push({ type: 'code', text: stripTags(sec.example) });
+          } else {
+            const runs = runModelsOf(sec.example, anchors);
+            collectAnchorModels(runs, usedAnchors);
+            blocks.push({ type: 'paragraph', runs });
+          }
+        } else {
+          blocks.push({ type: 'meta', text: '本节未给例题（课程材料里没有例题 / 代码 / 公式）' });
+        }
+        blocks.push({ type: 'label', text: '易错' });
+        if ((sec.pitfalls || []).length) {
+          blocks.push({
+            type: 'bullets',
+            items: sec.pitfalls.map((item) => {
+              const runs = runModelsOf(item, anchors);
+              collectAnchorModels(runs, usedAnchors);
+              return { runs };
+            })
+          });
+        } else {
+          blocks.push({ type: 'meta', text: '未发现明确的易错提示' });
+        }
+        blocks.push({ type: 'label', text: '关联' });
+        if ((sec.links || []).length) {
+          blocks.push({
+            type: 'bullets',
+            items: sec.links.map((link) => ({
+              runs: [
+                {
+                  type: 'text',
+                  text: `${linkKindLabel(link.kind)}：${link.title}${link.range ? `（${link.range}）` : ''} —— ${link.reason}`
+                }
+              ]
+            }))
+          });
+        } else {
+          blocks.push({ type: 'meta', text: '暂无关联知识点' });
+        }
+        if ((sec.evidence || []).length) {
+          blocks.push({ type: 'label', text: '证据' });
+          blocks.push({
+            type: 'bullets',
+            items: sec.evidence.map((row) => ({
+              runs: [
+                {
+                  type: 'text',
+                  text: `${displayTime(row.startMs)} · ${ANCHOR_KIND_LABEL[row.kind === 'b' ? 'board' : row.kind === 's' ? 'slide' : 'transcript']}：${
+                    truncateAtLine(row.text || '—', 80)
+                  }`
+                }
+              ]
+            }))
+          });
+        }
+        // 算法课保留「复杂度 / 代码」两段；代码只认字幕原话，取不到就插板书原图
+        if (subjectTemplate.id === 'algorithm') {
+          if (sec.complexity) {
+            blocks.push({ type: 'label', text: subjectTemplate.labels.complexity });
+            const runs = runModelsOf(sec.complexity, anchors);
+            collectAnchorModels(runs, usedAnchors);
+            blocks.push({ type: 'paragraph', runs });
+          }
+          if (sec.code) {
+            blocks.push({ type: 'label', text: subjectTemplate.labels.code });
+            blocks.push({ type: 'code', text: stripTags(sec.code) });
+            const tags = anchorDisplaysOf(sec.code, anchors, usedAnchors);
+            if (tags.length) blocks.push({ type: 'meta', text: `代码证据：${tags.join(' · ')}` });
+          } else {
+            const img = extra.inlineImages?.get(kp.id);
+            if (img) {
+              blocks.push({ type: 'label', text: subjectTemplate.labels.code });
+              blocks.push({
+                type: 'image',
+                data: img.data,
+                width: img.width,
+                height: img.height,
+                caption: `代码见板书原图 · ${img.range}；OCR 识别误差较大，不转写为文本。`
+              });
+            }
+          }
+        }
+        blocks.push({ type: 'spacer' });
+        continue;
+      }
       for (const el of subjectTemplate.elements) {
         const value = sec[el];
         const empty = Array.isArray(value) ? !value.length : !value;
@@ -1375,8 +1484,123 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
     return n;
   }
 
+  /** 相邻知识点：-2/-1/+1/+2，只用于「关联」，不允许跨课程 */
+  function neighborsOf(all, groupKps) {
+    const map = new Map();
+    const at = new Map(all.map((kp, index) => [kp.id, index]));
+    for (const kp of groupKps) {
+      const index = at.get(kp.id) ?? 0;
+      const rows = [];
+      for (const offset of [-2, -1, 1, 2]) {
+        const row = all[index + offset];
+        if (!row) continue;
+        rows.push({ id: row.id, title: row.title, summary: row.summary || '', range: kpRange(row) });
+      }
+      map.set(kp.id, rows);
+    }
+    return map;
+  }
+
+  /** 讲解证据 → 渲染锚点所需的证据项（带 t:/b: 编号与 start_ms） */
+  function noteEvidenceItems(note) {
+    return (note?.evidence || [])
+      .filter((row) => row && row.ref)
+      .map((row) => ({
+        id: row.ref,
+        kind: row.kind || 't',
+        startMs: Number(row.startMs) || 0,
+        endMs: Number(row.endMs ?? row.startMs) || Number(row.startMs) || 0,
+        text: row.quote || ''
+      }));
+  }
+
+  /**
+   * 讲解 → 渲染用的 section。
+   * 讲解段末统一挂证据编号（每段至少 1 条）；易错每条也带编号，就地变脚注。
+   */
+  function sectionFromNote(kp, note, evidence, subject) {
+    const items = noteEvidenceItems(note);
+    const ids = items.slice(0, 4).map((item) => `[${item.id}]`).join('');
+    const explanation = String(note?.explanation || '').trim();
+    return {
+      // 学习计划只读 steps；用原始要点兜底，不再额外调模型
+      steps: (kp.points || []).slice(),
+      explanation: `${explanation}${ids ? ` ${ids}` : ''}`.trim(),
+      explanationText: explanation,
+      example: note?.exampleKind && note.exampleKind !== 'none' ? String(note.exampleText || '') : null,
+      exampleKind: note?.exampleKind || 'none',
+      pitfalls: (note?.pitfalls || []).map((row) => (row.evidence ? `${row.text} [${row.evidence}]` : row.text)),
+      links: (note?.links || []).map((row) => ({ ...row })),
+      evidence: items,
+      code: subject === 'algorithm' ? extractCode(evidence) : null,
+      complexity: subject === 'algorithm' ? extractComplexity(evidence) : null
+    };
+  }
+
+  /** 深度版的要素覆盖：讲解（≥80 字）/ 例子 / 易错 / 关联 / 证据 */
+  function coverageOfNotes(sections, kps) {
+    const elements = ['explanation', 'example', 'pitfalls', 'links', 'evidence'];
+    const per = kps.map((kp) => {
+      const sec = sections.get(kp.id) || {};
+      const explanation = String(sec.explanationText || '').trim();
+      const hit = [
+        explanation.length >= 80 ? 'explanation' : null,
+        sec.example ? 'example' : null,
+        (sec.pitfalls || []).length ? 'pitfalls' : null,
+        (sec.links || []).length ? 'links' : null,
+        (sec.evidence || []).length ? 'evidence' : null
+      ].filter(Boolean);
+      const bullets =
+        (explanation ? 1 : 0) + (sec.example ? 1 : 0) + (sec.pitfalls || []).length + (sec.links || []).length;
+      return {
+        kpId: kp.id,
+        elements: hit,
+        coverage: hit.length / elements.length,
+        bullets,
+        tagged: (sec.pitfalls || []).length + (sec.evidence || []).length,
+        evidenceRate: sec.evidence?.length ? 1 : 0,
+        explainedChars: explanation.length,
+        hasExample: Boolean(sec.example)
+      };
+    });
+    const avg = per.length ? per.reduce((n, row) => n + row.coverage, 0) / per.length : 0;
+    const bullets = per.reduce((n, row) => n + row.bullets, 0);
+    const tagged = per.reduce((n, row) => n + row.tagged, 0);
+    return {
+      subject: 'detail',
+      template: elements,
+      kps: per.length,
+      elementCoverage: Math.round(avg * 1000) / 1000,
+      bullets,
+      tagged,
+      evidenceRate: bullets ? Math.round((tagged / bullets) * 1000) / 1000 : 0,
+      explained: {
+        total: per.length,
+        ge80: per.filter((row) => row.explainedChars >= 80).length,
+        withExample: per.filter((row) => row.hasExample).length
+      },
+      per
+    };
+  }
+
+  function countNoteChars(sections, kps) {
+    let n = 0;
+    for (const kp of kps) {
+      const sec = sections.get(kp.id) || {};
+      n += String(kp.title || '').length;
+      n += String(sec.explanationText || '').length;
+      n += String(sec.example || '').length;
+      for (const row of sec.pitfalls || []) n += String(row).length;
+      for (const row of sec.links || []) n += String(row.reason || '').length;
+      for (const row of sec.evidence || []) n += String(row.quote || '').length;
+    }
+    return n;
+  }
+
   async function buildNotes(course, groups, kps, meta, withBuffer, layout) {
     const subject = subjectOf(course);
+    // 只生成计划时不需要成稿，走原来的轻量分组即可，避免为计划多付一份讲解成本
+    const detailed = layout.id === 'detailed' && withBuffer;
     const sections = new Map();
     const anchorsByKp = new Map();
     const anchorCtx = {
@@ -1384,6 +1608,18 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
       durationMs: meta.durationMs,
       reliable: courseReliable(course)
     };
+    const noteStats = {
+      batches: 0,
+      calls: 0,
+      cached: 0,
+      failed: 0,
+      partial: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      costCny: 0,
+      ms: 0
+    };
+    let done = 0;
 
     for (const group of groups) {
       const evidenceByKp = new Map();
@@ -1392,27 +1628,66 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
         evidenceByKp.set(kp.id, evidence);
         anchorsByKp.set(kp.id, anchorMapOf(evidence, anchorCtx));
       }
-      let list = [];
-      try {
-        const payload = group.kps.map((kp) => ({
-          ...kpInput(kp),
-          evidence: evidenceByKp
-            .get(kp.id)
-            .items.map((item) => ({ id: item.id, time: item.time, kind: item.kind, text: item.text.slice(0, 200) }))
-        }));
-        const res = await llmJson(notesSystemPrompt(subject), JSON.stringify({ knowledgePoints: payload }), 4200);
-        list = Array.isArray(res.sections) ? res.sections : [];
-      } catch (err) {
-        log('pack', '知识点分组整理失败，改用证据兜底', {
-          group: group.index,
-          error: String((err && err.message) || err).slice(0, 160)
+      if (detailed) {
+        // 深度讲解：批大小 4，按 source_hash 命中缓存时 0 次调用
+        const result = await notes.ensureGroup({
+          course,
+          kps: group.kps,
+          evidenceByKp,
+          neighborsByKp: neighborsOf(kps, group.kps),
+          template: 'detailed'
         });
+        for (const kp of group.kps) {
+          const note = result.notes.get(kp.id) || null;
+          sections.set(kp.id, sectionFromNote(kp, note, evidenceByKp.get(kp.id), subject));
+          // 讲解证据可能少于字幕证据：渲染锚点以 kp_note 里校验过的证据为准
+          const items = noteEvidenceItems(note);
+          if (items.length) anchorsByKp.set(kp.id, anchorMapOf({ items }, anchorCtx));
+        }
+        noteStats.batches += 1;
+        noteStats.calls += result.stats.calls;
+        noteStats.cached += result.stats.cached;
+        noteStats.failed += result.stats.failed;
+        noteStats.partial += result.stats.partial;
+        noteStats.promptTokens += result.stats.promptTokens;
+        noteStats.completionTokens += result.stats.completionTokens;
+        noteStats.costCny += result.stats.costCny;
+        noteStats.ms += result.stats.ms;
+      } else {
+        let list = [];
+        try {
+          const payload = group.kps.map((kp) => ({
+            ...kpInput(kp),
+            evidence: evidenceByKp
+              .get(kp.id)
+              .items.map((item) => ({ id: item.id, time: item.time, kind: item.kind, text: item.text.slice(0, 200) }))
+          }));
+          const res = await llmJson(notesSystemPrompt(subject), JSON.stringify({ knowledgePoints: payload }), 2400);
+          list = Array.isArray(res.sections) ? res.sections : [];
+        } catch (err) {
+          log('pack', '知识点分组整理失败，改用证据兜底', {
+            group: group.index,
+            error: String((err && err.message) || err).slice(0, 160)
+          });
+        }
+        for (const kp of group.kps) {
+          const hit = list.find((item) => Number(item && item.kpId) === Number(kp.id));
+          sections.set(kp.id, validateSection(hit, kp, evidenceByKp.get(kp.id), subject));
+        }
+        log('pack', '知识点分组笔记完成', { group: group.index, kps: group.kps.length, subject });
       }
-      for (const kp of group.kps) {
-        const hit = list.find((item) => Number(item && item.kpId) === Number(kp.id));
-        sections.set(kp.id, validateSection(hit, kp, evidenceByKp.get(kp.id), subject));
-      }
-      log('pack', '知识点分组笔记完成', { group: group.index, kps: group.kps.length, subject });
+
+      done += group.kps.length;
+      emit(EVENTS.P4_PACK_PROGRESS, {
+        courseId: course.id,
+        phase: 'notes',
+        done,
+        total: kps.length,
+        percent: Math.round((done / Math.max(1, kps.length)) * 100),
+        calls: noteStats.calls,
+        cached: noteStats.cached,
+        message: detailed ? `正在生成讲解 ${done}/${kps.length}` : `正在整理笔记 ${done}/${kps.length}`
+      });
     }
 
     const chapters = groups.map((group) => ({
@@ -1425,7 +1700,7 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
       sections: group.kps.map((kp) => ({ kpId: kp.id, ...(sections.get(kp.id) || {}) }))
     }));
 
-    const coverage = coverageOf(sections, kps, subject);
+    const coverage = detailed ? coverageOfNotes(sections, kps) : coverageOf(sections, kps, subject);
     const usedSegs = new Set();
     // 算法课里没拿到可信代码的知识点，用板书原图顶上；同一张图不再在末尾重复
     const inlineImages = withBuffer ? await inlineBoardImages(course.id, kps, usedSegs) : new Map();
@@ -1441,7 +1716,13 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
           })
         )
       : null;
-    return { buffer, chapters, chars: countSectionChars(sections, kps, subject), coverage };
+    return {
+      buffer,
+      chapters,
+      chars: detailed ? countNoteChars(sections, kps) : countSectionChars(sections, kps, subject),
+      coverage,
+      noteStats
+    };
   }
 
   async function buildPlan(course, chapters, meta, layout) {
@@ -1675,7 +1956,15 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
         if (!notes || !notes.buffer) throw new Error('笔记文档未生成');
         const file = writeArtifactBuffer(paths.artifacts, 'notes', notes.buffer);
         results.notes = finish(
-          { kind: 'notes', file, buffer: notes.buffer, chars: notes.chars, rev, coverage: notes.coverage },
+          {
+            kind: 'notes',
+            file,
+            buffer: notes.buffer,
+            chars: notes.chars,
+            rev,
+            coverage: notes.coverage,
+            noteStats: notes.noteStats
+          },
           courseId
         );
       }
@@ -1698,7 +1987,24 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
         );
       }
       log('pack', '资料包生成完成', { courseId, rev, kinds, template: layout.id });
-      return { ok: true, reused: false, rev, template: layout.id, files: results };
+      emit(EVENTS.P4_PACK_PROGRESS, {
+        courseId,
+        phase: 'done',
+        done: kps.length,
+        total: kps.length,
+        percent: 100,
+        calls: notes?.noteStats?.calls || 0,
+        cached: notes?.noteStats?.cached || 0,
+        message: '资料包已生成'
+      });
+      return {
+        ok: true,
+        reused: false,
+        rev,
+        template: layout.id,
+        files: results,
+        noteStats: notes?.noteStats || null
+      };
     } catch (err) {
       log('pack', '资料包生成失败', { courseId, error: String((err && err.message) || err) });
       return { ok: false, reason: 'error', error: String((err && err.message) || err) };
@@ -1721,7 +2027,8 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
       path: info.file,
       bytes: info.buffer.length,
       chars: info.chars,
-      coverage: info.coverage || null
+      coverage: info.coverage || null,
+      noteStats: info.noteStats || null
     };
   }
 
@@ -1750,6 +2057,28 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
           }
         : { path: null, exists: false, stale: true };
     }
+    // 深度讲解的落库进度与已花成本：只读展示，不影响 stale 判定（避免生成后就地变 stale）
+    let note = null;
+    try {
+      const stats = typeof store.kpNoteStats === 'function' ? store.kpNoteStats(courseId) : {};
+      const seed = stats.seed || null;
+      const detail = stats.detailed || null;
+      note = {
+        seed: seed ? { total: seed.total, ready: seed.ready } : null,
+        detailed: detail
+          ? {
+              total: detail.total,
+              ready: detail.ready,
+              partial: detail.partial,
+              failed: detail.failed,
+              costCny: Math.round(detail.costCny * 10000) / 10000
+            }
+          : null,
+        estimate: notes.estimate(sig.kps)
+      };
+    } catch {
+      note = null;
+    }
     return {
       ok: true,
       courseId,
@@ -1758,7 +2087,8 @@ items 必须覆盖输入的每一个知识点，kpId 原样返回。`;
       template: layout.id,
       kpCount: sig.kps,
       artifactsDir: dirsOf(course).artifacts,
-      items
+      items,
+      note
     };
   }
 

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 22;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -1145,6 +1145,110 @@ function applyRollbackV20(db) {
   db.exec('DROP TABLE IF EXISTS kp_note');
 }
 
+/**
+ * 实践类课程复现题型（P0，v21）：
+ * - course 增加五型分型结果、置信度、证据、人工/自动来源与提示时间；
+ * - review_question 用 subtype 扩展题型（step_order / code_cloze），type 仍表示旧客户端
+ *   的降级作答形态，CHECK 不动，避免重建表级联删除 review_answer；
+ * - review_answer 增加判分来源、粘贴标记与用时；
+ * - review_log 增加题型与题目 id，复用现有 FSRS 影子卡与日志，不新建影子表。
+ *
+ * 迁移只加列，重复执行安全。回滚：rollbackV21(db) 或手工
+ *   ALTER TABLE ... DROP COLUMN ...；PRAGMA user_version = 20;
+ */
+const COURSE_FORM_V21 = [
+  ['course', 'form_type', 'TEXT'],
+  ['course', 'form_confidence', 'REAL'],
+  ['course', 'form_signals_json', 'TEXT'],
+  ['course', 'form_source', "TEXT NOT NULL DEFAULT 'auto'"],
+  ['course', 'form_decided_at', 'INTEGER'],
+  ['course', 'form_prompted_at', 'INTEGER'],
+  ['review_question', 'subtype', 'TEXT'],
+  ['review_question', 'payload_json', 'TEXT'],
+  ['review_question', 'rubric_json', 'TEXT'],
+  ['review_question', 'variant_seed', 'INTEGER'],
+  ['review_question', 'code_lang', 'TEXT'],
+  ['review_answer', 'duration_ms', 'INTEGER'],
+  ['review_answer', 'judge_source', 'TEXT'],
+  ['review_answer', 'pasted', 'INTEGER NOT NULL DEFAULT 0'],
+  ['review_log', 'subtype', 'TEXT'],
+  ['review_log', 'question_id', 'INTEGER'],
+  ['review_log', 'meta_json', 'TEXT']
+];
+
+function applyCourseFormV21(db) {
+  for (const [table, column, decl] of COURSE_FORM_V21) addColumnsIfMissing(db, table, [[column, decl]]);
+}
+
+function applyRollbackV21(db) {
+  for (const table of ['review_log', 'review_answer', 'review_question', 'course']) {
+    const columns = COURSE_FORM_V21.filter((item) => item[0] === table).map((item) => item[1]);
+    dropColumnsIfExists(db, table, columns);
+  }
+}
+
+/**
+ * v22：artifact 增加复习题产物 kind。
+ * artifact 没有入向外键，按 v17 的方式重建表；不要复用笔记的 anki_apkg / markdown，
+ * 否则同一 (course_id, kind, base_rev) 会与笔记产物互相覆盖。
+ */
+const ARTIFACT_V4 = `
+DROP TABLE IF EXISTS artifact_v4;
+CREATE TABLE artifact_v4 (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('notes','study_plan','review_plan','slides_pdf','slides_pptx','code','summary','anki_apkg','markdown','review_apkg','review_markdown')),
+  path        TEXT NOT NULL,
+  base_rev    INTEGER NOT NULL,
+  bytes       INTEGER,
+  sha256      TEXT,
+  generated_at INTEGER NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','stale','failed')),
+  UNIQUE (course_id, kind, base_rev)
+);
+INSERT INTO artifact_v4 SELECT * FROM artifact;
+DROP TABLE artifact;
+ALTER TABLE artifact_v4 RENAME TO artifact;
+`;
+
+const ARTIFACT_V3_ROLLBACK = `
+DROP TABLE IF EXISTS artifact_v4;
+CREATE TABLE artifact_v4 (
+  id          INTEGER PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('notes','study_plan','review_plan','slides_pdf','slides_pptx','code','summary','anki_apkg','markdown')),
+  path        TEXT NOT NULL,
+  base_rev    INTEGER NOT NULL,
+  bytes       INTEGER,
+  sha256      TEXT,
+  generated_at INTEGER NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','stale','failed')),
+  UNIQUE (course_id, kind, base_rev)
+);
+INSERT INTO artifact_v4
+  SELECT * FROM artifact WHERE kind NOT IN ('review_apkg','review_markdown');
+DROP TABLE artifact;
+ALTER TABLE artifact_v4 RENAME TO artifact;
+`;
+
+function artifactAcceptsReviewKinds(db) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'artifact'").get();
+  return Boolean(row && row.sql && row.sql.includes('review_apkg'));
+}
+
+function applyArtifactReviewKinds(db) {
+  if (artifactAcceptsReviewKinds(db)) return;
+  db.exec(ARTIFACT_V4);
+}
+
+function applyRollbackV22(db) {
+  if (!artifactAcceptsReviewKinds(db)) {
+    db.exec("DELETE FROM artifact WHERE kind IN ('review_apkg','review_markdown')");
+    return;
+  }
+  db.exec(ARTIFACT_V3_ROLLBACK);
+}
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -1171,7 +1275,9 @@ const MIGRATIONS = [
   { version: 18, name: 'weekly-report', sql: WEEKLY_V18 },
   { version: 19, name: 'fsrs-shadow-schedule', apply: applyFsrsV19 },
   // 笔记深度分支原本占用 18（与周报撞号），合入 merge/final-main 后顺延为 20。
-  { version: 20, name: 'kp-note-depth', sql: NOTE_DEPTH_V20 }
+  { version: 20, name: 'kp-note-depth', sql: NOTE_DEPTH_V20 },
+  { version: 21, name: 'course-form-practice-questions', apply: applyCourseFormV21 },
+  { version: 22, name: 'artifact-review-kinds', apply: applyArtifactReviewKinds }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
@@ -1243,6 +1349,9 @@ export function rollbackV20(db, log = () => {}) {
   const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
   if (current < 20) return { from: current, to: current, rolledBack: false };
   if (current > SCHEMA_VERSION) throw new Error(`rollbackV20: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  // 高版本先逐级回退，保证版本号与实际对象一致
+  if (current > 21) rollbackV22(db, log);
+  if (current > 20) rollbackV21(db, log);
   const countsBefore = tableRowCounts(db);
   db.exec('BEGIN');
   try {
@@ -1256,6 +1365,54 @@ export function rollbackV20(db, log = () => {}) {
   const countsAfter = tableRowCounts(db);
   log('db', '已回滚笔记深度到 v19', { countsBefore, countsAfter });
   return { from: current, to: 19, rolledBack: true, countsBefore, countsAfter };
+}
+
+/**
+ * 回滚 v22：只删除题产物 kind，把 artifact 表恢复成 v17 的 CHECK。
+ * 复习题产物行会被删除，笔记 / Word / 计划产物保持原样；重复调用是空操作。
+ */
+export function rollbackV22(db, log = () => {}) {
+  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  if (current < 22) return { from: current, to: current, rolledBack: false };
+  if (current > SCHEMA_VERSION) throw new Error(`rollbackV22: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  const countsBefore = tableRowCounts(db);
+  db.exec('BEGIN');
+  try {
+    applyRollbackV22(db);
+    db.exec('PRAGMA user_version = 21');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  const countsAfter = tableRowCounts(db);
+  log('db', '已回滚复习题产物类型到 v21', { countsBefore, countsAfter });
+  return { from: current, to: 21, rolledBack: true, countsBefore, countsAfter };
+}
+
+/**
+ * 回滚 v21：只拆五型分型与新题型列，历史行数与既有产物不动。
+ * 库在 22 时先回滚 v22；重复调用是空操作。
+ */
+export function rollbackV21(db, log = () => {}) {
+  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  if (current < 21) return { from: current, to: current, rolledBack: false };
+  if (current > SCHEMA_VERSION) throw new Error(`rollbackV21: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  if (current > 21) rollbackV22(db, log);
+  const from = 21;
+  const countsBefore = tableRowCounts(db);
+  db.exec('BEGIN');
+  try {
+    applyRollbackV21(db);
+    db.exec('PRAGMA user_version = 20');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  const countsAfter = tableRowCounts(db);
+  log('db', '已回滚课程分型与实践题型到 v20', { countsBefore, countsAfter });
+  return { from, to: 20, rolledBack: true, countsBefore, countsAfter };
 }
 
 /**

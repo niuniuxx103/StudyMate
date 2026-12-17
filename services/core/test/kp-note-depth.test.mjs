@@ -147,7 +147,7 @@ test('迁移 20：只加 kp_note / kp_relation，旧库不改写，重复执行�
   const reopened = openDatabase({ file });
   assert.equal(reopened.migration.from, 16);
   assert.equal(reopened.migration.to, SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 20, '笔记深度合入后顺延为 20（17 导出 / 18 周报 / 19 FSRS）');
+  assert.equal(SCHEMA_VERSION, 22, '笔记深度为 20，之后 21 分型/新题型、22 复习产物 kind');
   assert.ok(reopened.migration.applied.includes('kp-note-depth'));
   const tables = reopened.db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -397,15 +397,15 @@ test('合并兼容：停在 18 / 19 的库按任一顺序都补齐对象，回�
 
   // 情形三：回滚按实际版本动态判断——从 20 回滚只退一级，FSRS 表保留；再回滚才拆 FSRS
   const { db } = openDatabase({ file: ':memory:' });
-  assert.equal(versionOf(db), 20);
+  assert.equal(versionOf(db), SCHEMA_VERSION);
   const rolledV20 = rollbackV20(db);
-  assert.equal(rolledV20.from, 20);
+  assert.equal(rolledV20.from, SCHEMA_VERSION);
   assert.equal(versionOf(db), 19);
   assert.ok(!hasTable(db, 'kp_note') && !hasTable(db, 'kp_relation'), '回滚 20 只拆笔记深度表');
   assert.ok(hasTable(db, 'review_card') && hasTable(db, 'weekly_report'), 'FSRS 与周报不受影响');
   // 回到 20 后，rollbackV19 会先退回 19 再拆 FSRS，版本号与对象保持一致
   assert.ok(migrate(db).applied.includes('kp-note-depth'));
-  assert.equal(versionOf(db), 20);
+  assert.equal(versionOf(db), SCHEMA_VERSION);
   const rolledV19 = rollbackV19(db);
   assert.equal(rolledV19.to, 18);
   assert.equal(versionOf(db), 18);

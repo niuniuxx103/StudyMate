@@ -362,7 +362,14 @@ function syncJobProgress() {
 async function runBuildJob(
   kind: 'deck' | 'pack' | 'export',
   courseId: number,
-  options: { kinds?: string[]; force?: boolean; formats?: string[]; template?: string; linkMode?: string } = {}
+  options: {
+    kinds?: string[];
+    force?: boolean;
+    formats?: string[];
+    template?: string;
+    linkMode?: string;
+    scope?: 'notes' | 'review';
+  } = {}
 ) {
   if (petRuntime.job?.state === 'running') {
     return { ok: false, reason: 'busy', error: '上一次生成还没有结束' };
@@ -445,7 +452,8 @@ async function runBuildJob(
           formats: options.formats,
           template: options.template,
           force: Boolean(options.force),
-          linkMode: options.linkMode
+          linkMode: options.linkMode,
+          scope: options.scope === 'review' ? 'review' : 'notes'
         },
         600000
       );
@@ -1759,6 +1767,7 @@ function registerIpc() {
         template?: string;
         linkMode?: string;
         force?: boolean;
+        scope?: 'notes' | 'review';
       }
     ) => {
       const courseId = Number(payload?.courseId);
@@ -1768,7 +1777,8 @@ function registerIpc() {
         formats,
         template: payload?.template,
         linkMode: payload?.linkMode,
-        force: Boolean(payload?.force)
+        force: Boolean(payload?.force),
+        scope: payload?.scope === 'review' ? 'review' : 'notes'
       });
       log('ipc', '导出学习资料', {
         courseId,

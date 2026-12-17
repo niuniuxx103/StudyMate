@@ -335,12 +335,24 @@ function deckConfJson(deckId) {
  * @param {{
  *   deckName: string,
  *   modelName?: string,
+ *   fields?: string[],
+ *   qfmt?: string,
+ *   afmt?: string,
  *   notes: {guid:string, fields:Record<string,string>, tags:string[]}[],
  *   media?: {name:string, data:Buffer, sha1:string}[],
  *   now?: number
  * }} input
  */
-export function buildApkg({ deckName, modelName = 'StudyMate-KP', notes, media = [], now = Date.now() }) {
+export function buildApkg({
+  deckName,
+  modelName = 'StudyMate-KP',
+  fields = NOTE_FIELDS,
+  qfmt = QFMT,
+  afmt = AFMT,
+  notes,
+  media = [],
+  now = Date.now()
+}) {
   const deckId = idFrom(`deck|${deckName}`);
   const modelId = idFrom(`model|${modelName}`);
   const crt = Math.floor(now / 1000);
@@ -366,8 +378,8 @@ export function buildApkg({ deckName, modelName = 'StudyMate-KP', notes, media =
             {
               name: 'Card 1',
               ord: 0,
-              qfmt: QFMT,
-              afmt: AFMT,
+              qfmt,
+              afmt,
               bqfmt: '',
               bafmt: '',
               did: null,
@@ -375,7 +387,7 @@ export function buildApkg({ deckName, modelName = 'StudyMate-KP', notes, media =
               bsize: 0
             }
           ],
-          flds: NOTE_FIELDS.map((name, ord) => ({
+          flds: fields.map((name, ord) => ({
             name,
             ord,
             sticky: false,
@@ -455,7 +467,7 @@ export function buildApkg({ deckName, modelName = 'StudyMate-KP', notes, media =
         let noteId = idFrom(`note|${note.guid}`);
         while (!noteId || usedNoteIds.has(noteId)) noteId += 1;
         usedNoteIds.add(noteId);
-        const values = NOTE_FIELDS.map((name) => {
+        const values = fields.map((name) => {
           const raw = note.fields?.[name] ?? '';
           return RAW_HTML_FIELDS.has(name) ? String(raw) : textToHtml(raw);
         });

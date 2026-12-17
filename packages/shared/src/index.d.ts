@@ -21,6 +21,42 @@ export declare const ROLES: {
   readonly EXTENSION: 'extension';
 };
 
+export declare const FORM_TYPES: {
+  readonly MEMORY: 'memory';
+  readonly CONCEPT: 'concept';
+  readonly DERIVATION: 'derivation';
+  readonly PRACTICE: 'practice';
+  readonly CODE: 'code';
+};
+
+export type FormType = 'memory' | 'concept' | 'derivation' | 'practice' | 'code';
+
+export declare const FORM_TYPE_LABELS: Record<FormType, string>;
+
+export declare const QUESTION_SUBTYPES: {
+  readonly STEP_ORDER: 'step_order';
+  readonly CODE_CLOZE: 'code_cloze';
+  readonly CMD_REPRO: 'cmd_repro';
+  readonly BUG_HUNT: 'bug_hunt';
+  readonly API_REWRITE: 'api_rewrite';
+  readonly MINIMAL_DEMO: 'minimal_demo';
+};
+
+export type QuestionSubtype =
+  | 'step_order'
+  | 'code_cloze'
+  | 'cmd_repro'
+  | 'bug_hunt'
+  | 'api_rewrite'
+  | 'minimal_demo';
+
+export declare const QUESTION_SUBTYPE_LABELS: Record<QuestionSubtype, string>;
+
+export declare const EXPORT_SCOPES: {
+  readonly NOTES: 'notes';
+  readonly REVIEW: 'review';
+};
+
 export type Role = 'desktop' | 'extension';
 
 export declare const METHODS: {

@@ -22,7 +22,7 @@ import {
 } from './pack.mjs';
 import { buildApkg, escapeHtml, guidOf } from './apkg.mjs';
 import { nameMapOf, renderIndex, renderKpNote } from './mdnote.mjs';
-import { linkKindLabel } from './note.mjs';
+import { linkKindLabel, NOTE_BATCH } from './note.mjs';
 import { PRICE } from './llm.mjs';
 
 /** 媒体：单张最大宽 1280，每知识点 1 张、每门课 40 张、总量 50MB */
@@ -511,7 +511,8 @@ export function createExport({ store, pack, log = () => {} }) {
     let images = 0;
     for (const kp of kps) if (pickFrame(kp, boards, slides)) images += 1;
     const needsModel = !cacheReady(course);
-    const batches = Math.ceil(kps.length / 8);
+    // 详细版走 kp_note 管线，按 4 个一批调用；简洁版仍是 8 个一批
+    const batches = Math.ceil(kps.length / (templateIdOf(template) === 'detailed' ? NOTE_BATCH : 8));
     const price = PRICE.models['deepseek-chat'];
     const estimatedCostCny = needsModel
       ? Number((((kps.length * 700) / 1e6) * price.input + ((kps.length * 600) / 1e6) * price.output).toFixed(3))

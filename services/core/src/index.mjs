@@ -818,14 +818,19 @@ async function dispatch(ws, msg) {
       if (!courseId) return makeResponse(msg.id, null, makeError('NO_COURSE', '缺少 courseId'));
       return makeResponse(
         msg.id,
-        await pack.build({ courseId, kinds: params.kinds, force: Boolean(params.force) })
+        await pack.build({
+          courseId,
+          kinds: params.kinds,
+          force: Boolean(params.force),
+          template: params.template
+        })
       );
     }
     case METHODS.P4_PACK_STATUS: {
       if (!pack) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       const courseId = params.courseId || p1?.status()?.course?.id || null;
       if (!courseId) return makeResponse(msg.id, null, makeError('NO_COURSE', '缺少 courseId'));
-      return makeResponse(msg.id, pack.status(courseId));
+      return makeResponse(msg.id, pack.status(courseId, params.template));
     }
     case METHODS.P4_PACK_EXPORT: {
       if (!exporter) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
@@ -1307,7 +1312,12 @@ function initDatabase() {
     llm
   });
   deck = createDeck({ store, log });
-  pack = createPack({ store, llm, log });
+  pack = createPack({
+    store,
+    llm,
+    log,
+    emit: (method, params) => broadcast(state.desktop, makeEvent(method, params))
+  });
   exporter = createExport({ store, pack, log });
   weekly = createWeekly({ store, llm, log });
   bubble = createBubble({ store, pack, llm, weekly, log, statePath: path.join(BASE_DIR, 'bubble-state.json') });

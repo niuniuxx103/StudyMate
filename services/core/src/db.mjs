@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -1078,6 +1078,73 @@ function applyRollbackV19(db) {
   db.exec('DROP TABLE IF EXISTS fsrs_param');
 }
 
+/**
+ * 0.6.45 笔记深度（P1）：知识点「讲解 / 例子 / 易错 / 关联 / 证据」。
+ * - 只新建两张派生表，不回填、不改写任何历史行：knowledge_point 仍是用户手记与
+ *   抽取链路的主表，检索、气泡、复习等高频读路径不受影响；
+ * - 旧知识点没有 kp_note 时导出照旧走三段式，重新生成后才拿到讲解；
+ * - 旧产物靠 FORMAT_REV / PACK_VERSION 升版变 stale 后重生成，不需要迁移旧数据；
+ * - 迁移号定为 20：17 是导出 apkg / Markdown，18 是周报，19 是 FSRS 影子排程；
+ *   本分支原来写的 18 与周报撞号，合入后顺延为 20，避免覆盖对方对象。
+ * 回滚（确认没有进行中的导出）：
+ *   DROP TABLE IF EXISTS kp_relation;
+ *   DROP TABLE IF EXISTS kp_note;
+ *   PRAGMA user_version = 19;
+ */
+const NOTE_DEPTH_V20 = `
+CREATE TABLE IF NOT EXISTS kp_note (
+  id                INTEGER PRIMARY KEY,
+  course_id         INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  kp_id             INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  -- seed：抽取阶段留下的讲解草稿；detailed：导出时按证据重写的深度讲解
+  template          TEXT NOT NULL CHECK (template IN ('seed','concise','detailed')),
+  prompt_version    TEXT NOT NULL,
+  explanation       TEXT,
+  example_text      TEXT,
+  example_kind      TEXT CHECK (example_kind IS NULL OR example_kind IN ('code','case','formula','none')),
+  pitfalls_json     TEXT NOT NULL DEFAULT '[]',
+  links_json        TEXT NOT NULL DEFAULT '[]',
+  evidence_json     TEXT NOT NULL DEFAULT '[]',
+  -- kp.updated_at + 证据签名 + prompt_version + template：命中即 0 次模型调用
+  source_hash       TEXT NOT NULL,
+  state             TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','partial','failed')),
+  model             TEXT,
+  prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_cny          REAL NOT NULL DEFAULT 0,
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL,
+  UNIQUE (kp_id, template)
+);
+CREATE INDEX IF NOT EXISTS idx_kp_note_course ON kp_note(course_id, template);
+CREATE INDEX IF NOT EXISTS idx_kp_note_hash ON kp_note(source_hash);
+
+CREATE TABLE IF NOT EXISTS kp_relation (
+  id         INTEGER PRIMARY KEY,
+  course_id  INTEGER NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  from_kp_id INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  to_kp_id   INTEGER NOT NULL REFERENCES knowledge_point(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('prerequisite','contrast','extension','same-topic')),
+  reason     TEXT,
+  confidence REAL,
+  source     TEXT NOT NULL DEFAULT 'llm' CHECK (source IN ('llm','rule')),
+  created_at INTEGER NOT NULL,
+  UNIQUE (from_kp_id, to_kp_id, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_kp_relation_course ON kp_relation(course_id, from_kp_id);
+CREATE INDEX IF NOT EXISTS idx_kp_relation_to ON kp_relation(to_kp_id, kind);
+`;
+
+/** v20 回滚：只拆笔记深度的两张派生表，知识点、产物与四轮数据不动 */
+function applyRollbackV20(db) {
+  db.exec('DROP INDEX IF EXISTS idx_kp_relation_to');
+  db.exec('DROP INDEX IF EXISTS idx_kp_relation_course');
+  db.exec('DROP TABLE IF EXISTS kp_relation');
+  db.exec('DROP INDEX IF EXISTS idx_kp_note_hash');
+  db.exec('DROP INDEX IF EXISTS idx_kp_note_course');
+  db.exec('DROP TABLE IF EXISTS kp_note');
+}
+
 const MIGRATIONS = [
   { version: 1, name: 'p1-schema', sql: BASE_SCHEMA },
   { version: 2, name: 'artifact-slides-pptx', sql: ARTIFACT_V2 },
@@ -1097,12 +1164,14 @@ const MIGRATIONS = [
   // 合并说明：review 与 data 两条分支都曾叫 v15。保留 review 为 15，数据地基顺延为 16，
   // 这样 v14 旧库按 15→16 顺序一次升到位；两条迁移都写成幂等，重复执行安全。
   { version: 16, name: 'capture-metrics-identity', apply: applyIdentityV15 },
-  // 合并说明：导出与周报两条分支都曾叫 v17。导出保持 17，周报顺延为 18，
-  // SCHEMA_VERSION 取最大值 18；两条迁移都幂等，停在被单条分支升到 17 的库
-  // 由 migrate() 里的自愈分支补齐对方对象（先 17 后 18、先 18 后 17 都可）。
+  // 合并说明：导出与周报两条分支都曾叫 v17。导出保持 17，周报顺延为 18；
+  // 之后 FSRS 影子排程为 19、笔记深度为 20。四条迁移都幂等，停在被单条分支
+  // 升到 18 或 19 的库由 migrate() 里的自愈分支补齐缺的对象（任意先后顺序都可）。
   { version: 17, name: 'artifact-export-kinds', apply: applyArtifactExportKinds },
   { version: 18, name: 'weekly-report', sql: WEEKLY_V18 },
-  { version: 19, name: 'fsrs-shadow-schedule', apply: applyFsrsV19 }
+  { version: 19, name: 'fsrs-shadow-schedule', apply: applyFsrsV19 },
+  // 笔记深度分支原本占用 18（与周报撞号），合入 merge/final-main 后顺延为 20。
+  { version: 20, name: 'kp-note-depth', sql: NOTE_DEPTH_V20 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
@@ -1167,13 +1236,40 @@ export function rollbackV15(db, log = () => {}) {
 }
 
 /**
+ * 回滚 v20：只拆笔记深度的两张派生表，知识点、产物与四轮/周报数据不动。
+ * 仅允许在 v20 及之后的库上执行；重复调用是空操作。
+ */
+export function rollbackV20(db, log = () => {}) {
+  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  if (current < 20) return { from: current, to: current, rolledBack: false };
+  if (current > SCHEMA_VERSION) throw new Error(`rollbackV20: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  const countsBefore = tableRowCounts(db);
+  db.exec('BEGIN');
+  try {
+    applyRollbackV20(db);
+    db.exec('PRAGMA user_version = 19');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  const countsAfter = tableRowCounts(db);
+  log('db', '已回滚笔记深度到 v19', { countsBefore, countsAfter });
+  return { from: current, to: 19, rolledBack: true, countsBefore, countsAfter };
+}
+
+/**
  * 回滚 v19：只删 FSRS 影子排程的三张表，四轮计划、周报与历史行数不变。
- * 仅允许在 v19 上回滚；重复调用是空操作。
+ * 目标版本按库的实际版本动态判断：库还在 20（含笔记深度）时先回滚 v20 再拆 FSRS，
+ * 避免留下 kp_note 却把 user_version 写成 18；重复调用是空操作。
  */
 export function rollbackV19(db, log = () => {}) {
   const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
   if (current < 19) return { from: current, to: current, rolledBack: false };
   if (current > SCHEMA_VERSION) throw new Error(`rollbackV19: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  // 高版本先逐级回退到 19，保证版本号与实际对象一致
+  if (current > 19) rollbackV20(db, log);
+  const from = 19;
   const countsBefore = tableRowCounts(db);
   db.exec('BEGIN');
   try {
@@ -1186,7 +1282,7 @@ export function rollbackV19(db, log = () => {}) {
   }
   const countsAfter = tableRowCounts(db);
   log('db', '已回滚 FSRS 影子排程到 v18', { countsBefore, countsAfter });
-  return { from: current, to: 18, rolledBack: true, countsBefore, countsAfter };
+  return { from, to: 18, rolledBack: true, countsBefore, countsAfter };
 }
 
 export function migrate(db, log = () => {}) {
@@ -1216,6 +1312,25 @@ export function migrate(db, log = () => {}) {
       db.exec(WEEKLY_V18);
       db.exec('COMMIT');
       log('db', '补齐合并前单分支 v17 的导出产物类型与周报表');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  // 合并兼容：FSRS（19）与笔记深度（20）合入后，库可能停在 18 或 19：
+  // - 18：v16 基线（导出+周报），或笔记深度分支按旧号 18 跑过（kp_note 已在）；
+  // - 19：只跑过 FSRS，没有 kp_note / kp_relation。
+  // 这里把四条迁移涉及的对象全部幂等补跑一遍（建表均 IF NOT EXISTS、补卡不覆盖），
+  // 无论先跑哪条分支，都能把缺的对象补齐再继续推进到 SCHEMA_VERSION。
+  if (current === 18 || current === 19) {
+    db.exec('BEGIN');
+    try {
+      applyArtifactExportKinds(db);
+      db.exec(WEEKLY_V18);
+      applyFsrsV19(db);
+      db.exec(NOTE_DEPTH_V20);
+      db.exec('COMMIT');
+      log('db', `补齐中间版本 v${current} 的导出/周报/FSRS/笔记深度对象`);
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;

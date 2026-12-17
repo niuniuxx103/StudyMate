@@ -148,8 +148,8 @@ test('旧版 PACK_VERSION 产物只标 stale，status 不会自动覆盖文件',
   const built = await pack.build({ courseId: 1, kinds: ['notes'], force: true, template: 'concise' });
   assert.equal(built.ok, true, built.error);
   const notes = data.store.getArtifact(1, 'notes');
-  // 模拟 0.6.43 的旧包：base_rev 里仍是 docx-kp-v4
-  notes.base_rev = String(notes.base_rev).replace('docx-kp-v5', 'docx-kp-v4');
+  // 模拟上一版（docx-kp-v5，无深度讲解）的旧包
+  notes.base_rev = String(notes.base_rev).replace('docx-kp-v6', 'docx-kp-v5');
   const before = fs.readFileSync(notes.path);
   const status = pack.status(1, 'concise');
   assert.equal(status.items.notes.stale, true, '旧版 PACK_VERSION 产物应标记 stale');

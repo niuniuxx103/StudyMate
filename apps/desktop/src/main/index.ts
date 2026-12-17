@@ -330,6 +330,31 @@ async function openProductsFolder(courseIdArg?: number | null) {
 }
 
 /**
+ * 把 core 的资料包进度同步到当前生成任务：
+ * 详细版讲解要分批调用模型，界面必须显示「已完成 12/80」，不能只转圈。
+ */
+function syncJobProgress() {
+  const job = petRuntime.job;
+  if (!job || job.state !== 'running' || job.kind === 'deck') return;
+  const progress = getBridgeState().packProgress;
+  if (!progress) return;
+  if (progress.courseId != null && job.courseId != null && progress.courseId !== job.courseId) return;
+  // 超过 15 秒的旧进度不再复用，避免上一次任务残留的文案
+  if (Date.now() - progress.at > 15000) return;
+  let detail: string | null = null;
+  if (progress.phase === 'notes' && progress.total > 0) {
+    detail = `正在生成知识点讲解 ${progress.done}/${progress.total}${
+      progress.cached ? `（已复用 ${progress.cached} 个）` : ''
+    }`;
+  } else if (progress.message) {
+    detail = progress.message;
+  }
+  if (detail && detail !== job.detail) {
+    petRuntime.job = { ...job, detail };
+  }
+}
+
+/**
  * 统一构建任务：任务态只存在主进程，菜单与学习成果页共用。
  * 门面（渲染层）切页/卸载后重新挂载时，从 snapshot 恢复“生成中/已完成”，
  * 避免出现“按钮可点但点了被拒”的矛盾状态。
@@ -390,7 +415,7 @@ async function runBuildJob(
     } else if (kind === 'pack') {
       const kinds =
         Array.isArray(options.kinds) && options.kinds.length ? options.kinds : ['notes', 'plan', 'review'];
-      const res = await requestCore('p4.packBuild', { courseId, kinds, force: Boolean(options.force) }, 300000);
+      const res = await requestCore('p4.packBuild', { courseId, kinds, force: Boolean(options.force) }, 900000);
       result = (res?.result ?? res?.error ?? null) as Record<string, any> | null;
       const count = result?.files
         ? Array.isArray(result.files)
@@ -515,7 +540,11 @@ async function runQuickGenerate(courseId: number, origin = 'ipc') {
     deckRes = (deck?.result ?? deck?.error ?? null) as Record<string, any> | null;
 
     step('正在生成结构化笔记…');
-    const pack = await requestCore('p4.packBuild', { courseId, kinds: ['notes'], force: false }, 300000);
+    const pack = await requestCore(
+      'p4.packBuild',
+      { courseId, kinds: ['notes'], force: false },
+      900000
+    );
     packRes = (pack?.result ?? pack?.error ?? null) as Record<string, any> | null;
 
     const deckOk = Boolean(deckRes?.ok);
@@ -4635,7 +4664,10 @@ app.whenReady().then(async () => {
   workbenchWin.on('focus', () => broadcast());
   workbenchWin.on('blur', () => broadcast());
   registerIpc();
-  subscribe(() => broadcast());
+  subscribe(() => {
+    syncJobProgress();
+    broadcast();
+  });
 
   void startCore();
   captureRunner.start();

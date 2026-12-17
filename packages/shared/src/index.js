@@ -167,7 +167,9 @@ export const EVENTS = {
   KP_LIST: 'evt.kp.list',
   CHAT_DELTA: 'evt.chat.delta',
   CHAT_MESSAGE: 'evt.chat.message',
-  USAGE_UPDATED: 'evt.usage.updated'
+  USAGE_UPDATED: 'evt.usage.updated',
+  /** 资料包长任务进度：notes/plan/review 分批推进，客户端据此显示真实进度 */
+  P4_PACK_PROGRESS: 'evt.p4.pack.progress'
 };
 
 /** 授权动作：allow 开启本次会话；deny 暂不；mute 本次不再询问（当前课程 24h） */

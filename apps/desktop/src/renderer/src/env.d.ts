@@ -278,6 +278,12 @@ export interface PackStatus {
   rev?: string;
   kpCount?: number;
   artifactsDir?: string;
+  /** 深度讲解的落库进度与已花成本；只读展示，不影响 stale 判定 */
+  note?: {
+    seed: { total: number; ready: number } | null;
+    detailed: { total: number; ready: number; partial: number; failed: number; costCny: number } | null;
+    estimate: { batches: number; costCny: number; seconds: number };
+  } | null;
   items: Record<'notes' | 'plan' | 'review' | 'apkg' | 'markdown', ProductItem>;
 }
 

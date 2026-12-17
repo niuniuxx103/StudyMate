@@ -1847,8 +1847,20 @@ function CourseTrash({ onGoLibrary }: { onGoLibrary: () => void }) {
   );
 }
 
-const PACK_EXPECT_TOTAL_SEC = 40;
 const DECK_EXPECT_SEC = 6;
+/** 详细版讲解：4 个知识点一批调用模型，估算只用于告知用户，不参与计费 */
+const PACK_NOTE_BATCH = 4;
+const PACK_NOTE_SEC_PER_BATCH = 20;
+function packNoteBatches(kpCount?: number | null) {
+  return Math.ceil(Math.max(0, Number(kpCount) || 0) / PACK_NOTE_BATCH);
+}
+/** 45s 基础 + 每批约 20s + 计划/复习约 90s；比原来的固定 40 秒贴近真实 */
+function packEstimateSec(kpCount?: number | null) {
+  return 45 + packNoteBatches(kpCount) * PACK_NOTE_SEC_PER_BATCH + 90;
+}
+function packEstimateCost(kpCount?: number | null) {
+  return packNoteBatches(kpCount) * 0.022;
+}
 
 function ProductsCard({
   courseId,
@@ -2045,7 +2057,7 @@ function ProductsCard({
           ? '有更新可生成'
           : '未生成';
   const badgeClass = running ? 'badge-idle' : deckFresh && packFresh ? 'badge-ok' : 'badge';
-  const expectSec = activeJob?.kind === 'pack' ? PACK_EXPECT_TOTAL_SEC : DECK_EXPECT_SEC;
+  const expectSec = activeJob?.kind === 'pack' ? packEstimateSec(pack?.kpCount) : DECK_EXPECT_SEC;
   const pct = running ? Math.min(95, Math.round((elapsed / Math.max(1, expectSec)) * 100)) : 0;
 
   if (!enabled || !courseId) {
@@ -2116,6 +2128,17 @@ function ProductsCard({
               ? `${packCount} 个 Word 文件 · ${formatBytes(packBytes)} · ${packStale ? '有更新' : '已是最新'}`
               : '尚未生成 · Word：结构化笔记 / 学习计划 / 复习计划'}
           </div>
+          {pack?.kpCount ? (
+            <div className="product-meta">
+              详细版讲解：约 {Math.ceil(packEstimateSec(pack.kpCount) / 60)} 分钟 · 约 ¥
+              {packEstimateCost(pack.kpCount).toFixed(2)}（{packNoteBatches(pack.kpCount)} 批）
+              {pack?.note?.detailed
+                ? ` · 已就绪 ${pack.note.detailed.ready}/${pack.note.detailed.total}${
+                    pack.note.detailed.costCny ? ` · 已花 ¥${pack.note.detailed.costCny.toFixed(2)}` : ''
+                  }`
+                : ''}
+            </div>
+          ) : null}
         </div>
         <div className="product-actions">
           <button
@@ -2273,7 +2296,7 @@ function ProductsCard({
             <span style={{ width: `${pct}%` }} />
           </div>
           <div className="product-meta">
-            {activeJob?.detail || '正在生成…'} 已用 {elapsed}s · 预计约 {expectSec}s
+            {activeJob?.detail || '正在生成…'} 已用 {elapsed}s · 预计约 {Math.ceil(expectSec / 60)} 分钟
           </div>
         </div>
       ) : null}

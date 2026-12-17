@@ -5,8 +5,9 @@
  */
 import { buildSeekUrl } from '@cc/shared/time';
 import { displayTime, stripTags } from './pack.mjs';
+import { linkKindLabel } from './note.mjs';
 
-const FORMAT_VERSION = 'md-v1';
+const FORMAT_VERSION = 'md-v2';
 /** 文件名里的标题最多保留多少字，避免 Windows 260 字符路径限制 */
 const NAME_LIMIT = 40;
 const ILLEGAL = /[\\/:*?"<>|\u0000-\u001f]/g;
@@ -112,6 +113,9 @@ export function renderKpNote({ course, kp, section, anchors, names, kps, media, 
   if (summary) lines.push('## 一句话', '', summary, '');
 
   const explainParts = [];
+  // 笔记深度（v20）：详细版的讲解来自 kp_note，优先于简洁版的三段式
+  const deep = stripTags(section.explanationText || '');
+  if (deep) explainParts.push(deep);
   for (const key of ['problem', 'idea']) {
     const value = stripTags(section[key] || '');
     if (value) explainParts.push(value);
@@ -123,7 +127,7 @@ export function renderKpNote({ course, kp, section, anchors, names, kps, media, 
   }
   if (explainParts.length) lines.push('## 讲解', '', ...explainParts, '');
 
-  const example = stripTags(section.code || '');
+  const example = stripTags(section.example || section.code || '');
   if (example) {
     const lang = codeFenceLang(example);
     lines.push('## 例子', '', `\`\`\`${lang}`, example.trimEnd(), '```', '');
@@ -134,20 +138,36 @@ export function renderKpNote({ course, kp, section, anchors, names, kps, media, 
 
   const relations = [];
   const linked = new Set();
+  // 笔记深度（v20）：kp_relation 的关联带理由；与相邻节重合时把理由并到那一行，不丢语义
+  const links = Array.isArray(section.links) ? section.links : [];
+  const linkOfKp = new Map(links.map((link) => [Number(link.toKpId), link]));
+  const reasonOf = (id) => {
+    const link = linkOfKp.get(Number(id));
+    return link?.reason ? ` —— ${stripTags(link.reason)}` : '';
+  };
   const index = kps.findIndex((item) => item.id === kp.id);
   if (index > 0) {
     const prev = kps[index - 1];
     linked.add(prev.id);
-    relations.push(`- 上一节：${linkOf(prev, names, mode)}（${displayTime(prev.startMs)}）`);
+    relations.push(`- 上一节：${linkOf(prev, names, mode)}（${displayTime(prev.startMs)}）${reasonOf(prev.id)}`);
   }
   if (index >= 0 && index + 1 < kps.length) {
     const next = kps[index + 1];
     linked.add(next.id);
-    relations.push(`- 下一节：${linkOf(next, names, mode)}（${displayTime(next.startMs)}）`);
+    relations.push(`- 下一节：${linkOf(next, names, mode)}（${displayTime(next.startMs)}）${reasonOf(next.id)}`);
   }
   const related = relatedById?.get(Number(kp.relatedKpId));
   if (related && related.id !== kp.id && !linked.has(related.id)) {
-    relations.push(`- 关联：${linkOf(related, names, mode)}（${displayTime(related.startMs)}）`);
+    relations.push(`- 关联：${linkOf(related, names, mode)}（${displayTime(related.startMs)}）${reasonOf(related.id)}`);
+  }
+  const byId = new Map(kps.map((item) => [item.id, item]));
+  for (const link of links) {
+    const target = byId.get(Number(link.toKpId));
+    if (!target || target.id === kp.id || linked.has(target.id)) continue;
+    linked.add(target.id);
+    relations.push(
+      `- ${linkKindLabel(link.kind)}：${linkOf(target, names, mode)}${link.reason ? ` —— ${stripTags(link.reason)}` : ''}`
+    );
   }
   if (relations.length) lines.push('## 关联', '', ...relations, '');
 

@@ -22,6 +22,7 @@ import {
 } from './pack.mjs';
 import { buildApkg, escapeHtml, guidOf } from './apkg.mjs';
 import { nameMapOf, renderIndex, renderKpNote } from './mdnote.mjs';
+import { linkKindLabel } from './note.mjs';
 import { PRICE } from './llm.mjs';
 
 /** 媒体：单张最大宽 1280，每知识点 1 张、每门课 40 张、总量 50MB */
@@ -236,27 +237,43 @@ export function createExport({ store, pack, log = () => {} }) {
   }
 
   // ── apkg ────────────────────────────────────────────────────────────
-  function relationsTextOf(kp, kps, namesById) {
+  function relationsTextOf(kp, kps, namesById, section = {}) {
     const lines = [];
     const linked = new Set();
+    // 笔记深度（v20）：kp_relation 的关联带理由；与相邻节重合时把理由并到那一行
+    const links = Array.isArray(section.links) ? section.links : [];
+    const linkOfKp = new Map(links.map((link) => [Number(link.toKpId), link]));
+    const reasonOf = (id) => {
+      const link = linkOfKp.get(Number(id));
+      return link?.reason ? ` —— ${sanitizeForUser(link.reason)}` : '';
+    };
     const index = kps.findIndex((item) => item.id === kp.id);
     if (index > 0) {
       linked.add(kps[index - 1].id);
-      lines.push(`上一节：${kpLabel(kps[index - 1])}（${displayTime(kps[index - 1].startMs)}）`);
+      lines.push(`上一节：${kpLabel(kps[index - 1])}（${displayTime(kps[index - 1].startMs)}）${reasonOf(kps[index - 1].id)}`);
     }
     if (index >= 0 && index + 1 < kps.length) {
       linked.add(kps[index + 1].id);
-      lines.push(`下一节：${kpLabel(kps[index + 1])}（${displayTime(kps[index + 1].startMs)}）`);
+      lines.push(`下一节：${kpLabel(kps[index + 1])}（${displayTime(kps[index + 1].startMs)}）${reasonOf(kps[index + 1].id)}`);
     }
     const related = namesById.get(Number(kp.relatedKpId));
     if (related && related.id !== kp.id && !linked.has(related.id)) {
-      lines.push(`关联：${kpLabel(related)}（${displayTime(related.startMs)}）`);
+      lines.push(`关联：${kpLabel(related)}（${displayTime(related.startMs)}）${reasonOf(related.id)}`);
+    }
+    for (const link of links) {
+      const target = namesById.get(Number(link.toKpId));
+      if (!target || target.id === kp.id || linked.has(target.id)) continue;
+      linked.add(target.id);
+      lines.push(`${linkKindLabel(link.kind)}：${kpLabel(target)}${link.reason ? ` —— ${link.reason}` : ''}`);
     }
     return lines.map((line) => `• ${line}`).join('\n');
   }
 
   function explanationTextOf(section) {
     const parts = [];
+    // 笔记深度（v20）：详细版讲解来自 kp_note，优先于简洁版的三段式
+    const deep = sanitizeForUser(section.explanationText || '');
+    if (deep) parts.push(deep);
     for (const key of ['problem', 'idea']) {
       const value = sanitizeForUser(section[key] || '');
       if (value) parts.push(value);
@@ -292,9 +309,9 @@ export function createExport({ store, pack, log = () => {} }) {
       const anchorUrl = reliable ? buildSeekUrl(course.url, anchorMs, Number(course.totalDurationMs || 0)) || '' : '';
       const mediaInfo = media.byKp.get(kp.id) || null;
       const explanation = explanationTextOf(section);
-      const example = stripTags(section.code || '');
+      const example = stripTags(section.example || section.code || '');
       const pitfalls = (section.pitfalls || []).map((item) => `• ${sanitizeForUser(item)}`).filter((line) => line !== '• ').join('\n');
-      const relations = relationsTextOf(kp, kps, byId);
+      const relations = relationsTextOf(kp, kps, byId, section);
       const evidence = anchors
         .slice(0, 4)
         .map((anchor) => {
@@ -353,7 +370,7 @@ export function createExport({ store, pack, log = () => {} }) {
           KpId: String(kp.id),
           AnchorMs: String(anchorMs),
           CourseFingerprint: String(course.fingerprint || ''),
-          FormatVersion: 'apkg-v1'
+          FormatVersion: 'apkg-v2'
         }
       });
     }

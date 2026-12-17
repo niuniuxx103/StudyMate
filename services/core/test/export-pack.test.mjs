@@ -204,7 +204,7 @@ test('apkg：collection.anki2 结构 / 字段映射 / 媒体 sha1 / 稳定 GUID'
   assert.match(byName.BoardImage, /<img src="kp-0007-board-\d+-[0-9a-f]{8}\.png"/);
   assert.match(byName.Pitfalls, /边界/);
   assert.match(byName.Evidence, /字幕/);
-  assert.equal(byName.FormatVersion, 'apkg-v1');
+  assert.equal(byName.FormatVersion, 'apkg-v2', '笔记深度合入后导出内容取 kp_note，格式版本升到 v2');
 
   assert.equal(apkg.mediaRows.length, 2, '两张不同的图各打包一次');
   const mediaName = apkg.mediaJson['0'];
@@ -230,22 +230,26 @@ test('apkg：同内容重复导入不翻倍，内容变化换新 GUID', async ()
   assert.deepEqual(againZip.notes.map((note) => note.guid).sort(), firstGuids, 'GUID 必须稳定');
   assert.equal(againZip.notes.length, firstGuids.length);
 
-  data.llm.jsonChat = async () => ({
-    content: JSON.stringify({
-      sections: data.kps.map((kp, index) => ({
-        kpId: kp.id,
-        problem: `${kp.title} 改写过 [t:${index === 0 ? 10830 : 10840}]`,
-        idea: `新的讲解 [t:${index === 0 ? 10830 : 10840}]`,
-        steps: [],
-        pitfalls: []
-      }))
-    }),
-    model: 'deepseek-chat',
-    usage: { promptTokens: 1, cachedTokens: 0, completionTokens: 1 },
-    costCny: 0,
-    requestId: 'test2',
-    estimated: 1
-  });
+  // 默认 detailed 走 kp_note 管线：这里按新的 items 结构返回改写后的讲解
+  data.llm.jsonChat = async ({ messages }) => {
+    const payload = JSON.parse(messages[1].content);
+    const items = payload.knowledgePoints.map((kp) => ({
+      kpId: kp.id,
+      explanation: `${kp.title} 的改写讲解：说明为什么这样定义状态、转移为什么不会漏解，以及边界为什么要单独处理，保证每一步都基于已经算出的子问题。`,
+      example: { kind: 'code', text: 'for (int i = 1; i <= n; i++) dp[i] = max(dp[i-1], dp[i-2]);' },
+      pitfalls: [{ text: '边界没有初始化会越界', evidence: kp.evidence[0].id }],
+      links: [],
+      evidence: kp.evidence.slice(0, 2).map((row) => row.id)
+    }));
+    return {
+      content: JSON.stringify({ items }),
+      model: 'deepseek-chat',
+      usage: { promptTokens: 1, cachedTokens: 0, completionTokens: 1 },
+      costCny: 0,
+      requestId: 'test2',
+      estimated: 1
+    };
+  };
   const changed = await data.exporter.run({ courseId: data.course.id, formats: ['apkg'], force: true });
   const changedZip = await readApkg(changed.files.apkg.path);
   const changedGuids = changedZip.notes.map((note) => note.guid).sort();

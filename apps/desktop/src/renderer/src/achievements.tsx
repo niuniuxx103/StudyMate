@@ -11,10 +11,12 @@ import type {
   LibraryDir,
   LibraryIndex,
   LibrarySeries,
+  PackPreview,
   ProductsStatus,
   RecentCourse,
   Snapshot,
-  TrashBatch
+  TrashBatch,
+  WeeklyReport
 } from './env';
 
 /** 学习成果页：只做展示与触发，不承载对话；课程上下文仍由对话页自动注入。 */
@@ -27,6 +29,14 @@ const PACK_LABEL: Record<PackKind, string> = {
   plan: '学习计划',
   review: '复习计划'
 };
+
+/** 导出格式：与 core 的 p4.packExport 取值一致 */
+const EXPORT_FORMATS = [
+  { id: 'word', label: 'Word 资料包', hint: '结构化笔记 / 学习计划 / 复习计划' },
+  { id: 'apkg', label: 'Anki 卡包', hint: '一知识点一张卡，带时间锚点' },
+  { id: 'markdown', label: 'Markdown 双链', hint: '一课程一索引 + 一知识点一文件' }
+] as const;
+type ExportFormat = (typeof EXPORT_FORMATS)[number]['id'];
 
 
 const BUILD_REASONS: Record<string, string> = {
@@ -99,6 +109,96 @@ function formatBytesLoose(bytes?: number) {
   if (!n) return '0B';
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))}KB`;
   return `${(n / 1024 / 1024).toFixed(1)}MB`;
+}
+
+function shiftDayKey(key: string, delta: number) {
+  const [y, m, d] = String(key || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const date = new Date(y, m - 1, d + delta);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function weeklyRange(startKey?: string, endKey?: string) {
+  if (!startKey || !endKey) return '';
+  const last = shiftDayKey(endKey, -1);
+  return `${startKey.slice(5)} 至 ${last.slice(5)}`;
+}
+
+function weeklyDuration(seconds?: number | null) {
+  if (seconds == null) return '—';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
+}
+
+/** 资料页顶部：本周学习卡片；详情与桌宠播报都读同一份 report.weekly.get */
+function WeeklyStudyCard() {
+  const [data, setData] = useState<WeeklyReport | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    window.cc
+      .weeklyReportGet()
+      .then((res) => {
+        if (alive) setData(res);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const facts = data?.facts;
+  return (
+    <section className="card weekly-card">
+      <div className="card-head">
+        <h2>本周学习</h2>
+        <span className="muted">{data ? weeklyRange(data.weekStart, data.weekEnd) : '加载中…'}</span>
+      </div>
+      {failed ? (
+        <p className="muted">周报暂时读不出来，稍后刷新试试。</p>
+      ) : !facts ? (
+        <p className="muted">正在汇总本周学习记录…</p>
+      ) : !facts.hasData ? (
+        <p className="muted">本周还没有可统计的学习记录；看课或复习后这里会自动出现。</p>
+      ) : (
+        <>
+          <div className="weekly-stats">
+            <div className="weekly-stat">
+              <strong>{facts.study.days ?? '—'}</strong>
+              <span>学习天数</span>
+            </div>
+            <div className="weekly-stat">
+              <strong>{weeklyDuration(facts.session.onSiteSeconds)}</strong>
+              <span>在场时长</span>
+            </div>
+            <div className="weekly-stat">
+              <strong>{facts.kp.added ?? '—'}</strong>
+              <span>新增知识点</span>
+            </div>
+            <div className="weekly-stat">
+              <strong>{facts.checkin.days == null ? '—' : `${facts.checkin.days}/${facts.checkin.total}`}</strong>
+              <span>复习打卡</span>
+            </div>
+          </div>
+          <div className="weekly-foot">
+            <span className="muted">
+              {facts.weak[0]
+                ? `薄弱：${facts.weak[0].kpTitle}（${facts.weak[0].count} 次）`
+                : '本周暂无薄弱章节'}
+              {' · 时长为会话墙钟，含暂停/挂机'}
+            </span>
+            <NavLink className="btn btn-ghost" to="/review">
+              查看详情
+            </NavLink>
+          </div>
+        </>
+      )}
+    </section>
+  );
 }
 
 interface LibraryGroup {
@@ -1747,8 +1847,20 @@ function CourseTrash({ onGoLibrary }: { onGoLibrary: () => void }) {
   );
 }
 
-const PACK_EXPECT_TOTAL_SEC = 40;
 const DECK_EXPECT_SEC = 6;
+/** 详细版讲解：4 个知识点一批调用模型，估算只用于告知用户，不参与计费 */
+const PACK_NOTE_BATCH = 4;
+const PACK_NOTE_SEC_PER_BATCH = 20;
+function packNoteBatches(kpCount?: number | null) {
+  return Math.ceil(Math.max(0, Number(kpCount) || 0) / PACK_NOTE_BATCH);
+}
+/** 45s 基础 + 每批约 20s + 计划/复习约 90s；比原来的固定 40 秒贴近真实 */
+function packEstimateSec(kpCount?: number | null) {
+  return 45 + packNoteBatches(kpCount) * PACK_NOTE_SEC_PER_BATCH + 90;
+}
+function packEstimateCost(kpCount?: number | null) {
+  return packNoteBatches(kpCount) * 0.022;
+}
 
 function ProductsCard({
   courseId,
@@ -1762,6 +1874,11 @@ function ProductsCard({
   const [status, setStatus] = useState<ProductsStatus | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormats, setExportFormats] = useState<ExportFormat[]>(['apkg', 'markdown']);
+  const [exportTemplate, setExportTemplate] = useState<'concise' | 'detailed'>('detailed');
+  const [exportLinkMode, setExportLinkMode] = useState<'wiki' | 'markdown'>('wiki');
+  const [preview, setPreview] = useState<PackPreview | null>(null);
   const lastJobKey = useRef<string | null>(null);
 
   /** 任务态来自主进程：切页回来仍能还原生成中/已完成，不用本地计时器猜 */
@@ -1836,10 +1953,60 @@ function ProductsCard({
     return fresh;
   }
 
-  async function openKind(kind: 'deck' | PackKind) {
+  async function openKind(kind: 'deck' | PackKind | 'apkg' | 'markdown') {
     if (!courseId) return;
     const res = await window.cc.openArtifact({ courseId, kind });
     if (!res?.ok) setMsg({ type: 'err', text: res?.message || '打开失败' });
+  }
+
+  /** 导出对话框打开或选项变化时刷新预估；只读接口，不落盘 */
+  useEffect(() => {
+    if (!exportOpen || !courseId) return;
+    let alive = true;
+    setPreview(null);
+    void window.cc
+      .previewPack({ courseId, formats: exportFormats, template: exportTemplate, linkMode: exportLinkMode })
+      .then((res) => {
+        if (alive && res?.ok) setPreview(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [exportOpen, courseId, exportFormats, exportTemplate, exportLinkMode]);
+
+  function toggleFormat(id: ExportFormat) {
+    setExportFormats((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  async function exportFlow() {
+    if (busy || !courseId || !exportFormats.length) return;
+    setMsg(null);
+    try {
+      const res = await window.cc.exportPack({
+        courseId,
+        formats: exportFormats,
+        template: exportTemplate,
+        linkMode: exportLinkMode,
+        force: true
+      });
+      if (!res?.ok) {
+        if (res?.reason !== 'busy') setMsg({ type: 'err', text: buildReason(res?.reason, res?.error) });
+        return;
+      }
+      setExportOpen(false);
+      await refresh();
+      const names = Object.keys(res.files || {});
+      const stats = res.stats;
+      setMsg({
+        type: 'ok',
+        text: `导出完成：${names.join(' / ') || '无文件'}${
+          stats ? ` · ${stats.kps} 个知识点 / ${stats.images} 张配图 / ${stats.seconds}s` : ''
+        }`
+      });
+    } catch (err) {
+      setMsg({ type: 'err', text: `导出失败：${String(err)}` });
+    }
   }
 
   async function buildDeckFlow(force = false) {
@@ -1890,7 +2057,7 @@ function ProductsCard({
           ? '有更新可生成'
           : '未生成';
   const badgeClass = running ? 'badge-idle' : deckFresh && packFresh ? 'badge-ok' : 'badge';
-  const expectSec = activeJob?.kind === 'pack' ? PACK_EXPECT_TOTAL_SEC : DECK_EXPECT_SEC;
+  const expectSec = activeJob?.kind === 'pack' ? packEstimateSec(pack?.kpCount) : DECK_EXPECT_SEC;
   const pct = running ? Math.min(95, Math.round((elapsed / Math.max(1, expectSec)) * 100)) : 0;
 
   if (!enabled || !courseId) {
@@ -1961,8 +2128,26 @@ function ProductsCard({
               ? `${packCount} 个 Word 文件 · ${formatBytes(packBytes)} · ${packStale ? '有更新' : '已是最新'}`
               : '尚未生成 · Word：结构化笔记 / 学习计划 / 复习计划'}
           </div>
+          {pack?.kpCount ? (
+            <div className="product-meta">
+              详细版讲解：约 {Math.ceil(packEstimateSec(pack.kpCount) / 60)} 分钟 · 约 ¥
+              {packEstimateCost(pack.kpCount).toFixed(2)}（{packNoteBatches(pack.kpCount)} 批）
+              {pack?.note?.detailed
+                ? ` · 已就绪 ${pack.note.detailed.ready}/${pack.note.detailed.total}${
+                    pack.note.detailed.costCny ? ` · 已花 ¥${pack.note.detailed.costCny.toFixed(2)}` : ''
+                  }`
+                : ''}
+            </div>
+          ) : null}
         </div>
         <div className="product-actions">
+          <button
+            className="btn btn-ghost btn-sm"
+            disabled={busy || !pack?.kpCount}
+            onClick={() => setExportOpen((open) => !open)}
+          >
+            {exportOpen ? '收起导出' : '导出…'}
+          </button>
           {packFresh ? (
             <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void buildPackFlow(true)}>
               重新生成
@@ -1984,13 +2169,101 @@ function ProductsCard({
         </div>
       </div>
 
-      {packCount ? (
+      {exportOpen ? (
+        <div className="product-row">
+          <div className="product-main">
+            <div className="product-title">导出格式</div>
+            {EXPORT_FORMATS.map((item) => (
+              <label key={item.id} className="product-meta">
+                <input
+                  type="checkbox"
+                  checked={exportFormats.includes(item.id)}
+                  onChange={() => toggleFormat(item.id)}
+                />{' '}
+                {item.label} · {item.hint}
+              </label>
+            ))}
+            <div className="product-meta">
+              <span>版式 </span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportTemplate === 'detailed'}
+                  onChange={() => setExportTemplate('detailed')}
+                />{' '}
+                详细版
+              </label>
+              <span>　</span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportTemplate === 'concise'}
+                  onChange={() => setExportTemplate('concise')}
+                />{' '}
+                简洁版
+              </label>
+            </div>
+            <div className="product-meta">
+              <span>双链 </span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportLinkMode === 'wiki'}
+                  onChange={() => setExportLinkMode('wiki')}
+                />{' '}
+                Wiki（Obsidian）
+              </label>
+              <span>　</span>
+              <label>
+                <input
+                  type="radio"
+                  checked={exportLinkMode === 'markdown'}
+                  onChange={() => setExportLinkMode('markdown')}
+                />{' '}
+                标准 Markdown
+              </label>
+            </div>
+            <div className="product-meta">
+              {preview
+                ? `${preview.kpCount} 个知识点 · ${preview.imageCount} 张配图 · 预计 ${Math.round(
+                    preview.estimatedSeconds
+                  )} 秒 · ${
+                    preview.needsModel
+                      ? `需要整理笔记（约 ¥${preview.estimatedCostCny}）`
+                      : '复用已有笔记，不调用模型'
+                  }`
+                : '正在预估…'}
+            </div>
+          </div>
+          <div className="product-actions">
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={busy || !exportFormats.length}
+              onClick={() => void exportFlow()}
+            >
+              {running && activeJob?.kind === 'export' ? '正在导出…' : '开始导出'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {packCount || items?.apkg?.exists || items?.markdown?.exists ? (
         <div className="product-files">
           {PACK_KINDS.filter((kind) => items?.[kind]?.exists).map((kind) => (
             <button key={kind} className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void openKind(kind)}>
               打开{PACK_LABEL[kind]}
             </button>
           ))}
+          {items?.apkg?.exists ? (
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void openKind('apkg')}>
+              打开 Anki 卡包
+            </button>
+          ) : null}
+          {items?.markdown?.exists ? (
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void openKind('markdown')}>
+              打开笔记文件夹
+            </button>
+          ) : null}
           <span className="product-meta">
             {pack?.kpCount ? `${pack.kpCount} 条有效知识点` : ''}
             {pack?.rev ? ` · rev ${String(pack.rev).slice(0, 12)}` : ''}
@@ -2023,7 +2296,7 @@ function ProductsCard({
             <span style={{ width: `${pct}%` }} />
           </div>
           <div className="product-meta">
-            {activeJob?.detail || '正在生成…'} 已用 {elapsed}s · 预计约 {expectSec}s
+            {activeJob?.detail || '正在生成…'} 已用 {elapsed}s · 预计约 {Math.ceil(expectSec / 60)} 分钟
           </div>
         </div>
       ) : null}
@@ -2334,6 +2607,8 @@ export function AchievementsPage({ snapshot }: { snapshot: Snapshot | null }) {
           」；对话页顶部会提示，已有对话不会清空。
         </div>
       ) : null}
+
+      {activeView !== 'trash' ? <WeeklyStudyCard /> : null}
 
       {activeView !== 'trash' ? (
         <RecentVideosCard

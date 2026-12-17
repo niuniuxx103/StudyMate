@@ -232,6 +232,18 @@ export interface BridgeState {
       timeReliable?: boolean;
     } | null;
   };
+  /** 资料包生成进度（evt.p4.pack.progress）：主进程只转述，不猜 */
+  packProgress: {
+    courseId: number | null;
+    phase: string;
+    done: number;
+    total: number;
+    percent: number;
+    calls: number;
+    cached: number;
+    message: string | null;
+    at: number;
+  } | null;
 }
 
 const state: BridgeState = {
@@ -242,7 +254,8 @@ const state: BridgeState = {
   lastAck: null,
   p1: null,
   p2: null,
-  chat: { threadId: null, messages: [], streaming: null }
+  chat: { threadId: null, messages: [], streaming: null },
+  packProgress: null
 };
 
 type Listener = (snapshot: BridgeState) => void;
@@ -560,6 +573,21 @@ export function connectCore(endpoint: { port: number; token: string }) {
           state.chat.threadId = message.threadId;
           emit();
         }
+      } else if (msg.method === 'evt.p4.pack.progress') {
+        // 长任务进度：只更新快照，具体文案由主进程按当前生成任务决定是否展示
+        const params = msg.params || {};
+        state.packProgress = {
+          courseId: params.courseId == null ? null : Number(params.courseId),
+          phase: String(params.phase || ''),
+          done: Number(params.done || 0),
+          total: Number(params.total || 0),
+          percent: Number(params.percent || 0),
+          calls: Number(params.calls || 0),
+          cached: Number(params.cached || 0),
+          message: params.message ? String(params.message) : null,
+          at: Date.now()
+        };
+        emit();
       } else if (msg.method === 'evt.usage.updated') {
         void requestCore('p2.status', {}, 2500).then((res) => {
           if (res && res.result && !res.error) {

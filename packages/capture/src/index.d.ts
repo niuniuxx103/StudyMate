@@ -81,6 +81,8 @@ export interface PageTracker {
     signals?: PageSignals;
   };
   reset(): void;
+  /** 切到新的采集会话命名空间（如 s<sessionId>），页面计数同时归零 */
+  setNamespace(namespace: string): void;
   debug(): unknown;
 }
 
@@ -105,6 +107,7 @@ export interface PipelineResult {
   reason?: string;
   timeMs: number;
   metrics?: { laplacian: number; uniqueColors: number; dominantRatio: number };
+  signals?: PageSignals;
 }
 
 export declare function encodePng(bitmap: Bitmap): Buffer;

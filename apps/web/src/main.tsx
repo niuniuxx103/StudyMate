@@ -4,6 +4,7 @@ import '@renderer/styles/pond-skin.css';
 import '@renderer/styles/basic-skin.css';
 import '@renderer/styles/course.css';
 import '@renderer/styles/settings.css';
+import '@renderer/styles/inference.css';
 import './web.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';

@@ -1,10 +1,11 @@
 /**
- * 课件页仓库：同课程内全局判重（汉明距离 ≤ 6），命中只延长 last_ms。
+ * 课件页仓库：同课程内全局判重（汉明距离 ≤ DEDUPE_DEFAULTS.sameThreshold）。
  * 文件：{root}/courses/{courseId}/slides/NNN_SSSSSS.png + slides.index.json
  * 数据库 slide 表由 core 负责；这里的 index.json 是文件侧清单，用于崩溃后自检与组卷。
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEDUPE_DEFAULTS } from '@cc/shared';
 import { encodePng } from './png.js';
 import { hammingDistance } from './hash.js';
 
@@ -76,8 +77,8 @@ export class SlideStore {
     };
   }
 
-  /** 命中返回 {pageNo, hamming, slide}，否则 null */
-  match(courseId, phash, threshold = 10) {
+  /** 命中返回 {pageNo, hamming, slide}，否则 null；阈值与全仓判重口径一致 */
+  match(courseId, phash, threshold = DEDUPE_DEFAULTS.sameThreshold) {
     let best = null;
     for (const slide of this.read(courseId).slides) {
       const d = hammingDistance(slide.phash, phash);

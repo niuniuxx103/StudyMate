@@ -6,6 +6,7 @@
  * - 裁剪完整性（斜切/撕裂/边框）见 integrity.js
  */
 import { cropIntegrity } from './integrity.js';
+import { hammingHex } from '@cc/shared';
 
 /** RGBA → 灰度 */
 export function toGray(bitmap) {
@@ -65,25 +66,9 @@ export function dhash(bitmap, cols = 9, rows = 8) {
   return hex;
 }
 
-function popcount(n) {
-  let c = 0;
-  while (n) {
-    n &= n - 1;
-    c++;
-  }
-  return c;
-}
-
-/** 两个 dHash 的汉明距离；长度不同或非法输入返回 Infinity */
+/** 两个 dHash 的汉明距离；实现与本地服务共用 @cc/shared，只有一套位运算 */
 export function hammingDistance(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return Infinity;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = parseInt(a[i], 16) ^ parseInt(b[i], 16);
-    if (Number.isNaN(x)) return Infinity;
-    d += popcount(x);
-  }
-  return d;
+  return hammingHex(a, b);
 }
 
 /** 拉普拉斯方差（越大越清晰）；在缩放后的灰度图上算，控制成本 */

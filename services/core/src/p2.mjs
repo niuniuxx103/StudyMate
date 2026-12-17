@@ -9,14 +9,21 @@ import { assembleContext as assembleRagContext } from './retrieval.mjs';
 import { BRAND } from './brand.mjs';
 
 const MAX_KP_PER_COURSE = 80;
-const SYSTEM_KP = `你是一名严谨的课程助教，负责把课程字幕整理成知识点。
+/**
+ * 抽取提示词 v2：除了标题/一句话/要点，还要求留下「讲解草稿 / 例子 / 易错 / 原文摘录」。
+ * 摘录必须是字幕原句，导出阶段按它回查证据，讲解才不是无源之水。
+ */
+const SYSTEM_KP = `你是一名严谨的课程助教，负责把课程字幕整理成知识点，并留下可供后续讲解引用的证据。
 只输出 JSON 对象，不要 Markdown 代码块，不要解释。JSON 结构：
-{"title":"不超过20字的知识点标题","summary":"一句话概括（不超过80字）","points":["要点1","要点2","要点3"],"tags":["标签1","标签2"],"code":"可选，若讲到代码则给出关键代码片段，否则为空字符串"}
+{"title":"不超过20字的知识点标题","summary":"一句话概括（不超过80字）","points":["要点1","要点2","要点3"],"tags":["标签1","标签2"],"code":"可选，若讲到代码则给出关键代码片段，否则为空字符串","explain":"讲解草稿 60-120 字","example":{"kind":"code|case|formula|none","text":"课程里真有的例题/代码/公式"},"pitfall":"0-1 条易错，带触发条件","quotes":["逐字摘录的字幕短句 2-3 条"]}
 要求：
 1. 忠于字幕原文，不添加字幕里没有的事实；字幕有口误时可依据上下文修正术语。
 2. points 2-5 条，每条 10-40 字，写清"是什么/为什么/怎么做"。
-3. 分工：字幕回答“说了什么”，板书/课件 OCR 回答“写了什么”。概念、解释以字幕为准；题目、公式、代码只信 OCR 原图，code 字段优先用它，不要自己编代码。两者冲突时分别保留，不得用其中一方覆盖另一方。
-4. 如果这段只是寒暄、广告、无信息量的过渡，返回 {"skip":true}。`;
+3. explain 是给笔记用的讲解草稿：回答"为什么这样做、怎么一步步推出来、和前面哪个概念接得上"，不要重复 summary。
+4. example 只在材料里真有例题/公式/代码时填写，没有就 kind 用 none、text 用空串，禁止自编题目；pitfall 只从"注意/易错/不能/边界/越界/溢出"等原话提炼，没有就空字符串。
+5. quotes 必须是字幕里的原句片段（逐字复制，不要改写、不要补全），后续导出会按它回查证据；不要放寒暄与广告。
+6. 分工：字幕回答“说了什么”，板书/课件 OCR 回答“写了什么”。概念、解释以字幕为准；题目、公式、代码只信 OCR 原图，code 字段优先用它，不要自己编代码。两者冲突时分别保留，不得用其中一方覆盖另一方。
+7. 如果这段只是寒暄、广告、无信息量的过渡，返回 {"skip":true}。`;
 
 const SYSTEM_CHAT = `你是这门课程的 AI 助教。回答要求：
 1. 优先依据给出的课程资料作答；资料没有的内容可以补充通用知识，但要先写"课程资料未覆盖"，再明确写"以下是通用知识"，不要编造课程内容。
@@ -366,13 +373,105 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
       .map((p) => p.slice(0, 120));
     const tags = (Array.isArray(obj.tags) ? obj.tags : []).map((t) => String(t || '').trim()).filter(Boolean).slice(0, 5);
     const code = String(obj.code || '').trim().slice(0, 2000);
+    // 讲解草稿 / 例子 / 易错 / 原文摘录：只作为后续导出的材料，不写入 knowledge_point 的既有列
+    const explain = String(obj.explain || '').trim().slice(0, 400) || null;
+    const exampleRaw = obj.example && typeof obj.example === 'object' ? obj.example : {};
+    let exampleKind = String(exampleRaw.kind || '').trim();
+    if (!['code', 'case', 'formula', 'none'].includes(exampleKind)) exampleKind = exampleRaw.text ? 'case' : 'none';
+    const exampleText = String(exampleRaw.text || '').trim().slice(0, 400);
+    if (!exampleText) exampleKind = 'none';
+    const pitfall = String(obj.pitfall || '').trim().slice(0, 120) || null;
+    const quotes = (Array.isArray(obj.quotes) ? obj.quotes : [])
+      .map((q) => String(q || '').trim())
+      .filter(Boolean)
+      .slice(0, 3)
+      .map((q) => q.slice(0, 80));
     return {
       title,
       summary: String(obj.summary || '').trim().slice(0, 200) || null,
       points: points.length ? points : [String(obj.summary || title).slice(0, 60)],
       tags,
-      codeText: code || null
+      codeText: code || null,
+      explain,
+      example: { kind: exampleKind, text: exampleKind === 'none' ? '' : exampleText },
+      pitfall,
+      quotes
     };
+  }
+
+  /** 原文摘录 → 字幕片段：先逐字包含，再按 bigram 重合度兜底；对不上的直接丢弃，不编证据 */
+  function resolveQuotes(block, quotes) {
+    const segments = block.segments || [];
+    const out = [];
+    for (const quote of quotes || []) {
+      const clean = String(quote || '').replace(/\s+/g, '');
+      if (!clean) continue;
+      const probe = bigrams(clean);
+      let best = null;
+      for (const seg of segments) {
+        const text = String(seg.text || '');
+        if (!text) continue;
+        let score = 0;
+        if (text.replace(/\s+/g, '').includes(clean)) {
+          score = 1;
+        } else {
+          const current = bigrams(text);
+          if (!probe.size || !current.size) continue;
+          let hit = 0;
+          for (const gram of probe) if (current.has(gram)) hit += 1;
+          score = hit / Math.min(probe.size, current.size);
+        }
+        if (score < 0.5) continue;
+        if (!best || score > best.score) best = { seg, score };
+      }
+      if (!best) continue;
+      const ref = `t:${best.seg.id}`;
+      if (out.some((row) => row.ref === ref)) continue;
+      out.push({
+        kind: 't',
+        ref,
+        startMs: Number(best.seg.startMs || 0),
+        endMs: Number(best.seg.endMs || best.seg.startMs || 0),
+        quote: String(best.seg.text || '').slice(0, 120),
+        confidence: Math.round(best.score * 100) / 100
+      });
+      if (out.length >= 3) break;
+    }
+    return out;
+  }
+
+  /**
+   * 抽取阶段顺手落 kp_note(seed)：讲解草稿 + 可回查的原文摘录。
+   * 成本已算在 kp_gen 那次调用里，这里不重复记账；写失败也不影响知识点入库。
+   */
+  function saveSeedNote({ course, kp, block, parsed, usage, blockHash }) {
+    if (typeof store.upsertKpNote !== 'function') return;
+    const evidence = resolveQuotes(block, parsed.quotes || []);
+    const explain = String(parsed.explain || '').trim();
+    if (!explain && !evidence.length) return;
+    const pitfalls = parsed.pitfall ? [{ text: String(parsed.pitfall).slice(0, 80), evidence: evidence[0]?.ref || '' }] : [];
+    try {
+      store.upsertKpNote({
+        courseId: course.id,
+        kpId: kp.id,
+        template: 'seed',
+        promptVersion: 'kp-extract-v2',
+        explanation: explain || null,
+        exampleText: parsed.example?.text || null,
+        exampleKind: parsed.example?.kind || 'none',
+        pitfalls: pitfalls.filter((row) => row.evidence),
+        links: [],
+        evidence,
+        sourceHash: blockHash,
+        state: explain.length >= 60 ? 'ready' : 'partial',
+        model: usage?.model || null,
+        promptTokens: 0,
+        completionTokens: 0,
+        costCny: 0
+      });
+    } catch (err) {
+      log('kp', '讲解草稿写入失败，不影响知识点', { kpId: kp.id, message: String(err?.message || err).slice(0, 160) });
+    }
   }
 
   function fallbackKp(block) {
@@ -385,6 +484,10 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
       points: (sentences.slice(1, 4).length ? sentences.slice(1, 4) : [text.slice(0, 60)]).map((s) => s.slice(0, 80)),
       tags: ['自动降级'],
       codeText: null,
+      explain: null,
+      example: { kind: 'none', text: '' },
+      pitfall: null,
+      quotes: [],
       fallback: true
     };
   }
@@ -428,7 +531,7 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
           { role: 'system', content: SYSTEM_KP },
           { role: 'user', content: `${prompt}\n\n请输出 json。` }
         ],
-        maxTokens: 800,
+        maxTokens: 1100,
         temperature: 0.2
       });
       store.insertUsage({
@@ -574,6 +677,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
           continue;
         }
         try {
+          // 知识点配帧：按视频时间点找覆盖它的课件页，让 knowledge_point.slide_id 真正连上
+          const frame = store.slideAt(courseId, block.startMs);
           const saved = store.addKnowledgePoint({
             courseId,
             seq,
@@ -581,6 +686,7 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
             summary: kpSummary,
             points: kp.points,
             spans: [[Math.max(0, block.startMs - 500), block.endMs]],
+            slideId: frame?.id ?? null,
             codeText: kp.codeText,
             tags: kp.tags,
             contentHash: hash
@@ -589,6 +695,8 @@ export function createP2({ store, log = () => {}, emit = () => {}, llm }) {
           const last = block.segments[block.segments.length - 1];
           store.addCitation(saved.id, first?.id);
           store.addCitation(saved.id, last?.id);
+          // 讲解草稿 + 原文摘录：导出时作为深度讲解的输入与证据回查线索
+          saveSeedNote({ course, kp: saved, block, parsed: kp, usage: generated.usage, blockHash });
           inserted += 1;
           store.recordDedupe({ courseId, kind: 'kp', hash: blockHash, refId: saved.id });
           store.upsertJobItem(job.id, key, 'done');

@@ -11,6 +11,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -27,6 +28,41 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const CORE = path.join(ROOT, 'services', 'core', 'src', 'index.mjs');
 const EVIDENCE = path.join(ROOT, 'work', 'verify', 'p1');
 const OUT = path.join(EVIDENCE, 'e2e-report.json');
+
+/**
+ * 扩展真实 Origin：core 的扩展鉴权只接受 chrome-extension://<a-p>{32}。
+ * unpacked 扩展的 ID 由扩展目录绝对路径的 SHA-256 前 128 位按 Chromium 规则映射到 a-p，
+ * 这里用真实扩展目录（打包进 release 的就是 apps/extension）推导，而不是编一个假串；
+ * 验收机把扩展装在别处（或想绑定某个具体扩展）时，用 CC_EXTENSION_ID 注入实机 ID。
+ */
+const EXTENSION_DIR = process.env.CC_EXTENSION_DIR || path.join(ROOT, 'apps', 'extension');
+const EXTENSION_ID_PATTERN = /^[a-p]{32}$/;
+
+function unpackedExtensionId(dir) {
+  const abs = path.resolve(dir);
+  // Chromium 在 Windows 上哈希的是 UTF-16LE 的路径字节，POSIX 上是 UTF-8
+  const bytes = process.platform === 'win32' ? Buffer.from(abs, 'utf16le') : Buffer.from(abs, 'utf8');
+  const hex = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 32);
+  // 0-9a-f → a-p，与 Chromium 的十六进制到 ID 字母表映射一致
+  return hex.replace(/[0-9a-f]/g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
+}
+
+function resolveExtensionId() {
+  const injected = String(process.env.CC_EXTENSION_ID || '').trim();
+  if (injected) {
+    if (!EXTENSION_ID_PATTERN.test(injected)) {
+      throw new Error(`CC_EXTENSION_ID 必须是 32 位 a-p 的扩展 ID，实际为 ${injected}`);
+    }
+    return injected;
+  }
+  if (!fs.existsSync(EXTENSION_DIR)) {
+    throw new Error(`扩展目录不存在：${EXTENSION_DIR}（可用 CC_EXTENSION_DIR 指定）`);
+  }
+  return unpackedExtensionId(EXTENSION_DIR);
+}
+
+const EXTENSION_ID = resolveExtensionId();
+const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}`;
 
 const results = [];
 function check(name, fn) {
@@ -148,8 +184,7 @@ class Client {
 
 function connect(port, role, token) {
   return new Promise((resolve, reject) => {
-    const origin =
-      role === 'desktop' ? 'http://127.0.0.1' : 'chrome-extension://cc-e2e-test';
+    const origin = role === 'desktop' ? 'http://127.0.0.1' : EXTENSION_ORIGIN;
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin });
     const client = new Client(ws);
     const timer = setTimeout(() => reject(new Error(`${role} 连接超时`)), 8000);
@@ -266,7 +301,7 @@ async function main() {
   let extension = null;
 
   try {
-    console.log(`\n[1/6] 启动 core 与双端连接  (port=${port}, dir=${baseDir})`);
+    console.log(`\n[1/6] 启动 core 与双端连接  (port=${port}, dir=${baseDir}, ext=${EXTENSION_ORIGIN})`);
     const healthJson = await startCore(port, baseDir);
     check('HTTP /health 可用', () => assert.equal(healthJson.status, 'ok'));
     check('数据库已就绪（schema>=1）', () => {
@@ -501,6 +536,7 @@ async function main() {
       durationMs: Date.now() - startedAt,
       baseDir,
       port,
+      extension: { id: EXTENSION_ID, origin: EXTENSION_ORIGIN, fromEnv: Boolean(process.env.CC_EXTENSION_ID) },
       frame: { source: source || 'generated-gradient-png', phash, file: frameFile },
       results,
       coreLogTail: coreLogs.slice(-20)

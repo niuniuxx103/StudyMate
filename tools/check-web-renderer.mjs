@@ -11,7 +11,7 @@
  * 浏览器：优先 CHROME_PATH，其次常见 Chrome / Chromium 路径。
  */
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -38,6 +38,31 @@ function check(name, ok, detail = '') {
   failures.push(name);
   console.log(`  失败  ${name}${detail ? ` · ${detail}` : ''}`);
 }
+
+/** 收集构建产物里的 js/css，用于断言新盘面已打包、死键已清理。 */
+function bundleText(dir) {
+  if (!existsSync(dir)) return '';
+  let text = '';
+  for (const name of readdirSync(dir)) {
+    const file = path.join(dir, name);
+    if (!/\.(js|css)$/.test(name)) continue;
+    const info = statSync(file);
+    if (!info.isFile() || info.size > 8 * 1024 * 1024) continue;
+    text += readFileSync(file, 'utf8');
+  }
+  return text;
+}
+
+const desktopBundle = bundleText(path.join(DESKTOP_OUT, 'assets'));
+const webBundle = bundleText(path.join(DIST, 'app', 'assets'));
+check('桌面构建包含固定卡位 / 卡面原因 / 成功连线',
+  desktopBundle.includes('infer-card-well') &&
+    desktopBundle.includes('infer-card-reason') &&
+    desktopBundle.includes('infer-trace-path'));
+check('Web 构建复用同一套合成台样式（不白屏）',
+  webBundle.includes('infer-card-well') && webBundle.includes('infer-card-reason'));
+check('构建产物不再包含死键 review.inference.mode',
+  !desktopBundle.includes('review.inference.mode') && !webBundle.includes('review.inference.mode'));
 
 if (!existsSync(path.join(DIST, 'app', 'index.html'))) {
   console.error('缺少 apps/web/dist/app/index.html，请先运行：npm run build:web');
@@ -162,6 +187,34 @@ try {
   check('隐藏开始伴学', !capture.begin);
   check('隐藏允许采集', !capture.allow);
   check('隐藏截屏自检', !capture.captureTest);
+
+  console.log('设置页与复习页（合成台接线）');
+  await mobile.goto(`${origin}/app/#/settings`, { waitUntil: 'load', timeout: 60000 });
+  await sleep(1500);
+  await mobile.evaluate(() => {
+    const tab = [...document.querySelectorAll('.settings-tab')].find((el) => el.textContent.includes('数据'));
+    tab?.click();
+  });
+  await sleep(600);
+  const settingsUi = await mobile.evaluate(() => ({
+    text: document.body.innerText,
+    tabCount: document.querySelectorAll('.settings-tab').length,
+    segmented: document.querySelectorAll('[role="group"][aria-label*="线索推理"]').length
+  }));
+  check('设置页六个分类都在', settingsUi.tabCount === 6, `${settingsUi.tabCount} 个`);
+  check('不再暴露「线索推理玩法」开关', !settingsUi.text.includes('线索推理玩法') && settingsUi.segmented === 0);
+  check('设置页明确当前为合成台', settingsUi.text.includes('合成台'));
+
+  await mobile.goto(`${origin}/app/#/review`, { waitUntil: 'load', timeout: 60000 });
+  await sleep(2200);
+  const reviewUi = await mobile.evaluate(() => ({
+    page: Boolean(document.querySelector('.review-page')),
+    plan: Boolean(document.querySelector('.review-plan-card')),
+    calendar: Boolean(document.querySelector('.review-calendar')),
+    text: document.body.innerText
+  }));
+  check('复习页正常渲染（不白屏）', reviewUi.page && reviewUi.plan && reviewUi.calendar);
+  check('复习页没有加载失败文案', !/复习数据加载失败|任务加载失败/.test(reviewUi.text));
 
   console.log('悬浮窗时间锚点降级');
   if (!floatOrigin) {

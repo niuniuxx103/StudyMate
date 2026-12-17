@@ -1,18 +1,25 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BoardSparks, type SparksHandle } from './BoardSparks';
-import { ClueCard } from './ClueCard';
+import { ClueCard, type CardReason } from './ClueCard';
 import { Crucible } from './Crucible';
 import { EdgeLayer } from './EdgeLayer';
 import { InlineReason } from './InlineReason';
 import { RecipeBook } from './RecipeBook';
 import { StaminaMeter } from './StaminaMeter';
-import { layoutBoard } from './layout';
+import { edgePoints, layoutBoard } from './layout';
 import { prefersReducedMotion } from './motion';
 import type { CardRect, InferBoard } from './types';
 import { useInferenceBoard } from './useInferenceBoard';
 
+/** 合成成功：从两张输入卡的边缘各拉一条曲线到产出卡边缘，只描边一次。 */
+function tracePath(from: CardRect, to: CardRect) {
+  const { x1, y1, x2, y2 } = edgePoints(from, to);
+  const mid = (y1 + y2) / 2;
+  return `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`;
+}
+
 /**
- * 线索合成台（M1）：暗场档案台 + 固定卡位 + 两次点选合成。
+ * 线索合成台：暗场档案台 + 固定卡位 + 点选/拖拽 + 合成。
  * 渲染层只通过 window.cc.reviewInfer* 取数与判定，不本地判分、不本地生成。
  */
 export function InferenceStage({
@@ -37,6 +44,7 @@ export function InferenceStage({
     source,
     busy,
     toggle,
+    placeInSlot,
     clearSelection,
     combine,
     useHint,
@@ -51,6 +59,9 @@ export function InferenceStage({
   const hoverAt = useRef(0);
   const [width, setWidth] = useState(0);
   const [effects, setEffects] = useState<'full' | 'lite' | 'off'>('full');
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
+  const [trace, setTrace] = useState<{ token: number; from: CardRect[]; to: CardRect } | null>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
 
   useLayoutEffect(() => {
@@ -90,18 +101,36 @@ export function InferenceStage({
     () => board.nodes.filter((node) => selected.includes(node.key)),
     [board.nodes, selected]
   );
+  const reasonByKey = useMemo(() => {
+    const map = new Map<string, CardReason>();
+    if (!outcome || outcome.kind === 'ok' || outcome.keys.length === 0) return map;
+    for (const key of outcome.keys) {
+      map.set(key, { kind: outcome.kind, message: outcome.message, nearMiss: outcome.nearMiss });
+    }
+    return map;
+  }, [outcome]);
+  const globalReason = outcome && outcome.kind !== 'ok' && outcome.keys.length === 0 ? outcome : null;
+  const freshKey = outcome?.kind === 'ok' ? outcome.recipeKey ?? null : null;
 
-  // 合成成功：在产出卡上打一次火花，然后自然停下（无持续 rAF）。
+  // 合成成功：先量出两张输入卡与产出卡的位置，画一次连线并打火花，然后自然停下。
   useEffect(() => {
     if (!successToken || !outcome?.recipeKey) return;
-    const rect = rectByKey.get(outcome.recipeKey);
-    if (rect) sparks.current?.fire(rect, 'success');
+    const to = rectByKey.get(outcome.recipeKey);
+    if (to) {
+      sparks.current?.fire(to, 'success');
+      const from = selected
+        .map((key) => rectByKey.get(key))
+        .filter((rect): rect is CardRect => Boolean(rect));
+      if (from.length === 2) setTrace({ token: successToken, from, to });
+    }
+    const timer = window.setTimeout(() => setTrace(null), 360);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [successToken]);
 
   const hover = (rect: CardRect) => {
     const now = performance.now();
-    if (now - hoverAt.current < 160) return;
+    if (now - hoverAt.current < 120) return;
     hoverAt.current = now;
     sparks.current?.fire(rect, 'hover');
   };
@@ -112,10 +141,12 @@ export function InferenceStage({
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.key === 'Escape') {
         if (source.open) closeSource();
+        else if (outcome) dismissOutcome();
         else clearSelection();
         return;
       }
-      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      // 已选两张时，Enter 直接合成；只选一张时仍由卡片按钮自己处理 Enter/Space。
+      if (event.key === 'Enter' && selected.length === 2) {
         event.preventDefault();
         void combine();
         return;
@@ -137,7 +168,7 @@ export function InferenceStage({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [clearSelection, closeSource, combine, onPause, openSource, source.open, useHint]);
+  }, [clearSelection, closeSource, combine, dismissOutcome, onPause, openSource, outcome, selected.length, source.open, useHint]);
 
   const empty = board.nodes.length === 0;
 
@@ -148,8 +179,8 @@ export function InferenceStage({
 
       <div className="infer-head">
         <div className="infer-head-text">
-          <h3>线索推理 · 合成</h3>
-          <p>选出两张线索放进合成槽；成立的组合会生出一张新线索，并留在台面上继续参与下一步。</p>
+          <h3>线索推理 · 合成台</h3>
+          <p>两张线索拖进合成槽（或点选两张卡），成立的组合会生出一张新线索，并留在台面上继续参与下一步。</p>
         </div>
         <div className="infer-head-meta">
           <span className="infer-chip">
@@ -165,34 +196,74 @@ export function InferenceStage({
         </div>
       </div>
 
-      <div className="infer-board-wrap">
+      <div className={`infer-board-wrap ${reasonByKey.size ? 'is-reasoning' : ''}`}>
         {empty ? (
           <p className="infer-empty">这一轮暂时没有可用线索，请稍后重建知识点。</p>
-        ) : width === 0 ? null : (
+        ) : (
           <div
             className={`infer-board ${phase === 'committing' ? 'is-committing' : ''}`}
             ref={boardRef}
-            style={{ height: layout.height }}
+            style={{ height: width === 0 ? undefined : layout.height }}
           >
-            <EdgeLayer cards={layout.cards} edges={board.edges} width={width} height={layout.height} />
-            {board.nodes.map((node, index) => {
-              const rect = rectByKey.get(node.key);
-              if (!rect) return null;
-              return (
-                <ClueCard
-                  key={node.key}
-                  node={node}
-                  rect={rect}
-                  index={index}
-                  selected={selected.includes(node.key)}
-                  dimmed={selected.length === 2 && !selected.includes(node.key)}
-                  disabled={busy}
-                  onPick={toggle}
-                  onHover={hover}
-                />
-              );
-            })}
-            <BoardSparks ref={sparks} width={width} height={layout.height} reduced={reduced || effects === 'off'} />
+            {width === 0 ? null : (
+              <>
+                <div className="infer-wells" aria-hidden>
+                  {layout.cards.map((card, index) => (
+                    <span
+                      key={card.key}
+                      className="infer-card-well"
+                      style={{ left: card.x, top: card.y, width: card.w, height: card.h }}
+                    >
+                      <i>{index + 1}</i>
+                    </span>
+                  ))}
+                </div>
+                <EdgeLayer cards={layout.cards} edges={board.edges} width={width} height={layout.height} />
+                {board.nodes.map((node, index) => {
+                  const rect = rectByKey.get(node.key);
+                  if (!rect) return null;
+                  return (
+                    <ClueCard
+                      key={node.key}
+                      node={node}
+                      rect={rect}
+                      index={index}
+                      selected={selected.includes(node.key)}
+                      dimmed={selected.length === 2 && !selected.includes(node.key)}
+                      disabled={busy}
+                      fresh={freshKey === node.key}
+                      reason={reasonByKey.get(node.key) || null}
+                      dragging={dragKey === node.key}
+                      onPick={toggle}
+                      onHover={hover}
+                      onDragStart={setDragKey}
+                      onDragEnd={() => setDragKey(null)}
+                    />
+                  );
+                })}
+                {trace ? (
+                  <svg
+                    className="infer-trace"
+                    width={width}
+                    height={layout.height}
+                    aria-hidden
+                    focusable="false"
+                    key={trace.token}
+                  >
+                    {trace.from.map((from, index) => (
+                      <path
+                        key={index}
+                        className="infer-trace-path"
+                        d={tracePath(from, trace.to)}
+                        pathLength={1}
+                        style={{ animationDelay: `${index * 40}ms` }}
+                      />
+                    ))}
+                  </svg>
+                ) : null}
+                <BoardSparks ref={sparks} width={width} height={layout.height} reduced={reduced || effects === 'off'} />
+              </>
+            )}
           </div>
         )}
       </div>
@@ -202,13 +273,31 @@ export function InferenceStage({
         busy={busy}
         outcomeKind={outcome?.kind ?? null}
         successToken={successToken}
+        dragActive={Boolean(dragKey)}
+        dragOverSlot={dragOverSlot}
         onCombine={() => void combine()}
         onClear={clearSelection}
+        onDragOverSlot={setDragOverSlot}
+        onDragLeaveSlot={() => setDragOverSlot(null)}
+        onDropSlot={(slotIndex, key) => placeInSlot(slotIndex, key)}
       />
 
-      {outcome && outcome.kind !== 'ok' ? (
-        <InlineReason kind={outcome.kind} message={outcome.message} nearMiss={outcome.nearMiss} onDismiss={dismissOutcome} />
+      {globalReason ? (
+        <InlineReason
+          kind={globalReason.kind}
+          message={globalReason.message}
+          nearMiss={globalReason.nearMiss}
+          onDismiss={dismissOutcome}
+        />
       ) : null}
+
+      <p className="infer-sr" role="status" aria-live="polite">
+        {outcome
+          ? outcome.kind === 'ok'
+            ? '合成成功，得到一条新线索'
+            : `合成不成立：${outcome.message}`
+          : ''}
+      </p>
 
       <div className="infer-hints">
         <span className="infer-hints-label">提示</span>
@@ -229,7 +318,7 @@ export function InferenceStage({
             </button>
           </span>
         ) : (
-          <span className="infer-hint-keys">快捷键：C 合成 · H 提示 · R 回看原文 · Esc 取消</span>
+          <span className="infer-hint-keys">Tab 选卡 · Enter 合成 · Esc 取消 · C 合成 · H 提示 · R 回看原文</span>
         )}
       </div>
 

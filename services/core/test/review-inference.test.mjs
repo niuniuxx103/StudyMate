@@ -43,8 +43,7 @@ function fresh() {
   return { db, review };
 }
 
-async function startInference(review, db, mode = 'synthesis') {
-  review.inferenceMode({ mode });
+async function startInference(review, db) {
   const cutoff = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
   db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.enroll_after', ?, ?)").run(
     String(cutoff),
@@ -94,19 +93,29 @@ async function finishInference(review, db, taskId) {
   throw new Error('推理台没有在预期步数内完成');
 }
 
-test('开关默认 classic：台面不出现，老气泡流程原样返回', async () => {
+test('默认即合成台：新任务直接下发台面，不再有模式开关', async () => {
   const { db, review } = fresh();
-  const { data } = await startInference(review, db, 'classic');
-  assert.equal(data.inferMode, 'classic');
-  assert.equal(data.infer, undefined);
-  assert.ok(Array.isArray(data.clues) && data.clues.length >= 4, '经典模式仍然返回气泡线索');
-  assert.equal(review.inferenceMode().mode, 'classic');
+  const { data } = await startInference(review, db);
+  assert.equal(data.inferMode, 'synthesis');
+  assert.ok(data.infer && Array.isArray(data.infer.nodes), '要返回台面');
+  assert.equal(data.clues, undefined, '合成模式不再下发经典线索');
+  assert.equal(typeof review.inferenceMode, 'undefined', '开关接口已移除');
+  db.close();
+});
+
+test('老版本玩法开关行启动即清理，避免死键留在库里', () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.inference.mode', 'synthesis', 1)").run();
+  createReview({ store, pack: null, llm: null });
+  const row = db.prepare("SELECT value FROM setting WHERE key = 'review.inference.mode'").get();
+  assert.equal(row, undefined, '遗留配置行应被删除');
   db.close();
 });
 
 test('打开 synthesis：台面只下发节点/边，不下发配方与真假', async () => {
   const { db, review } = fresh();
-  const { task, data } = await startInference(review, db, 'synthesis');
+  const { task, data } = await startInference(review, db);
   assert.equal(data.inferMode, 'synthesis');
   assert.equal(data.clues, undefined, '合成模式不再下发经典线索');
   const board = data.infer;
@@ -126,7 +135,7 @@ test('打开 synthesis：台面只下发节点/边，不下发配方与真假', 
 
 test('六种判定：blocked/self/dup 免费，invalid/foreign 扣体力', async () => {
   const { db, review } = fresh();
-  const { task, data } = await startInference(review, db, 'synthesis');
+  const { task, data } = await startInference(review, db);
   const taskId = task.id;
   const recipes = recipesOf(db, taskId, 0);
   const r0 = recipeNamed(recipes, 'r0');
@@ -182,7 +191,7 @@ test('六种判定：blocked/self/dup 免费，invalid/foreign 扣体力', async
 
 test('体力归零自动回血，任何情况下不死路', async () => {
   const { db, review } = fresh();
-  const { task } = await startInference(review, db, 'synthesis');
+  const { task } = await startInference(review, db);
   const taskId = task.id;
   let last = null;
   for (let guard = 0; guard < 8; guard += 1) {
@@ -198,7 +207,7 @@ test('体力归零自动回血，任何情况下不死路', async () => {
 
 test('提示与回看原文可用；提示扣体力且高等级有冷却', async () => {
   const { db, review } = fresh();
-  const { task } = await startInference(review, db, 'synthesis');
+  const { task } = await startInference(review, db);
   const taskId = task.id;
   const level3 = review.inferHint({ taskId, level: 3 });
   assert.equal(level3.ok, true);
@@ -224,7 +233,7 @@ test('提示与回看原文可用；提示扣体力且高等级有冷却', async
 
 test('走完两轮：任务完成、结论链镜像回 review_clue、任务与轮次都有分', async () => {
   const { db, review } = fresh();
-  const { task, data } = await startInference(review, db, 'synthesis');
+  const { task, data } = await startInference(review, db);
   const taskId = task.id;
   assert.ok(data.infer.roundTotal >= 2);
 
@@ -271,36 +280,44 @@ test('走完两轮：任务完成、结论链镜像回 review_clue、任务与�
   db.close();
 });
 
-test('完成后重进仍留在合成台；开关不会打断进行中的经典任务', async () => {
-  // A：合成任务完成后镜像写入了 review_clue，重进不能被误判回经典流程
+test('老经典任务进入即升级合成台；已完成合成任务保持台面', async () => {
+  // A：合成任务完成后镜像写入了 review_clue，重进仍按台面返回
   const a = fresh();
-  const startedA = await startInference(a.review, a.db, 'synthesis');
+  const startedA = await startInference(a.review, a.db);
   await finishInference(a.review, a.db, startedA.task.id);
   const again = await a.review.taskGet({ taskId: startedA.task.id });
   assert.equal(again.inferMode, 'synthesis', '完成后仍走合成台');
   assert.ok(again.infer, '要返回台面');
   assert.equal(again.clues, undefined);
-  // 关掉开关也不打散已经开始的合成任务（彻底回退用回滚脚本或清空复习计划）
-  a.review.inferenceMode({ mode: 'classic' });
-  const stillInfer = await a.review.taskGet({ taskId: startedA.task.id });
-  assert.equal(stillInfer.inferMode, 'synthesis', '进行中的合成任务保持粘滞');
   a.db.close();
 
-  // B：经典任务已经点过线索，切开关后继续经典流程（老流程零回归）
+  // B：升级前已经点过经典线索的老任务，再进入直接生成合成台，不再粘滞 classic
   const b = fresh();
-  const startedB = await startInference(b.review, b.db, 'classic');
-  const first = startedB.data.clues[0];
-  b.review.clueSubmit({ clueId: first.id, today: '2026-12-06' });
-  b.review.inferenceMode({ mode: 'synthesis' });
-  const kept = await b.review.taskGet({ taskId: startedB.task.id });
-  assert.equal(kept.inferMode, 'classic', '已有经典进度不被切换打散');
-  assert.ok(Array.isArray(kept.clues) && kept.clues.length >= 4);
+  const startedB = await startInference(b.review, b.db);
+  const taskId = startedB.task.id;
+  // 造出「老任务」形态：有 review_clue、没有 review_infer_*，状态为进行中
+  b.db.prepare('DELETE FROM review_infer_attempt WHERE task_id = ?').run(taskId);
+  b.db.prepare('DELETE FROM review_infer_edge WHERE task_id = ?').run(taskId);
+  b.db.prepare('DELETE FROM review_infer_recipe WHERE task_id = ?').run(taskId);
+  b.db.prepare('DELETE FROM review_infer_node WHERE task_id = ?').run(taskId);
+  b.db.prepare('DELETE FROM review_infer_progress WHERE task_id = ?').run(taskId);
+  b.db
+    .prepare(
+      `INSERT INTO review_clue (task_id, course_id, kp_id, seq, chain_index, text, is_valid, reason, source_model, created_at, round_index)
+       VALUES (?, 19, NULL, 8001, 0, '经典流程点过的线索', 1, '旧理由', 'local', ?, 0)`
+    )
+    .run(taskId, Math.floor(Date.now() / 1000));
+  b.db.prepare("UPDATE review_task SET status = 'in_progress' WHERE id = ?").run(taskId);
+  const upgraded = await b.review.taskGet({ taskId });
+  assert.equal(upgraded.inferMode, 'synthesis', '老任务进入即升级到合成台');
+  assert.ok(upgraded.infer?.nodes?.length, '要现场生成台面');
+  assert.equal(upgraded.clues, undefined, '不再下发经典气泡');
   b.db.close();
 });
 
 test('已完成任务再提交合成直接返回 alreadyDone，不重复扣分', async () => {
   const { db, review } = fresh();
-  const { task } = await startInference(review, db, 'synthesis');
+  const { task } = await startInference(review, db);
   const taskId = task.id;
   db.prepare("UPDATE review_task SET status = 'done' WHERE id = ?").run(taskId);
   const res = review.inferCombine({ taskId, a: 'c0a', b: 'c0b' });

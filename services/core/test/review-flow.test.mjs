@@ -212,7 +212,7 @@ test('第 4 轮完成：清理复习数据，保留笔记、打卡与完成记�
   db.close();
 });
 
-test('线索接口不泄露成立与否；点错只给温和提示，逐轮点对才完成任务', async () => {
+test('台面不可用时的经典回退：线索接口不泄露成立与否；点错只给温和提示，逐轮点对才完成任务', async () => {
   const { db, review } = fresh();
   const cutoff = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
   db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.enroll_after', ?, ?)").run(
@@ -224,8 +224,31 @@ test('线索接口不泄露成立与否；点错只给温和提示，逐轮点�
   review.bootstrap({ today: '2026-12-06' });
   const started = review.startRound({ courseId: 19, today: '2026-12-06' });
   const inference = started.round.tasks.find((task) => task.kind === 'inference');
+  // 造一个「合成台生成不出来」的老任务：预置两轮经典线索，再清空知识点。
+  const insertClue = db.prepare(
+    `INSERT INTO review_clue
+       (task_id, course_id, kp_id, seq, chain_index, text, is_valid, reason, source_model, created_at, round_index)
+     VALUES (?, 19, NULL, ?, ?, ?, ?, ?, 'local', ?, ?)`
+  );
+  const ts = Math.floor(Date.now() / 1000);
+  for (let round = 0; round < 2; round += 1) {
+    for (let i = 0; i < 5; i += 1) {
+      insertClue.run(
+        inference.id,
+        round * 100 + i + 1,
+        i < 4 ? i + 1 : null,
+        `第 ${round + 1} 轮线索 ${i + 1}`,
+        i < 4 ? 1 : 0,
+        i < 4 ? '本节要点' : '来自别的知识点',
+        ts,
+        round
+      );
+    }
+  }
+  db.prepare('DELETE FROM knowledge_point WHERE course_id = 19').run();
   const data = await review.taskGet({ taskId: inference.id });
   assert.equal(data.ok, true);
+  assert.equal(data.inferMode, 'classic', '合成台生成不出来时回退经典');
   assert.ok(data.clues.length >= 4);
   assert.equal(data.roundIndex, 0);
   assert.ok(data.roundTotal >= 2, '线索应按知识点量拆成多轮');

@@ -22,7 +22,6 @@ export interface SettingsModel {
   splashBacking: boolean;
   allowScreenCapture: boolean;
   reviewMsg: string | null;
-  inferMode: 'classic' | 'synthesis';
   pickSpeechMode: (mode: SpeechMode) => void;
   changeBubbleTarget: (delta: number) => void;
   pickSkin: (id: string) => void;
@@ -32,5 +31,4 @@ export interface SettingsModel {
   pickSplashBacking: (enabled: boolean) => void;
   pickAllowScreenCapture: (enabled: boolean) => void;
   clearReview: () => void;
-  pickInferMode: (mode: 'classic' | 'synthesis') => void;
 }

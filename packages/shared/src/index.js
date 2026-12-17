@@ -130,12 +130,11 @@ export const METHODS = {
   REVIEW_TASK_GET: 'review.task.get',
   REVIEW_ANSWER_SUBMIT: 'review.answer.submit',
   REVIEW_CLUE_SUBMIT: 'review.clue.submit',
-  /** 线索推理合成（M1）：台面、合成、提示、原文与模式开关 */
+  /** 线索推理合成（M1）：台面、合成、提示与原文 */
   REVIEW_INFER_GET: 'review.infer.get',
   REVIEW_INFER_COMBINE: 'review.infer.combine',
   REVIEW_INFER_HINT: 'review.infer.hint',
   REVIEW_INFER_SOURCE: 'review.infer.source',
-  REVIEW_INFER_MODE: 'review.infer.mode',
   REVIEW_PAUSE: 'review.pause',
   REVIEW_TASK_COMPLETE: 'review.task.complete',
   REVIEW_MINDMAP_GET: 'review.mindmap.get',

@@ -4,7 +4,14 @@ import type { InferBoard, InferCombineResponse, InferHintResponse, InferResult, 
 
 type Phase = 'boot' | 'idle' | 'committing' | 'settling';
 
-export type InferOutcome = { kind: InferResult; message: string; nearMiss?: boolean; recipeKey?: string | null };
+export type InferOutcome = {
+  kind: InferResult;
+  message: string;
+  nearMiss?: boolean;
+  recipeKey?: string | null;
+  /** 失败原因要落在哪些卡上；softfail 没有具体卡，交给合成槽播报。 */
+  keys: string[];
+};
 
 function boardOf(source: Partial<InferBoard> | null | undefined): InferBoard | null {
   if (!source || !Array.isArray(source.nodes)) return null;
@@ -94,11 +101,39 @@ export function useInferenceBoard({
 
   const clearSelection = useCallback(() => setSelected([]), []);
 
+  /** 拖拽入槽：按槽位放置，保留另一槽；同一张卡落在另一槽时两槽互换。 */
+  const placeInSlot = useCallback((slotIndex: number, key: string) => {
+    setSelected((prev) => {
+      const next = [...prev];
+      const current = next[slotIndex];
+      if (current === key) return prev;
+      const other = next[1 - slotIndex];
+      if (other === key) {
+        next[slotIndex] = key;
+        next[1 - slotIndex] = current;
+        return next.filter(Boolean);
+      }
+      next[slotIndex] = key;
+      return next.filter(Boolean).slice(0, 2);
+    });
+    setHint(null);
+  }, []);
+
   const combine = useCallback(async () => {
     if (phase !== 'idle' || selected.length !== 2) return;
     setPhase('committing');
     setOutcome(null);
     setHint(null);
+    const keysOf = (kind: InferResult): string[] => {
+      if (kind === 'ok' || kind === 'softfail') return [];
+      if (kind === 'foreign') {
+        const foreign = selected.filter(
+          (key) => board.nodes.find((node) => node.key === key)?.kind === 'distractor'
+        );
+        return foreign.length ? foreign : selected;
+      }
+      return Array.from(new Set(selected));
+    };
     try {
       const res: InferCombineResponse = await window.cc.reviewInferCombine({
         taskId,
@@ -106,14 +141,20 @@ export function useInferenceBoard({
         b: selected[1]
       });
       if (!res?.ok) {
-        setOutcome({ kind: 'softfail', message: res?.message || '合成失败，请重试' });
+        setOutcome({ kind: 'softfail', message: res?.message || '合成失败，请重试', keys: [] });
         setPhase('idle');
         return;
       }
       const next = boardOf(res);
       if (next) setBoard(next);
       const kind = (res.result || 'ok') as InferResult;
-      setOutcome({ kind, message: res.message || '', nearMiss: res.nearMiss, recipeKey: res.recipeKey ?? null });
+      setOutcome({
+        kind,
+        message: res.message || '',
+        nearMiss: res.nearMiss,
+        recipeKey: res.recipeKey ?? null,
+        keys: keysOf(kind)
+      });
       if (kind === 'ok') {
         setPhase('settling');
         setSuccessToken((value) => value + 1);
@@ -148,10 +189,10 @@ export function useInferenceBoard({
         later(() => setOutcome(null), REASON_HOLD_MS);
       }
     } catch (err) {
-      setOutcome({ kind: 'softfail', message: String(err) });
+      setOutcome({ kind: 'softfail', message: String(err), keys: [] });
       setPhase('idle');
     }
-  }, [board.roundIndex, later, onDone, phase, refresh, selected, taskId]);
+  }, [board.nodes, board.roundIndex, later, onDone, phase, refresh, selected, taskId]);
 
   const useHint = useCallback(
     async (level: 1 | 2 | 3) => {
@@ -197,6 +238,7 @@ export function useInferenceBoard({
     source,
     busy: phase === 'committing',
     toggle,
+    placeInSlot,
     clearSelection,
     combine,
     useHint,

@@ -71,12 +71,11 @@ const WRONG_CLUE_HINTS = [
 
 /**
  * 线索推理合成玩法（M1）：
- * - 默认 classic，行为与 0.6.43 完全一致；只有 setting.review.inference.mode = synthesis 才走推理台；
+ * - 合成台是默认且唯一的用户路径，没有全局开关；已完成任务只保留经典只读回放；
  * - 判定分「结构性错误」（self/blocked/dup，免费）与「判断性错误」（invalid/foreign，扣体力）；
  * - 体力归零不结束游戏：自动回血 2 点并记一次提示，保证任何时候都有可行路径。
  */
 const INFER_MODES = { CLASSIC: 'classic', SYNTHESIS: 'synthesis' };
-const INFER_MODE_KEY = 'review.inference.mode';
 const INFER_STAMINA_MAX = 5;
 const INFER_STAMINA_REFILL = 2;
 const INFER_HINT_COST = { 1: 1, 2: 2, 3: 3 };
@@ -176,6 +175,9 @@ export function isReviewEligible({ hasNotesArtifact, activeKpCount = 0 }) {
 export function createReview({ store, pack, llm, weekly = null, log = () => {} }) {
   const db = store.db;
 
+  // v2 起玩法开关废弃：启动时清掉老版本留下的配置行，避免库里躺着一个永远不生效的死键。
+  db.prepare("DELETE FROM setting WHERE key = 'review.inference.mode'").run();
+
   function tx(fn) {
     db.exec('BEGIN');
     try {
@@ -197,26 +199,17 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return Number(settingValue('review.enroll_after', 0)) || 0;
   }
 
-  /** 推理台模式：只认 synthesis，其余一律 classic（含脏值、缺省值）。 */
-  function inferenceMode() {
-    return String(settingValue(INFER_MODE_KEY, INFER_MODES.CLASSIC) || '') === INFER_MODES.SYNTHESIS
-      ? INFER_MODES.SYNTHESIS
-      : INFER_MODES.CLASSIC;
-  }
-
   /**
    * 任务级模式：
-   * - 已经有推理台节点的任务永远留在 synthesis（完成后镜像写 review_clue 也不会翻回去）；
-   * - 已经有经典线索、且没有台面节点的任务继续用经典流程；
-   * - 其余（新任务）跟随全局开关。
+   * - 已有台面节点的任务（含完成态）留在合成台，完成后镜像写 review_clue 也不会翻回经典；
+   * - 其余未完成任务一律走合成台（升级前已点过经典线索的老任务也在这里升级）；
+   * - 只有「没有台面节点的已完成任务」保留经典只读回放；台面生成不出来时由 taskGet 回退经典。
    */
   function inferModeForTask(task) {
     if (!task) return INFER_MODES.CLASSIC;
     const infer = db.prepare('SELECT 1 AS hit FROM review_infer_node WHERE task_id = ? LIMIT 1').get(task.id);
     if (infer) return INFER_MODES.SYNTHESIS;
-    if (inferenceMode() !== INFER_MODES.SYNTHESIS) return INFER_MODES.CLASSIC;
-    const legacy = db.prepare('SELECT 1 AS hit FROM review_clue WHERE task_id = ? LIMIT 1').get(task.id);
-    return legacy ? INFER_MODES.CLASSIC : INFER_MODES.SYNTHESIS;
+    return task.status === 'done' ? INFER_MODES.CLASSIC : INFER_MODES.SYNTHESIS;
   }
 
   function llmModel() {
@@ -2416,17 +2409,6 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return added;
   }
 
-  function setInferenceMode({ mode } = {}) {
-    if (mode == null) return { ok: true, mode: inferenceMode() };
-    const want = mode === INFER_MODES.SYNTHESIS ? INFER_MODES.SYNTHESIS : INFER_MODES.CLASSIC;
-    db.prepare(
-      `INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-    ).run(INFER_MODE_KEY, want, nowSec());
-    log('review', '线索推理模式切换', { mode: want });
-    return { ok: true, mode: want };
-  }
-
   function submitClue({ clueId, today = dateKeyOf() }) {
     const clue = db.prepare('SELECT * FROM review_clue WHERE id = ?').get(Number(clueId));
     if (!clue) return { ok: false, message: '线索不存在' };
@@ -3382,14 +3364,15 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
           await ensureInferRound(task, board.roundIndex);
           board = inferBoard(task.id);
         }
-        return { ...base, infer: board };
+        // 老数据 / 知识点不足时合成台可能为空：回退经典只读盘面，不让用户卡在空白页。
+        if (board.nodes.length > 0 && board.total > 0) return { ...base, infer: board };
       }
       let state = clueState(task.id);
       if (task.status !== 'done' && state.roundIndex < state.roundTotal) {
         await ensureClueRound(task, state.roundIndex);
         state = clueState(task.id);
       }
-      return { ...base, ...state };
+      return { ...base, inferMode: INFER_MODES.CLASSIC, ...state };
     }
     if (task.kind === 'mindmap') {
       const map = await ensureMindmap(task);
@@ -3668,7 +3651,6 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     inferCombine,
     inferHint,
     inferSource,
-    inferenceMode: setInferenceMode,
     pause,
     taskComplete: complete,
     feynmanStart: async ({ taskId }) => {

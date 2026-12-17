@@ -659,7 +659,6 @@ export interface CcApi {
   reviewInferCombine(payload: { taskId: number; a: string; b: string }): Promise<any>;
   reviewInferHint(payload: { taskId: number; level?: number }): Promise<any>;
   reviewInferSource(payload: { taskId: number }): Promise<any>;
-  reviewInferMode(payload?: { mode?: 'classic' | 'synthesis' }): Promise<{ ok: boolean; mode: 'classic' | 'synthesis' }>;
   reviewPause(payload: { taskId: number }): Promise<any>;
   reviewTaskComplete(payload: { taskId: number }): Promise<any>;
   reviewMindmapGet(payload: { taskId: number }): Promise<any>;

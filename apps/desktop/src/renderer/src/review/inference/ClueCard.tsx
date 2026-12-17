@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { CardRect, InferNode } from './types';
+import type { CardRect, InferNode, InferResult } from './types';
 
 const KIND_LABEL: Record<string, string> = {
   fact: '事实',
@@ -17,6 +17,16 @@ const KIND_MARK: Record<string, string> = {
   distractor: '述'
 };
 
+const REASON_LABEL: Record<string, string> = {
+  blocked: '缺前置',
+  dup: '已合成',
+  self: '同源自证',
+  foreign: '跨知识点',
+  invalid: '无推导'
+};
+
+export type CardReason = { kind: InferResult; message: string; nearMiss?: boolean };
+
 export function ClueCard({
   node,
   rect,
@@ -24,8 +34,13 @@ export function ClueCard({
   selected,
   dimmed,
   disabled,
+  fresh,
+  reason,
+  dragging,
   onPick,
-  onHover
+  onHover,
+  onDragStart,
+  onDragEnd
 }: {
   node: InferNode;
   rect: CardRect;
@@ -33,8 +48,13 @@ export function ClueCard({
   selected: boolean;
   dimmed: boolean;
   disabled: boolean;
+  fresh?: boolean;
+  reason?: CardReason | null;
+  dragging?: boolean;
   onPick: (key: string) => void;
   onHover: (rect: CardRect) => void;
+  onDragStart: (key: string) => void;
+  onDragEnd: () => void;
 }) {
   const derived = node.state === 'derived';
   const className = [
@@ -42,8 +62,11 @@ export function ClueCard({
     `is-${node.kind}`,
     selected ? 'is-selected' : '',
     derived ? 'is-derived' : '',
+    fresh ? 'is-fresh' : '',
     node.state === 'used' ? 'is-used' : '',
-    dimmed ? 'is-dim' : ''
+    dimmed ? 'is-dim' : '',
+    reason ? 'has-reason' : '',
+    dragging ? 'is-dragging' : ''
   ]
     .filter(Boolean)
     .join(' ');
@@ -58,27 +81,53 @@ export function ClueCard({
           top: rect.y,
           width: rect.w,
           height: rect.h,
-          '--deal-delay': `${Math.min(index * 55, 500)}ms`
+          '--deal-delay': `${Math.min(index * 16, 112)}ms`
         } as CSSProperties
       }
       disabled={disabled}
+      draggable={!disabled}
+      data-card-key={node.key}
+      data-card-kind={node.kind}
       aria-pressed={selected}
-      aria-label={`${KIND_LABEL[node.kind] || '线索'}：${node.text}`}
+      aria-label={`${KIND_LABEL[node.kind] || '线索'}：${node.text}${selected ? '（已选中）' : ''}${
+        reason ? `。${REASON_LABEL[reason.kind] || '不成立'}：${reason.message}` : ''
+      }`}
       onClick={() => onPick(node.key)}
       onPointerEnter={() => onHover(rect)}
       onFocus={() => onHover(rect)}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'copy';
+        event.dataTransfer.setData('text/plain', node.key);
+        onDragStart(node.key);
+      }}
+      onDragEnd={onDragEnd}
       title={node.text}
     >
       <span className="infer-card-mark" aria-hidden>
         {KIND_MARK[node.kind] || '述'}
       </span>
+      <span className="infer-card-slot" aria-hidden>
+        {String(node.slot + 1).padStart(2, '0')}
+      </span>
       <span className="infer-card-text">{node.text}</span>
-      {derived ? (
+      {derived && !fresh ? (
         <span className="infer-card-stamp" aria-hidden>
           {node.kind === 'claim' ? '结论' : '合成'}
         </span>
       ) : null}
+      {fresh ? (
+        <span className="infer-seal" aria-hidden>
+          合成
+        </span>
+      ) : null}
       {node.state === 'used' ? <span className="infer-card-used" aria-hidden /> : null}
+      {reason ? (
+        <span className={`infer-card-reason is-${reason.kind}`} role="note">
+          <b>{REASON_LABEL[reason.kind] || '不成立'}</b>
+          <span>{reason.message}</span>
+          {reason.nearMiss ? <i>还有一条能接上的组合，换个搭配试试</i> : null}
+        </span>
+      ) : null}
     </button>
   );
 }

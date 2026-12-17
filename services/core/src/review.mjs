@@ -18,9 +18,15 @@ import {
 } from './course-form.mjs';
 import {
   analyzeCodeMaterial,
+  buildBugHunt,
+  buildCaseApply,
   buildCodeCloze,
+  buildFormulaCloze,
   buildStepOrder,
+  gradeBugHunt,
+  gradeCaseApply,
   gradeCodeCloze,
+  gradeFormulaCloze,
   gradeStepOrder,
   normalizeLanguageTag,
   stepCandidates
@@ -1132,6 +1138,15 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     if (row.subtype === QUESTION_SUBTYPES.STEP_ORDER) {
       return { ...gradeStepOrder(row.answer_json, answer), source: 'local' };
     }
+    if (row.subtype === QUESTION_SUBTYPES.FORMULA_CLOZE) {
+      return { ...gradeFormulaCloze(row.answer_json, answer), source: 'local' };
+    }
+    if (row.subtype === QUESTION_SUBTYPES.BUG_HUNT) {
+      return { ...gradeBugHunt(row.answer_json, answer), source: 'local' };
+    }
+    if (row.subtype === QUESTION_SUBTYPES.CASE_APPLY) {
+      return { ...gradeCaseApply(row.answer_json, answer), source: 'local' };
+    }
     const local = localGrade(row, answer);
     if (row.type === 'single' || row.type === 'multi') return { ...local, source: 'local' };
     const student = clean(typeof answer === 'string' ? answer : answer?.text, 1200);
@@ -1355,29 +1370,94 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return materials;
   }
 
-  function practiceInventory(course, roundNo) {
+  function practiceInventory(course, roundNo, form = null) {
     const kps = activeKps(course.id);
     const notes = kpNoteMap(course.id);
+    const primary = form || guessKind(course);
     const stepSlots = [];
     const codeSlots = [];
+    const formulaSlots = [];
+    const bugSlots = [];
+    const caseSlots = [];
+    const codeReasons = new Set();
+    const formulaReasons = new Set();
+    const bugReasons = new Set();
+    const caseReasons = new Set();
     const materialsByKp = new Map();
+    const wantCode = primary === FORM_TYPES.CODE || primary === FORM_TYPES.PRACTICE;
+    const wantFormula = primary === FORM_TYPES.DERIVATION;
+    const wantBug = primary === FORM_TYPES.PRACTICE;
+    const wantCase = primary === FORM_TYPES.CONCEPT;
     for (const kp of kps) {
       const note = notes.get(kp.id) || null;
-      const steps = stepCandidates({
-        points: kp.points,
-        explanations: note && note.state !== 'failed' ? [note.explanation] : []
-      });
+      const noteOk = Boolean(note && note.state !== 'failed');
+      const explanations = noteOk ? [note.explanation] : [];
+      const steps = stepCandidates({ points: kp.points, explanations });
       if (steps.length >= 3) stepSlots.push({ kp, steps });
       const materials = codeMaterialsOf(kp, note);
-      if (!materials.length) continue;
-      materialsByKp.set(kp.id, materials);
+      if (materials.length) materialsByKp.set(kp.id, materials);
+
+      if (wantFormula) {
+        const built = buildFormulaCloze({
+          kpId: kp.id,
+          kpTitle: kp.title,
+          exampleText: noteOk ? note.exampleText : '',
+          exampleKind: noteOk ? note.exampleKind : 'none',
+          explanations,
+          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
+          roundNo
+        });
+        if (built.question) formulaSlots.push(built.question);
+        else if (built.reason) formulaReasons.add(built.reason);
+      }
+
+      if (wantBug) {
+        const built = buildBugHunt({
+          kpId: kp.id,
+          kpTitle: kp.title,
+          steps,
+          pitfalls: noteOk ? note.pitfalls : [],
+          codeText: materials[0]?.codeText || '',
+          langHint: materials[0]?.langHint || null,
+          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
+          roundNo
+        });
+        if (built.question) bugSlots.push(built.question);
+        else if (built.reason) bugReasons.add(built.reason);
+      }
+
+      if (wantCase) {
+        const distractors = kps
+          .filter((other) => other.id !== kp.id)
+          .map((other) => {
+            const otherNote = notes.get(other.id) || null;
+            return {
+              title: other.title,
+              explanation: otherNote && otherNote.state !== 'failed' ? otherNote.explanation : ''
+            };
+          });
+        const built = buildCaseApply({
+          kpId: kp.id,
+          kpTitle: kp.title,
+          explanation: noteOk ? note.explanation : '',
+          pitfalls: noteOk ? note.pitfalls : [],
+          exampleText: noteOk ? note.exampleText : '',
+          exampleKind: noteOk ? note.exampleKind : 'none',
+          points: kp.points,
+          distractors,
+          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
+          roundNo
+        });
+        if (built.question) caseSlots.push(built.question);
+        else if (built.reason) caseReasons.add(built.reason);
+      }
     }
     let codeMaterialCount = 0;
-    const codeReasons = new Set();
     for (const kp of kps) {
       const materials = materialsByKp.get(kp.id);
       if (!materials?.length) continue;
       codeMaterialCount += 1;
+      if (!wantCode) continue;
       const built = buildCodeCloze({
         kpId: kp.id,
         kpTitle: kp.title,
@@ -1391,33 +1471,119 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       if (built.question) codeSlots.push(built.question);
       else if (built.reason) codeReasons.add(built.reason);
     }
-    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons };
+    return {
+      kps,
+      notes,
+      primary,
+      stepSlots,
+      codeSlots,
+      formulaSlots,
+      bugSlots,
+      caseSlots,
+      codeMaterialCount,
+      codeReasons,
+      formulaReasons,
+      bugReasons,
+      caseReasons
+    };
+  }
+
+  function firstReason(set, fallback) {
+    for (const reason of set) return reason;
+    return fallback;
   }
 
   function practiceAvailabilityOf(inventory) {
+    const primary = inventory.primary;
     const stepAvailable = inventory.stepSlots.length > 0;
     const codeAvailable = inventory.codeSlots.length > 0;
+    const formulaAvailable = inventory.formulaSlots.length > 0;
+    const bugAvailable = inventory.bugSlots.length > 0;
+    const caseAvailable = inventory.caseSlots.length > 0;
     return {
       stepOrder: {
         available: stepAvailable,
         candidates: inventory.stepSlots.length,
-        reason: stepAvailable ? null : 'too_few_steps'
+        reason: stepAvailable ? null : 'too_few_steps',
+        applicable: true
       },
       codeCloze: {
         available: codeAvailable,
         candidates: inventory.codeSlots.length,
-        reason: codeAvailable ? null : inventory.codeMaterialCount ? 'code_not_reliable' : 'no_code_material'
+        reason: codeAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.CODE || inventory.primary === FORM_TYPES.PRACTICE
+            ? inventory.codeMaterialCount
+              ? 'code_not_reliable'
+              : 'no_code_material'
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.CODE || primary === FORM_TYPES.PRACTICE
+      },
+      formulaCloze: {
+        available: formulaAvailable,
+        candidates: inventory.formulaSlots.length,
+        reason: formulaAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.DERIVATION
+            ? firstReason(inventory.formulaReasons, 'no_formula_material')
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.DERIVATION
+      },
+      bugHunt: {
+        available: bugAvailable,
+        candidates: inventory.bugSlots.length,
+        reason: bugAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.PRACTICE
+            ? firstReason(inventory.bugReasons, 'no_error_material')
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.PRACTICE
+      },
+      caseApply: {
+        available: caseAvailable,
+        candidates: inventory.caseSlots.length,
+        reason: caseAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.CONCEPT
+            ? firstReason(inventory.caseReasons, 'no_case_material')
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.CONCEPT
       }
     };
   }
 
-  /** 第 2 轮 步骤 2–3 + 代码 1；第 3 轮 代码 2 + 步骤 1；第 4 轮 各 1。 */
-  function buildPracticeQuestions(course, roundNo) {
-    const inventory = practiceInventory(course, roundNo);
-    const stepLimit = roundNo === 2 ? 3 : 1;
-    const codeLimit = roundNo === 2 ? 1 : roundNo === 3 ? 2 : 1;
+  /**
+   * 题型路由（沿用五型，不新增分类器）：
+   * - 概念理解型 → 案例判断；素材不足才回到通用出题；
+   * - 计算推导型 → 公式填空 + 步骤排序；
+   * - 实践操作型 → 错误定位 + 步骤排序 + 代码补全；
+   * - 代码实现型 → 步骤排序 + 代码补全（批次 1 行为不变）。
+   */
+  function practiceQuota(form, roundNo) {
+    if (form === FORM_TYPES.CONCEPT) {
+      return { caseApply: roundNo >= 3 ? 2 : 3, formulaCloze: 0, bugHunt: 0, stepOrder: 0, codeCloze: 0 };
+    }
+    if (form === FORM_TYPES.DERIVATION) {
+      return { caseApply: 0, formulaCloze: roundNo === 2 ? 2 : 1, bugHunt: 0, stepOrder: roundNo === 2 ? 2 : 1, codeCloze: 0 };
+    }
+    if (form === FORM_TYPES.PRACTICE) {
+      return { caseApply: 0, formulaCloze: 0, bugHunt: roundNo === 2 ? 2 : 1, stepOrder: roundNo === 2 ? 2 : 1, codeCloze: 1 };
+    }
+    return {
+      caseApply: 0,
+      formulaCloze: 0,
+      bugHunt: 0,
+      stepOrder: roundNo === 2 ? 3 : 1,
+      codeCloze: roundNo === 2 ? 1 : roundNo === 3 ? 2 : 1
+    };
+  }
+
+  function buildPracticeQuestions(course, roundNo, form = null) {
+    const primary = form || guessKind(course);
+    const inventory = practiceInventory(course, roundNo, primary);
+    const quota = practiceQuota(primary, roundNo);
     const stepQuestions = [];
-    for (const slot of inventory.stepSlots.slice(0, stepLimit)) {
+    for (const slot of inventory.stepSlots.slice(0, quota.stepOrder)) {
       const built = buildStepOrder({
         kpId: slot.kp.id,
         kpTitle: slot.kp.title,
@@ -1427,8 +1593,20 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       });
       if (built.question) stepQuestions.push(built.question);
     }
-    const codeQuestions = inventory.codeSlots.slice(0, codeLimit);
-    const questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
+    const codeQuestions = inventory.codeSlots.slice(0, quota.codeCloze);
+    const formulaQuestions = inventory.formulaSlots.slice(0, quota.formulaCloze);
+    const bugQuestions = inventory.bugSlots.slice(0, quota.bugHunt);
+    const caseQuestions = inventory.caseSlots.slice(0, quota.caseApply);
+    let questions;
+    if (primary === FORM_TYPES.CONCEPT) {
+      questions = caseQuestions;
+    } else if (primary === FORM_TYPES.DERIVATION) {
+      questions = [...formulaQuestions, ...stepQuestions];
+    } else if (primary === FORM_TYPES.PRACTICE) {
+      questions = [...bugQuestions, ...stepQuestions, ...codeQuestions];
+    } else {
+      questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
+    }
     return { questions: questions.slice(0, 5), availability: practiceAvailabilityOf(inventory), inventory };
   }
 
@@ -1700,23 +1878,53 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     };
   }
 
-  function emptyPracticeState(course, roundNo) {
-    const inventory = practiceInventory(course, roundNo);
+  /** 未出题时必须说清缺哪族素材，不静默退回简答。 */
+  function emptyPracticeState(course, roundNo, form = null) {
+    const primary = form || guessKind(course);
+    const inventory = practiceInventory(course, roundNo, primary);
     const availability = practiceAvailabilityOf(inventory);
     const reasons = [];
-    if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
-    if (!availability.codeCloze.available) {
-      reasons.push(
-        availability.codeCloze.reason === 'no_code_material'
-          ? '没有可信代码行'
-          : '代码素材未通过健全性检查'
-      );
+    const label = FORM_TYPE_LABELS[primary] || '当前';
+    if (primary === FORM_TYPES.CONCEPT) {
+      if (!availability.caseApply.available) {
+        if (availability.caseApply.reason === 'no_case_material') reasons.push('缺少可用的案例场景（案例例子/易错句/条件句）');
+        else if (availability.caseApply.reason === 'no_rule_material') reasons.push('缺少可用的讲解或规则句');
+        else reasons.push('同课程其他知识点不足，凑不出 3 个选项');
+      }
+    } else if (primary === FORM_TYPES.DERIVATION) {
+      if (!availability.formulaCloze.available) {
+        reasons.push(
+          availability.formulaCloze.reason === 'no_formula_material'
+            ? '没有可信公式素材（笔记公式或讲解中的公式句）'
+            : '公式素材未通过可信度检查'
+        );
+      }
+      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+    } else if (primary === FORM_TYPES.PRACTICE) {
+      if (!availability.bugHunt.available) {
+        if (availability.bugHunt.reason === 'no_pitfall_material') reasons.push('没有可用易错素材');
+        else if (availability.bugHunt.reason === 'too_few_steps') reasons.push('步骤不足 3 条');
+        else reasons.push('没有可改写的可信代码行');
+      }
+      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+      if (!availability.codeCloze.available) {
+        reasons.push(
+          availability.codeCloze.reason === 'no_code_material' ? '没有可信代码行' : '代码素材未通过健全性检查'
+        );
+      }
+    } else {
+      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+      if (!availability.codeCloze.available) {
+        reasons.push(
+          availability.codeCloze.reason === 'no_code_material' ? '没有可信代码行' : '代码素材未通过健全性检查'
+        );
+      }
     }
     return {
       availability,
       emptyState: {
         code: 'NO_PRACTICE_MATERIAL',
-        message: `本课暂未生成实践题：${reasons.join('；') || '缺少可用素材'}。补充笔记或深度讲解后再试。`
+        message: `本课暂未生成${label}专项题：${[...new Set(reasons)].join('；') || '缺少可用素材'}。补充笔记或深度讲解后再试。`
       }
     };
   }
@@ -2018,17 +2226,20 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     // ensureCourseForm 可能刚写入缓存；让后面的 fallback / AI 分支看到最新形态
     if (form?.primary) course.form_type = form.primary;
     const roundNo = Number(round.round_no);
-    // 实践类课程（计算推导 / 实践操作 / 代码实现）的专项练习由本地确定性生成，
+    // 概念型 / 计算推导型 / 实践操作型 / 代码实现型的专项练习由本地确定性生成，
     // 不再回落到「请写出关键代码步骤」这类无法验证的作文题。
-    if (task.kind === 'exercise' && [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)) {
-      let built = buildPracticeQuestions(course, roundNo);
+    if (
+      task.kind === 'exercise' &&
+      [FORM_TYPES.CONCEPT, FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)
+    ) {
+      let built = buildPracticeQuestions(course, roundNo, form?.primary);
       // 代码补全默认 Java：本地素材不是 Java 时按 Java 让模型重出，失败则保留本地素材并标注回退。
       built = await upgradeDefaultCodeQuestion(course, built);
       if (built.questions.length) {
         insertQuestionList(task, course, built.questions, 'local-practice', nowSec());
         return db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
       }
-      // 没有足够步骤 / 可信代码时，代码补全与步骤排序都不硬造；退回概念型简答（弱题型），
+      // 概念型没有案例素材、计算/实践型没有公式/易错素材时都不硬造，退回通用出题；
       // taskGet 仍会返回 practice 空态说明哪一族素材缺失。
     }
     const sig = signatureOf(course.id, roundNo, task.kind);
@@ -4127,8 +4338,9 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       .all(task.id);
     const latest = new Map(latestRows.map((row) => [Number(row.question_id), row]));
     const form = ensureCourseForm(course);
-    const practiceForm = [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary);
-    const practiceInfo = task.kind === 'exercise' && practiceForm ? emptyPracticeState(course, round.round_no) : null;
+    const practiceForm = [FORM_TYPES.CONCEPT, FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary);
+    const practiceInfo =
+      task.kind === 'exercise' && practiceForm ? emptyPracticeState(course, round.round_no, form?.primary) : null;
     return {
       ...base,
       questions: rows.map((row) => {

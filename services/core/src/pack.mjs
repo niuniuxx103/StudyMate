@@ -49,7 +49,7 @@ export const PACK_KINDS = { notes: 'notes', plan: 'study_plan', review: 'review_
 export const EXPORT_KINDS = { apkg: 'anki_apkg', markdown: 'markdown' };
 /** 复习题导出 → artifact.kind（迁移 22 起允许，与笔记产物分开避免 manifest 串台） */
 export const REVIEW_EXPORT_KINDS = { apkg: 'review_apkg', markdown: 'review_markdown' };
-export const REVIEW_EXPORT_FORMAT_REV = 'review-vexp-1';
+export const REVIEW_EXPORT_FORMAT_REV = 'review-vexp-2';
 /** 各导出格式的格式版本：进入 base_rev，格式升级会让旧产物自动 stale
  *  v2：内容开始取 kp_note 的讲解 / 例子 / 关联（笔记深度合入后） */
 export const EXPORT_FORMAT_REV = { apkg: 'apkg-v2', markdown: 'md-v2' };

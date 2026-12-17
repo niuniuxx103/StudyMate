@@ -36,8 +36,10 @@ export declare const FORM_TYPE_LABELS: Record<FormType, string>;
 export declare const QUESTION_SUBTYPES: {
   readonly STEP_ORDER: 'step_order';
   readonly CODE_CLOZE: 'code_cloze';
-  readonly CMD_REPRO: 'cmd_repro';
+  readonly FORMULA_CLOZE: 'formula_cloze';
   readonly BUG_HUNT: 'bug_hunt';
+  readonly CASE_APPLY: 'case_apply';
+  readonly CMD_REPRO: 'cmd_repro';
   readonly API_REWRITE: 'api_rewrite';
   readonly MINIMAL_DEMO: 'minimal_demo';
 };
@@ -45,8 +47,10 @@ export declare const QUESTION_SUBTYPES: {
 export type QuestionSubtype =
   | 'step_order'
   | 'code_cloze'
-  | 'cmd_repro'
+  | 'formula_cloze'
   | 'bug_hunt'
+  | 'case_apply'
+  | 'cmd_repro'
   | 'api_rewrite'
   | 'minimal_demo';
 

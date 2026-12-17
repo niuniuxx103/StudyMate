@@ -657,7 +657,12 @@ export interface CcApi {
   }): Promise<{ ok: boolean; question?: any; cacheHit?: boolean; fallback?: boolean; message?: string }>;
   reviewStartRound(payload: { courseId?: number; roundId?: number }): Promise<any>;
   reviewTaskGet(payload: { taskId: number }): Promise<any>;
-  reviewAnswerSubmit(payload: { questionId: number; answer: unknown }): Promise<any>;
+  reviewAnswerSubmit(payload: {
+    questionId: number;
+    answer: unknown;
+    durationMs?: number | null;
+    pasted?: boolean;
+  }): Promise<any>;
   reviewClueSubmit(payload: { clueId: number }): Promise<any>;
   reviewInferGet(payload: { taskId: number }): Promise<any>;
   reviewInferCombine(payload: { taskId: number; a: string; b: string }): Promise<any>;
@@ -683,7 +688,7 @@ export interface CcApi {
   reviewFeynmanMessage(payload: { taskId: number; message: string }): Promise<any>;
   reviewFeynmanFinish(payload: { taskId: number }): Promise<any>;
   reviewClear(): Promise<any>;
-  reviewSetKind(payload: { courseId: number; kind: 'memory' | 'skill' }): Promise<any>;
+  reviewSetKind(payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }): Promise<any>;
   libraryIndex(): Promise<LibraryIndex>;
   libraryRegister(dirName: string): Promise<{ ok: boolean; message?: string; course?: LibraryCourse; dirName?: string }>;
   libraryReveal(courseId: number): Promise<{ ok: boolean; message?: string; path?: string }>;

@@ -8,9 +8,16 @@ import { ParticleEdge } from './particle-edge';
 import { InferenceStage } from './review/inference/InferenceStage';
 import type { InferBoard } from './review/inference/types';
 import {
+  BugHuntQuestion,
+  CaseApplyQuestion,
   CodeClozeQuestion,
+  FormulaClozeQuestion,
   StepOrderQuestion,
+  type BugHuntPayload,
+  type BugHuntValue,
+  type CaseApplyPayload,
   type CodeClozePayload,
+  type FormulaClozePayload,
   type StepOrderPayload
 } from './review/practice/PracticeQuestions';
 import type { WeeklyFacts, WeeklyReport } from './env';
@@ -100,18 +107,27 @@ type Bootstrap = {
 };
 
 type PracticeAvailability = {
-  stepOrder: { available: boolean; candidates: number; reason: string | null };
-  codeCloze: { available: boolean; candidates: number; reason: string | null };
+  stepOrder: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
+  codeCloze: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
+  formulaCloze?: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
+  bugHunt?: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
+  caseApply?: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
 };
 
 type Question = {
   id: number;
   type: 'single' | 'multi' | 'fill' | 'short' | 'code';
-  subtype?: 'step_order' | 'code_cloze' | string | null;
+  subtype?: 'step_order' | 'code_cloze' | 'formula_cloze' | 'bug_hunt' | 'case_apply' | string | null;
   seq: number;
   stem: string;
   options: string[];
-  payload?: CodeClozePayload | StepOrderPayload | null;
+  payload?:
+    | CodeClozePayload
+    | StepOrderPayload
+    | FormulaClozePayload
+    | BugHuntPayload
+    | CaseApplyPayload
+    | null;
   codeLang?: string | null;
   answered?: boolean;
   lastCorrect?: boolean | null;
@@ -120,7 +136,10 @@ type Question = {
     indexes?: number[];
     text?: string;
     blanks?: string[];
+    slots?: string[];
     order?: string[];
+    locate?: number;
+    value?: string;
     variantIndex?: number;
   } | null;
   lastFeedback?: string | null;
@@ -1815,30 +1834,60 @@ function FeynmanStage({
   );
 }
 
-/** 素材缺失时说明降级原因；不能把代码补全悄悄换成简答。 */
+/** 素材缺失时说明降级原因；不能把新题型悄悄换成简答。 */
 function practiceNoticeOf(data: TaskData | null) {
   if (!data?.practice) return null;
   const questions = data.questions || [];
-  const hasCode = questions.some((question) => question.subtype === 'code_cloze');
-  const hasStep = questions.some((question) => question.subtype === 'step_order');
-  const codeAvailable = data.practice.codeCloze?.available !== false;
-  const stepAvailable = data.practice.stepOrder?.available !== false;
-  if (!codeAvailable && !hasCode) {
-    if (!stepAvailable && !hasStep) {
-      return '本课没有可信代码，步骤也不足 3 条，已退回概念简答；补充笔记或深度讲解后再试。';
-    }
-    return data.practice.codeCloze?.reason === 'code_not_reliable'
-      ? '代码素材未通过健全性检查，已改用步骤排序。'
-      : '本知识点没有可信代码，已改用步骤排序。';
+  const has = (subtype: string) => questions.some((question) => question.subtype === subtype);
+  const practice = data.practice;
+  const notices: string[] = [];
+
+  if (practice.stepOrder?.available === false && !has('step_order')) {
+    notices.push('可用步骤不足 3 条，本次没有步骤排序。');
   }
-  if (!stepAvailable && !hasStep && codeAvailable) {
-    return '本课可用步骤不足 3 条，本次只出代码补全。';
+  if (practice.codeCloze?.applicable !== false && practice.codeCloze?.available === false && !has('code_cloze')) {
+    notices.push(
+      practice.codeCloze?.reason === 'code_not_reliable'
+        ? '代码素材未通过健全性检查，本次没有代码补全。'
+        : '本知识点没有可信代码，本次没有代码补全。'
+    );
   }
-  return null;
+  if (practice.formulaCloze?.applicable && practice.formulaCloze.available === false && !has('formula_cloze')) {
+    notices.push(
+      practice.formulaCloze.reason === 'no_formula_material'
+        ? '本课没有可信公式素材（笔记公式或讲解公式句），本次没有公式填空。'
+        : '公式素材未通过可信度检查，本次没有公式填空。'
+    );
+  }
+  if (practice.bugHunt?.applicable && practice.bugHunt.available === false && !has('bug_hunt')) {
+    notices.push(
+      practice.bugHunt.reason === 'no_pitfall_material'
+        ? '本课没有可用易错素材，本次没有错误定位题。'
+        : practice.bugHunt.reason === 'too_few_steps'
+          ? '步骤不足 3 条，本次没有错误定位题。'
+          : '没有可改写的可信代码行，本次没有错误定位题。'
+    );
+  }
+  if (practice.caseApply?.applicable && practice.caseApply.available === false && !has('case_apply')) {
+    notices.push(
+      practice.caseApply.reason === 'no_rule_material'
+        ? '本课缺少可用的讲解或规则句，本次没有案例判断题。'
+        : practice.caseApply.reason === 'no_case_material'
+          ? '本课缺少可用的案例场景（案例例子/易错句/条件句），本次没有案例判断题。'
+          : '同课程可用于干扰项的知识点不足，本次没有案例判断题。'
+    );
+  }
+  return notices.length ? notices.join(' ') : null;
 }
 
 function isPracticeQuestion(question: Question) {
-  return question.subtype === 'code_cloze' || question.subtype === 'step_order';
+  return (
+    question.subtype === 'code_cloze' ||
+    question.subtype === 'step_order' ||
+    question.subtype === 'formula_cloze' ||
+    question.subtype === 'bug_hunt' ||
+    question.subtype === 'case_apply'
+  );
 }
 
 function Runner({
@@ -1870,12 +1919,26 @@ function Runner({
   const [feedback, setFeedback] = useState<Record<number, { correct: boolean; explanation?: string; message?: string }>>({});
   const [codeLang, setCodeLang] = useState<CodeLang>(() => readStoredCodeLang(window.localStorage));
   const [codeLangLoading, setCodeLangLoading] = useState(0);
+  // 防作弊元数据：首次聚焦开始计时，本题内发生粘贴就记 pasted。
+  const startedAtRef = useRef<Record<number, number>>({});
+  const pastedRef = useRef<Set<number>>(new Set());
+
+  function markStarted(questionId: number) {
+    if (!startedAtRef.current[questionId]) startedAtRef.current[questionId] = Date.now();
+  }
+
+  function markPasted(questionId: number) {
+    markStarted(questionId);
+    pastedRef.current.add(questionId);
+  }
 
   async function loadTask(id: number) {
     setBusy(true);
     setError(null);
     setFeedback({});
     setAnswers({});
+    startedAtRef.current = {};
+    pastedRef.current = new Set();
     try {
       const res = (await window.cc.reviewTaskGet({ taskId: id })) as TaskData;
       if (!res?.ok) {
@@ -1895,6 +1958,24 @@ function Runner({
           const count = payload?.blankCount || 0;
           const last = Array.isArray(question.lastAnswer?.blanks) ? question.lastAnswer.blanks.map(String) : [];
           nextAnswers[question.id] = last.length === count ? last : Array.from({ length: count }, () => '');
+        } else if (question.subtype === 'formula_cloze') {
+          const count = (question.payload as FormulaClozePayload | null)?.slotCount || 0;
+          const last = Array.isArray(question.lastAnswer?.slots) ? question.lastAnswer.slots.map(String) : [];
+          nextAnswers[question.id] = last.length === count ? last : Array.from({ length: count }, () => '');
+        } else if (question.subtype === 'bug_hunt') {
+          nextAnswers[question.id] = {
+            locate: question.lastAnswer?.locate ?? null,
+            value: String(question.lastAnswer?.value ?? '')
+          } satisfies BugHuntValue;
+        } else if (question.subtype === 'case_apply') {
+          const multi = Boolean((question.payload as CaseApplyPayload | null)?.multi);
+          if (multi) {
+            nextAnswers[question.id] = Array.isArray(question.lastAnswer?.indexes)
+              ? question.lastAnswer.indexes
+              : [];
+          } else {
+            nextAnswers[question.id] = question.lastAnswer?.index != null ? Number(question.lastAnswer.index) : null;
+          }
         } else if (question.answered && question.lastAnswer) {
           if (question.type === 'single') nextAnswers[question.id] = Number(question.lastAnswer.index);
           else if (question.type === 'multi') {
@@ -2012,6 +2093,28 @@ function Runner({
         return setError('请先补全所有空');
       }
       answer = { blanks };
+    } else if (question.subtype === 'formula_cloze') {
+      const payload = question.payload as FormulaClozePayload | null;
+      const count = payload?.slotCount || 0;
+      const slots = Array.isArray(value) ? value.map((item) => String(item ?? '')) : [];
+      if (!count || slots.length !== count || slots.some((item) => !item.trim())) {
+        return setError('请先补全所有空');
+      }
+      answer = { slots };
+    } else if (question.subtype === 'bug_hunt') {
+      const picked = (value || {}) as BugHuntValue;
+      if (picked.locate == null) return setError('请先指出错在哪一步');
+      if (!String(picked.value || '').trim()) return setError('请写出正确做法');
+      answer = { locate: Number(picked.locate), value: picked.value };
+    } else if (question.subtype === 'case_apply') {
+      const multi = Boolean((question.payload as CaseApplyPayload | null)?.multi);
+      if (multi) {
+        if (!Array.isArray(value) || value.length === 0) return setError('请至少选择一个选项');
+        answer = { indexes: value };
+      } else {
+        if (value == null) return setError('请选择一个选项');
+        answer = { index: Number(value) };
+      }
     } else if (question.subtype === 'step_order') {
       const ids = ((question.payload as StepOrderPayload | null)?.steps || []).map((step) => step.id);
       const picked = Array.isArray(value) ? value.map(String) : [];
@@ -2026,10 +2129,18 @@ function Runner({
       }
       answer = type === 'single' ? { index: Number(value) } : type === 'multi' ? { indexes: value } : { text: value };
     }
+    const startedAt = startedAtRef.current[question.id];
+    const durationMs = startedAt ? Math.max(0, Date.now() - startedAt) : null;
+    const pasted = pastedRef.current.has(question.id);
     setBusy(true);
     setError(null);
     try {
-      const res = await window.cc.reviewAnswerSubmit({ questionId: question.id, answer });
+      const res = await window.cc.reviewAnswerSubmit({
+        questionId: question.id,
+        answer,
+        durationMs,
+        pasted
+      });
       if (!res?.ok) {
         setError(res?.message || '提交失败');
         return;
@@ -2230,7 +2341,12 @@ function Runner({
               </div>
               {practiceNotice ? <div className="notice review-practice-notice">{practiceNotice}</div> : null}
               {(data.questions || []).map((question) => (
-                <div key={question.id} className="review-q">
+                <div
+                  key={question.id}
+                  className="review-q"
+                  onFocusCapture={() => markStarted(question.id)}
+                  onPasteCapture={() => markPasted(question.id)}
+                >
                   <div className="review-q-stem">
                     {question.seq}. {question.stem}
                   </div>
@@ -2248,6 +2364,32 @@ function Runner({
                     <StepOrderQuestion
                       payload={question.payload as StepOrderPayload}
                       value={Array.isArray(answers[question.id]) ? (answers[question.id] as string[]) : []}
+                      disabled={Boolean(feedback[question.id])}
+                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+                    />
+                  ) : question.subtype === 'formula_cloze' && question.payload ? (
+                    <FormulaClozeQuestion
+                      payload={question.payload as FormulaClozePayload}
+                      value={Array.isArray(answers[question.id]) ? (answers[question.id] as string[]) : []}
+                      disabled={Boolean(feedback[question.id])}
+                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+                    />
+                  ) : question.subtype === 'bug_hunt' && question.payload ? (
+                    <BugHuntQuestion
+                      payload={question.payload as BugHuntPayload}
+                      value={
+                        (answers[question.id] as BugHuntValue | undefined) || { locate: null, value: '' }
+                      }
+                      disabled={Boolean(feedback[question.id])}
+                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+                    />
+                  ) : question.subtype === 'case_apply' && question.payload ? (
+                    <CaseApplyQuestion
+                      payload={question.payload as CaseApplyPayload}
+                      stem={question.stem}
+                      value={
+                        (answers[question.id] as number | number[] | null | undefined) ?? null
+                      }
                       disabled={Boolean(feedback[question.id])}
                       onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
                     />

@@ -240,6 +240,25 @@ export function createExport({ store, pack, log = () => {} }) {
       const blanks = Array.isArray(view.truth.blanks) ? view.truth.blanks : [];
       return blanks.map((blank, index) => `第 ${index + 1} 空：${blank}`);
     }
+    if (view.subtype === 'formula_cloze') {
+      const slots = Array.isArray(view.truth.slots) ? view.truth.slots : [];
+      return slots.map((slot, index) => {
+        const accept = Array.isArray(slot.accept) ? slot.accept : [];
+        const unit = slot.kind === 'unit' ? '（单位）' : '';
+        return `第 ${index + 1} 空：${accept[0] ?? ''}${unit}`;
+      });
+    }
+    if (view.subtype === 'bug_hunt') {
+      const where = view.payload?.mode === 'code' ? '行' : '步';
+      return [`错在第 ${view.truth.locate} ${where}；正确写法：${view.truth.value || ''}`];
+    }
+    if (view.subtype === 'case_apply') {
+      const options = Array.isArray(view.payload?.options) ? view.payload.options : [];
+      const picked = (Array.isArray(view.truth.value) ? view.truth.value : [])
+        .map((index) => options[Number(index)]?.id || String.fromCharCode(65 + Number(index)))
+        .join('、');
+      return picked ? [`正确选项：${picked}`] : [];
+    }
     return [];
   }
 
@@ -267,6 +286,25 @@ export function createExport({ store, pack, log = () => {} }) {
           const lang = view.payload.lang && view.payload.lang !== 'text' ? view.payload.lang : '';
           lines.push('```' + lang, String(view.payload.template || ''), '```', '');
           if (view.payload.sourceLabel) lines.push(`> 素材：${view.payload.sourceLabel}`, '');
+        } else if (view.subtype === 'formula_cloze') {
+          lines.push('```', String(view.payload.template || ''), '```', '');
+          for (const blank of view.payload.blanks || []) {
+            lines.push(`- 第 ${blank.index} 空：${blank.hint || blank.kind}`);
+          }
+          lines.push('');
+          if (view.payload.sourceLabel) lines.push(`> 素材：${view.payload.sourceLabel}`, '');
+        } else if (view.subtype === 'bug_hunt') {
+          const lang = view.payload.mode === 'code' ? String(view.payload.lang || '') : '';
+          if (view.payload.mode === 'code') lines.push('```' + (lang === 'unknown' ? '' : lang));
+          for (const line of view.payload.lines || []) {
+            lines.push(view.payload.mode === 'code' ? String(line.text) : `${line.no}. ${line.text}`);
+          }
+          if (view.payload.mode === 'code') lines.push('```');
+          lines.push('');
+          if (view.payload.sourceLabel) lines.push(`> 素材：${view.payload.sourceLabel}`, '');
+        } else if (view.subtype === 'case_apply') {
+          for (const option of view.payload.options || []) lines.push(`- ${option.id}. ${option.text}`);
+          lines.push('');
         }
         lines.push('<details>', '<summary>答案与评分点</summary>', '');
         const answers = answerLines({ ...view, payload_json: JSON.stringify(view.payload), answer_json: JSON.stringify(view.truth) });
@@ -274,6 +312,9 @@ export function createExport({ store, pack, log = () => {} }) {
         if (view.explanation) lines.push('', view.explanation);
         if (view.subtype === 'step_order') lines.push('', '顺序全对 1.0；按相邻对给部分分，≥0.8 判过。');
         if (view.subtype === 'code_cloze') lines.push('', '每空 1 分，≥0.75 判过；只做静态判分，不执行代码。');
+        if (view.subtype === 'formula_cloze') lines.push('', '分槽给分；数值相对误差 ≤1% 算对，单位缺失判错，≥0.8 判过。');
+        if (view.subtype === 'bug_hunt') lines.push('', '定位 0.4 + 纠正 0.6；定位错时总分不超过 0.6。');
+        if (view.subtype === 'case_apply') lines.push('', '全对 1.0；多选漏选按比例，错选不得分。');
         lines.push('', '</details>', '');
       }
     }
@@ -289,6 +330,12 @@ export function createExport({ store, pack, log = () => {} }) {
           '',
           ...(view.payload.steps || []).map((step) => `${step.id}. ${step.text}`)
         );
+      } else if (view.subtype === 'formula_cloze') {
+        frontParts.push('', String(view.payload.template || ''));
+      } else if (view.subtype === 'bug_hunt') {
+        frontParts.push('', ...(view.payload.lines || []).map((line) => `${line.no}. ${line.text}`));
+      } else if (view.subtype === 'case_apply') {
+        frontParts.push('', ...(view.payload.options || []).map((option) => `${option.id}. ${option.text}`));
       }
       const answers = answerLines(question);
       const backParts = answers.length ? answers : [];
@@ -300,6 +347,12 @@ export function createExport({ store, pack, log = () => {} }) {
         )
         .digest('hex')
         .slice(0, 16);
+      const subtypeTag =
+        view.subtype === 'step_order'
+          ? 'SM::code::order'
+          : view.subtype === 'code_cloze'
+            ? 'SM::code::cloze'
+            : `SM::practice::${view.subtype || 'unknown'}`;
       return {
         guid,
         tags: [
@@ -307,7 +360,7 @@ export function createExport({ store, pack, log = () => {} }) {
           'practice',
           `course:${String(course.fingerprint || '').slice(0, 8)}`,
           `round:${view.roundNo}`,
-          view.subtype === 'step_order' ? 'SM::code::order' : 'SM::code::cloze'
+          subtypeTag
         ],
         fields: {
           Front: frontParts.join('\n'),

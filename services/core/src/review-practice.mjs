@@ -1,11 +1,13 @@
 /**
- * 实践类课程复现题型（P0）：步骤排序与代码补全。
+ * 实践类课程复现题型：步骤排序、代码补全，以及批次 1.5 的
+ * 公式填空（formula_cloze）、错误定位（bug_hunt）、案例判断（case_apply）。
  *
- * 边界（与 docs/实践类课程-复现任务设计.md 一致）：
- * - 绝不执行用户代码；代码补全只做字符串归一化 + 关键 token 必含 + 顺序检查；
- * - 代码素材优先读 kp_note.example_text（example_kind='code'），没有就不硬造；
- * - 步骤素材优先读 kp_note.explanation，其次 knowledge_point.points_json；
- * - 步骤少于 3 条、代码不足 3 个空或代码健全性检查不通过时返回明确空态。
+ * 边界（与 docs/非计算机专业实践操作题型设计-v0.2.md 一致，以当前实现为准）：
+ * - 绝不执行用户代码/命令/公式；所有判分只做字符串归一化、token 比对与数值容差；
+ * - 公式素材优先 kp_note.example_text（example_kind='formula'），其次讲解中的公式句，素材不可信就不出；
+ * - 错误定位素材优先 kp_note.pitfalls_json + 讲解步骤，代码只做单处符号改写的兜底；
+ * - 案例判断的干扰项只从同课程其他知识点取，不凭空编造；
+ * - 步骤少于 3 条、代码不足 3 个空、公式/易错/案例素材不足时返回明确空态。
  */
 import crypto from 'node:crypto';
 import { QUESTION_SUBTYPES } from '@cc/shared';
@@ -664,9 +666,699 @@ export function buildCodeCloze({
   };
 }
 
-// ── 判分（纯确定性，不调模型、不执行代码） ─────────────────────────────
+// ── 公式填空（计算型） ────────────────────────────────────────────────
+
+const MIN_FORMULA_CHARS = 5;
+const MAX_FORMULA_CHARS = 120;
+const MAX_FORMULA_SLOTS = 3;
+const FORMULA_TOLERANCE = 0.01;
+
+/** 公式里不当变量挖空的函数名与关键字 */
+const FORMULA_FUNCTIONS = new Set([
+  'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lg', 'exp',
+  'sqrt', 'max', 'min', 'abs', 'avg', 'mean', 'sum', 'round', 'floor', 'ceil', 'lim', 'mod'
+]);
+
+/** 单字母单位白名单：只有这些单字母才当单位，避免把普通变量误判成单位 */
+const SINGLE_LETTER_UNITS = new Set(['m', 's', 'g', 'l', 'v', 'a', 'w', 'j', 'n', 'h', 'd', 't']);
+
+/** 多字母单位白名单（小写比对） */
+const MULTI_LETTER_UNITS = new Set([
+  'cm', 'mm', 'km', 'um', 'μm', 'nm', 'kg', 'mg', 'ug', 'μg', 'ms', 'min',
+  'ml', 'dl', 'μl', 'mol', 'mmol', 'mol/l', 'ml/min', 'ml/h', 'g/l', 'kg/m3',
+  'kg/m³', 'pa', 'kpa', 'mpa', 'kj', 'kw', 'mv', 'ma', 'ω', 'hz', 'nm', '℃', '°c'
+]);
+
+const CHINESE_UNITS = new Set([
+  '元', '万元', '个', '次', '人', '件', '台', '米', '厘米', '毫米', '千米', '克',
+  '千克', '毫克', '微克', '升', '毫升', '摩尔', '毫摩尔', '秒', '分钟', '小时',
+  '天', '年', '焦', '千焦', '瓦', '千瓦', '伏', '毫伏', '安', '毫安', '欧', '帕',
+  '千帕', '赫兹', '牛', '度'
+]);
 
 const FULLWIDTH_OFFSET = 0xfee0;
+
+function toHalfWidth(text) {
+  return textOf(text).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - FULLWIDTH_OFFSET));
+}
+
+/** 单位是否可信：单字母白名单 / 多字母白名单 / 中文单位 / 带斜杠或点的复合单位 */
+export function isKnownUnit(value) {
+  const text = textOf(value).trim();
+  if (!text) return false;
+  if (CHINESE_UNITS.has(text)) return true;
+  const lower = text.toLowerCase();
+  if (lower.length === 1) return SINGLE_LETTER_UNITS.has(lower);
+  if (MULTI_LETTER_UNITS.has(lower)) return true;
+  if (['%', '‰'].includes(text)) return true;
+  // mol/L、mL/min、g·L-1 这类复合单位：必须带斜杠/点且每段都是单位词
+  if (/[\/·]/.test(text)) {
+    return text.split(/[\/·]/).every((part) => {
+      const key = part.trim().toLowerCase();
+      return key && (MULTI_LETTER_UNITS.has(key) || CHINESE_UNITS.has(part.trim()) || SINGLE_LETTER_UNITS.has(key));
+    });
+  }
+  return false;
+}
+
+/** 取数字后面的单位（允许空格），不是可信单位就返回 null */
+function unitAfter(text, end) {
+  const rest = text.slice(end);
+  const match = /^\s*([A-Za-zμΩ°%‰℃][A-Za-z0-9μΩ°%‰℃]*(?:\s*[\/·]\s*[A-Za-z0-9μΩ°%‰℃]+)?|[\u4e00-\u9fa5]{1,3})/.exec(rest);
+  if (!match) return null;
+  const unit = match[1].trim();
+  if (!isKnownUnit(unit)) return null;
+  const start = end + match.index + match[0].indexOf(match[1]);
+  return { unit, start, end: start + match[1].length };
+}
+
+export function normalizeFormula(value) {
+  return toHalfWidth(value)
+    .replace(/[×·⋅∗]/g, '*')
+    .replace(/[÷／]/g, '/')
+    .replace(/[−–—]/g, '-')
+    .replace(/[（]/g, '(')
+    .replace(/[）]/g, ')')
+    .replace(/\s+/g, '')
+    .replace(/[。；;，,]+$/g, '');
+}
+
+/** 公式素材是否可信：有等号、有变量、长度合理、无问句和乱码 */
+export function analyzeFormulaMaterial(text) {
+  const value = textOf(text).trim();
+  if (!value) return { ok: false, reason: 'no_formula_material' };
+  if (value.length < MIN_FORMULA_CHARS) return { ok: false, reason: 'formula_not_reliable' };
+  if (value.length > MAX_FORMULA_CHARS) return { ok: false, reason: 'formula_not_reliable' };
+  if (!/[=＝]/.test(value)) return { ok: false, reason: 'formula_not_reliable' };
+  if (/[？?]/.test(value)) return { ok: false, reason: 'formula_not_reliable' };
+  if (/[�□]/.test(value)) return { ok: false, reason: 'formula_not_reliable' };
+  if (!/[A-Za-z\u0391-\u03c9]/.test(toHalfWidth(value))) return { ok: false, reason: 'formula_not_reliable' };
+  return { ok: true, reason: null };
+}
+
+/** 公式候选：example_kind='formula' 的笔记优先，其次讲解里带等号的短句 */
+export function formulaCandidates({ exampleText = '', exampleKind = 'none', explanations = [] } = {}) {
+  const out = [];
+  const seen = new Set();
+  const push = (text, source, sourceLabel) => {
+    const value = textOf(text).trim().replace(/^[-*•·]\s*/, '');
+    const key = normalizeFormula(value);
+    if (!key || seen.has(key)) return;
+    if (!analyzeFormulaMaterial(value).ok) return;
+    seen.add(key);
+    out.push({ text: value, source, sourceLabel });
+  };
+  if (exampleKind === 'formula') {
+    for (const line of textOf(exampleText).split('\n')) push(line, 'kp_note_formula', '笔记公式（example_kind=formula）');
+  }
+  for (const explanation of explanations) {
+    for (const sentence of splitSentences(explanation)) push(sentence, 'kp_note_explanation', '讲解中的公式');
+  }
+  return out;
+}
+
+/** 公式 token 化：数字、变量、运算符、等号、单位（紧跟在数字后） */
+function formulaTokens(text) {
+  const tokens = [];
+  const pattern = /\d+(?:\.\d+)?|[A-Za-z_\u0391-\u03c9][A-Za-z0-9_\u0391-\u03c9\u2080-\u2089\u00b9\u00b2\u00b3\u2070\u2074-\u207f]*|[=＝]|[+\-−*/×÷·^()]/g;
+  let match;
+  while ((match = pattern.exec(text))) {
+    const value = match[0];
+    const token = { value, start: match.index, end: pattern.lastIndex, type: 'other' };
+    if (/^\d/.test(value)) token.type = 'number';
+    else if (/^[=＝]$/.test(value)) token.type = 'equals';
+    else if (/^[A-Za-z_\u0391-\u03c9]/.test(value)) token.type = FORMULA_FUNCTIONS.has(value.toLowerCase()) ? 'function' : 'ident';
+    else token.type = 'operator';
+    tokens.push(token);
+    if (token.type === 'number') {
+      const unit = unitAfter(text, token.end);
+      if (unit) tokens.push({ value: unit.unit, start: unit.start, end: unit.end, type: 'unit' });
+    }
+  }
+  return tokens;
+}
+
+function occurrencesOfToken(tokens, value) {
+  return tokens.filter((token) => token.value === value).length;
+}
+
+/**
+ * 公式槽位：优先「数字+单位」，其次乘法/除法项（公式槽），再其次变量与运算符。
+ * 每个槽位都是原文的连续区间，替换成 [[n]]；槽位之间不重叠，等号永不挖空。
+ */
+function formulaSlotCandidates(text) {
+  // 全角转半角是 1:1 字符替换，token 下标可直接用于原文切片。
+  const normalized = toHalfWidth(text);
+  const tokens = formulaTokens(normalized);
+  const valueCounts = new Map();
+  for (const token of tokens) valueCounts.set(token.value, (valueCounts.get(token.value) || 0) + 1);
+  const candidates = [];
+
+  tokens.forEach((token, index) => {
+    if (token.type === 'number' && valueCounts.get(token.value) === 1) {
+      const unit = tokens[index + 1]?.type === 'unit' ? tokens[index + 1] : null;
+      candidates.push({
+        kind: 'numeric',
+        start: token.start,
+        end: token.end,
+        answer: token.value,
+        priority: unit ? 0 : 3
+      });
+      if (unit && valueCounts.get(unit.value) === 1) {
+        candidates.push({
+          kind: 'unit',
+          start: unit.start,
+          end: unit.end,
+          answer: unit.value,
+          priority: 0
+        });
+      }
+    }
+  });
+
+  // 按等号与加减号切项；一项里带乘除/幂等运算符时作为「公式槽」
+  const termRanges = [];
+  let startIndex = 0;
+  for (let i = 0; i <= tokens.length; i += 1) {
+    const isBreak = i === tokens.length || tokens[i].type === 'equals' || (tokens[i].type === 'operator' && /^[+\-−]$/.test(tokens[i].value));
+    if (!isBreak) continue;
+    if (i > startIndex) termRanges.push(tokens.slice(startIndex, i));
+    startIndex = i + 1;
+  }
+  for (const range of termRanges) {
+    const content = range.filter((token) => token.type !== 'function');
+    if (!content.length) continue;
+    const start = range[0].start;
+    const end = range[range.length - 1].end;
+    const raw = text.slice(start, end);
+    if (raw.length > 24) continue;
+    const hasVariable = content.some((token) => token.type === 'ident');
+    const hasOperator = content.some((token) => token.type === 'operator');
+    if (!hasVariable) continue;
+    if (!hasOperator && content.length !== 1) continue;
+    if (occurrences(text, raw) !== 1) continue;
+    candidates.push({
+      kind: hasOperator ? 'formula' : 'symbol',
+      start,
+      end,
+      answer: raw,
+      priority: hasOperator ? 1 : 2
+    });
+  }
+
+  tokens.forEach((token) => {
+    if (token.type !== 'operator') return;
+    if (/^[()]$/.test(token.value)) return;
+    if (valueCounts.get(token.value) !== 1) return;
+    candidates.push({ kind: 'operator', start: token.start, end: token.end, answer: token.value, priority: 4 });
+  });
+
+  return candidates;
+}
+
+const FORMULA_SLOT_HINTS = {
+  numeric: '数值',
+  unit: '单位',
+  formula: '公式片段',
+  symbol: '变量',
+  operator: '运算符'
+};
+
+/**
+ * 公式填空：挖 1–3 个槽（数值/单位/公式片段/变量/运算符），payload 不含答案。
+ * 素材优先 example_kind='formula' 的笔记，其次讲解里的公式句；都不可信就不出题。
+ */
+export function buildFormulaCloze({
+  kpId,
+  kpTitle = '',
+  formulaText = '',
+  exampleText = '',
+  exampleKind = 'none',
+  explanations = [],
+  source = null,
+  sourceLabel = null,
+  seed = 1,
+  roundNo = 2
+} = {}) {
+  const candidates = [];
+  const direct = analyzeFormulaMaterial(formulaText);
+  if (direct.ok) {
+    candidates.push({ text: textOf(formulaText).trim(), source: source || 'kp_note_formula', sourceLabel: sourceLabel || '公式素材' });
+  }
+  candidates.push(...formulaCandidates({ exampleText, exampleKind, explanations }));
+  if (!candidates.length) {
+    const hadMaterial =
+      (exampleKind === 'formula' && textOf(exampleText).trim()) ||
+      explanations.some((item) => splitSentences(item).some((sentence) => /[=＝]/.test(sentence)));
+    return { question: null, reason: hadMaterial ? 'formula_not_reliable' : 'no_formula_material' };
+  }
+
+  let reason = 'no_formula_material';
+  for (const candidate of candidates) {
+    const analysis = analyzeFormulaMaterial(candidate.text);
+    if (!analysis.ok) {
+      reason = analysis.reason;
+      continue;
+    }
+    const tokenList = formulaTokens(candidate.text);
+    if (!tokenList.length) {
+      reason = 'formula_not_reliable';
+      continue;
+    }
+    const slots = formulaSlotCandidates(candidate.text);
+    if (!slots.length) {
+      reason = 'formula_not_reliable';
+      continue;
+    }
+    const variantSeed = variantSeedOf(seed, `formula:${kpId}:${roundNo}:${normalizeFormula(candidate.text)}`);
+    const ordered = slots
+      .map((slot, index) => ({ ...slot, tie: index }))
+      .sort((a, b) => a.priority - b.priority || a.start - b.start || a.tie - b.tie);
+    const selected = [];
+    for (const slot of ordered) {
+      if (selected.length >= MAX_FORMULA_SLOTS) break;
+      if (selected.some((item) => slot.start < item.end && item.start < slot.end)) continue;
+      selected.push(slot);
+    }
+    if (!selected.length) {
+      reason = 'formula_not_reliable';
+      continue;
+    }
+    // 至少留 2 个可见 token 作为上下文，避免把整条公式挖空只剩等号。
+    const visibleTokenCount = () =>
+      tokenList.filter((token) => !selected.some((slot) => token.start >= slot.start && token.end <= slot.end)).length;
+    while (selected.length > 1 && visibleTokenCount() < 2) {
+      let dropIndex = 0;
+      selected.forEach((slot, index) => {
+        if (slot.priority > selected[dropIndex].priority) dropIndex = index;
+      });
+      selected.splice(dropIndex, 1);
+    }
+    if (visibleTokenCount() < 2) {
+      reason = 'formula_not_reliable';
+      continue;
+    }
+    selected.sort((a, b) => a.start - b.start);
+    const template = candidate.text.replace(/[=＝]/g, '=');
+    let output = '';
+    let cursor = 0;
+    const blanks = [];
+    selected.forEach((slot, index) => {
+      output += template.slice(cursor, slot.start);
+      output += `[[${index + 1}]]`;
+      cursor = slot.end;
+      blanks.push({
+        index: index + 1,
+        kind: slot.kind,
+        hint: FORMULA_SLOT_HINTS[slot.kind] || '公式',
+        line: 1
+      });
+    });
+    output += template.slice(cursor);
+    const visible = output.replace(/\[\[\d+\]\]/g, '').replace(/\s+/g, '');
+    if (visible.length < 2) {
+      reason = 'formula_not_reliable';
+      continue;
+    }
+    const slotsAnswer = selected.map((slot, index) => {
+      const accept = [slot.answer];
+      if (slot.kind === 'formula') accept.push(slot.answer.replace(/[×·∗]/g, '*').replace(/\s+/g, ''));
+      if (slot.kind === 'numeric') {
+        accept.push(String(Number(slot.answer)));
+      }
+      return {
+        index: index + 1,
+        kind: slot.kind,
+        accept: [...new Set(accept.filter(Boolean))],
+        tolerance: slot.kind === 'numeric' ? FORMULA_TOLERANCE : null,
+        unit: null
+      };
+    });
+    return {
+      question: {
+        kpId: Number(kpId) || null,
+        type: 'fill',
+        subtype: QUESTION_SUBTYPES.FORMULA_CLOZE,
+        stem: `补全「${cleanInline(kpTitle, 60)}」中的公式空位。`,
+        options: [],
+        payload: {
+          instruction: '在空位填入缺失的变量、系数或运算符；单位单独成空时必须填写。',
+          template: output,
+          blanks,
+          slotCount: blanks.length,
+          source: candidate.source,
+          sourceLabel: candidate.sourceLabel
+        },
+        answer: { slots: slotsAnswer },
+        rubric: { pass: 0.8, tolerance: FORMULA_TOLERANCE },
+        variantSeed,
+        codeLang: null,
+        explanation: `完整公式：${candidate.text}`,
+        difficulty: roundNo >= 3 ? '进阶' : '基础'
+      },
+      reason: null,
+      slotCount: blanks.length
+    };
+  }
+  return { question: null, reason };
+}
+
+// ── 错误定位与纠正（实践型） ──────────────────────────────────────────
+
+const BUG_MIN_STEPS = 3;
+const BUG_MAX_LINES = 5;
+const BUG_MAX_PITFALL_CHARS = 60;
+const BUG_CODE_MIN_LINES = 4;
+
+const PITFALL_PREFIX = /^(?:请?不要|请?不能|不可|不得|禁止|避免|切勿|切忌|严禁|别|勿|小心|注意)\s*/;
+const PITFALL_TAIL = /(?:[，,；;：:]\s*)?(?:否则|不然|以免|防止|从而|导致).*$/;
+
+function pitfallTextOf(item) {
+  if (typeof item === 'string') return item;
+  return textOf(item?.text);
+}
+
+/** 易错句 -> 错误动作：去掉「不要/不能」等祈使前缀与「否则…」尾巴 */
+export function bugPitfallsOf(pitfalls = []) {
+  const out = [];
+  const seen = new Set();
+  for (const item of pitfalls) {
+    const raw = cleanInline(pitfallTextOf(item), 100);
+    if (!raw) continue;
+    let text = raw.replace(PITFALL_PREFIX, '').replace(PITFALL_TAIL, '').trim();
+    text = stripOrdinalPrefix(text).replace(/^[，,、：:\s]+|[，,、：:。\s]+$/g, '');
+    if (text.length < 4 || text.length > BUG_MAX_PITFALL_CHARS) continue;
+    if (/[？?]/.test(text)) continue;
+    const key = text.replace(/[\s，。；、：！？,.;:!?]/g, '').toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ text, evidence: item?.evidence ?? null });
+  }
+  return out;
+}
+
+function bigramCoverage(expected, submitted) {
+  const cleanText = (value) =>
+    toHalfWidth(value)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}+*/=<>!&|.、-]/gu, '');
+  const target = cleanText(expected);
+  const given = cleanText(submitted);
+  if (!target || !given) return 0;
+  if (given.includes(target)) return 1;
+  const grams = [];
+  if (target.length <= 3) {
+    for (const ch of target) grams.push(ch);
+  } else {
+    for (let i = 0; i < target.length - 1; i += 1) grams.push(target.slice(i, i + 2));
+  }
+  const hit = grams.filter((gram) => given.includes(gram)).length;
+  return grams.length ? hit / grams.length : 0;
+}
+
+/** 同一行代码里单处运算符改反，答案就是原始行；不执行任何代码 */
+function mutateCodeLine(line) {
+  if (/^\s*(\/\/|#|\/\*|\*|import|from|package|using|require)\b/.test(line)) return null;
+  if (/["'`]/.test(line)) return null;
+  const pattern = /<=|>=|===|!==|==|!=|\+=|-=|\*=|\/=|&&|\|\||[<>]|[+\-*/%]/g;
+  const matches = [...line.matchAll(pattern)];
+  if (matches.length !== 1) return null;
+  const found = matches[0][0];
+  const flip = {
+    '<=': '>=',
+    '>=': '<=',
+    '==': '!=',
+    '!=': '==',
+    '===': '!==',
+    '!==': '===',
+    '+=': '-=',
+    '-=': '+=',
+    '*=': '/=',
+    '/=': '*=',
+    '&&': '||',
+    '||': '&&',
+    '<': '>',
+    '>': '<',
+    '+': '-',
+    '-': '+',
+    '*': '/',
+    '/': '*'
+  };
+  const target = flip[found];
+  if (!target) return null;
+  const index = matches[0].index;
+  return `${line.slice(0, index)}${target}${line.slice(index + found.length)}`;
+}
+
+function buildBugHuntFromSteps({ kpId, kpTitle, steps, pitfalls, seed, roundNo }) {
+  const clean = [];
+  const seen = new Set();
+  for (const item of steps) {
+    const text = cleanInline(stripOrdinalPrefix(typeof item === 'string' ? item : item?.text), 60);
+    const key = text.replace(/[\s，。；、：！？,.;:!?]/g, '');
+    if (!text || key.length < 2 || seen.has(key)) continue;
+    seen.add(key);
+    clean.push(text);
+  }
+  const wrongActions = bugPitfallsOf(pitfalls);
+  if (clean.length < BUG_MIN_STEPS || !wrongActions.length) return null;
+
+  const lineCount = Math.min(BUG_MAX_LINES, clean.length);
+  const picked = clean.slice(0, lineCount);
+  const variantSeed = variantSeedOf(seed, `bug:${kpId}:${roundNo}:step:${picked.join('|')}`);
+  const position = variantSeed % lineCount;
+  const wrong = wrongActions[variantSeed % wrongActions.length];
+  if (!wrong?.text) return null;
+  if (bigramCoverage(picked[position], wrong.text) >= 0.6) return null;
+  const lines = picked.map((text, index) => ({ no: index + 1, text: index === position ? wrong.text : text }));
+  return {
+    question: {
+      kpId: Number(kpId) || null,
+      type: 'short',
+      subtype: QUESTION_SUBTYPES.BUG_HUNT,
+      stem: `下面这段「${cleanInline(kpTitle, 60)}」步骤有一处写错了：先指出错在第几步，再写出正确做法。`,
+      options: [],
+      payload: {
+        instruction: '第一步只选错在第几步（不判对错）；第二步写出这一步应该怎么做。',
+        mode: 'step',
+        lines,
+        lineCount: lines.length,
+        source: 'kp_note_pitfall',
+        sourceLabel: '易错提示 + 讲解步骤'
+      },
+      answer: {
+        locate: position + 1,
+        value: picked[position],
+        keywords: picked[position].split(/[，,、；;]/).map((item) => item.trim()).filter(Boolean)
+      },
+      rubric: { locate: 0.4, correct: 0.6, pass: 0.8 },
+      variantSeed,
+      codeLang: null,
+      explanation: `第 ${position + 1} 步应写成：${picked[position]}`,
+      difficulty: roundNo >= 3 ? '进阶' : '基础'
+    },
+    reason: null
+  };
+}
+
+function buildBugHuntFromCode({ kpId, kpTitle, codeText, langHint, seed, roundNo }) {
+  const analysis = analyzeCodeMaterial(codeText, kpTitle, langHint);
+  if (!analysis.ok) return { question: null, reason: analysis.reason };
+  const text = textOf(codeText).replace(/\r\n/g, '\n');
+  const lines = text.split('\n');
+  if (lines.length < BUG_CODE_MIN_LINES) return { question: null, reason: 'no_error_material' };
+  const variantSeed = variantSeedOf(seed, `bug:${kpId}:${roundNo}:code:${text.length}`);
+  const indexes = lines
+    .map((line, index) => ({ line, index }))
+    .filter((item) => item.line.trim() && item.line.length <= 80)
+    .filter((item) => mutateCodeLine(item.line));
+  if (!indexes.length) return { question: null, reason: 'no_error_material' };
+  const target = indexes[variantSeed % indexes.length];
+  const broken = mutateCodeLine(target.line);
+  if (!broken) return { question: null, reason: 'no_error_material' };
+  const display = lines.map((line, index) => ({ no: index + 1, text: index === target.index ? broken : line }));
+  return {
+    question: {
+      kpId: Number(kpId) || null,
+      type: 'short',
+      subtype: QUESTION_SUBTYPES.BUG_HUNT,
+      stem: `下面这段「${cleanInline(kpTitle, 60)}」代码有一行写错了：先指出错在第几行，再写出正确的这一行。`,
+      options: [],
+      payload: {
+        instruction: '第一步只选错在第几行（不判对错）；第二步写出这一行原本应该怎么写。',
+        mode: 'code',
+        lang: analysis.lang,
+        lines: display,
+        lineCount: display.length,
+        source: 'kp_code',
+        sourceLabel: '知识点代码（单处符号改写，不执行）'
+      },
+      answer: {
+        locate: target.index + 1,
+        value: target.line.trim(),
+        keywords: [target.line.trim()]
+      },
+      rubric: { locate: 0.4, correct: 0.6, pass: 0.8 },
+      variantSeed,
+      codeLang: analysis.lang,
+      explanation: `第 ${target.index + 1} 行应为：${target.line.trim()}`,
+      difficulty: roundNo >= 3 ? '进阶' : '基础'
+    },
+    reason: null
+  };
+}
+
+/**
+ * 错误定位：优先「易错句 + 讲解步骤」造题（错的是被替换的那一步），
+ * 没有易错句时只对可信代码做单处符号改写；两者都没有就不出题。
+ */
+export function buildBugHunt({
+  kpId,
+  kpTitle = '',
+  steps = [],
+  pitfalls = [],
+  codeText = '',
+  langHint = null,
+  seed = 1,
+  roundNo = 2
+} = {}) {
+  const fromSteps = buildBugHuntFromSteps({ kpId, kpTitle, steps, pitfalls, seed, roundNo });
+  if (fromSteps) return fromSteps;
+  if (String(codeText || '').trim()) {
+    return buildBugHuntFromCode({ kpId, kpTitle, codeText, langHint, seed, roundNo });
+  }
+  const reasons = [];
+  if (steps.length < BUG_MIN_STEPS) reasons.push('too_few_steps');
+  if (!bugPitfallsOf(pitfalls).length) reasons.push('no_pitfall_material');
+  return { question: null, reason: reasons[0] || 'no_error_material' };
+}
+
+// ── 案例判断与规范适用（概念型） ──────────────────────────────────────
+
+const CASE_MIN_RULE_CHARS = 6;
+const CASE_MAX_RULE_CHARS = 70;
+
+function sentencesOf(value) {
+  return textOf(value)
+    .split(/[。；;！？!?\n]+/)
+    .map((item) => cleanInline(item, 90))
+    .filter(Boolean);
+}
+
+/** 规则句：讲解里带「应/须/原则/规范/条件」的短句 */
+export function caseRuleSentences(value) {
+  return sentencesOf(value).filter(
+    (sentence) =>
+      sentence.length >= CASE_MIN_RULE_CHARS &&
+      sentence.length <= CASE_MAX_RULE_CHARS &&
+      /(应|须|必须|不得|不能|禁止|原则|规范|要求|标准|流程|条件|先|再|后)/.test(sentence)
+  );
+}
+
+function caseSceneOf({ exampleText, exampleKind, pitfalls, explanation, kpTitle }) {
+  if (exampleKind === 'case' && textOf(exampleText).trim()) {
+    return cleanInline(exampleText, 160);
+  }
+  for (const item of pitfalls) {
+    const raw = cleanInline(pitfallTextOf(item), 80);
+    if (!raw) continue;
+    const action = raw.replace(PITFALL_PREFIX, '').replace(PITFALL_TAIL, '').trim();
+    if (action.length >= 4) return `${cleanInline(kpTitle, 40)}——有人${action}。`;
+  }
+  for (const sentence of sentencesOf(explanation)) {
+    if (/(例如|比如|当|若|如果|一旦)/.test(sentence) && sentence.length >= 8) {
+      return cleanInline(sentence, 120);
+    }
+  }
+  return null;
+}
+
+function ruleKey(value) {
+  return textOf(value).replace(/[\s，。；、：！？,.;:!?]/g, '').toLowerCase();
+}
+
+/**
+ * 案例判断：场景来自案例例子/易错句/条件句，正确项来自本知识点讲解，
+ * 干扰项只从同课程其他知识点的规则句或标题取；不够 3 个选项就不出题。
+ */
+export function buildCaseApply({
+  kpId,
+  kpTitle = '',
+  explanation = '',
+  pitfalls = [],
+  exampleText = '',
+  exampleKind = 'none',
+  points = [],
+  distractors = [],
+  seed = 1,
+  roundNo = 2
+} = {}) {
+  const rules = caseRuleSentences(explanation);
+  const correctRules = [];
+  for (const rule of [...rules, cleanInline(kpTitle, CASE_MAX_RULE_CHARS), ...points.map((point) => cleanInline(point, CASE_MAX_RULE_CHARS))]) {
+    if (!rule || rule.length < 2) continue;
+    if (correctRules.some((item) => ruleKey(item) === ruleKey(rule))) continue;
+    correctRules.push(rule);
+    if (correctRules.length >= 2) break;
+  }
+  if (!correctRules.length) return { question: null, reason: 'no_rule_material' };
+  const scene = caseSceneOf({ exampleText, exampleKind, pitfalls, explanation, kpTitle });
+  if (!scene) return { question: null, reason: 'no_case_material' };
+
+  const pool = [];
+  for (const other of distractors) {
+    const rule = caseRuleSentences(other?.explanation)[0] || cleanInline(other?.title, CASE_MAX_RULE_CHARS);
+    if (!rule || rule.length < 2) continue;
+    if (correctRules.some((item) => ruleKey(item) === ruleKey(rule))) continue;
+    if (pool.some((item) => ruleKey(item) === ruleKey(rule))) continue;
+    pool.push(rule);
+  }
+
+  const multi = correctRules.length >= 2 && pool.length >= 2;
+  const right = multi ? correctRules.slice(0, 2) : [correctRules[0]];
+  if (pool.length < 2) return { question: null, reason: pool.length ? 'too_few_distractors' : 'no_distractors' };
+  const wrong = pool.slice(0, multi ? 2 : Math.min(3, pool.length));
+  const variantSeed = variantSeedOf(seed, `case:${kpId}:${roundNo}:${ruleKey(correctRules[0])}:${scene.length}`);
+  const stemScene = /^案例[：:]/.test(scene) ? scene : `案例：${scene}`;
+  const sceneLine = /[。！？]$/.test(stemScene) ? stemScene : `${stemScene}。`;
+  const mixed = [
+    ...right.map((text) => ({ text, correct: true })),
+    ...wrong.map((text) => ({ text, correct: false }))
+  ];
+  const shuffled = seededShuffle(mixed, variantSeed);
+  const ids = ['A', 'B', 'C', 'D', 'E'];
+  const options = shuffled.map((item, index) => ({ id: ids[index], text: item.text }));
+  const value = shuffled.map((item, index) => (item.correct ? index : -1)).filter((index) => index >= 0);
+  return {
+    question: {
+      kpId: Number(kpId) || null,
+      type: multi ? 'multi' : 'single',
+      subtype: QUESTION_SUBTYPES.CASE_APPLY,
+      stem: multi
+        ? `${sceneLine}下列哪些做法符合「${cleanInline(kpTitle, 40)}」的规范？（多选）`
+        : `${sceneLine}这应当依据下列哪一条规范/原则？`,
+      options: options.map((option) => option.text),
+      payload: {
+        instruction: multi ? '选出所有符合的规范/原则；漏选按比例给分，错选不得分。' : '选出最符合的一条。',
+        scene,
+        options,
+        optionCount: options.length,
+        multi,
+        sourceLabel: '讲解 · 易错 · 同课知识点'
+      },
+      answer: { value },
+      rubric: { pass: 1, partial: 'missing' },
+      variantSeed,
+      codeLang: null,
+      explanation: `正确选项：${options.filter((option) => value.includes(Number(option.id.charCodeAt(0) - 65))).map((option) => option.text).join('；')}`,
+      difficulty: roundNo >= 3 ? '进阶' : '基础'
+    },
+    reason: null,
+    optionCount: options.length
+  };
+}
+
+// ── 判分（纯确定性，不调模型、不执行代码） ─────────────────────────────
 
 export function normalizeCodeText(value) {
   return textOf(value)
@@ -783,11 +1475,228 @@ function safeJson(value, fallback) {
   }
 }
 
+// ── 公式填空判分：数值容差 1%、单位缺失判错、公式归一化与交换律 ────────
+
+function parseNumberWithUnit(value) {
+  const text = toHalfWidth(value).trim();
+  const match = /^([+-]?\d[\d,，]*(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*)$/.exec(text);
+  if (!match) return null;
+  const number = Number(match[1].replace(/[,，]/g, ''));
+  if (!Number.isFinite(number)) return null;
+  return { number, rest: match[2].trim() };
+}
+
+export function normalizeUnit(value) {
+  return toHalfWidth(value)
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[·⋅.]/g, '')
+    .replace(/／/g, '/');
+}
+
+function numericClose(got, target, tolerance = FORMULA_TOLERANCE) {
+  if (!Number.isFinite(got) || !Number.isFinite(target)) return false;
+  if (target === 0) return Math.abs(got) <= 1e-9;
+  return Math.abs(got - target) <= Math.abs(target) * tolerance + 1e-9;
+}
+
+function formulaVariants(value) {
+  const normalized = normalizeFormula(value);
+  return [...new Set([normalized, normalized.replace(/\*/g, '')].filter(Boolean))];
+}
+
+/** 公式槽等价：归一化后相等；纯乘法项允许交换律（按因子多重集比较） */
+export function formulaEquivalent(given, accept) {
+  const left = formulaVariants(given);
+  const right = formulaVariants(accept);
+  if (!left.length || !right.length) return false;
+  if (left.some((item) => right.includes(item))) return true;
+  const factors = (value) => value.split('*').filter(Boolean).sort();
+  for (const a of left) {
+    for (const b of right) {
+      if (a === b) return true;
+      if (/[+\-/^()]/.test(a) || /[+\-/^()]/.test(b)) continue;
+      const fa = factors(a);
+      const fb = factors(b);
+      if (fa.length > 1 && fa.length === fb.length && fa.every((item, index) => item === fb[index])) return true;
+    }
+  }
+  return false;
+}
+
+/** 分槽判分：数值按相对误差 1%，单位单独成槽（缺失即错），公式槽做归一化比对 */
+export function gradeFormulaCloze(answerJson, answer) {
+  const truth = typeof answerJson === 'string' ? safeJson(answerJson, {}) : answerJson || {};
+  const slots = Array.isArray(truth.slots) ? truth.slots : [];
+  const given = Array.isArray(answer) ? answer : Array.isArray(answer?.slots) ? answer.slots : [];
+  const wrongSlots = [];
+  const missingUnits = [];
+  let total = 0;
+  slots.forEach((slot, index) => {
+    const slotNo = Number(slot.index) || index + 1;
+    const raw = textOf(given[index]).trim();
+    let ok = false;
+    if (raw) {
+      if (slot.kind === 'numeric') {
+        const parsed = parseNumberWithUnit(raw);
+        if (parsed) {
+          const target = Number((slot.accept || [])[0]);
+          const close = numericClose(parsed.number, target, Number(slot.tolerance) || FORMULA_TOLERANCE);
+          if (slot.unit) {
+            if (!parsed.rest) missingUnits.push(slotNo);
+            else ok = close && normalizeUnit(parsed.rest) === normalizeUnit(slot.unit);
+          } else {
+            ok = close;
+          }
+        }
+      } else if (slot.kind === 'unit') {
+        ok = (slot.accept || []).some((item) => normalizeUnit(raw) === normalizeUnit(item));
+      } else {
+        ok = (slot.accept || []).some((item) => formulaEquivalent(raw, item));
+      }
+    } else if (slot.kind === 'unit') {
+      missingUnits.push(slotNo);
+    }
+    if (!ok) wrongSlots.push(slotNo);
+    total += ok ? 1 : 0;
+  });
+  const score = slots.length ? Math.round((total / slots.length) * 100) / 100 : 0;
+  const parts = [];
+  const otherWrong = wrongSlots.filter((item) => !missingUnits.includes(item));
+  if (otherWrong.length) parts.push(`第 ${otherWrong.join('、')} 空还不对`);
+  if (missingUnits.length) parts.push(`第 ${missingUnits.join('、')} 空缺单位`);
+  return {
+    isCorrect: slots.length > 0 && score >= 0.8,
+    score,
+    wrongSlots,
+    missingUnits,
+    slotTotal: slots.length,
+    slotHit: slots.length - wrongSlots.length,
+    feedback: parts.length ? `${parts.join('；')}。` : null
+  };
+}
+
+// ── 错误定位判分：定位 0.4 + 纠正 0.6，纠正做归一化与等价写法比对 ──────
+
+const FLAG_ALIASES = {
+  '-r': 'recursive',
+  '--recursive': 'recursive',
+  '-f': 'force',
+  '--force': 'force',
+  '-v': 'verbose',
+  '--verbose': 'verbose',
+  '-q': 'quiet',
+  '--quiet': 'quiet',
+  '-i': 'interactive',
+  '--interactive': 'interactive',
+  '-n': 'dry-run',
+  '--dry-run': 'dry-run',
+  '-a': 'all',
+  '--all': 'all',
+  '-u': 'update',
+  '--update': 'update',
+  '-p': 'port',
+  '--port': 'port'
+};
+
+export function normalizeCorrection(value) {
+  return toHalfWidth(value)
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[。；;，,]+$/g, '');
+}
+
+function correctionTokens(value) {
+  return normalizeCorrection(value)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => FLAG_ALIASES[token] || token);
+}
+
+/** 纠正等价：归一化后相同，或按空格切分后 token 一一对应（含 -r/--recursive 别名） */
+export function correctionEquivalent(given, expected) {
+  if (!textOf(given).trim() || !textOf(expected).trim()) return false;
+  if (normalizeCorrection(given) === normalizeCorrection(expected)) return true;
+  const left = correctionTokens(given);
+  const right = correctionTokens(expected);
+  return left.length > 0 && left.length === right.length && left.every((token, index) => token === right[index]);
+}
+
+function correctionCredit(expected, submitted) {
+  if (!textOf(submitted).trim()) return 0;
+  if (correctionEquivalent(submitted, expected)) return 1;
+  const coverage = bigramCoverage(expected, submitted);
+  if (coverage >= 0.8) return 0.8;
+  if (coverage >= 0.5) return 0.4;
+  return 0;
+}
+
+export function gradeBugHunt(answerJson, answer) {
+  const truth = typeof answerJson === 'string' ? safeJson(answerJson, {}) : answerJson || {};
+  const given = answer && typeof answer === 'object' && !Array.isArray(answer) ? answer : { value: answer };
+  const locateOk = Number(given.locate) === Number(truth.locate) && Number(truth.locate) > 0;
+  const expected = truth.value || (Array.isArray(truth.keywords) ? truth.keywords.join('，') : '');
+  const credit = correctionCredit(expected, given.value ?? given.text);
+  const score = Math.round(((locateOk ? 0.4 : 0) + 0.6 * credit) * 100) / 100;
+  let feedback = null;
+  if (!locateOk) feedback = `定位不对：错在第 ${truth.locate} 步。`;
+  else if (!credit) feedback = '定位对了，但正确做法还没写出来。';
+  else if (credit < 0.8) feedback = '定位对了，正确做法还缺关键信息。';
+  else if (credit < 1) feedback = '定位对了，正确做法基本正确但表述有偏差。';
+  return {
+    isCorrect: locateOk && credit >= 0.8,
+    score,
+    locateCorrect: locateOk,
+    correctionScore: credit,
+    feedback
+  };
+}
+
+// ── 案例判断判分：全对满分、漏选按比例、错选为零 ────────────────────
+
+export function gradeCaseApply(answerJson, answer) {
+  const truth = typeof answerJson === 'string' ? safeJson(answerJson, {}) : answerJson || {};
+  const expected = (Array.isArray(truth.value) ? truth.value : []).map(Number).sort((a, b) => a - b);
+  let picked = [];
+  if (Array.isArray(answer)) picked = answer.map(Number);
+  else if (Array.isArray(answer?.indexes)) picked = answer.indexes.map(Number);
+  else if (answer?.index != null) picked = [Number(answer.index)];
+  picked = [...new Set(picked.filter((item) => Number.isFinite(item)))].sort((a, b) => a - b);
+  if (!expected.length) {
+    return { isCorrect: false, score: 0, missingOptions: [], wrongOptions: [], feedback: '题目缺少标准答案。' };
+  }
+  const wrongOptions = picked.filter((item) => !expected.includes(item));
+  if (wrongOptions.length) {
+    return {
+      isCorrect: false,
+      score: 0,
+      missingOptions: expected.filter((item) => !picked.includes(item)),
+      wrongOptions,
+      feedback: '选项里有不属于本题的规范，错选不得分。'
+    };
+  }
+  const hit = expected.filter((item) => picked.includes(item)).length;
+  const score = Math.round((hit / expected.length) * 100) / 100;
+  const missingOptions = expected.filter((item) => !picked.includes(item));
+  return {
+    isCorrect: score === 1,
+    score,
+    missingOptions,
+    wrongOptions: [],
+    feedback: score === 1 ? null : `还漏了 ${missingOptions.length} 条正确规范，漏选按比例给分。`
+  };
+}
+
 export const PRACTICE_LIMITS = {
   MIN_STEPS,
   MAX_STEPS,
   MIN_CLOZE_BLANKS,
   MAX_CLOZE_BLANKS,
   CODE_MIN_LINES,
-  CODE_MAX_LINES
+  CODE_MAX_LINES,
+  MAX_FORMULA_SLOTS,
+  FORMULA_TOLERANCE,
+  BUG_MIN_STEPS,
+  BUG_MAX_LINES
 };

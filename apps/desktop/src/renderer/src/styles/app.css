@@ -3125,6 +3125,164 @@ button.review-day:focus-visible {
   line-height: 1.4;
 }
 
+/* 批次 1.5：公式填空（模板内联空位）、错误定位（两段式）、案例判断（场景 + 选项） */
+.practice-formula-wrap,
+.practice-bug-wrap,
+.practice-case-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-formula {
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface-2, var(--cc-surface));
+  padding: 10px 0;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 13.5px;
+  line-height: 1.9;
+}
+
+.practice-formula-line {
+  display: flex;
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.practice-formula-body {
+  white-space: pre;
+}
+
+.practice-formula-blank {
+  min-width: 5ch;
+}
+
+.practice-formula-blank.is-unit {
+  border-bottom-style: dashed;
+  font-size: 12.5px;
+}
+
+.practice-bug-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-bug-line {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.practice-bug-line:hover:not(:disabled) {
+  border-color: var(--cc-primary-line);
+}
+
+.practice-bug-line.is-picked {
+  border-color: var(--cc-primary-line);
+  background: var(--cc-primary-soft);
+}
+
+.practice-bug-line:disabled {
+  cursor: default;
+  opacity: 0.82;
+}
+
+.practice-bug-lines.is-code .practice-bug-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+.practice-bug-no {
+  flex: 0 0 auto;
+  min-width: 3.2em;
+  color: var(--cc-text-3);
+  font-size: 12px;
+}
+
+.practice-bug-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.practice-bug-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.practice-bug-step.is-column {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.practice-bug-chosen {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface-2, var(--cc-surface));
+  font-size: 12.5px;
+  color: var(--cc-text-2);
+}
+
+.practice-scene {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--cc-primary-line);
+  border-radius: 0 var(--cc-radius-control) var(--cc-radius-control) 0;
+  background: var(--cc-primary-soft);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.practice-case-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.practice-case-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface);
+  cursor: pointer;
+}
+
+.practice-case-option.is-picked {
+  border-color: var(--cc-primary-line);
+  background: var(--cc-primary-soft);
+}
+
+.practice-case-option input {
+  margin-top: 3px;
+}
+
+.practice-case-id {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--cc-text-2);
+}
+
 .review-chat {
   display: flex;
   flex-direction: column;

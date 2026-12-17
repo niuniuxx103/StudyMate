@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-/** 专项练习：代码补全与步骤排序。渲染层只消费后端下发的 payload，不判分、不改答案。 */
+/** 专项练习：代码补全、步骤排序、公式填空、错误定位与案例判断。渲染层只消费后端下发的 payload，不判分、不改答案。 */
 
 export type CodeClozeBlank = {
   index: number;
@@ -34,6 +34,43 @@ export type StepOrderPayload = {
   instruction?: string;
   steps: StepOrderItem[];
   stepCount: number;
+};
+
+export type FormulaClozeBlank = {
+  index: number;
+  kind: string;
+  hint?: string;
+  line: number;
+};
+
+export type FormulaClozePayload = {
+  instruction?: string;
+  template: string;
+  blanks: FormulaClozeBlank[];
+  slotCount: number;
+  sourceLabel?: string;
+};
+
+export type BugHuntLine = { no: number; text: string };
+
+export type BugHuntPayload = {
+  instruction?: string;
+  mode: 'step' | 'code';
+  lang?: string;
+  lines: BugHuntLine[];
+  lineCount: number;
+  sourceLabel?: string;
+};
+
+export type CaseApplyOption = { id: string; text: string };
+
+export type CaseApplyPayload = {
+  instruction?: string;
+  scene: string;
+  options: CaseApplyOption[];
+  optionCount: number;
+  multi: boolean;
+  sourceLabel?: string;
 };
 
 type CodeLinePart = { text: string } | { blank: number };
@@ -309,6 +346,238 @@ export function CodeClozeQuestion({
         </div>
       ) : null}
       {active.sourceLabel ? <p className="practice-source">素材：{active.sourceLabel}</p> : null}
+    </div>
+  );
+}
+
+function splitFormulaTemplate(template: string) {
+  return template.split('\n').map((line, lineIndex) => {
+    const parts: CodeLinePart[] = [];
+    const pattern = /\[\[(\d+)\]\]/g;
+    let cursor = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(line))) {
+      if (match.index > cursor) parts.push({ text: line.slice(cursor, match.index) });
+      parts.push({ blank: Number(match[1]) });
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < line.length) parts.push({ text: line.slice(cursor) });
+    return { no: lineIndex + 1, parts };
+  });
+}
+
+/** 公式填空：模板里按 [[n]] 拆内联输入框；数值槽只填数字，单位单独成槽。 */
+export function FormulaClozeQuestion({
+  payload,
+  value,
+  disabled,
+  onChange
+}: {
+  payload: FormulaClozePayload;
+  value: string[];
+  disabled: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  const inputs = useRef<Array<HTMLInputElement | null>>([]);
+  const blanks = payload.blanks || [];
+  const lines = useMemo(() => splitFormulaTemplate(payload.template || ''), [payload.template]);
+  const hintOf = useMemo(() => new Map(blanks.map((blank) => [blank.index, blank.hint || blank.kind])), [blanks]);
+
+  function updateBlank(index: number, text: string) {
+    const next = Array.from({ length: blanks.length }, (_, i) => value[i] ?? '');
+    next[index - 1] = text;
+    onChange(next);
+  }
+
+  return (
+    <div className="practice-formula-wrap">
+      <p className="practice-hint">{payload.instruction || '在空位填入缺失的变量、系数或运算符。'}</p>
+      <div className="practice-formula" role="group" aria-label="公式填空">
+        {lines.map((line) => (
+          <div className="practice-formula-line" key={line.no}>
+            <span className="practice-code-no" aria-hidden="true">
+              {line.no}
+            </span>
+            <span className="practice-formula-body">
+              {line.parts.length === 0 ? ' ' : null}
+              {line.parts.map((part, partIndex) =>
+                'text' in part ? (
+                  <span key={partIndex}>{part.text}</span>
+                ) : (
+                  <input
+                    key={partIndex}
+                    ref={(el) => {
+                      inputs.current[part.blank] = el;
+                    }}
+                    className={`practice-blank practice-formula-blank ${
+                      blanks[part.blank - 1]?.kind === 'unit' ? 'is-unit' : ''
+                    }`}
+                    value={value[part.blank - 1] ?? ''}
+                    disabled={disabled}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    aria-label={`第 ${part.blank} 空${hintOf.get(part.blank) ? `：${hintOf.get(part.blank)}` : ''}`}
+                    title={hintOf.get(part.blank) || `第 ${part.blank} 空`}
+                    placeholder="?"
+                    style={{ width: `${Math.max(4, Math.min(22, String(value[part.blank - 1] ?? '').length + 2))}ch` }}
+                    onChange={(event) => updateBlank(part.blank, event.target.value)}
+                  />
+                )
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="practice-blank-hints">
+        {blanks.map((blank) => (
+          <span key={blank.index}>
+            第 {blank.index} 空 · {blank.hint || blank.kind}
+          </span>
+        ))}
+      </div>
+      {payload.sourceLabel ? <p className="practice-source">素材：{payload.sourceLabel}</p> : null}
+    </div>
+  );
+}
+
+export type BugHuntValue = { locate: number | null; value: string };
+
+/** 错误定位：第一步只选位置，第二步写正确做法；定位提交前不提示对错。 */
+export function BugHuntQuestion({
+  payload,
+  value,
+  disabled,
+  onChange
+}: {
+  payload: BugHuntPayload;
+  value: BugHuntValue;
+  disabled: boolean;
+  onChange: (next: BugHuntValue) => void;
+}) {
+  const [stage, setStage] = useState<1 | 2>(value?.locate == null ? 1 : 2);
+  useEffect(() => {
+    setStage(value?.locate == null ? 1 : 2);
+    // 只在新题载入（payload 换对象）时重置步骤，避免选择时来回跳。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payload]);
+  const lines = payload.lines || [];
+  const chosen = lines.find((line) => line.no === value?.locate) || null;
+
+  return (
+    <div className="practice-bug-wrap">
+      <p className="practice-hint">
+        {payload.instruction || '先指出错在哪一步，再写出正确做法。'}
+      </p>
+      <ol className={`practice-bug-lines ${payload.mode === 'code' ? 'is-code' : ''}`}>
+        {lines.map((line) => (
+          <li key={line.no}>
+            <button
+              type="button"
+              className={`practice-bug-line ${value?.locate === line.no ? 'is-picked' : ''}`}
+              disabled={disabled || stage === 2}
+              aria-pressed={value?.locate === line.no}
+              onClick={() => onChange({ ...value, locate: line.no })}
+            >
+              <span className="practice-bug-no">{payload.mode === 'code' ? `L${line.no}` : `第 ${line.no} 步`}</span>
+              <span className="practice-bug-text">{line.text}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {stage === 1 ? (
+        <div className="practice-bug-step">
+          <span className="muted">
+            {value?.locate == null ? '先选出错的那一处。' : '已选中，提交前不会告诉你对错。'}
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={disabled || value?.locate == null}
+            onClick={() => setStage(2)}
+          >
+            下一步：写出正确做法
+          </button>
+        </div>
+      ) : (
+        <div className="practice-bug-step is-column">
+          <p className="practice-bug-chosen">
+            你指出的位置：{chosen ? `${payload.mode === 'code' ? `第 ${chosen.no} 行` : `第 ${chosen.no} 步`} · ${chosen.text}` : '未选择'}
+          </p>
+          <textarea
+            rows={payload.mode === 'code' ? 3 : 2}
+            value={value?.value ?? ''}
+            disabled={disabled}
+            spellCheck={false}
+            placeholder={payload.mode === 'code' ? '写出这一行原本应该怎么写…' : '写出这一步正确的做法…'}
+            onChange={(event) => onChange({ ...value, value: event.target.value })}
+          />
+          {!disabled ? (
+            <button type="button" className="btn btn-ghost" onClick={() => setStage(1)}>
+              回到第一步改位置
+            </button>
+          ) : null}
+        </div>
+      )}
+      {payload.sourceLabel ? <p className="practice-source">素材：{payload.sourceLabel}</p> : null}
+    </div>
+  );
+}
+
+/** 案例判断：单选用 radio、多选用 checkbox，场景与选项都由后端下发。 */
+export function CaseApplyQuestion({
+  payload,
+  value,
+  disabled,
+  onChange,
+  stem = ''
+}: {
+  payload: CaseApplyPayload;
+  value: number | number[] | null;
+  disabled: boolean;
+  onChange: (next: number | number[]) => void;
+  stem?: string;
+}) {
+  const options = payload.options || [];
+  const groupName = useId();
+  const showScene = Boolean(payload.scene) && !stem.includes(payload.scene);
+  const picked = useMemo(() => {
+    if (payload.multi) return Array.isArray(value) ? value : [];
+    return value == null || Array.isArray(value) ? [] : [Number(value)];
+  }, [payload.multi, value]);
+
+  return (
+    <div className="practice-case-wrap">
+      {showScene ? <p className="practice-scene">{payload.scene}</p> : null}
+      <p className="practice-hint">{payload.instruction || '选出最符合的一条。'}</p>
+      <div className="practice-case-options" role={payload.multi ? 'group' : 'radiogroup'} aria-label="案例判断选项">
+        {options.map((option, index) => {
+          const checked = picked.includes(index);
+          return (
+            <label key={option.id} className={`practice-case-option ${checked ? 'is-picked' : ''}`}>
+              <input
+                type={payload.multi ? 'checkbox' : 'radio'}
+                name={groupName}
+                checked={checked}
+                disabled={disabled}
+                onChange={(event) => {
+                  if (!payload.multi) {
+                    onChange(index);
+                    return;
+                  }
+                  const next = new Set<number>(picked);
+                  if (event.target.checked) next.add(index);
+                  else next.delete(index);
+                  onChange([...next].sort((a, b) => a - b));
+                }}
+              />
+              <span className="practice-case-id">{option.id}</span>
+              <span>{option.text}</span>
+            </label>
+          );
+        })}
+      </div>
+      {payload.sourceLabel ? <p className="practice-source">素材：{payload.sourceLabel}</p> : null}
     </div>
   );
 }

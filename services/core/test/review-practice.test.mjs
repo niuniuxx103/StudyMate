@@ -12,11 +12,18 @@ import { createExport } from '../src/export.mjs';
 import { classifyCourseForm } from '../src/course-form.mjs';
 import {
   analyzeCodeMaterial,
+  buildBugHunt,
+  buildCaseApply,
   buildCodeCloze,
+  buildFormulaCloze,
   buildStepOrder,
+  bugPitfallsOf,
   detectCourseLanguage,
   extractCodeVariants,
+  gradeBugHunt,
+  gradeCaseApply,
   gradeCodeCloze,
+  gradeFormulaCloze,
   gradeStepOrder,
   normalizeLanguageTag,
   stepCandidates
@@ -110,13 +117,24 @@ function columnsOf(db, table) {
 
 function seedPracticePlan(
   db,
-  { courseId = 19, title = '算法讲解063【必备】双向广搜', withKps = true, exampleText = CODE } = {}
+  {
+    courseId = 19,
+    title = '算法讲解063【必备】双向广搜',
+    withKps = true,
+    exampleText = CODE,
+    formType = 'code',
+    formSource = 'auto',
+    exampleKind = 'code',
+    kpCount = 2,
+    explanation = '先初始化队列；然后标记已访问；接着扩展一层；最后回溯路径。',
+    pitfalls = '["忘记标记已访问"]'
+  } = {}
 ) {
   const ts = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
   db.prepare(
-    `INSERT INTO course (id, fingerprint, platform, title, url, created_at, last_seen_at, form_type, form_confidence)
-     VALUES (?, ?, 'bilibili', ?, ?, ?, ?, 'code', 0.88)`
-  ).run(courseId, `fp-${courseId}`, title, `https://example.com/${courseId}`, ts, ts);
+    `INSERT INTO course (id, fingerprint, platform, title, url, created_at, last_seen_at, form_type, form_confidence, form_source)
+     VALUES (?, ?, 'bilibili', ?, ?, ?, ?, ?, 0.88, ?)`
+  ).run(courseId, `fp-${courseId}`, title, `https://example.com/${courseId}`, ts, ts, formType, formSource);
   db.prepare(
     `INSERT INTO artifact (course_id, kind, path, base_rev, bytes, sha256, generated_at, state)
      VALUES (?, 'notes', ?, 0, 1024, 'sha', ?, 'ready')`
@@ -137,7 +155,7 @@ function seedPracticePlan(
   ).run(courseId, courseId, courseId, ts, ts);
   if (!withKps) return { ts, kpIds: [] };
   const kpIds = [];
-  for (let i = 1; i <= 2; i += 1) {
+  for (let i = 1; i <= kpCount; i += 1) {
     const info = db
       .prepare(
         `INSERT INTO knowledge_point
@@ -162,15 +180,8 @@ function seedPracticePlan(
     `INSERT INTO kp_note
        (course_id, kp_id, template, prompt_version, explanation, example_text, example_kind,
         pitfalls_json, links_json, evidence_json, source_hash, state, created_at, updated_at)
-     VALUES (?, ?, 'detailed', 'test-v1', ?, ?, 'code', '["忘记标记已访问"]', '[]', '["原文摘录"]', 'sh', 'ready', ?, ?)`
-  ).run(
-    courseId,
-    kpIds[0],
-    '先初始化队列；然后标记已访问；接着扩展一层；最后回溯路径。',
-    exampleText,
-    ts,
-    ts
-  );
+     VALUES (?, ?, 'detailed', 'test-v1', ?, ?, ?, ?, '[]', '["原文摘录"]', 'sh', 'ready', ?, ?)`
+  ).run(courseId, kpIds[0], explanation, exampleText, exampleKind, pitfalls, ts, ts);
   return { ts, kpIds };
 }
 
@@ -472,6 +483,325 @@ test('C/Java 语言规则拒绝缺少分号与关键字不匹配的代码', () =
   assert.equal(analyzeCodeMaterial(badC, 'C 语言', 'c').reason, 'missing_semicolon');
   const badJava = 'public void run() {\n  int n = 1;\n  n = n + 1;\n  return;\n}';
   assert.equal(analyzeCodeMaterial(badJava, 'Java', 'java').reason, 'language_keyword_missing');
+});
+
+// ── 3c. 批次 1.5：公式填空 ─────────────────────────────────────────────
+
+test('公式填空：挖 1–3 槽、payload 不含答案、数值容差 1% 与单位缺失判错', () => {
+  const built = buildFormulaCloze({
+    kpId: 1,
+    kpTitle: '流速换算',
+    exampleText: 'v = 100 mL/min',
+    exampleKind: 'formula',
+    seed: 3,
+    roundNo: 2
+  });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.subtype, 'formula_cloze');
+  assert.equal(built.question.type, 'fill');
+  assert.ok(built.question.payload.slotCount >= 1 && built.question.payload.slotCount <= 3);
+  const payloadText = JSON.stringify(built.question.payload);
+  for (const slot of built.question.answer.slots) {
+    assert.ok(!payloadText.includes(`"${slot.accept[0]}"`), `payload 泄漏答案 ${slot.accept[0]}`);
+  }
+
+  const truth = {
+    slots: [
+      { index: 1, kind: 'numeric', accept: ['100'], tolerance: 0.01 },
+      { index: 2, kind: 'unit', accept: ['mL/min'] },
+      { index: 3, kind: 'formula', accept: ['C1*V1'] }
+    ]
+  };
+  // 101 相对误差 1%：容差内；101.5 超差
+  assert.equal(gradeFormulaCloze(truth, ['101', 'mL/min', 'V1 × C1']).isCorrect, true);
+  const outside = gradeFormulaCloze(truth, ['101.5', 'ml/min', 'C1*V1']);
+  assert.equal(outside.isCorrect, false);
+  assert.deepEqual(outside.wrongSlots, [1]);
+  // 单位槽留空：该槽判错，总分不足 0.8
+  const missingUnit = gradeFormulaCloze(truth, ['100', '', 'C1*V1']);
+  assert.equal(missingUnit.isCorrect, false);
+  assert.deepEqual(missingUnit.missingUnits, [2]);
+  assert.ok(missingUnit.feedback.includes('缺单位'));
+  // 单位大小写与全半角归一化
+  assert.equal(gradeFormulaCloze({ slots: [truth.slots[1]] }, ['ＭＬ／ＭＩＮ']).score, 1);
+  // 除法不适用交换律
+  assert.equal(gradeFormulaCloze({ slots: [{ index: 1, kind: 'formula', accept: ['s/t'] }] }, ['t/s']).score, 0);
+});
+
+test('公式填空：无公式素材 / 素材不可信都不出题，讲解公式句可兜底', () => {
+  assert.equal(buildFormulaCloze({ exampleKind: 'none', explanations: ['这一段只是口头说明。'] }).reason, 'no_formula_material');
+  const unreliable = buildFormulaCloze({ exampleText: '这是一句话，不是公式', exampleKind: 'formula' });
+  assert.equal(unreliable.question, null);
+  assert.equal(unreliable.reason, 'formula_not_reliable');
+  const fromExplanation = buildFormulaCloze({
+    kpId: 2,
+    kpTitle: '稀释',
+    exampleKind: 'none',
+    explanations: ['稀释公式是 C1 × V1 = C2 × V2，记得先换算单位。']
+  });
+  assert.ok(fromExplanation.question, fromExplanation.reason);
+  assert.equal(fromExplanation.question.payload.source, 'kp_note_explanation');
+  // 下标变量与全角等号不能被拆成半个 token
+  const subscript = buildFormulaCloze({
+    kpId: 3,
+    kpTitle: '稀释',
+    exampleText: 'C₁ × V₁ ＝ C₂ × V₂',
+    exampleKind: 'formula',
+    seed: 2
+  });
+  assert.ok(subscript.question, subscript.reason);
+  assert.equal(subscript.question.answer.slots.length, 1);
+  assert.equal(subscript.question.answer.slots[0].accept[0], 'C₂ × V₂');
+  assert.equal(
+    gradeFormulaCloze(subscript.question.answer, ['V₂ × C₂']).score,
+    1,
+    '乘法交换律等价写法应判对'
+  );
+});
+
+// ── 3d. 批次 1.5：错误定位 ─────────────────────────────────────────────
+
+const BUG_STEPS = ['先核对患者身份', '然后准备给药器具', '接着按医嘱配药', '最后在给药前再次核对'];
+
+test('错误定位：两步作答、定位 0.4 + 纠正 0.6、等价写法与定位错封顶', () => {
+  const built = buildBugHunt({
+    kpId: 1,
+    kpTitle: '给药流程',
+    steps: BUG_STEPS,
+    pitfalls: ['不要先配药再核对身份，否则容易给错人'],
+    seed: 5,
+    roundNo: 2
+  });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.subtype, 'bug_hunt');
+  assert.equal(built.question.payload.mode, 'step');
+  assert.ok(built.question.payload.lines.length >= 3);
+  const payloadText = JSON.stringify(built.question.payload);
+  assert.ok(!payloadText.includes(built.question.answer.value), 'payload 不能下发正确做法');
+  assert.ok(!payloadText.includes('"locate"'));
+
+  const truth = built.question.answer;
+  const both = gradeBugHunt(truth, { locate: truth.locate, value: truth.value });
+  assert.equal(both.isCorrect, true);
+  assert.equal(both.score, 1);
+  // 定位对但纠正错：只有 0.4
+  const locateOnly = gradeBugHunt(truth, { locate: truth.locate, value: '不知道' });
+  assert.equal(locateOnly.isCorrect, false);
+  assert.equal(locateOnly.score, 0.4);
+  // 定位错但纠正对：封顶 0.6，仍判错
+  const wrongLocate = gradeBugHunt(truth, { locate: 99, value: truth.value });
+  assert.equal(wrongLocate.isCorrect, false);
+  assert.equal(wrongLocate.score, 0.6);
+  // 等价写法：-r 与 --recursive 视为同一答案
+  const flagTruth = { locate: 2, value: 'grep -r foo .', keywords: [] };
+  assert.equal(gradeBugHunt(flagTruth, { locate: 2, value: 'grep --recursive foo .' }).score, 1);
+  assert.equal(gradeBugHunt(flagTruth, { locate: 2, value: 'grep  --recursive   foo .' }).score, 1);
+});
+
+test('错误定位：易错句与步骤不足都不硬编，代码只做单处符号改写兜底', () => {
+  assert.equal(buildBugHunt({ steps: BUG_STEPS, pitfalls: [] }).reason, 'no_pitfall_material');
+  assert.equal(buildBugHunt({ steps: ['一步', '两步'], pitfalls: ['不要先做这个'] }).reason, 'too_few_steps');
+  assert.equal(buildBugHunt({ steps: BUG_STEPS, pitfalls: ['不要先配药再核对身份'], codeText: '' }).question !== null, true);
+  assert.equal(bugPitfallsOf(['不要先配药再核对身份，否则容易给错人'])[0].text, '先配药再核对身份');
+  const fromCode = buildBugHunt({ kpId: 9, kpTitle: 'C 求和', steps: [], pitfalls: [], codeText: C_CODE, seed: 2 });
+  assert.ok(fromCode.question, fromCode.reason);
+  assert.equal(fromCode.question.payload.mode, 'code');
+  const codeTruth = fromCode.question.answer;
+  assert.equal(gradeBugHunt(codeTruth, { locate: codeTruth.locate, value: codeTruth.value }).score, 1);
+  // 无任何素材：不出题
+  assert.equal(buildBugHunt({ steps: [], pitfalls: [], codeText: '' }).reason, 'too_few_steps');
+});
+
+// ── 3e. 批次 1.5：案例判断 ─────────────────────────────────────────────
+
+function caseDistractors() {
+  return [
+    { title: '给药核对', explanation: '给药前应核对患者姓名与药名。' },
+    { title: '医疗废物', explanation: '医疗废物应按类别投放并登记。' }
+  ];
+}
+
+test('案例判断：3–5 个选项、干扰项来自同课、漏选按比例与错选为零', () => {
+  const built = buildCaseApply({
+    kpId: 1,
+    kpTitle: '无菌操作',
+    explanation: '进行无菌操作时应先洗手并戴无菌手套。操作中手臂不得跨越无菌区。',
+    pitfalls: ['不要用手直接接触无菌敷料'],
+    points: [],
+    distractors: caseDistractors(),
+    seed: 7,
+    roundNo: 2
+  });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.subtype, 'case_apply');
+  assert.ok(built.question.payload.optionCount >= 3 && built.question.payload.optionCount <= 5);
+  assert.equal(built.question.payload.options.length, built.question.payload.optionCount);
+  const texts = built.question.payload.options.map((option) => option.text);
+  for (const item of caseDistractors()) {
+    assert.ok(texts.some((text) => text.includes(item.title) || item.explanation.includes(text)));
+  }
+  assert.equal(JSON.stringify(built.question.payload).includes('"value"'), false);
+
+  const truth = built.question.answer;
+  const full = gradeCaseApply(truth, { indexes: truth.value });
+  assert.equal(full.isCorrect, true);
+  assert.equal(full.score, 1);
+  if (truth.value.length > 1) {
+    const partial = gradeCaseApply(truth, { indexes: truth.value.slice(0, 1) });
+    assert.equal(partial.isCorrect, false);
+    assert.ok(partial.score > 0 && partial.score < 1);
+  }
+  const wrong = gradeCaseApply(truth, { indexes: [0, 1, 2, 3, 4].slice(0, truth.value.length + 1) });
+  assert.equal(wrong.score, 0);
+  assert.equal(wrong.isCorrect, false);
+  // 单选只认一个下标
+  assert.equal(gradeCaseApply({ value: [2] }, { index: 2 }).score, 1);
+  assert.equal(gradeCaseApply({ value: [2] }, { index: 1 }).score, 0);
+});
+
+test('案例判断：没有场景 / 选项不够 / 没有规则句都不出题', () => {
+  assert.equal(
+    buildCaseApply({
+      kpTitle: '无菌操作',
+      explanation: '进行无菌操作时应先洗手。',
+      distractors: caseDistractors()
+    }).reason,
+    'no_case_material'
+  );
+  assert.equal(
+    buildCaseApply({
+      kpTitle: '无菌操作',
+      explanation: '进行无菌操作时应先洗手。',
+      pitfalls: ['不要用手直接接触伤口'],
+      distractors: []
+    }).reason,
+    'no_distractors'
+  );
+  assert.equal(
+    buildCaseApply({
+      kpTitle: '无菌操作',
+      explanation: '进行无菌操作时应先洗手。',
+      pitfalls: ['不要用手直接接触伤口'],
+      distractors: [caseDistractors()[0]]
+    }).reason,
+    'too_few_distractors'
+  );
+});
+
+// ── 3f. 批次 1.5：路由与集成 ───────────────────────────────────────────
+
+test('题型路由：概念→案例判断、计算→公式填空、实践→错误定位', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const review = createReview({ store, pack: null, llm: null });
+
+  seedPracticePlan(db, {
+    courseId: 31,
+    title: '护理操作规范',
+    formType: 'concept',
+    formSource: 'manual',
+    kpCount: 3,
+    exampleKind: 'none',
+    exampleText: '',
+    explanation: '进行无菌操作时应先洗手并戴无菌手套。操作中手臂不得跨越无菌区。',
+    pitfalls: '["不要用手直接接触无菌敷料"]'
+  });
+  seedPracticePlan(db, {
+    courseId: 32,
+    title: '会计基础·折旧计算',
+    formType: 'derivation',
+    formSource: 'manual',
+    kpCount: 2,
+    exampleKind: 'formula',
+    exampleText: 'S = a × b',
+    explanation: '先确定原值；然后确定使用年限；接着计算年折旧额；最后登记入账。',
+    pitfalls: '["不要忘记扣除残值"]'
+  });
+  seedPracticePlan(db, {
+    courseId: 33,
+    title: '护理给药操作',
+    formType: 'practice',
+    formSource: 'manual',
+    kpCount: 2,
+    exampleKind: 'none',
+    exampleText: '',
+    explanation: '先核对患者身份；然后准备给药器具；接着按医嘱配药；最后在给药前再次核对。',
+    pitfalls: '["不要先配药再核对身份，否则容易给错人"]'
+  });
+
+  const concept = await review.taskGet({ taskId: 31 });
+  assert.ok(concept.questions.some((question) => question.subtype === 'case_apply'), '概念型应出案例判断');
+  assert.equal(concept.practice.caseApply.available, true);
+
+  const derivation = await review.taskGet({ taskId: 32 });
+  assert.ok(derivation.questions.some((question) => question.subtype === 'formula_cloze'), '计算型应出公式填空');
+  assert.equal(derivation.practice.formulaCloze.available, true);
+
+  const practice = await review.taskGet({ taskId: 33 });
+  assert.ok(practice.questions.some((question) => question.subtype === 'bug_hunt'), '实践型应出错误定位');
+  assert.equal(practice.practice.bugHunt.available, true);
+
+  // 三类判分都能落库并写 judge_source
+  const caseQuestion = concept.questions.find((question) => question.subtype === 'case_apply');
+  const caseTruth = JSON.parse(db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(caseQuestion.id).answer_json);
+  const caseResult = await review.answerSubmit({
+    questionId: caseQuestion.id,
+    answer: { indexes: caseTruth.value },
+    today: '2026-12-08',
+    durationMs: 8888,
+    pasted: true
+  });
+  assert.equal(caseResult.isCorrect, true);
+  assert.equal(caseResult.score, 1);
+
+  const formulaQuestion = derivation.questions.find((question) => question.subtype === 'formula_cloze');
+  const formulaTruth = JSON.parse(
+    db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(formulaQuestion.id).answer_json
+  );
+  const formulaResult = await review.answerSubmit({
+    questionId: formulaQuestion.id,
+    answer: { slots: formulaTruth.slots.map((slot) => slot.accept[0]) },
+    today: '2026-12-08',
+    durationMs: 1200
+  });
+  assert.equal(formulaResult.isCorrect, true);
+
+  const bugQuestion = practice.questions.find((question) => question.subtype === 'bug_hunt');
+  const bugTruth = JSON.parse(db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(bugQuestion.id).answer_json);
+  const bugResult = await review.answerSubmit({
+    questionId: bugQuestion.id,
+    answer: { locate: bugTruth.locate, value: bugTruth.value },
+    today: '2026-12-08'
+  });
+  assert.equal(bugResult.isCorrect, true);
+
+  const answerRow = db
+    .prepare('SELECT judge_source, pasted, duration_ms FROM review_answer WHERE question_id = ? ORDER BY id DESC LIMIT 1')
+    .get(caseQuestion.id);
+  assert.equal(answerRow.judge_source, 'local');
+  assert.equal(Number(answerRow.pasted), 1);
+  assert.equal(Number(answerRow.duration_ms), 8888);
+  db.close();
+});
+
+test('未出题空态：概念型缺案例素材时说明缺哪种素材，不静默退回简答', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const review = createReview({ store, pack: null, llm: null });
+  seedPracticePlan(db, {
+    courseId: 34,
+    title: '空白概念课',
+    formType: 'concept',
+    formSource: 'manual',
+    withKps: false
+  });
+  const data = await review.taskGet({ taskId: 34 });
+  assert.equal(data.questionTotal, 0);
+  assert.equal(data.practice.caseApply.available, false);
+  assert.equal(data.practice.caseApply.reason, 'no_case_material');
+  assert.equal(data.emptyState.code, 'NO_PRACTICE_MATERIAL');
+  assert.ok(data.emptyState.message.includes('案例'));
+  db.close();
 });
 
 // ── 4. 迁移 ────────────────────────────────────────────────────────────

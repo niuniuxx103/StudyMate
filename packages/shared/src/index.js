@@ -49,12 +49,18 @@ export const FORM_TYPE_LABELS = {
   code: '代码实现型'
 };
 
-/** 复现题型：P0 只落地 step_order / code_cloze，其余为 P1/P2 预留 */
+/**
+ * 复现题型：P0 已落地 step_order / code_cloze；
+ * 批次 1.5 新增 formula_cloze（计算型）、bug_hunt（实践型）、case_apply（概念型）；
+ * cmd_repro / api_rewrite / minimal_demo 仍为预留。
+ */
 export const QUESTION_SUBTYPES = {
   STEP_ORDER: 'step_order',
   CODE_CLOZE: 'code_cloze',
-  CMD_REPRO: 'cmd_repro',
+  FORMULA_CLOZE: 'formula_cloze',
   BUG_HUNT: 'bug_hunt',
+  CASE_APPLY: 'case_apply',
+  CMD_REPRO: 'cmd_repro',
   API_REWRITE: 'api_rewrite',
   MINIMAL_DEMO: 'minimal_demo'
 };
@@ -62,8 +68,10 @@ export const QUESTION_SUBTYPES = {
 export const QUESTION_SUBTYPE_LABELS = {
   step_order: '步骤排序',
   code_cloze: '代码补全',
-  cmd_repro: '命令复现',
+  formula_cloze: '公式填空',
   bug_hunt: '错误定位',
+  case_apply: '案例判断',
+  cmd_repro: '命令复现',
   api_rewrite: '接口改写',
   minimal_demo: '最小可运行示例'
 };

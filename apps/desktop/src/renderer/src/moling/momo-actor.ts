@@ -884,6 +884,8 @@ interface DeformTarget {
   wT2: Float32Array;
   wArmL: Float32Array;
   wArmR: Float32Array;
+  /** 交互层「手脚外张」权重：只有真实手臂/手有值，书本等道具恒为 0 */
+  wSpread: Float32Array;
 }
 
 function smoothstep(a: number, b: number, x: number) {
@@ -898,6 +900,7 @@ function prepareRest(geo: THREE.BufferGeometry): DeformTarget {
   const wT2 = new Float32Array(pos.count);
   const wArmL = new Float32Array(pos.count);
   const wArmR = new Float32Array(pos.count);
+  const wSpread = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
     const y = pos.getY(i);
@@ -912,8 +915,9 @@ function prepareRest(geo: THREE.BufferGeometry): DeformTarget {
     const wA = 1 - smoothstep(0.055, 0.15, dl);
     wArmL[i] = x < 0 ? wA : 0;
     wArmR[i] = x > 0 ? wA : 0;
+    wSpread[i] = wA;
   }
-  return { geo, rest, wT1, wT2, wArmL, wArmR };
+  return { geo, rest, wT1, wT2, wArmL, wArmR, wSpread };
 }
 
 function bakeTransforms(root: THREE.Object3D) {
@@ -1289,6 +1293,8 @@ export function createMomoActor(
   let idleT = 0;
   let armSpring = 0;
   let armVel = 0;
+  /** 交互层手脚外张的平滑值：0 = 基础姿态 */
+  let spreadNow = 0;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
@@ -1657,6 +1663,8 @@ export function createMomoActor(
           const wMean = propTarget.wArmL.length ? wSum / propTarget.wArmL.length : 0;
           propTarget.wArmL.fill(0);
           propTarget.wArmR.fill(wMean);
+          // 道具跟着臂摆整体平移，但不参与「手脚外张」，否则书会从手里飞出去
+          propTarget.wSpread.fill(0);
           deforms.push(propTarget);
           return;
         }
@@ -1731,7 +1739,15 @@ export function createMomoActor(
       for (let i = 0; i < pos.count; i += 1) {
         const i3 = i * 3;
         const w = d.wArmL[i] + d.wArmR[i];
-        pos.setXYZ(i, rest[i3] + armSpring * w * 0.5, rest[i3 + 1] + armSpring * w * 0.5, rest[i3 + 2]);
+        // 交互层：spread 让手臂/手向两侧外张（x 沿自身方向，y 略抬），legacy 下 spreadNow 恒 0
+        const sw = d.wSpread[i];
+        const out = sw > 0 ? (rest[i3] < 0 ? -1 : 1) * spreadNow * sw * 0.1 : 0;
+        pos.setXYZ(
+          i,
+          rest[i3] + armSpring * w * 0.5 + out,
+          rest[i3 + 1] + armSpring * w * 0.5 + sw * spreadNow * 0.05,
+          rest[i3 + 2]
+        );
       }
       pos.needsUpdate = true;
     }
@@ -1819,6 +1835,7 @@ export function createMomoActor(
     bodyGroup.rotation.z = view.tiltZ * 0.9;
     bodyGroup.rotation.x = view.tiltX * 0.9;
     bodyGroup.rotation.y = -view.gazeX * 0.10 + (view.spin ?? 0);
+    spreadNow += ((view.spread ?? 0) - spreadNow) * Math.min(1, dt * 12);
     deform();
     stepMouth(dt);
     MU.uDuo.value = faceDuo;
@@ -1935,6 +1952,10 @@ export function createMomoActor(
       applyExpression(expr);
     },
     setTalking,
+    blink() {
+      // 与 update 里的随机眨眼共用同一段动画；reduced-motion 下由 update 的 !view.reduced 分支拦住
+      if (!disposed) blinkPhase = 0.0001;
+    },
     setRenderMode(next) {
       applyRenderMode(next);
     },

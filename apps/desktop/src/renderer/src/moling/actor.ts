@@ -18,6 +18,8 @@ export interface ActorView {
   lift?: number;
   /** 动作库叠加的整体转角（弧度） */
   spin?: number;
+  /** 交互层：手脚外张 0..1（v2 专属；缺省 0 时形变与旧版一致） */
+  spread?: number;
   shock: number;
   shockDir: THREE.Vector3;
   reduced: boolean;
@@ -32,6 +34,8 @@ export interface MolingActor {
   setFaceOverride?(next: { faceKey?: string; mouthTile?: number } | null): void;
   /** 气泡说话时的嘴型开合（只有 3D 墨墨实现）；只驱动嘴，不动眼睛 */
   setTalking?(on: boolean, opts?: { text?: string; durationMs?: number }): void;
+  /** 交互层触发一次眨眼（v2 专属）；reduced-motion 下由 actor 自行忽略 */
+  blink?(): void;
   update(dt: number, t: number, view: ActorView): void;
   /** 异步资产（新墨墨 GLB）加载完成；原版星球无此阶段 */
   ready?: Promise<void>;

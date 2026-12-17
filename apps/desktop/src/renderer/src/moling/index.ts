@@ -4,6 +4,23 @@ import { createMomoActor } from './momo-actor';
 export { preloadMomoAssets } from './momo-actor';
 import { createDust, type DustSystem } from './particles';
 import { ACTIONS, sampleAction, type MolingAction } from './momo-actions';
+import {
+  createClickDirector,
+  createHoverDirector,
+  dragIntensity,
+  dragPose,
+  dizzyPose,
+  edgePeekPose,
+  edgeProximity,
+  HOVER_EXPRESSION,
+  isFling,
+  matchInteraction,
+  measureFling,
+  type DragSample,
+  type HoverMood,
+  type ScreenEdge,
+  type ScreenRect
+} from './momo-interaction';
 import { createPipeline } from './pipeline';
 import { mountFallback } from './fallback';
 import { paletteOf } from './theme';
@@ -14,8 +31,11 @@ import type {
   MolingFit,
   MolingForm,
   MolingHandle,
+  MolingInteractionState,
+  MolingInteractionTrigger,
   MolingLook,
-  MolingTheme
+  MolingTheme,
+  MolingTriggerOptions
 } from './types';
 
 export type { MolingAvatar, MolingFit, MolingForm, MolingHandle, MolingLook, MolingTheme } from './types';
@@ -25,6 +45,17 @@ const SHOCK_DURATION = 0.42;
 
 /** 墨墨着色开关的持久化键：默认 legacy，写成 v2 才启用，删掉即回到线上现状 */
 const RENDER_MODE_KEY = 'studymate.momo.renderMode';
+/** 交互层回滚开关：写成 off 即整层关闭（仅在 v2 下有意义），删掉恢复默认开启 */
+const INTERACTION_KEY = 'studymate.momo.interactions';
+
+function resolveInteraction(): boolean {
+  try {
+    return window.localStorage.getItem(INTERACTION_KEY) !== 'off';
+  } catch {
+    // 隐私模式/禁用存储时按默认开启，不影响 v2 的正常外观
+    return true;
+  }
+}
 
 function resolveRenderMode(explicit?: 'legacy' | 'v2'): 'legacy' | 'v2' {
   if (explicit) return explicit;
@@ -185,6 +216,162 @@ export function mountMoling(
   let actionOnce = false;
   /** 进行中动作的优先级：job 结果 2 > 抚摸 1 > 其他 0 */
   let actionPriority = 0;
+  /** 动作来源：交互层播的点击反馈在 setInteraction(false) 时要一起收掉 */
+  let actionSource: 'external' | 'interaction' = 'external';
+
+  /**
+   * v2 交互层。只在 renderMode === 'v2' 且 enabled 时写 ActorView / 表情；
+   * legacy 下这里的所有字段保持中性，一个通道都不碰，线上外观与旧版一致。
+   */
+  const interaction = {
+    enabled: resolveInteraction(),
+    hoverMood: null as HoverMood | null,
+    dizzyStart: -1,
+    windowEdge: null as ScreenEdge | null,
+    edgeDepth: 0,
+    dragSpeed: 0,
+    swayPhase: 0,
+    lastReaction: null as MolingAction | null,
+    /** 验证/录制用：trigger('hover') 后钉住指定情绪的时间点（ms），0 表示不钉 */
+    hoverHoldUntil: 0
+  };
+  const hoverDir = createHoverDirector();
+  const clickDir = createClickDirector();
+  let dragSamples: DragSample[] = [];
+  let dragTravel = { x: 0, y: 0 };
+  /** 交互层是否真的改过表情；legacy 下保持 false，避免无意义地写一次 setExpression */
+  let interactionEngaged = false;
+
+  function interactionMode(): 'legacy' | 'v2' {
+    return actor.renderMode?.() ?? 'legacy';
+  }
+
+  function interactionActive(): boolean {
+    return interaction.enabled && interactionMode() === 'v2';
+  }
+
+  /** 交互层让出表情时的恢复目标：悬停情绪 > overlay 的产品状态表情 */
+  function restoreBaseExpression() {
+    if (actionOnce) return;
+    actor.setExpression(interaction.hoverMood ? HOVER_EXPRESSION[interaction.hoverMood] : lastBaseExpr);
+  }
+
+  function applyHoverMood(mood: HoverMood | null) {
+    interaction.hoverMood = mood;
+    if (mood) {
+      actor.setExpression(HOVER_EXPRESSION[mood]);
+      interactionEngaged = true;
+      return;
+    }
+    // 晕眩/一次性动作正在占用表情时先不抢，等它们收尾再恢复
+    if (interaction.dizzyStart < 0 && !actionOnce) actor.setExpression(lastBaseExpr);
+  }
+
+  /** 回滚整层：姿态/表情/粒子都不留残影；external 动作保持不动 */
+  function stopInteraction() {
+    const hadVisual = interaction.hoverMood !== null || interaction.dizzyStart >= 0;
+    const hadDizzy = interaction.dizzyStart >= 0;
+    interaction.hoverMood = null;
+    interaction.dizzyStart = -1;
+    interaction.windowEdge = null;
+    interaction.edgeDepth = 0;
+    interaction.dragSpeed = 0;
+    interaction.swayPhase = 0;
+    interaction.hoverHoldUntil = 0;
+    dragSamples = [];
+    dragTravel = { x: 0, y: 0 };
+    hoverDir.reset();
+    clickDir.reset();
+    if (actionOnce && actionSource === 'interaction') {
+      actionName = null;
+      actionPhase = 0;
+      actionOnce = false;
+      actionPriority = 0;
+      actionSource = 'external';
+      actor.setFaceOverride?.(null);
+    }
+    if (hadDizzy && !actionOnce) actor.setFaceOverride?.(null);
+    if (hadVisual && !actionOnce) actor.setExpression(lastBaseExpr);
+    interactionEngaged = false;
+  }
+
+  /** 甩动收尾：星星眼 + 星星粒子 + 落地回弹，2 秒内由 dizzyPose 自然归零 */
+  function startDizzy(): boolean {
+    if (!interactionActive() || reduced) return false;
+    // 交互层接管表情：先收掉正在播的动作与专属脸层
+    actionName = null;
+    actionPhase = 0;
+    actionOnce = false;
+    actionPriority = 0;
+    actionSource = 'external';
+    actor.setFaceOverride?.(null);
+    interaction.hoverMood = null;
+    interaction.dizzyStart = elapsed;
+    interactionEngaged = true;
+    actor.setExpression('surprised');
+    // 星星眼 + 圆嘴，比默认的惊讶嘴更接近「晕」
+    actor.setFaceOverride?.({ faceKey: '8', mouthTile: 4 });
+    dust.dizzy(56);
+    state.squashVel -= 2.8;
+    state.tailZVel += clamp(state.dragVX * 0.03, -1.6, 1.6);
+    state.tailXVel += clamp(-state.dragVY * 0.03, -1.6, 1.6);
+    state.eyeFlash = Math.max(state.eyeFlash, 0.9);
+    return true;
+  }
+
+  /** 当前显示器工作区（DIP）；多屏时用 availLeft/availTop 保证负坐标屏也正确 */
+  function currentWorkArea(): ScreenRect {
+    const screenInfo = window.screen as Screen & { availLeft?: number; availTop?: number };
+    return {
+      x: screenInfo.availLeft ?? 0,
+      y: screenInfo.availTop ?? 0,
+      width: screenInfo.availWidth || window.innerWidth,
+      height: screenInfo.availHeight || window.innerHeight
+    };
+  }
+
+  function updateEdge(pointer?: { x: number; y: number }) {
+    if (!interactionActive() || !state.dragging) {
+      interaction.windowEdge = null;
+      interaction.edgeDepth = 0;
+      return;
+    }
+    let point = pointer;
+    if (!point) {
+      // 没给指针坐标时退回「球心在屏幕上的位置」，窗口跟着拖动走，等价
+      const rect = canvas.getBoundingClientRect();
+      point = { x: window.screenX + rect.left + rect.width / 2, y: window.screenY + rect.top + rect.height / 2 };
+    }
+    const hit = edgeProximity(point.x, point.y, currentWorkArea());
+    interaction.windowEdge = hit.edge;
+    interaction.edgeDepth = hit.depth;
+  }
+
+  /** 动作库统一入口：外部 play() 与交互层点击反馈共用，来源只影响回滚 */
+  function runAction(
+    name: MolingAction,
+    phase: number | undefined,
+    opts: { once?: boolean; priority?: number } | undefined,
+    source: 'external' | 'interaction'
+  ) {
+    const prio = opts?.priority ?? 0;
+    // 高优先级的一次性动作还没播完时，低优先级的动作（比如悬停抚摸）让位
+    if (actionName && actionOnce && actionPriority > prio) return;
+    actionName = name;
+    actionPhase = phase ?? 0;
+    actionOnce = Boolean(opts?.once);
+    actionPriority = prio;
+    actionSource = source;
+    const spec = ACTIONS[name];
+    if (spec) {
+      actor.setExpression(spec.expression);
+      if (spec.faceKey || typeof spec.mouthTile === 'number') {
+        actor.setFaceOverride?.({ faceKey: spec.faceKey, mouthTile: spec.mouthTile });
+      } else {
+        actor.setFaceOverride?.(null);
+      }
+    }
+  }
 
   const triggerShock = (dir: THREE.Vector3) => {
     state.shockDir.copy(dir);
@@ -278,14 +465,86 @@ export function mountMoling(
           actionPhase = 0;
           actionOnce = false;
           actionPriority = 0;
+          actionSource = 'external';
           actor.setFaceOverride?.(null);
-          actor.setExpression(lastBaseExpr);
+          // 动作收尾时如果还在悬停，优先回到悬停情绪，而不是产品状态表情
+          actor.setExpression(interaction.hoverMood ? HOVER_EXPRESSION[interaction.hoverMood] : lastBaseExpr);
         }
       }
     } else {
       actionAmount = Math.min(1, actionAmount + dt * 6);
       view.lift = 0;
       view.spin = 0;
+    }
+
+    // ---- v2 交互层：悬停 / 拖动 / 甩动 / 贴边 ----
+    const active = interactionActive();
+    if (!active) {
+      if (interactionEngaged) stopInteraction();
+      view.spread = 0;
+    } else {
+      const match = matchInteraction({
+        hovering: state.hoverTarget > 0.5,
+        pressed: state.pressed,
+        dragging: state.dragging,
+        edge: Boolean(interaction.windowEdge),
+        dizzy: interaction.dizzyStart >= 0
+      });
+      const tMs = elapsed * 1000;
+
+      // 悬停：只有真正 hover 且没有动作/晕眩占用时才换情绪；离开立即回 idle
+      if (match.mode === 'hover' && !actionOnce && interaction.dizzyStart < 0) {
+        // trigger('hover') 会临时钉住指定情绪，方便抓帧；正常运行时 holdUntil 恒为 0
+        if (tMs >= interaction.hoverHoldUntil) {
+          const hovered = hoverDir.update(tMs, { hovering: true, suspended: false });
+          if (hovered.blink) actor.blink?.();
+          if (hovered.changed) applyHoverMood(hovered.mood);
+          else interaction.hoverMood = hovered.mood;
+        }
+      } else {
+        const hovered = hoverDir.update(tMs, { hovering: false, suspended: true });
+        if (hovered.changed) applyHoverMood(hovered.mood);
+      }
+
+      if ((match.mode === 'drag' || match.mode === 'edge') && interaction.dizzyStart < 0) {
+        const speed = Math.hypot(state.dragVX, state.dragVY) * 60;
+        interaction.dragSpeed = speed;
+        const pose = dragPose(speed, state.dragVX, state.dragVY, interaction.swayPhase);
+        view.squash += pose.squash;
+        view.tiltZ += pose.tiltZ + pose.swayZ;
+        view.tiltX += pose.tiltX + pose.swayX;
+        view.lift = (view.lift ?? 0) + pose.lift;
+        view.spread = pose.spread;
+        interaction.swayPhase += dt * (2.6 + 6 * dragIntensity(speed));
+        if (match.mode === 'edge' && interaction.windowEdge) {
+          const peek = edgePeekPose({ edge: interaction.windowEdge, depth: interaction.edgeDepth });
+          view.tiltZ += peek.tiltZ;
+          view.tiltX += peek.tiltX;
+          view.gazeX = clamp(view.gazeX + peek.gazeX, -1.2, 1.2);
+          view.gazeY = clamp(view.gazeY + peek.gazeY, -1.2, 1.2);
+          view.spread = clamp(view.spread + peek.spread, 0, 1);
+          view.lift += peek.lift;
+        }
+      } else {
+        interaction.dragSpeed = state.dragging ? interaction.dragSpeed : 0;
+        view.spread = 0;
+      }
+
+      // 甩动晕眩：星星眼 + 摆动 + 落地回弹，DIZZY_DURATION_MS 后严格归零
+      if (interaction.dizzyStart >= 0) {
+        const pose = dizzyPose((elapsed - interaction.dizzyStart) * 1000);
+        if (!pose.active) {
+          interaction.dizzyStart = -1;
+          if (!actionOnce) actor.setFaceOverride?.(null);
+          restoreBaseExpression();
+        } else {
+          view.squash += pose.squash;
+          view.tiltZ += pose.tiltZ;
+          view.tiltX += pose.tiltX;
+          view.lift = (view.lift ?? 0) + pose.lift;
+          view.spin = (view.spin ?? 0) + pose.spin;
+        }
+      }
     }
 
     actor.update(dt, elapsed, view);
@@ -322,11 +581,21 @@ export function mountMoling(
       const count = reduced ? 0 : 200;
       dust.burst(state.shockDir, count);
       state.lastBurstAt = now;
+      // 点击（不拖）随机播一条短反馈动作；晕眩期间不抢，冷却与防重复由 clickDir 统一管
+      if (interactionActive() && !reduced && interaction.dizzyStart < 0) {
+        const reaction = clickDir.pick(elapsed * 1000);
+        if (reaction) {
+          interaction.lastReaction = reaction;
+          runAction(reaction, 0, { once: true, priority: 0 }, 'interaction');
+        }
+      }
     },
-    drag(stepX: number, stepY: number) {
+    drag(stepX: number, stepY: number, screen?: { x: number; y: number }) {
       if (!state.dragging) {
         state.dragging = true;
         state.pressed = false;
+        dragSamples = [];
+        dragTravel = { x: 0, y: 0 };
       }
       state.dragVX = state.dragVX * 0.7 + stepX * 0.3;
       state.dragVY = state.dragVY * 0.7 + stepY * 0.3;
@@ -340,11 +609,21 @@ export function mountMoling(
           emitted += 1;
         }
       }
+      // 甩动判定只保留最近 300ms 的位移；有屏幕坐标就用屏幕坐标，多屏也不会错
+      dragTravel.x += stepX;
+      dragTravel.y += stepY;
+      const tMs = elapsed * 1000;
+      dragSamples.push({ t: tMs, x: screen?.x ?? dragTravel.x, y: screen?.y ?? dragTravel.y });
+      const cutoff = tMs - 300;
+      while (dragSamples.length > 2 && dragSamples[0].t < cutoff) dragSamples.shift();
+      if (dragSamples.length > 32) dragSamples.splice(0, dragSamples.length - 32);
+      updateEdge(screen);
     },
     dragEnd() {
       const wasDragging = state.dragging;
       state.dragging = false;
       if (!wasDragging) return;
+      const fling = measureFling(dragSamples, elapsed * 1000);
       state.squashVel += reduced ? 0.9 : 1.7;
       state.tailZVel += clamp(state.dragVX * 0.05, -2, 2);
       state.tailXVel += clamp(-state.dragVY * 0.04, -2, 2);
@@ -352,6 +631,12 @@ export function mountMoling(
       state.dragVX = 0;
       state.dragVY = 0;
       state.trailAccum = 0;
+      dragSamples = [];
+      interaction.windowEdge = null;
+      interaction.edgeDepth = 0;
+      interaction.dragSpeed = 0;
+      // 快速甩动后松手：晕眩 + 星星粒子 + 落地回弹，2 秒内恢复
+      if (isFling(fling.speed) && interactionActive()) startDizzy();
     },
     burst(kind: MolingBurst) {
       if (kind === 'close') {
@@ -375,8 +660,8 @@ export function mountMoling(
     },
     setExpression(name) {
       lastBaseExpr = name;
-      // 一次性动作播放期间先记住基础表情，等动作收尾再切，避免动作里的表情被 2s 轮询打断
-      if (actionOnce) return;
+      // 一次性动作 / 晕眩 / 悬停情绪期间先记住基础表情，等它们收尾再切回产品状态
+      if (actionOnce || interaction.dizzyStart >= 0 || interaction.hoverMood) return;
       actor.setExpression(name);
     },
     play(name, phase, opts) {
@@ -385,29 +670,84 @@ export function mountMoling(
         actionPhase = 0;
         actionOnce = false;
         actionPriority = 0;
+        actionSource = 'external';
         actor.setFaceOverride?.(null);
-        actor.setExpression(lastBaseExpr);
+        actor.setExpression(interaction.hoverMood ? HOVER_EXPRESSION[interaction.hoverMood] : lastBaseExpr);
         return;
       }
-      const prio = opts?.priority ?? 0;
-      // 高优先级的一次性动作还没播完时，低优先级的动作（比如悬停抚摸）让位
-      if (actionName && actionOnce && actionPriority > prio) return;
-      actionName = name;
-      actionPhase = phase ?? 0;
-      actionOnce = Boolean(opts?.once);
-      actionPriority = prio;
-      const spec = ACTIONS[name];
-      if (spec) {
-        actor.setExpression(spec.expression);
-        if (spec.faceKey || typeof spec.mouthTile === 'number') {
-          actor.setFaceOverride?.({ faceKey: spec.faceKey, mouthTile: spec.mouthTile });
-        } else {
-          actor.setFaceOverride?.(null);
-        }
-      }
+      runAction(name, phase, opts, 'external');
     },
     talk(on, opts) {
       actor.setTalking?.(on, opts);
+    },
+    blink() {
+      if (interactionActive() && !reducedMotion) actor.blink?.();
+    },
+    setInteraction(on) {
+      interaction.enabled = on;
+      try {
+        window.localStorage.setItem(INTERACTION_KEY, on ? 'on' : 'off');
+      } catch {
+        // 存储不可用时只做本次会话的回滚
+      }
+      if (!on) stopInteraction();
+    },
+    interactionState(): MolingInteractionState {
+      return {
+        enabled: interaction.enabled,
+        mode: interactionMode(),
+        hoverMood: interaction.hoverMood,
+        dizzy: interaction.dizzyStart >= 0,
+        edge: interaction.windowEdge,
+        dragSpeed: Math.round(interaction.dragSpeed),
+        lastReaction: interaction.lastReaction
+      };
+    },
+    trigger(kind: MolingInteractionTrigger, options?: MolingTriggerOptions) {
+      if (!interactionActive()) return;
+      switch (kind) {
+        case 'reset':
+          stopInteraction();
+          return;
+        case 'hover': {
+          const mood = options?.mood && options.mood in HOVER_EXPRESSION ? options.mood : 'happy';
+          state.hoverTarget = 1;
+          interaction.hoverHoldUntil = elapsed * 1000 + 60_000;
+          applyHoverMood(mood);
+          return;
+        }
+        case 'drag': {
+          state.pressed = false;
+          state.dragging = true;
+          const speed = Math.max(0, options?.speed ?? 1600);
+          const dx = options?.dirX ?? 0.7;
+          const dy = options?.dirY ?? -0.7;
+          state.dragVX = (dx * speed) / 60;
+          state.dragVY = (dy * speed) / 60;
+          interaction.dragSpeed = speed;
+          return;
+        }
+        case 'edge': {
+          state.pressed = false;
+          state.dragging = true;
+          interaction.windowEdge = options?.edge ?? 'left';
+          interaction.edgeDepth = clamp(options?.depth ?? 0.9, 0, 1);
+          return;
+        }
+        case 'fling': {
+          if (!startDizzy()) return;
+          // 允许直接抓 0..2000ms 中任意一帧
+          interaction.dizzyStart = elapsed - clamp(options?.elapsedMs ?? 0, 0, 1999) / 1000;
+          return;
+        }
+        case 'click': {
+          const reaction = (options?.reaction as MolingAction | undefined) ?? clickDir.pick(elapsed * 1000) ?? 'hop';
+          if (!ACTIONS[reaction]) return;
+          interaction.lastReaction = reaction;
+          runAction(reaction, 0, { once: true, priority: 0 }, 'interaction');
+          return;
+        }
+      }
     },
     ready() {
       return actor.ready || Promise.resolve();

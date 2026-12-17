@@ -1313,6 +1313,7 @@ function registerIpc() {
     }
   };
   const maskKey = (key: string) => (key ? `${key.slice(0, 3)}****${key.slice(-4)}` : '');
+  const envApiKey = () => String(process.env.DEEPSEEK_API_KEY || '').trim();
   const llmState = () => {
     const { apiKey, updatedAt } = readLlmConfig();
     return {
@@ -1320,7 +1321,7 @@ function registerIpc() {
       masked: maskKey(apiKey),
       updatedAt,
       file: llmConfigFile(),
-      envOverride: Boolean(String(process.env.DEEPSEEK_API_KEY || '').trim()),
+      envOverride: Boolean(envApiKey()),
       model: String(process.env.CC_LLM_MODEL || 'deepseek-chat')
     };
   };
@@ -1355,8 +1356,13 @@ function registerIpc() {
     return { ok: true, state: llmState() };
   });
   ipcMain.handle('cc:llm.test', async (_event, payload?: { apiKey?: string }) => {
-    const key = String(payload?.apiKey || '').trim() || readLlmConfig().apiKey;
+    const draft = String(payload?.apiKey || '').trim();
+    const saved = readLlmConfig().apiKey;
+    const env = envApiKey();
+    const key = draft || saved || env;
+    const origin = draft ? 'draft' : saved ? 'settings' : env ? 'env' : null;
     if (!key) return { ok: false, message: '还没有可用密钥' };
+    log('llm', '测试密钥连接', { masked: maskKey(key), origin });
     const base = String(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);

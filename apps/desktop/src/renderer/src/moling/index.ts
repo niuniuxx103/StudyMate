@@ -43,7 +43,7 @@ export type { MolingAction } from './momo-actions';
 
 const SHOCK_DURATION = 0.42;
 
-/** 墨墨着色开关的持久化键：默认 legacy，写成 v2 才启用，删掉即回到线上现状 */
+/** 墨墨着色开关的持久化键：默认 v2（toon 质感版/v3 资产），写成 legacy 才退回旧着色 */
 const RENDER_MODE_KEY = 'studymate.momo.renderMode';
 /** 交互层回滚开关：写成 off 即整层关闭（仅在 v2 下有意义），删掉恢复默认开启 */
 const INTERACTION_KEY = 'studymate.momo.interactions';
@@ -60,10 +60,10 @@ function resolveInteraction(): boolean {
 function resolveRenderMode(explicit?: 'legacy' | 'v2'): 'legacy' | 'v2' {
   if (explicit) return explicit;
   try {
-    return window.localStorage.getItem(RENDER_MODE_KEY) === 'v2' ? 'v2' : 'legacy';
+    return window.localStorage.getItem(RENDER_MODE_KEY) === 'legacy' ? 'legacy' : 'v2';
   } catch {
     // 隐私模式/禁用存储时按默认走，绝不因为读设置失败改变外观
-    return 'legacy';
+    return 'v2';
   }
 }
 

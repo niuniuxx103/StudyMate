@@ -1,0 +1,3567 @@
+From 5dffdc02da74361baa9b468af779fa1577386e18 Mon Sep 17 00:00:00 2001
+From: StudyMate Team Assistant <team-assistant@studymate.local>
+Date: Fri, 18 Dec 2026 00:41:59 +0800
+Subject: [PATCH] =?UTF-8?q?feat(review):=20=E6=89=B9=E6=AC=A1=201.5=20?=
+ =?UTF-8?q?=E4=B8=89=E7=B1=BB=E4=B8=93=E9=A1=B9=E9=A2=98=EF=BC=88=E5=85=AC?=
+ =?UTF-8?q?=E5=BC=8F=E5=A1=AB=E7=A9=BA/=E9=94=99=E8=AF=AF=E5=AE=9A?=
+ =?UTF-8?q?=E4=BD=8D/=E6=A1=88=E4=BE=8B=E5=88=A4=E6=96=AD=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- formula_cloze：公式素材优先 example_kind=formula，其次讲解公式句；挖 1–3 槽且 payload 不含答案；
+  数值相对误差 1% 判对，单位单独成槽、缺失判错；公式槽归一化+乘法交换律比对，不做符号计算。
+- bug_hunt：易错句+讲解步骤造题，代码仅做单处符号改写兜底；两步作答，定位 0.4+纠正 0.6；
+  支持 -r/--recursive 等等价写法；全程不执行代码/命令。
+- case_apply：场景来自案例例子/易错句/条件句，干扰项只取同课其他知识点；3–5 个选项；
+  全对满分、漏选按比例、错选为零。
+- 路由沿用五型：概念→案例、计算→公式+步骤、实践→错误定位+步骤+代码；概念型素材不足时回通用出题并给出缺素材文案。
+- 前端按 subtype 分派三个新组件；提交补 duration_ms 与 pasted；IPC setKind 透传 formType。
+- 导出/Anki 适配新题型并提升 review 导出格式版本；无数据库迁移。
+- review-practice.mjs 头部设计文档路径修正，并纳入 docs/ 与文档索引。
+---
+ apps/desktop/src/main/index.ts                |  24 +-
+ apps/desktop/src/preload/index.ts             |  10 +-
+ apps/desktop/src/renderer/src/env.d.ts        |   9 +-
+ apps/desktop/src/renderer/src/review.tsx      | 186 +++-
+ .../src/review/practice/PracticeQuestions.tsx | 273 +++++-
+ apps/desktop/src/renderer/src/styles/app.css  | 158 +++
+ apps/web/src/bridge/index.ts                  |   9 +-
+ docs/INDEX.md                                 |   1 +
+ ...5\236\213\350\256\276\350\256\241-v0.2.md" | 659 +++++++++++++
+ packages/shared/src/index.d.ts                |   8 +-
+ packages/shared/src/index.js                  |  14 +-
+ .../shared/test/practice-subtypes.test.mjs    |  28 +
+ services/core/src/export.mjs                  |  55 +-
+ services/core/src/pack.mjs                    |   2 +-
+ services/core/src/review-practice.mjs         | 925 +++++++++++++++++-
+ services/core/src/review.mjs                  | 282 +++++-
+ services/core/test/review-practice.test.mjs   | 358 ++++++-
+ 17 files changed, 2899 insertions(+), 102 deletions(-)
+ create mode 100644 "docs/\351\235\236\350\256\241\347\256\227\346\234\272\344\270\223\344\270\232\345\256\236\350\267\265\346\223\215\344\275\234\351\242\230\345\236\213\350\256\276\350\256\241-v0.2.md"
+ create mode 100644 packages/shared/test/practice-subtypes.test.mjs
+
+diff --git a/apps/desktop/src/main/index.ts b/apps/desktop/src/main/index.ts
+index 094314c..8fbe5cd 100644
+--- a/apps/desktop/src/main/index.ts
++++ b/apps/desktop/src/main/index.ts
+@@ -1894,11 +1894,15 @@ function registerIpc() {
+   ipcMain.handle('cc:review.task.get', (_event, payload: { taskId: number }) =>
+     reviewCall('review.task.get', { taskId: Number(payload?.taskId) }, 120000)
+   );
+-  ipcMain.handle('cc:review.answer.submit', (_event, payload: { questionId: number; answer: unknown }) =>
+-    reviewCall('review.answer.submit', {
+-      questionId: Number(payload?.questionId),
+-      answer: payload?.answer
+-    })
++  ipcMain.handle(
++    'cc:review.answer.submit',
++    (_event, payload: { questionId: number; answer: unknown; durationMs?: number | null; pasted?: boolean }) =>
++      reviewCall('review.answer.submit', {
++        questionId: Number(payload?.questionId),
++        answer: payload?.answer,
++        durationMs: payload?.durationMs == null ? null : Number(payload.durationMs),
++        pasted: Boolean(payload?.pasted)
++      })
+   );
+   ipcMain.handle('cc:review.clue.submit', (_event, payload: { clueId: number }) =>
+     reviewCall('review.clue.submit', { clueId: Number(payload?.clueId) })
+@@ -2000,8 +2004,14 @@ function registerIpc() {
+     reviewCall('review.feynman.finish', { taskId: Number(payload?.taskId) }, 180000)
+   );
+   ipcMain.handle('cc:review.clear', () => reviewCall('review.clear'));
+-  ipcMain.handle('cc:review.settings.setKind', (_event, payload: { courseId: number; kind: 'memory' | 'skill' }) =>
+-    reviewCall('review.settings.setKind', { courseId: Number(payload?.courseId), kind: payload?.kind })
++  ipcMain.handle(
++    'cc:review.settings.setKind',
++    (_event, payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }) =>
++      reviewCall('review.settings.setKind', {
++        courseId: Number(payload?.courseId),
++        kind: payload?.kind,
++        formType: payload?.formType
++      })
+   );
+ 
+   /** ---------- 课程库：只读索引 / 登记 / 切换当前课程 ---------- */
+diff --git a/apps/desktop/src/preload/index.ts b/apps/desktop/src/preload/index.ts
+index d18ef72..bc0f8f3 100644
+--- a/apps/desktop/src/preload/index.ts
++++ b/apps/desktop/src/preload/index.ts
+@@ -143,8 +143,12 @@ const api = {
+   reviewStartRound: (payload: { courseId?: number; roundId?: number }) =>
+     ipcRenderer.invoke('cc:review.startRound', payload),
+   reviewTaskGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.task.get', payload),
+-  reviewAnswerSubmit: (payload: { questionId: number; answer: unknown }) =>
+-    ipcRenderer.invoke('cc:review.answer.submit', payload),
++  reviewAnswerSubmit: (payload: {
++    questionId: number;
++    answer: unknown;
++    durationMs?: number | null;
++    pasted?: boolean;
++  }) => ipcRenderer.invoke('cc:review.answer.submit', payload),
+   reviewClueSubmit: (payload: { clueId: number }) => ipcRenderer.invoke('cc:review.clue.submit', payload),
+   reviewInferGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.get', payload),
+   reviewInferCombine: (payload: { taskId: number; a: string; b: string }) =>
+@@ -167,7 +171,7 @@ const api = {
+     ipcRenderer.invoke('cc:review.feynman.message', payload),
+   reviewFeynmanFinish: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.feynman.finish', payload),
+   reviewClear: () => ipcRenderer.invoke('cc:review.clear'),
+-  reviewSetKind: (payload: { courseId: number; kind: 'memory' | 'skill' }) =>
++  reviewSetKind: (payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }) =>
+     ipcRenderer.invoke('cc:review.settings.setKind', payload),
+   libraryIndex: () => ipcRenderer.invoke('cc:library.index'),
+   libraryRegister: (dirName: string) => ipcRenderer.invoke('cc:library.register', { dirName }),
+diff --git a/apps/desktop/src/renderer/src/env.d.ts b/apps/desktop/src/renderer/src/env.d.ts
+index 2362662..de8bb87 100644
+--- a/apps/desktop/src/renderer/src/env.d.ts
++++ b/apps/desktop/src/renderer/src/env.d.ts
+@@ -657,7 +657,12 @@ export interface CcApi {
+   }): Promise<{ ok: boolean; question?: any; cacheHit?: boolean; fallback?: boolean; message?: string }>;
+   reviewStartRound(payload: { courseId?: number; roundId?: number }): Promise<any>;
+   reviewTaskGet(payload: { taskId: number }): Promise<any>;
+-  reviewAnswerSubmit(payload: { questionId: number; answer: unknown }): Promise<any>;
++  reviewAnswerSubmit(payload: {
++    questionId: number;
++    answer: unknown;
++    durationMs?: number | null;
++    pasted?: boolean;
++  }): Promise<any>;
+   reviewClueSubmit(payload: { clueId: number }): Promise<any>;
+   reviewInferGet(payload: { taskId: number }): Promise<any>;
+   reviewInferCombine(payload: { taskId: number; a: string; b: string }): Promise<any>;
+@@ -683,7 +688,7 @@ export interface CcApi {
+   reviewFeynmanMessage(payload: { taskId: number; message: string }): Promise<any>;
+   reviewFeynmanFinish(payload: { taskId: number }): Promise<any>;
+   reviewClear(): Promise<any>;
+-  reviewSetKind(payload: { courseId: number; kind: 'memory' | 'skill' }): Promise<any>;
++  reviewSetKind(payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }): Promise<any>;
+   libraryIndex(): Promise<LibraryIndex>;
+   libraryRegister(dirName: string): Promise<{ ok: boolean; message?: string; course?: LibraryCourse; dirName?: string }>;
+   libraryReveal(courseId: number): Promise<{ ok: boolean; message?: string; path?: string }>;
+diff --git a/apps/desktop/src/renderer/src/review.tsx b/apps/desktop/src/renderer/src/review.tsx
+index fb1df46..be54de8 100644
+--- a/apps/desktop/src/renderer/src/review.tsx
++++ b/apps/desktop/src/renderer/src/review.tsx
+@@ -8,9 +8,16 @@ import { ParticleEdge } from './particle-edge';
+ import { InferenceStage } from './review/inference/InferenceStage';
+ import type { InferBoard } from './review/inference/types';
+ import {
++  BugHuntQuestion,
++  CaseApplyQuestion,
+   CodeClozeQuestion,
++  FormulaClozeQuestion,
+   StepOrderQuestion,
++  type BugHuntPayload,
++  type BugHuntValue,
++  type CaseApplyPayload,
+   type CodeClozePayload,
++  type FormulaClozePayload,
+   type StepOrderPayload
+ } from './review/practice/PracticeQuestions';
+ import type { WeeklyFacts, WeeklyReport } from './env';
+@@ -100,18 +107,27 @@ type Bootstrap = {
+ };
+ 
+ type PracticeAvailability = {
+-  stepOrder: { available: boolean; candidates: number; reason: string | null };
+-  codeCloze: { available: boolean; candidates: number; reason: string | null };
++  stepOrder: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
++  codeCloze: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
++  formulaCloze?: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
++  bugHunt?: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
++  caseApply?: { available: boolean; candidates: number; reason: string | null; applicable?: boolean };
+ };
+ 
+ type Question = {
+   id: number;
+   type: 'single' | 'multi' | 'fill' | 'short' | 'code';
+-  subtype?: 'step_order' | 'code_cloze' | string | null;
++  subtype?: 'step_order' | 'code_cloze' | 'formula_cloze' | 'bug_hunt' | 'case_apply' | string | null;
+   seq: number;
+   stem: string;
+   options: string[];
+-  payload?: CodeClozePayload | StepOrderPayload | null;
++  payload?:
++    | CodeClozePayload
++    | StepOrderPayload
++    | FormulaClozePayload
++    | BugHuntPayload
++    | CaseApplyPayload
++    | null;
+   codeLang?: string | null;
+   answered?: boolean;
+   lastCorrect?: boolean | null;
+@@ -120,7 +136,10 @@ type Question = {
+     indexes?: number[];
+     text?: string;
+     blanks?: string[];
++    slots?: string[];
+     order?: string[];
++    locate?: number;
++    value?: string;
+     variantIndex?: number;
+   } | null;
+   lastFeedback?: string | null;
+@@ -1815,30 +1834,60 @@ function FeynmanStage({
+   );
+ }
+ 
+-/** 素材缺失时说明降级原因；不能把代码补全悄悄换成简答。 */
++/** 素材缺失时说明降级原因；不能把新题型悄悄换成简答。 */
+ function practiceNoticeOf(data: TaskData | null) {
+   if (!data?.practice) return null;
+   const questions = data.questions || [];
+-  const hasCode = questions.some((question) => question.subtype === 'code_cloze');
+-  const hasStep = questions.some((question) => question.subtype === 'step_order');
+-  const codeAvailable = data.practice.codeCloze?.available !== false;
+-  const stepAvailable = data.practice.stepOrder?.available !== false;
+-  if (!codeAvailable && !hasCode) {
+-    if (!stepAvailable && !hasStep) {
+-      return '本课没有可信代码，步骤也不足 3 条，已退回概念简答；补充笔记或深度讲解后再试。';
+-    }
+-    return data.practice.codeCloze?.reason === 'code_not_reliable'
+-      ? '代码素材未通过健全性检查，已改用步骤排序。'
+-      : '本知识点没有可信代码，已改用步骤排序。';
++  const has = (subtype: string) => questions.some((question) => question.subtype === subtype);
++  const practice = data.practice;
++  const notices: string[] = [];
++
++  if (practice.stepOrder?.available === false && !has('step_order')) {
++    notices.push('可用步骤不足 3 条，本次没有步骤排序。');
++  }
++  if (practice.codeCloze?.applicable !== false && practice.codeCloze?.available === false && !has('code_cloze')) {
++    notices.push(
++      practice.codeCloze?.reason === 'code_not_reliable'
++        ? '代码素材未通过健全性检查，本次没有代码补全。'
++        : '本知识点没有可信代码，本次没有代码补全。'
++    );
++  }
++  if (practice.formulaCloze?.applicable && practice.formulaCloze.available === false && !has('formula_cloze')) {
++    notices.push(
++      practice.formulaCloze.reason === 'no_formula_material'
++        ? '本课没有可信公式素材（笔记公式或讲解公式句），本次没有公式填空。'
++        : '公式素材未通过可信度检查，本次没有公式填空。'
++    );
+   }
+-  if (!stepAvailable && !hasStep && codeAvailable) {
+-    return '本课可用步骤不足 3 条，本次只出代码补全。';
++  if (practice.bugHunt?.applicable && practice.bugHunt.available === false && !has('bug_hunt')) {
++    notices.push(
++      practice.bugHunt.reason === 'no_pitfall_material'
++        ? '本课没有可用易错素材，本次没有错误定位题。'
++        : practice.bugHunt.reason === 'too_few_steps'
++          ? '步骤不足 3 条，本次没有错误定位题。'
++          : '没有可改写的可信代码行，本次没有错误定位题。'
++    );
+   }
+-  return null;
++  if (practice.caseApply?.applicable && practice.caseApply.available === false && !has('case_apply')) {
++    notices.push(
++      practice.caseApply.reason === 'no_rule_material'
++        ? '本课缺少可用的讲解或规则句，本次没有案例判断题。'
++        : practice.caseApply.reason === 'no_case_material'
++          ? '本课缺少可用的案例场景（案例例子/易错句/条件句），本次没有案例判断题。'
++          : '同课程可用于干扰项的知识点不足，本次没有案例判断题。'
++    );
++  }
++  return notices.length ? notices.join(' ') : null;
+ }
+ 
+ function isPracticeQuestion(question: Question) {
+-  return question.subtype === 'code_cloze' || question.subtype === 'step_order';
++  return (
++    question.subtype === 'code_cloze' ||
++    question.subtype === 'step_order' ||
++    question.subtype === 'formula_cloze' ||
++    question.subtype === 'bug_hunt' ||
++    question.subtype === 'case_apply'
++  );
+ }
+ 
+ function Runner({
+@@ -1870,12 +1919,26 @@ function Runner({
+   const [feedback, setFeedback] = useState<Record<number, { correct: boolean; explanation?: string; message?: string }>>({});
+   const [codeLang, setCodeLang] = useState<CodeLang>(() => readStoredCodeLang(window.localStorage));
+   const [codeLangLoading, setCodeLangLoading] = useState(0);
++  // 防作弊元数据：首次聚焦开始计时，本题内发生粘贴就记 pasted。
++  const startedAtRef = useRef<Record<number, number>>({});
++  const pastedRef = useRef<Set<number>>(new Set());
++
++  function markStarted(questionId: number) {
++    if (!startedAtRef.current[questionId]) startedAtRef.current[questionId] = Date.now();
++  }
++
++  function markPasted(questionId: number) {
++    markStarted(questionId);
++    pastedRef.current.add(questionId);
++  }
+ 
+   async function loadTask(id: number) {
+     setBusy(true);
+     setError(null);
+     setFeedback({});
+     setAnswers({});
++    startedAtRef.current = {};
++    pastedRef.current = new Set();
+     try {
+       const res = (await window.cc.reviewTaskGet({ taskId: id })) as TaskData;
+       if (!res?.ok) {
+@@ -1895,6 +1958,24 @@ function Runner({
+           const count = payload?.blankCount || 0;
+           const last = Array.isArray(question.lastAnswer?.blanks) ? question.lastAnswer.blanks.map(String) : [];
+           nextAnswers[question.id] = last.length === count ? last : Array.from({ length: count }, () => '');
++        } else if (question.subtype === 'formula_cloze') {
++          const count = (question.payload as FormulaClozePayload | null)?.slotCount || 0;
++          const last = Array.isArray(question.lastAnswer?.slots) ? question.lastAnswer.slots.map(String) : [];
++          nextAnswers[question.id] = last.length === count ? last : Array.from({ length: count }, () => '');
++        } else if (question.subtype === 'bug_hunt') {
++          nextAnswers[question.id] = {
++            locate: question.lastAnswer?.locate ?? null,
++            value: String(question.lastAnswer?.value ?? '')
++          } satisfies BugHuntValue;
++        } else if (question.subtype === 'case_apply') {
++          const multi = Boolean((question.payload as CaseApplyPayload | null)?.multi);
++          if (multi) {
++            nextAnswers[question.id] = Array.isArray(question.lastAnswer?.indexes)
++              ? question.lastAnswer.indexes
++              : [];
++          } else {
++            nextAnswers[question.id] = question.lastAnswer?.index != null ? Number(question.lastAnswer.index) : null;
++          }
+         } else if (question.answered && question.lastAnswer) {
+           if (question.type === 'single') nextAnswers[question.id] = Number(question.lastAnswer.index);
+           else if (question.type === 'multi') {
+@@ -2012,6 +2093,28 @@ function Runner({
+         return setError('请先补全所有空');
+       }
+       answer = { blanks };
++    } else if (question.subtype === 'formula_cloze') {
++      const payload = question.payload as FormulaClozePayload | null;
++      const count = payload?.slotCount || 0;
++      const slots = Array.isArray(value) ? value.map((item) => String(item ?? '')) : [];
++      if (!count || slots.length !== count || slots.some((item) => !item.trim())) {
++        return setError('请先补全所有空');
++      }
++      answer = { slots };
++    } else if (question.subtype === 'bug_hunt') {
++      const picked = (value || {}) as BugHuntValue;
++      if (picked.locate == null) return setError('请先指出错在哪一步');
++      if (!String(picked.value || '').trim()) return setError('请写出正确做法');
++      answer = { locate: Number(picked.locate), value: picked.value };
++    } else if (question.subtype === 'case_apply') {
++      const multi = Boolean((question.payload as CaseApplyPayload | null)?.multi);
++      if (multi) {
++        if (!Array.isArray(value) || value.length === 0) return setError('请至少选择一个选项');
++        answer = { indexes: value };
++      } else {
++        if (value == null) return setError('请选择一个选项');
++        answer = { index: Number(value) };
++      }
+     } else if (question.subtype === 'step_order') {
+       const ids = ((question.payload as StepOrderPayload | null)?.steps || []).map((step) => step.id);
+       const picked = Array.isArray(value) ? value.map(String) : [];
+@@ -2026,10 +2129,18 @@ function Runner({
+       }
+       answer = type === 'single' ? { index: Number(value) } : type === 'multi' ? { indexes: value } : { text: value };
+     }
++    const startedAt = startedAtRef.current[question.id];
++    const durationMs = startedAt ? Math.max(0, Date.now() - startedAt) : null;
++    const pasted = pastedRef.current.has(question.id);
+     setBusy(true);
+     setError(null);
+     try {
+-      const res = await window.cc.reviewAnswerSubmit({ questionId: question.id, answer });
++      const res = await window.cc.reviewAnswerSubmit({
++        questionId: question.id,
++        answer,
++        durationMs,
++        pasted
++      });
+       if (!res?.ok) {
+         setError(res?.message || '提交失败');
+         return;
+@@ -2230,7 +2341,12 @@ function Runner({
+               </div>
+               {practiceNotice ? <div className="notice review-practice-notice">{practiceNotice}</div> : null}
+               {(data.questions || []).map((question) => (
+-                <div key={question.id} className="review-q">
++                <div
++                  key={question.id}
++                  className="review-q"
++                  onFocusCapture={() => markStarted(question.id)}
++                  onPasteCapture={() => markPasted(question.id)}
++                >
+                   <div className="review-q-stem">
+                     {question.seq}. {question.stem}
+                   </div>
+@@ -2251,6 +2367,32 @@ function Runner({
+                       disabled={Boolean(feedback[question.id])}
+                       onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+                     />
++                  ) : question.subtype === 'formula_cloze' && question.payload ? (
++                    <FormulaClozeQuestion
++                      payload={question.payload as FormulaClozePayload}
++                      value={Array.isArray(answers[question.id]) ? (answers[question.id] as string[]) : []}
++                      disabled={Boolean(feedback[question.id])}
++                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
++                    />
++                  ) : question.subtype === 'bug_hunt' && question.payload ? (
++                    <BugHuntQuestion
++                      payload={question.payload as BugHuntPayload}
++                      value={
++                        (answers[question.id] as BugHuntValue | undefined) || { locate: null, value: '' }
++                      }
++                      disabled={Boolean(feedback[question.id])}
++                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
++                    />
++                  ) : question.subtype === 'case_apply' && question.payload ? (
++                    <CaseApplyQuestion
++                      payload={question.payload as CaseApplyPayload}
++                      stem={question.stem}
++                      value={
++                        (answers[question.id] as number | number[] | null | undefined) ?? null
++                      }
++                      disabled={Boolean(feedback[question.id])}
++                      onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
++                    />
+                   ) : question.type === 'single' || question.type === 'multi' ? (
+                     <div className="review-options">
+                       {question.options.map((option, index) => {
+diff --git a/apps/desktop/src/renderer/src/review/practice/PracticeQuestions.tsx b/apps/desktop/src/renderer/src/review/practice/PracticeQuestions.tsx
+index 9edc76b..d1a1b2d 100644
+--- a/apps/desktop/src/renderer/src/review/practice/PracticeQuestions.tsx
++++ b/apps/desktop/src/renderer/src/review/practice/PracticeQuestions.tsx
+@@ -1,6 +1,6 @@
+-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
++import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+ 
+-/** 专项练习：代码补全与步骤排序。渲染层只消费后端下发的 payload，不判分、不改答案。 */
++/** 专项练习：代码补全、步骤排序、公式填空、错误定位与案例判断。渲染层只消费后端下发的 payload，不判分、不改答案。 */
+ 
+ export type CodeClozeBlank = {
+   index: number;
+@@ -36,6 +36,43 @@ export type StepOrderPayload = {
+   stepCount: number;
+ };
+ 
++export type FormulaClozeBlank = {
++  index: number;
++  kind: string;
++  hint?: string;
++  line: number;
++};
++
++export type FormulaClozePayload = {
++  instruction?: string;
++  template: string;
++  blanks: FormulaClozeBlank[];
++  slotCount: number;
++  sourceLabel?: string;
++};
++
++export type BugHuntLine = { no: number; text: string };
++
++export type BugHuntPayload = {
++  instruction?: string;
++  mode: 'step' | 'code';
++  lang?: string;
++  lines: BugHuntLine[];
++  lineCount: number;
++  sourceLabel?: string;
++};
++
++export type CaseApplyOption = { id: string; text: string };
++
++export type CaseApplyPayload = {
++  instruction?: string;
++  scene: string;
++  options: CaseApplyOption[];
++  optionCount: number;
++  multi: boolean;
++  sourceLabel?: string;
++};
++
+ type CodeLinePart = { text: string } | { blank: number };
+ 
+ const LANGUAGE_LABELS: Record<string, string> = {
+@@ -313,6 +350,238 @@ export function CodeClozeQuestion({
+   );
+ }
+ 
++function splitFormulaTemplate(template: string) {
++  return template.split('\n').map((line, lineIndex) => {
++    const parts: CodeLinePart[] = [];
++    const pattern = /\[\[(\d+)\]\]/g;
++    let cursor = 0;
++    let match: RegExpExecArray | null;
++    while ((match = pattern.exec(line))) {
++      if (match.index > cursor) parts.push({ text: line.slice(cursor, match.index) });
++      parts.push({ blank: Number(match[1]) });
++      cursor = match.index + match[0].length;
++    }
++    if (cursor < line.length) parts.push({ text: line.slice(cursor) });
++    return { no: lineIndex + 1, parts };
++  });
++}
++
++/** 公式填空：模板里按 [[n]] 拆内联输入框；数值槽只填数字，单位单独成槽。 */
++export function FormulaClozeQuestion({
++  payload,
++  value,
++  disabled,
++  onChange
++}: {
++  payload: FormulaClozePayload;
++  value: string[];
++  disabled: boolean;
++  onChange: (next: string[]) => void;
++}) {
++  const inputs = useRef<Array<HTMLInputElement | null>>([]);
++  const blanks = payload.blanks || [];
++  const lines = useMemo(() => splitFormulaTemplate(payload.template || ''), [payload.template]);
++  const hintOf = useMemo(() => new Map(blanks.map((blank) => [blank.index, blank.hint || blank.kind])), [blanks]);
++
++  function updateBlank(index: number, text: string) {
++    const next = Array.from({ length: blanks.length }, (_, i) => value[i] ?? '');
++    next[index - 1] = text;
++    onChange(next);
++  }
++
++  return (
++    <div className="practice-formula-wrap">
++      <p className="practice-hint">{payload.instruction || '在空位填入缺失的变量、系数或运算符。'}</p>
++      <div className="practice-formula" role="group" aria-label="公式填空">
++        {lines.map((line) => (
++          <div className="practice-formula-line" key={line.no}>
++            <span className="practice-code-no" aria-hidden="true">
++              {line.no}
++            </span>
++            <span className="practice-formula-body">
++              {line.parts.length === 0 ? ' ' : null}
++              {line.parts.map((part, partIndex) =>
++                'text' in part ? (
++                  <span key={partIndex}>{part.text}</span>
++                ) : (
++                  <input
++                    key={partIndex}
++                    ref={(el) => {
++                      inputs.current[part.blank] = el;
++                    }}
++                    className={`practice-blank practice-formula-blank ${
++                      blanks[part.blank - 1]?.kind === 'unit' ? 'is-unit' : ''
++                    }`}
++                    value={value[part.blank - 1] ?? ''}
++                    disabled={disabled}
++                    spellCheck={false}
++                    autoCapitalize="off"
++                    autoCorrect="off"
++                    aria-label={`第 ${part.blank} 空${hintOf.get(part.blank) ? `：${hintOf.get(part.blank)}` : ''}`}
++                    title={hintOf.get(part.blank) || `第 ${part.blank} 空`}
++                    placeholder="?"
++                    style={{ width: `${Math.max(4, Math.min(22, String(value[part.blank - 1] ?? '').length + 2))}ch` }}
++                    onChange={(event) => updateBlank(part.blank, event.target.value)}
++                  />
++                )
++              )}
++            </span>
++          </div>
++        ))}
++      </div>
++      <div className="practice-blank-hints">
++        {blanks.map((blank) => (
++          <span key={blank.index}>
++            第 {blank.index} 空 · {blank.hint || blank.kind}
++          </span>
++        ))}
++      </div>
++      {payload.sourceLabel ? <p className="practice-source">素材：{payload.sourceLabel}</p> : null}
++    </div>
++  );
++}
++
++export type BugHuntValue = { locate: number | null; value: string };
++
++/** 错误定位：第一步只选位置，第二步写正确做法；定位提交前不提示对错。 */
++export function BugHuntQuestion({
++  payload,
++  value,
++  disabled,
++  onChange
++}: {
++  payload: BugHuntPayload;
++  value: BugHuntValue;
++  disabled: boolean;
++  onChange: (next: BugHuntValue) => void;
++}) {
++  const [stage, setStage] = useState<1 | 2>(value?.locate == null ? 1 : 2);
++  useEffect(() => {
++    setStage(value?.locate == null ? 1 : 2);
++    // 只在新题载入（payload 换对象）时重置步骤，避免选择时来回跳。
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [payload]);
++  const lines = payload.lines || [];
++  const chosen = lines.find((line) => line.no === value?.locate) || null;
++
++  return (
++    <div className="practice-bug-wrap">
++      <p className="practice-hint">
++        {payload.instruction || '先指出错在哪一步，再写出正确做法。'}
++      </p>
++      <ol className={`practice-bug-lines ${payload.mode === 'code' ? 'is-code' : ''}`}>
++        {lines.map((line) => (
++          <li key={line.no}>
++            <button
++              type="button"
++              className={`practice-bug-line ${value?.locate === line.no ? 'is-picked' : ''}`}
++              disabled={disabled || stage === 2}
++              aria-pressed={value?.locate === line.no}
++              onClick={() => onChange({ ...value, locate: line.no })}
++            >
++              <span className="practice-bug-no">{payload.mode === 'code' ? `L${line.no}` : `第 ${line.no} 步`}</span>
++              <span className="practice-bug-text">{line.text}</span>
++            </button>
++          </li>
++        ))}
++      </ol>
++      {stage === 1 ? (
++        <div className="practice-bug-step">
++          <span className="muted">
++            {value?.locate == null ? '先选出错的那一处。' : '已选中，提交前不会告诉你对错。'}
++          </span>
++          <button
++            type="button"
++            className="btn btn-primary"
++            disabled={disabled || value?.locate == null}
++            onClick={() => setStage(2)}
++          >
++            下一步：写出正确做法
++          </button>
++        </div>
++      ) : (
++        <div className="practice-bug-step is-column">
++          <p className="practice-bug-chosen">
++            你指出的位置：{chosen ? `${payload.mode === 'code' ? `第 ${chosen.no} 行` : `第 ${chosen.no} 步`} · ${chosen.text}` : '未选择'}
++          </p>
++          <textarea
++            rows={payload.mode === 'code' ? 3 : 2}
++            value={value?.value ?? ''}
++            disabled={disabled}
++            spellCheck={false}
++            placeholder={payload.mode === 'code' ? '写出这一行原本应该怎么写…' : '写出这一步正确的做法…'}
++            onChange={(event) => onChange({ ...value, value: event.target.value })}
++          />
++          {!disabled ? (
++            <button type="button" className="btn btn-ghost" onClick={() => setStage(1)}>
++              回到第一步改位置
++            </button>
++          ) : null}
++        </div>
++      )}
++      {payload.sourceLabel ? <p className="practice-source">素材：{payload.sourceLabel}</p> : null}
++    </div>
++  );
++}
++
++/** 案例判断：单选用 radio、多选用 checkbox，场景与选项都由后端下发。 */
++export function CaseApplyQuestion({
++  payload,
++  value,
++  disabled,
++  onChange,
++  stem = ''
++}: {
++  payload: CaseApplyPayload;
++  value: number | number[] | null;
++  disabled: boolean;
++  onChange: (next: number | number[]) => void;
++  stem?: string;
++}) {
++  const options = payload.options || [];
++  const groupName = useId();
++  const showScene = Boolean(payload.scene) && !stem.includes(payload.scene);
++  const picked = useMemo(() => {
++    if (payload.multi) return Array.isArray(value) ? value : [];
++    return value == null || Array.isArray(value) ? [] : [Number(value)];
++  }, [payload.multi, value]);
++
++  return (
++    <div className="practice-case-wrap">
++      {showScene ? <p className="practice-scene">{payload.scene}</p> : null}
++      <p className="practice-hint">{payload.instruction || '选出最符合的一条。'}</p>
++      <div className="practice-case-options" role={payload.multi ? 'group' : 'radiogroup'} aria-label="案例判断选项">
++        {options.map((option, index) => {
++          const checked = picked.includes(index);
++          return (
++            <label key={option.id} className={`practice-case-option ${checked ? 'is-picked' : ''}`}>
++              <input
++                type={payload.multi ? 'checkbox' : 'radio'}
++                name={groupName}
++                checked={checked}
++                disabled={disabled}
++                onChange={(event) => {
++                  if (!payload.multi) {
++                    onChange(index);
++                    return;
++                  }
++                  const next = new Set<number>(picked);
++                  if (event.target.checked) next.add(index);
++                  else next.delete(index);
++                  onChange([...next].sort((a, b) => a - b));
++                }}
++              />
++              <span className="practice-case-id">{option.id}</span>
++              <span>{option.text}</span>
++            </label>
++          );
++        })}
++      </div>
++      {payload.sourceLabel ? <p className="practice-source">素材：{payload.sourceLabel}</p> : null}
++    </div>
++  );
++}
++
+ export function StepOrderQuestion({
+   payload,
+   value,
+diff --git a/apps/desktop/src/renderer/src/styles/app.css b/apps/desktop/src/renderer/src/styles/app.css
+index 12dcc15..016d0c7 100644
+--- a/apps/desktop/src/renderer/src/styles/app.css
++++ b/apps/desktop/src/renderer/src/styles/app.css
+@@ -3125,6 +3125,164 @@ button.review-day:focus-visible {
+   line-height: 1.4;
+ }
+ 
++/* 批次 1.5：公式填空（模板内联空位）、错误定位（两段式）、案例判断（场景 + 选项） */
++.practice-formula-wrap,
++.practice-bug-wrap,
++.practice-case-wrap {
++  display: flex;
++  flex-direction: column;
++  gap: 8px;
++}
++
++.practice-formula {
++  border: 1px solid var(--cc-line);
++  border-radius: var(--cc-radius-control);
++  background: var(--cc-surface-2, var(--cc-surface));
++  padding: 10px 0;
++  overflow-x: auto;
++  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
++  font-size: 13.5px;
++  line-height: 1.9;
++}
++
++.practice-formula-line {
++  display: flex;
++  gap: 10px;
++  padding: 0 12px;
++}
++
++.practice-formula-body {
++  white-space: pre;
++}
++
++.practice-formula-blank {
++  min-width: 5ch;
++}
++
++.practice-formula-blank.is-unit {
++  border-bottom-style: dashed;
++  font-size: 12.5px;
++}
++
++.practice-bug-lines {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++
++.practice-bug-line {
++  display: flex;
++  width: 100%;
++  align-items: flex-start;
++  gap: 10px;
++  padding: 8px 10px;
++  border: 1px solid var(--cc-line);
++  border-radius: var(--cc-radius-control);
++  background: var(--cc-surface);
++  color: var(--cc-text);
++  text-align: left;
++  cursor: pointer;
++}
++
++.practice-bug-line:hover:not(:disabled) {
++  border-color: var(--cc-primary-line);
++}
++
++.practice-bug-line.is-picked {
++  border-color: var(--cc-primary-line);
++  background: var(--cc-primary-soft);
++}
++
++.practice-bug-line:disabled {
++  cursor: default;
++  opacity: 0.82;
++}
++
++.practice-bug-lines.is-code .practice-bug-text {
++  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
++  font-size: 12.5px;
++  white-space: pre-wrap;
++}
++
++.practice-bug-no {
++  flex: 0 0 auto;
++  min-width: 3.2em;
++  color: var(--cc-text-3);
++  font-size: 12px;
++}
++
++.practice-bug-text {
++  flex: 1;
++  min-width: 0;
++}
++
++.practice-bug-step {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 10px;
++  flex-wrap: wrap;
++}
++
++.practice-bug-step.is-column {
++  flex-direction: column;
++  align-items: stretch;
++}
++
++.practice-bug-chosen {
++  margin: 0;
++  padding: 6px 10px;
++  border-radius: var(--cc-radius-control);
++  background: var(--cc-surface-2, var(--cc-surface));
++  font-size: 12.5px;
++  color: var(--cc-text-2);
++}
++
++.practice-scene {
++  margin: 0;
++  padding: 10px 12px;
++  border-left: 3px solid var(--cc-primary-line);
++  border-radius: 0 var(--cc-radius-control) var(--cc-radius-control) 0;
++  background: var(--cc-primary-soft);
++  font-size: 13.5px;
++  line-height: 1.7;
++}
++
++.practice-case-options {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++}
++
++.practice-case-option {
++  display: flex;
++  align-items: flex-start;
++  gap: 8px;
++  padding: 8px 10px;
++  border: 1px solid var(--cc-line);
++  border-radius: var(--cc-radius-control);
++  background: var(--cc-surface);
++  cursor: pointer;
++}
++
++.practice-case-option.is-picked {
++  border-color: var(--cc-primary-line);
++  background: var(--cc-primary-soft);
++}
++
++.practice-case-option input {
++  margin-top: 3px;
++}
++
++.practice-case-id {
++  flex: 0 0 auto;
++  font-weight: 600;
++  color: var(--cc-text-2);
++}
++
+ .review-chat {
+   display: flex;
+   flex-direction: column;
+diff --git a/apps/web/src/bridge/index.ts b/apps/web/src/bridge/index.ts
+index c701f5c..0f05e6d 100644
+--- a/apps/web/src/bridge/index.ts
++++ b/apps/web/src/bridge/index.ts
+@@ -1134,7 +1134,12 @@ const api = {
+     await ready();
+     return taskGet(payload);
+   },
+-  async reviewAnswerSubmit(payload: { questionId: number; answer: unknown }) {
++  async reviewAnswerSubmit(payload: {
++    questionId: number;
++    answer: unknown;
++    durationMs?: number | null;
++    pasted?: boolean;
++  }) {
+     await ready();
+     return answerSubmit(payload);
+   },
+@@ -1192,7 +1197,7 @@ const api = {
+     await ready();
+     return clearReview();
+   },
+-  async reviewSetKind(payload: { courseId: number; kind: 'memory' | 'skill' }) {
++  async reviewSetKind(payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }) {
+     await ready();
+     return setKind(payload);
+   },
+diff --git a/docs/INDEX.md b/docs/INDEX.md
+index 141cf46..f6ea716 100644
+--- a/docs/INDEX.md
++++ b/docs/INDEX.md
+@@ -21,6 +21,7 @@
+ |---|---|
+ | [复习功能-需求分析与设计](复习功能-需求分析与设计.md) | 四轮复习的状态机、打卡与补卡规则 |
+ | [复习思维导图-实现方案](复习思维导图-实现方案.md) | 导图生成与渲染 |
++| [非计算机专业实践操作题型设计-v0.2](非计算机专业实践操作题型设计-v0.2.md) | 公式填空、错误定位、案例判断三类专项题的素材、判分与降级口径 |
+ | [模型优化-上下文与检索增强](模型优化-上下文与检索增强.md) | 检索拼装、字符预算、引用与拒答策略 |
+ | [导出文档与笔记深度-改造方案](导出文档与笔记深度-改造方案.md) | Word 样式、时间锚点、笔记深度、apkg / Markdown 导出 |
+ | [督学优化-课程系列-删除与自动清理-方案](督学优化-课程系列-删除与自动清理-方案.md) | 课程系列、软删除与 30 天冷静期 |
+diff --git "a/docs/\351\235\236\350\256\241\347\256\227\346\234\272\344\270\223\344\270\232\345\256\236\350\267\265\346\223\215\344\275\234\351\242\230\345\236\213\350\256\276\350\256\241-v0.2.md" "b/docs/\351\235\236\350\256\241\347\256\227\346\234\272\344\270\223\344\270\232\345\256\236\350\267\265\346\223\215\344\275\234\351\242\230\345\236\213\350\256\276\350\256\241-v0.2.md"
+new file mode 100644
+index 0000000..e89fc02
+--- /dev/null
++++ "b/docs/\351\235\236\350\256\241\347\256\227\346\234\272\344\270\223\344\270\232\345\256\236\350\267\265\346\223\215\344\275\234\351\242\230\345\236\213\350\256\276\350\256\241-v0.2.md"
+@@ -0,0 +1,659 @@
++# 非计算机专业「实践操作」题型设计方案（v0.2）
++
++> 状态：设计稿，只出文档，不改任何产品代码。
++> 基线：`merge/v22-main` = `be87016`，`SCHEMA_VERSION = 22`（bundle：`/trae/shared/agv2_2c51b4b1e1239dddb5c95fb2668f35ccb5467aa4/final-v22/merge-v22-main.bundle`）。
++> v0.2 修订：按 v22 重核 §1 与 §4。v0.1 中「步骤排序不存在」「没有五型」「需重建 `review_question`」三条结论作废，优先级、人天与排期同步下调。
++> 范围：复习模块「专项练习」（`review_task.kind = 'exercise'`）中面向非计算机专业的实践操作题型。
++> 边界：不涉及视频下载、二次分发、自动答题、代刷课；不放宽回环 token、配对码、Origin 鉴权。
++
++---
++
++## 0. 一页结论
++
++1. **题型按「可验证动作」分族，不按专业分。** 同一类动作可以横跨护理、会计、法学、机械、电子、化学、经济、外语、教育；专业只决定素材与话术，不决定判分机制。共设计 **7 类**：流程/步骤排序、参数/公式填空、错误定位与纠正、工具操作指令填空、案例判断与规范适用、图文标注、实验数据解读。
++2. **两周内先闭环三类：步骤排序、参数/公式填空、错误定位与纠正。** 服务端已有一半（`step_order` 生成与相邻对判分、`code_cloze` 槽位判分、`kp_note` 素材），实际新增为 11 人天 + 基建 2 人天 = **13 人天**；2 名开发 7 个工作日可完成，余量可把案例判断一起做掉。
++3. **真正要新建的只剩四类**：4 个新 `subtype`、数值/热区/两段式判分器、桌面作答 UI、标注素材通道。**不需要重建 `review_question`，也不需要新增表**——v22 已用 `subtype + payload_json + rubric_json + variant_seed` 把扩展位留好。
++4. **可复用的底座比 v0.1 估计的多**：`step_order` 相邻对判分、`code_cloze` 槽位判分与代码健全性检查（含 OCR 噪声门）、`kp_note` 的讲解/例子/易错、五型判定、空态、答案不下发、Anki/Markdown 导出。
++5. **最大风险从「素材不存在」变成「素材覆盖率 + 桌面 UI 未接」**：`kp_note` 只在笔记重生成后存在，老课程没有；`step_order` / `code_cloze` 目前只有服务端、导出与测试，桌面渲染层仍是单个文本框。
++6. **五型已落库，但低置信时默认「概念理解型」**，实践类课程可能被误判而走不到实践分支；路由仍建议「五型 + 素材能力」双条件，并保留人工改型。
++
++---
++
++## 1. 现状核对（代码事实）
++
++设计前先对齐代码。以下均为 `merge/v22-main`（`be87016`，`SCHEMA_VERSION = 22`）事实，行号按该树核对。
++
++| # | 事实 | 位置 | 对本方案的影响 |
++|---|---|---|---|
++| 1 | **五型已落库**：`course.form_type`（记忆/概念/计算/实践/代码）+ `form_confidence` + `form_signals_json` + `form_source` + `form_decided_at` + `form_prompted_at`（`course_identity` 是课程归一化身份表，`db.mjs:845-863`，与分型无关） | `services/core/src/db.mjs:1158-1176`；`services/core/src/course-form.mjs:15-21` | v0.1「需新增五型字段」作废；题型路由可直接读五型 |
++| 2 | 五型判定是纯本地正则，信号含标题、字幕、板书 OCR、课件标题、`kp.points` 的步骤比、`kp_note` 的代码例子/易错，并输出置信度与证据 | `services/core/src/course-form.mjs:123-344` | 实践型的判定本身已依赖「步骤感」；低置信默认概念型 |
++| 3 | `memory / skill` 只是兼容投影：记忆/概念→memory，计算/实践/代码→skill | `services/core/src/course-form.mjs:350-360`；`services/core/src/review.mjs:182-188` | 旧界面与 `review_plan.kind` 不受影响，新题型不必改计划结构 |
++| 4 | **步骤排序已实现**：`stepCandidates`（`kp_note.explanation` 优先，`points_json` 兜底，<3 条用普通要点补并标 `points-plain`）、`buildStepOrder`（3–6 步、剥序号、按 seed 打乱、`type='fill'` + `subtype='step_order'`） | `services/core/src/review-practice.mjs:85-179` | A 族服务端不需要从零做；缺口在桌面作答 UI 与「关键相邻对」增强 |
++| 5 | **相邻对判分已实现**：`score = 全对 1.0，否则 0.4 + 0.6 × 正确相邻对/总相邻对`，`≥0.8` 判过 | `services/core/src/review-practice.mjs:481-508` | 与 v0.1 设计的公式一致；只需补 `keyPairs` 安全关键对（可选） |
++| 6 | **代码补全已实现**：4–30 行、括号配对、关键字行数、OCR 单字符噪声/乱码比例四道健全性检查；空挖在循环/判断/返回/赋值/比较位置；每空 1 / 0.7 / 0.4 三档，`≥0.75` 判过，不执行代码 | `services/core/src/review-practice.mjs:217-236`、`320-405`、`435-478` | D 族可直接复用「健全性检查 + 空位 + 三档判分」，换成命令/函数白名单即可 |
++| 7 | **题型扩展走 `subtype`，`type` 的 CHECK 故意不动**：注释明确「避免重建表级联删除 `review_answer`」；新增列 `subtype / payload_json / rubric_json / variant_seed / code_lang` | `services/core/src/db.mjs:1147-1176`；`review_question.type` 仍为 5 种，`db.mjs:575` | v0.1「必须重建 `review_question`」作废；新族加 `subtype` 即可，**不需要迁移** |
++| 8 | 题目带 `payload`（渲染安全数据）与 `rubric`（判分口径）；`payload` 明确注释「绝不含答案」 | `services/core/src/review.mjs:1076-1089`、`1692-1719` | B/C/E/F/G 的题目载荷可直接复用 `payload_json`，不必新增字段 |
++| 9 | **桌面渲染层未接新题型**：`Question` 类型仍只有 5 型，`subtype` / `payload` 未被使用，`fill/code` 统一走 textarea（`rows` 3/5） | `apps/desktop/src/renderer/src/review.tsx:95-97`、`2118-2128` | 这是当前最大落地缺口：排序题在桌面只能手打顺序 |
++| 10 | 答案不下发：`sanitizeQuestion` 只回 `type/subtype/stem/options/payload/codeLang/difficulty`；提交回包不含 `correctAnswer`；单测有断言 | `services/core/src/review.mjs:1076-1089`；`services/core/test/review-practice.test.mjs:325-345` | 防作弊基线已可复用；F 的热区坐标仍要留在 `answer_json` |
++| 11 | 空态可解释：`practiceAvailabilityOf` 返回步骤/代码可用性与原因；`emptyPracticeState` 返回 `NO_PRACTICE_MATERIAL` 文案；`taskGet` 下发 `practice` 与 `emptyState` | `services/core/src/review.mjs:1377-1434`、`3856-3857` | 「素材不足就不出题」已有现成机制，新族只需扩 `availability` |
++| 12 | **`kp_note` 已落库且复习已读**：`explanation / example_text / example_kind（code / case / formula / none）/ pitfalls_json / links_json / evidence_json`；`kpNoteMap` 取最深版本（detailed > concise > seed），failed 不参与 | `services/core/src/db.mjs:1094-1119`；`services/core/src/review.mjs:316-332`；`services/core/src/note.mjs:87-91` | v0.1「需新增读取通道」作废；B/C/E 可直接挂 `kp_note` |
++| 13 | 判分元数据后端就绪：`review_answer.duration_ms / judge_source / pasted`，`submitAnswer` 接收 `durationMs / pasted`；但 preload 只传 `questionId / answer` | `services/core/src/review.mjs:1179-1212`；`apps/desktop/src/preload/index.ts:144-145` | 粘贴检测只差前端传参；可作为 A/B 防作弊的现成抓手 |
++| 14 | 导出已支持两种实践题：`export.mjs` 把 `step_order` / `code_cloze` 写进 Markdown 与 Anki（`SM::code::order` / `SM::code::cloze`），v22 新增 `review_markdown` / `review_apkg` 产物 kind | `services/core/src/export.mjs:235-315`；`services/core/src/db.mjs:1194-1199` | 新族的交付面可沿用导出，不用另造格式 |
++| 15 | 素材字段：`slide.ocr_text / ocr_conf / title_text`（`is_code` 是死字段，判定不再用它）；`board_frame.ocr_text / ink_score`（无 OCR 置信度）；字幕仍走 `transcript_segment` | `services/core/src/db.mjs:76-93`、`407`、`board_frame` 定义 | 公式题可优先用 `kp_note.example`，OCR 只做交叉验证；F 仍缺图片通道 |
++| 16 | 文档债：`review-practice.mjs` 头部引用的 `docs/实践类课程-复现任务设计.md` 不在仓库 `docs/` 下 | `services/core/src/review-practice.mjs:5` | 建议补该设计文档或在注释里改指本方案，避免后来者找不到口径 |
++
++**结论**：v22 已经把「生成器 + 判分器 + 导出 + 防作弊 + 空态」这条服务端链路打通，缺的不是数据模型，而是**桌面作答 UI、非代码族生成器、以及 `kp_note` 的覆盖率**。因此本方案的增量应集中在「4 个 subtype + 3 类判分器 + 3 个 UI 原语 + 1 条素材通道」，而不是改表。
++
++---
++
++## 2. 设计原则
++
++1. **一个题型 = 一个可机器判定的动作。** 不做「护理题」「会计题」这种按专业命名的题型；专业差异只体现在素材抽取与术语别名表。
++2. **判分信号按稳定性排序**：结构（顺序/槽位/热区）> 数值（容差/单位）> 关键词覆盖率 > AI 语义。能本地判的绝不调模型，模型只补「同义改写」这一层。
++3. **素材先行，题型后置。** 每道题生成前先跑素材探测（preflight）；探测不通过就按预设路径降级，降级链走完仍不成立则**不出题**，并在日志与界面上说明原因。
++4. **防作弊三条硬线**：答案与判分依据不下发渲染层；同模板换参数出题；干扰项必须来自同课程同知识点。不新增任何「学生可执行任意命令/脚本」的通道。
++5. **分层纪律不变**：渲染层只经 `window.cc.*`；主进程不解析业务语义、不写 SQLite；常量只从 `packages/shared` 取。标注题底图必须走受限只读通道，不能把绝对路径交给渲染层。
++6. **每道题必须带证据锚点**：字幕用 `t:<segmentId>`、课件页用 `s:<slideId>`、板书用 `b:<frameId>`，沿用笔记的引用格式。没有锚点的题不入库。
++
++---
++
++## 3. 七类题型分族
++
++### 3.0 总表
++
++| 编号 | 题型（`subtype` / 兼容 `type`） | 可验证动作 | 判分内核 | 素材依赖 | 两周内 |
++|---|---|---|---|---|---|
++| A | `step_order` / `fill`（**已实现**） | 把打乱的步骤还原为正确顺序 | 相邻对命中率 | 低（`kp_note.explanation`、`kp.points`） | ✅ 先做 |
++| B | `formula_cloze` / `fill`（新增） | 在公式或计算式中填参数、符号、单位 | 槽位 + 数值容差 | 中（`kp_note.example` 的 formula） | ✅ 先做 |
++| C | `bug_hunt` / `fill`（预留 subtype） | 指出错在哪 + 改成什么 | 定位二值 + 纠正关键词 | 低（`kp_note.pitfalls`） | ✅ 先做 |
++| D | `cmd_repro`（预留）/ `tool_op`（新增） | 补全 Excel 函数、统计命令、CAD 指令等 | 槽位 + 写法白名单 | 高（命令截图 OCR） | 第二梯队 |
++| E | `case_apply` / `single`·`multi`（新增） | 选结论 + 给依据 | 选择 + 依据关键词 | 中（`kp_note.example` 的 case） | 可提前插入 |
++| F | `image_label` / `fill`（新增） | 把标签放到图上正确位置 | 热区命中 + 标签别名 | 高（清晰图 + 标签词） | 最后 |
++| G | `data_read` / `fill`（新增） | 从数据算结果、下结论 | 数值容差 + 结论关键词 + 单位 | 高（表格 OCR） | 第二梯队 |
++
++### 3.1 A｜流程/步骤排序（`step_order`）
++
++**可验证动作**：给定打乱的 3–6 个步骤，还原正确先后顺序。
++
++**挂载点**：`step_order` 已实现（`review-practice.mjs:135-179` 生成、`481-508` 判分），无需新表；本族增量只有「桌面排序 UI + 关键相邻对 + 板书/课件步骤抽取」。
++
++**适用专业举例**
++
++| 专业 | 典型素材 |
++|---|---|
++| 护理 | 无菌操作、导尿、心肺复苏、给药核对流程 |
++| 会计 | 凭证录入→审核→记账→结账、错账更正流程 |
++| 法学 | 起诉→立案→举证→开庭→判决、合同订立环节 |
++| 化学 | 滴定、萃取、重结晶、废液处理步骤 |
++| 机械/电子 | 拆装顺序、焊接顺序、上电调试顺序 |
++| 教育/外语 | 课堂环节设计、写作过程（审题→列纲→起草→修改） |
++
++**素材从哪来（按可信度排序）**
++
++1. `kp_note.explanation`：`stepCandidates` 的首选来源，按句切分后只保留动作句（`review-practice.mjs:85-117`）。
++2. `knowledge_point.points_json`：兜底来源；普通要点会被标 `points-plain`，题干必须说明这是「要点顺序」而不是操作步骤。
++3. 字幕中的顺序信号词：「第一步 / 先 / 再 / 然后 / 接着 / 最后 / 完成后」；同一知识点时间窗内按 `start_ms` 排序。
++4. 板书/课件页 OCR 的编号列表（`1. 2. 3.`、`①②③`、`Step 1`）；`slide.is_code` 是死字段，不要用它判断。
++
++**判分（与 v22 实现对齐）**
++
++- 标准序列 `T` 有 `n` 步，相邻对总数 `n-1`；学生序列 `S` 与 `T` 长度不一致直接 0 分。
++- 全对 `1.0`；否则 `score = 0.4 + 0.6 × 正确相邻对数 / 相邻对总数`（`review-practice.mjs:481-508`），`≥0.8` 判对。
++- **关键相邻对**（如「灭菌前必须洗手」「结账前必须审核」）是**待加增强**：`answer_json.keyPairs` 任一错则 `isCorrect=false` 且封顶 0.5，避免「大方向对、要命的一步反了」被算通过。
++- 不采用整串相等比对，保证局部正确有分；错题按「错位的那一对」写入薄弱点。
++
++**防作弊**
++
++- 每次呈现顺序由 `seed = questionId` 打乱，标准顺序永不下发。
++- 不在拖拽过程中给对错反馈；只在提交后一次性回传每一对的判定。
++- 同一知识点第二次出题从 6 步池中抽 4–5 步，避免背整串。
++- 步骤文本里不得出现序号（生成时剥离「第一」「②」等前缀），否则等于送答案。
++
++**没有素材时怎么降级**
++
++1. 只有 2 步 → 降为「先后判断」单选（A 与 B 谁在前）。
++2. 步骤是并列关系（无时序/因果）→ 转「归类多选」（哪些属于第一阶段）。
++3. 步骤文本语义高度重叠（相邻 bigram 相似度 ≥ 0.6）→ 合并或不出。
++4. 连要点都没有 → **不出排序题**，该知识点回到通用填空/简答。
++
++**实现落点**：出题侧新增 `order` 生成器（优先 `points_json`，其次顺序词抽取）；判分新增 `orderScore()`；渲染层新增可拖拽 + 键盘可操作的排序列表。
++
++---
++
++### 3.2 B｜参数/公式填空（`formula_cloze`）
++
++**可验证动作**：在公式或计算式中补全参数、运算符、单位；或按给定参数算出结果。
++
++**挂载点**：`kp_note.example_text + example_kind='formula'` 是首选素材；题目走新 `subtype='formula_cloze'`、兼容 `type='fill'`，复用 `payload_json`（槽位模板）与 `rubric_json`（容差），复用 `code_cloze` 的槽位判分框架。
++
++**适用专业举例**
++
++| 专业 | 典型素材 |
++|---|---|
++| 会计 | 资产 = 负债 + 所有者权益；折旧年限法；流动比率 |
++| 护理 | 给药剂量换算、输液滴速 `滴速 = 总量×滴系数 / 时间` |
++| 机械 | 扭矩、弯曲应力、齿轮传动比 |
++| 电子 | 欧姆定律、串联分压、RC 时间常数 |
++| 化学 | 摩尔浓度、稀释公式 `C₁V₁ = C₂V₂`、产率 |
++| 经济 | 需求弹性、复利、净现值 |
++| 统计 | 均值/方差/回归系数公式 |
++
++**素材从哪来**
++
++1. `kp_note.example_text` + `example_kind='formula'`：字段已存在（`db.mjs:1102-1103`），且带 evidence 约束，**首选**；目前缺的是生成器，不是字段。
++2. 字幕口述公式（「这个公式就是……除以……」）：可读性最好，但符号常被口语化，需模型转写为符号式，并挂 `t:` 锚点。
++3. 板书 OCR 公式行（`board_frame.ocr_text` 命中 `=`、`∑`、`√`、上下标、`%`）：**必须与字幕同一时间窗的公式口述交叉验证**，否则不采信。
++4. 课件页公式（`slide.ocr_text` 且 `ocr_conf ≥ 阈值`，阈值建议 0.75，先灰度统计再定）。
++5. `kp.points` 里已写成等式的条目。
++
++**判分**
++
++- 分槽判分：`score = 命中槽数 / 总槽数`；`≥ 0.8` 判对；全槽对且单位全对 = 1.0。
++- **归一化层（新增）**：全半角、空格、`×/*`、`÷//`、`（)`、上下标（`²` 与 `^2`）、千分位、大小写、中文括号。归一化后仍不等才算错。
++- **数值题**：默认容差 ±2%（可在题目里按题型覆盖，如剂量 ±0.5 绝对）；有效数字不强制，但**单位必填**，单位缺失扣该槽一半分；`g/kg`、`mL/L` 允许换算。
++- **符号题**：按标准化 token 序列比对，变量别名走别名表（`EBIT` = `息税前利润`，`R` = `电阻`）。
++- **过程分**：数值题若结果错但写出了正确代入式（关键词/公式形态命中），给 0.3 过程分，不判对。
++- 单位与量纲单独作为一个「槽」，避免「数字对、单位错」被算满分。
++
++**防作弊**
++
++- 同一模板随机化参数（±10%，保持整数或合理有效数字），同知识点准备 ≥ 3 组参数。
++- 每题只挖 1–2 个空，不整条公式抄写；空位位置随机（系数/分子/分母/单位轮换）。
++- 答案不进题干、不进 placeholder；`stem` 中已含答案的题在入库前直接丢弃。
++- 空位标记沿用 `____`，与现有 `fill` 一致，便于复用渲染。
++
++**没有素材时怎么降级**
++
++1. OCR 置信度低或符号无法还原 → 改「选公式」单选（4 选 1，干扰项只改符号/换分母/漏平方）。
++2. 有数值但无完整公式 → 改「计算结果」填空（纯数值 + 单位）。
++3. 只有文字描述 → 改简答「写出计算思路」，用关键词覆盖率判分。
++4. 连参数都没有 → 不出公式题。
++
++**实现落点**：出题侧新增公式行抽取 + 交叉验证；判分新增 `normalizeFormula()` 与 `formulaScore()`；渲染层用「文本 + 槽位高亮」即可，不需要新控件（按 `____` 拆输入框）。
++
++---
++
++### 3.3 C｜错误定位与纠正（`bug_hunt`）
++
++**可验证动作**：从一段操作描述/流程/式子中**指出错误位置**，并**写出正确做法**。
++
++**挂载点**：`QUESTION_SUBTYPES.BUG_HUNT`（`packages/shared/src/index.js:53-60`，文案「错误定位」，已预留）+ `kp_note.pitfalls_json`（每条带 `evidence`）；新增的是生成器与两段判分，不需要新表。
++
++**适用专业举例**
++
++| 专业 | 典型素材 |
++|---|---|
++| 护理 | 操作顺序错误、无菌区污染、核对环节缺失 |
++| 会计 | 借贷方向错、科目用错、跨期入账 |
++| 法学 | 文书要件缺失、程序顺序错误、援引条文错误 |
++| 电子/机械 | 接线错误、公差标注错误、装配方向反了 |
++| 化学 | 试剂加入顺序反、未做尾气处理 |
++| 教育 | 课堂指令表述不当、评价方式与目标不匹配 |
++
++**素材从哪来**
++
++1. `kp_note.pitfalls_json`（`[{text, evidence}]`）：已落库、每条带证据编号，**首选**；`note.mjs:87-91` 的生成提示限定只从「注意/易错/不能/边界/越界/溢出/口误」取。
++2. `extractPitfalls()` 正则命中的**字幕原句**（`pack.mjs:523-533`）：`kp_note` 缺失时的确定性兜底。
++3. 课件「常见错误/对比示例」页 OCR。
++4. `kp.points` 的反例表述（「不能先……否则……」）。
++
++**判分**
++
++- 两段式：**定位段** 0/1（选中错误行、错误步骤或错误选项）+ **纠正段** 关键词覆盖率（复用 `localGrade`，阈值 0.6）。
++- 总分 `= 0.4 × 定位 + 0.6 × 纠正`；定位错则 `isCorrect = false` 且总分封顶 0.6（防止「定位蒙对、纠正乱写」拿高分）。
++- 可选加一个「错误类型」选择（操作顺序 / 参数 / 条件 / 单位 / 对象），作为定位段的辅助判定，答对加 0.1 但不超过 1.0。
++- 纠正段可复用 AI 语义复核（`review.mjs:600-649`），建议改为「关键词判错才复核一次」，控制成本。
++
++**防作弊**
++
++- 定位干扰项取自**同课程其他知识点的易错句**，不能是无关句子。
++- 两步分开提交：先提交定位，再展示纠正输入框；提交定位后不告知对错。
++- 纠正段答案不下发；`explanation` 仅在提交后返回。
++
++**没有素材时怎么降级**
++
++1. 没有可靠错误样本 → 改「正误判断」单选（这种说法/做法对不对），加一句「为什么」的可选简答。
++2. 易错句只有一句且无法拆定位 → 只做纠正段（「这句话错在哪，请改正」简答）。
++3. 连易错句都没有 → **跳过该知识点**，不硬造错误。
++
++**实现落点**：出题侧复用 `extractPitfalls` 并把命中句升级为「错误样本 + 正确做法」；判分新增 `fixScore()`（组合两段）；渲染层需要「两段式提交」状态机。
++
++---
++
++### 3.4 D｜工具操作指令填空（`cmd_repro` / `tool_op`）
++
++**可验证动作**：补全软件/命令行操作的关键指令、函数、参数。
++
++**挂载点**：命令行走已预留的 `cmd_repro`；表格函数/CAD 指令新增 `tool_op`。两者都复用 `code_cloze` 的「健全性检查 + 空位 + 三档判分」，只把 token 规则换成正则白名单，无需新表。
++
++**三个子类（同一判分内核，分开配素材）**
++
++| 子类 | 适用专业 | 典型题目 |
++|---|---|---|
++| D1 表格与统计 | 会计、经济、教育、护理（统计） | `=SUMIFS(求和区, 条件区, 条件)`、`=VLOOKUP(...)`、SPSS 菜单路径、R `t.test(x, y)` |
++| D2 命令行 | 计算机公共课、统计、生物信息 | `git commit -m "..."`、`grep -r`、SQL `SELECT ... GROUP BY` |
++| D3 专业软件指令 | 机械、电子、建筑、化工 | AutoCAD `L`/`OFFSET`、MATLAB `plot`、SolidWorks 配合命令 |
++
++**素材从哪来**
++
++1. 课件页截图 OCR 中的操作步骤/函数示例（`slide.ocr_text`，且 `is_code = 1` 或命中命令正则）。
++2. 字幕「在这里输入……」「这个函数第一个参数是……」。
++3. 板书命令行（`board_frame.ocr_text`）。
++4. `kp.code_text`（若课程是软件操作课，代码/命令字段可能非空）。
++
++**判分**
++
++- 槽位判分 + **写法白名单**：
++  - 函数名大小写不敏感；Excel 参数分隔符 `,` / `;` 等价；`$A$1` 与 `A1` 视为不同答案（题目要求绝对引用时才认 `$`）。
++  - SQL 关键字大小写不敏感、空白折叠、可选 `;` 忽略。
++  - CAD 命令支持官方缩写（`L` = `LINE`），别名表维护。
++  - 命令整句用 token 序列比对，允许可选参数缺省（如 `-m` 消息在判断题中可省）。
++- **绝不执行学生输入**（不跑 shell、不跑 Excel、不连外部软件）。只做静态比对，这是安全边界，也避免误判环境差异。
++- 多空按槽位比例给分；`≥ 0.8` 判对。
++
++**防作弊**
++
++- 同函数换数据区域、换条件、换工作表名；题干不出现完整答案（现有 `fill` 的题干若带答案，必须在生成侧拦截）。
++- 每次随机决定挖哪个参数（区域/条件/列序），不固定同一位置。
++- 不提供「试运行」按钮；不做命令自动补全。
++
++**没有素材时怎么降级**
++
++1. OCR 命令残缺（缺括号/缺引号）→ 改「选函数/选命令」单选。
++2. 只有命令名没有参数 → 改「这条命令的作用」简答。
++3. 完全读不出指令 → 与 A 合并，改考「操作顺序」排序。
++
++**实现落点**：出题侧新增命令正则与子类识别；判分新增写法白名单；渲染层复用槽位输入。
++
++---
++
++### 3.5 E｜案例判断与规范适用（`case_apply`）
++
++**可验证动作**：对一段案例给出结论（是否/属于/应适用哪一条），并说明依据。
++
++**挂载点**：结论段直接用 `type='single'/'multi'`，新增 `subtype='case_apply'`；素材用 `kp_note.example_kind='case'`、`links_json`（关联法条/规范知识点）与 `pitfalls_json`；无新表。
++
++**适用专业举例**
++
++| 专业 | 典型素材 |
++|---|---|
++| 法学 | 案情 → 是否构成、适用哪条法条/司法解释 |
++| 会计 | 业务事项 → 适用哪项准则、如何确认计量 |
++| 护理 | 场景 → 分级护理级别、院感处置规范 |
++| 教育 | 学生行为 → 处理依据与程序 |
++| 经济 | 现象 → 适用哪种政策工具/模型 |
++| 外语 | 语境 → 该用哪种语体/敬语级别 |
++
++**素材从哪来**
++
++1. 字幕里的案例叙述（「比如说张三……」），是**最自然**的案例源。
++2. 课件案例页 OCR（常带「案例/思考」标题）。
++3. `kp.points` 中的规则条目（用于生成「依据」选项）。
++4. 法条/规范原文：字幕与 OCR 通常只有名称和要点，**不要假设有完整条文**。
++
++**判分**
++
++- 结论段：复用 `single/multi` 本地判分（0/1）。
++- 依据段：关键词覆盖率判分（法条编号、准则名称、规范条款名），走别名表（「民法典第 1165 条」=「侵权责任一般条款」）。
++- 总分 `= 0.6 × 结论 + 0.4 × 依据`；结论对、依据空 → 最高 0.6 且 `isCorrect = false`（防止纯猜选项）。
++- `multi` 结论要求完全匹配（沿用现有严格比对），不设部分分。
++
++**防作弊**
++
++- 案例实体随机替换（人名/金额/日期/地点），保持法律与业务关系不变。
++- 选项顺序随机；干扰项来自同章节其他规范，不能是无关项。
++- 结论与依据分两步提交；结论提交后不显示对错。
++
++**没有素材时怎么降级**
++
++1. 无法条/规范名 → 只考「适用哪部法/哪个准则」选择，不要依据段。
++2. 无案例 → 改「规则适用条件」多选（哪些情形适用）。
++3. 连规则都没有 → 改正误判断单选。
++
++**实现落点**：出题侧放宽 `exercise` 类型规则允许 `case`（结论段内部映射到 `single/multi` 判分）；判分新增 `caseScore()`；渲染层复用现有单选/多选 + 一个依据输入框。
++
++---
++
++### 3.6 F｜图文标注（`image_label`）
++
++**可验证动作**：把标签拖到图片上的正确位置；或把标签与结构说明配对。
++
++**挂载点**：新 `subtype='image_label'`；`payload_json` 只放图片句柄 + 标签池（不含坐标），坐标放 `answer_json`；真正要新增的是**只读素材协议**（非表）。若将来需要「底图版本 + 人工校正坐标」，再考虑单独建 `practice_asset`。
++
++**适用专业举例**
++
++| 专业 | 典型素材 |
++|---|---|
++| 机械 | 装配图零件、公差标注位置 |
++| 电子 | 电路符号、接线端子、元件极性 |
++| 护理 | 人体解剖部位、器械部件、注射部位 |
++| 化学 | 实验装置（冷凝管、分液漏斗） |
++| 建筑/土木 | 结构构件、节点构造 |
++| 生物/医学 | 器官、组织切片结构 |
++
++**素材从哪来**
++
++1. `slide` 图片 + `ocr_text` 中的标签词（要求至少 3 个可识别标签词）。
++2. `board_frame` 图片 + `ocr_text`（无置信度字段，只能用 `ink_score`、宽高、词数做门槛）。
++3. 图片门槛建议：宽 ≥ 800px、高 ≥ 450px、`is_code = 0`、OCR 词数 ≥ 5。
++
++**判分**
++
++- 底图归一化坐标 `(x, y, w, h)`，取值 0–1，相对底图左上角。
++- 学生把标签放到区域：命中 = 点击点落在矩形内（边缘容差 2%）且标签命中别名表。
++- `score = 命中数 / 总标注数`，`≥ 0.8` 判对；位置对但标签错算 0，标签对但位置偏出容差算 0（避免「全图乱点」）。
++- 配对模式（降级形态）按配对正确数计分，同口径。
++
++**防作弊**
++
++- 每次从该页标签池随机抽 3–5 个，标签池含同页其他标签作干扰。
++- 答案坐标只在 `answer_json`，提交前不下发；提交后回传「正确区域 + 你的落点」。
++- 底图走受限只读通道（主进程注册协议、限定课程目录），渲染层拿不到绝对路径。
++
++**没有素材时怎么降级**
++
++1. 无法定位坐标（OCR 只有零散词、无版面信息）→ 改「标签 ↔ 说明」下拉匹配。
++2. 图片质量差/标签不足 → 改「结构组成」多选。
++3. 完全无图 → 文字描述简答（说出某部件的三个特征）。
++
++**实现落点**：成本最高。需要新增素材通道 + 热区编辑/渲染 + 缩放适配。**排最后**。
++
++---
++
++### 3.7 G｜实验数据解读（`data_read`）
++
++**可验证动作**：从一组实验/业务数据中算出指标、判断趋势、给出结论。
++
++**挂载点**：新 `subtype='data_read'`；`payload_json` 放只读数据表，`answer_json` 放数值/容差/单位/结论关键词；复用 `code_cloze` 的按空计分骨架，无需新表。
++
++**适用专业举例**
++
++| 专业 | 典型素材 |
++|---|---|
++| 化学 | 滴定体积 → 浓度、产率、误差分析 |
++| 物理 | 测量数据 → 斜率、不确定度 |
++| 会计 | 试算平衡表、财务报表比率 |
++| 经济/统计 | 抽样数据 → 均值/弹性/显著性 |
++| 护理 | 生命体征趋势、出入量平衡 |
++| 教育 | 测验分数分布、通过率 |
++
++**素材从哪来**
++
++1. 课件表格页 OCR（**表格结构不可靠**，需要行列校验：列数一致、数字可解析）。
++2. 字幕报数（「这次测得 12.5 毫升」）。
++3. `kp.points` 中的指标定义。
++
++**判分**
++
++- `score = 0.5 × 结果数值 + 0.3 × 结论关键词 + 0.2 × 单位`；数值容差 ±2% 或按题目要求保留位数。
++- 数值错但写出了正确公式/代入过程 → 给 0.2 过程分，不判对。
++- 结论关键词必须来自材料（如「随温度升高而增大」），不能是「正确」「合理」这类空词。
++
++**防作弊**
++
++- 数据随机化（±10%，保证计算后仍是「好看」的数）；同题不同学生数据不同。
++- 要求写单位和保留位数，减少「凑数」。
++- 结论段与数值段分开提交。
++
++**没有素材时怎么降级**
++
++1. 表格 OCR 失败 → 由 `kp.points` 生成简化数据表，题干明确标注「示意数据」，且不计入「材料题」统计。
++2. 无数据 → 改「该实验应记录哪些量/如何控制变量」多选。
++3. 无实验内容 → 不出数据题。
++
++**实现落点**：出题侧新增表格解析与校验；渲染层新增只读数据表 + 数值输入。
++
++---
++
++## 4. 复用与新增
++
++### 4.1 复用清单（按 v22 实测）
++
++| 能力 | 现有实现 | 复用方式 | 复用度 |
++|---|---|---|---|
++| 步骤抽取 | `stepCandidates`：`kp_note.explanation` 优先 → `points_json` → 普通要点兜底（标 `points-plain`） | A 直接复用；只需补板书/课件编号来源 | 高 |
++| 步骤排序生成 | `buildStepOrder`：3–6 步、`stripOrdinalPrefix` 去序号、`variantSeed` 打乱 | A 直接复用 | 高 |
++| 相邻对判分 | `gradeStepOrder`：全对 1.0，否则 `0.4 + 0.6×ratio`，`≥0.8` 判过 | A 直接复用；`keyPairs` 为增强项 | 高 |
++| 空位/槽位判分 | `gradeCodeCloze`：每空 1 / 0.7 / 0.4，`≥0.75` 判过；`normalizeCodeText` 处理全半角与引号 | B/D/G 复用骨架，替换归一化与容差 | 高 |
++| 代码/命令健全性检查 | `analyzeCodeMaterial`：行数、括号、关键字行数、单字符噪声、乱码比例 | D 直接复用；B/F 可复用它挡 OCR 垃圾 | 高 |
++| 序号剥离 | `stripOrdinalPrefix` + `ORDINAL_PREFIX` | A 直接复用，防「按序号猜顺序」 | 高 |
++| 打乱与变体 | `variantSeedOf` + `seededShuffle`（题目带 `variant_seed`） | 所有族复用，保证同题不同呈现 | 高 |
++| `kp_note` 三字段 | `explanation / example_text / example_kind（code / case / formula / none）/ pitfalls_json / links_json / evidence_json` | A/B/C/E 直接读，无需新通道 | 高 |
++| `kp_note` 读取 | `kpNoteMap`：detailed > concise > seed，failed 不参与出题 | 直接复用 | 高 |
++| 五型判定 | `course.form_type` + `course-form.mjs`（含 `form_confidence`、`signals`） | 路由与降级判断直接复用；低置信时补人工改型 | 高 |
++| 题目载荷 | `payload_json` / `rubric_json` / `code_lang` | B/C/E/F/G 直接沿用，**不需要新字段** | 高 |
++| 空态 | `practiceAvailabilityOf` + `emptyPracticeState` + `taskGet.practice/emptyState` | 扩 `availability` 即可，不新造错误码 | 高 |
++| 答案不下发 | `sanitizeQuestion`（`payload` 注释保证无答案）+ 单测断言 | 所有族沿用；F 热区坐标留在 `answer_json` | 高 |
++| 防作弊元数据 | `review_answer.duration_ms / judge_source / pasted` + `submitAnswer(durationMs, pasted)` | 复用；只差渲染层把这两个参数传上来 | 中高 |
++| 关键词判分 / AI 复核 | `localGrade` 覆盖率 ≥ 0.6；`gradeQuestion` 语义复核 | C 的纠正段、E 的依据段、G 的结论段 | 中高 |
++| 薄弱点与日志 | `review_weak_point`；`review_log.subtype / question_id / meta_json / duration_ms` | 错题按「错的那一对 / 那个空」写入 | 高 |
++| 导出 | `export.mjs` 已把 step_order / code_cloze 写进 Markdown 与 Anki | 新族沿用 `review_markdown` / `review_apkg` | 高 |
++
++### 4.2 「讲解 / 例子 / 易错」字段（`kp_note` 已落库）
++
++v0.1 说「仓库没有 kp_note、需新增读取通道」是错的。v22 的 `kp_note`（`db.mjs:1094-1119`）正是产品口径的三字段：
++
++| 产品口径 | `kp_note` 字段 | 对应族 | 现状与缺口 |
++|---|---|---|---|
++| 讲解 | `explanation` | A 的步骤句、C 的正确做法、E 的规则说明 | 已供 `stepCandidates` 使用（`review-practice.mjs:85-117`）；覆盖率取决于笔记是否重生成 |
++| 例子 | `example_text` + `example_kind`（`code/case/formula/none`） | B 的公式、C 的反例、E 的案例 | `code` 已接（`codeMaterialOf`）；`formula/case` 有字段但**没有生成器** |
++| 易错 | `pitfalls_json`（`[{text, evidence}]`） | C 的定位段 | 已带 `evidence`，可直接做锚点；`general` 课程的产出率需灰度验证 |
++| 关联/溯源 | `links_json` / `evidence_json` | E 的依据、全族锚点 | 可直接用于「回看原片」 |
++
++**结论**：不需要新读取通道，也不需要给 `general` 模板补 `pitfalls`（v0.1 的两项「必做工作」作废）。真正的缺口是**覆盖**：`kp_note` 只在笔记重生成后存在，老课程只有 `kp.points`。
++
++### 4.3 七族挂载矩阵（哪些挂在现有机制上，哪些真要新建）
++
++| 族 | 现成挂载点（不改 schema） | 还需新增 | 要新表？ |
++|---|---|---|---|
++| A 排序 | `step_order`（生成 + 相邻对判分 + 导出，均已实现） | 桌面排序组件；`keyPairs` 关键相邻对；板书/课件步骤抽取 | **否** |
++| B 公式 | `kp_note.example_kind='formula'`；`subtype='formula_cloze'` + `type='fill'`；复用槽位判分与 `payload/rubric` | 公式槽位抽取、数值容差、单位槽、符号归一化 | **否** |
++| C 纠错 | 预留 `bug_hunt`；`kp_note.pitfalls_json` | 两段式判分、定位交互与两步提交 | **否** |
++| D 指令 | 预留 `cmd_repro`（命令）；新增 `tool_op`（Excel/CAD）；复用 `analyzeCodeMaterial` 与槽位判分 | 写法白名单、命令正则、子类识别 | **否** |
++| E 案例 | `type='single'/'multi'` + `subtype='case_apply'`；`example_kind='case'` + `links_json` | 依据关键词与别名表、两段提交 | **否** |
++| F 标注 | `payload` 放图片句柄与标签池；`answer_json` 放归一化热区 | 只读素材协议、热区交互、标签别名、缩放适配 | **否**（可选 `practice_asset` 仅用于底图版本/人工校正） |
++| G 数据 | `subtype='data_read'`；`payload` 放只读数据表 | 表格解析与校验、数值容差/有效数字 | **否** |
++
++**结论**：7 族全部可以挂在 `subtype + payload_json + rubric_json` 上，**两周闭环不需要任何 schema 迁移**；唯一值得单独立表的是 F 的「底图版本 + 人工校正坐标」，属于后续增强。
++
++### 4.4 真正需要新建（v0.1 的 N1/N2/N4/N6 已删除）
++
++| # | 新增项 | 具体内容 | 影响面 |
++|---|---|---|---|
++| N1 | 新 `subtype` 常量 | `formula_cloze / case_apply / image_label / data_read`（`cmd_repro`、`bug_hunt` 已预留） | `packages/shared` 的 `QUESTION_SUBTYPES`；**纯常量，不改表** |
++| N2 | 三个判分器 | 数值槽位（B/G）、两段式（C/E）、热区（F）；命令白名单（D） | `services/core`，纯函数，便于单测 |
++| N3 | 桌面作答 UI | 排序列表（拖拽 + 键盘）、按空位输入的模板、两段式提交容器；先接 `step_order` / `code_cloze` 的 `payload` | `review.tsx` + 样式；这是当前最大缺口 |
++| N4 | 标注素材通道 | 主进程注册只读协议，限定课程目录；渲染层只拿句柄 | F 专用，成本最高 |
++| N5 | 素材清单扩展 | `practiceInventory` 增加 formula / case / label / data 槽位与不可用原因 | 复用现有 `availability` 结构 |
++| N6 | 题量配额 | 每套专项练习至少 1 道实践题、至多 60%；不足时通用题补位并标注 | 出题配额，避免全是排序题 |
++| N7 | （可选）关键相邻对 | `answer_json.keyPairs` + 判分封顶 | 只在安全关键流程（护理/化工）启用 |
++| N8 | （可选）表格解析 | 课件表格行列校验与数值化 | G 的前置 |
++
++> 新增 `subtype` 不需要迁移：该列是 `ALTER TABLE` 加的 TEXT，无 CHECK（`db.mjs:1165`）。
++
++### 4.5 `answer_json` 契约（判分真相；`payload` 才是下发内容）
++
++```json
++// step_order（已实现）：order 为展示 id 顺序，texts 仅用于解析与回显
++{ "order": ["B", "A", "C"], "texts": ["核对身份", "准备用物", "执行操作"] }
++// 增强项（可选）：keyPairs 为安全关键相邻对
++{ "order": ["B", "A", "C"], "texts": ["..."], "keyPairs": [["B", "A"]] }
++
++// code_cloze（已实现）：按空位顺序存标准答案，payload.blanks 只给提示不给答案
++{ "blanks": ["i < n", "return total", "== null"] }
++
++// formula_cloze（新增）：槽位可接受答案 + 容差 + 单位
++{ "slots": [
++    { "id": "s1", "accept": ["C1*V1", "C1V1"], "tolerance": null, "unit": null },
++    { "id": "s2", "accept": ["0.5", "1/2"], "tolerance": 0.02, "unit": "mol/L" }
++  ] }
++
++// bug_hunt（新增，挂预留 subtype）：定位段 + 纠正段
++{ "locate": { "index": 2, "kind": "order" },
++  "value": "应先核对患者身份再给药", "keywords": ["核对身份", "给药前"] }
++
++// cmd_repro / tool_op（新增）：槽位 + 等价写法
++{ "slots": [
++    { "id": "f", "accept": ["SUMIFS"], "caseInsensitive": true },
++    { "id": "a", "accept": ["B2:B100"] }
++  ] }
++
++// case_apply（新增）：结论 + 依据
++{ "choice": 1, "rule": "民法典第1165条", "value": "适用过错责任原则",
++  "keywords": ["过错责任", "1165"] }
++
++// image_label（新增）：归一化热区 + 标签别名（0–1 相对坐标）
++{ "regions": [
++    { "id": "r1", "x": 0.12, "y": 0.30, "w": 0.10, "h": 0.08,
++      "label": "冷凝管", "aliases": ["球形冷凝管", "冷凝器"] }
++  ] }
++
++// data_read（新增）：数值 + 容差 + 单位 + 结论
++{ "value": 0.1024, "tolerance": 0.02, "unit": "mol/L",
++  "keywords": ["随温度升高而增大"], "keywordsMin": 0.6 }
++```
++
++> 现有 `fill/short/code` 的 `{ value, keywords }` 与 `step_order/code_cloze` 的既有形状保持不变；新族按 subtype 分支，避免影响存量数据。所有坐标、答案、判分阈值只进 `answer_json` / `rubric_json`，不进 `payload_json`。
++
++---
++
++## 5. 优先级、两周闭环与人天
++
++### 5.1 全量估算（扣除 v22 已实现部分）
++
++| 题型 | 服务端 | 渲染层 | 测试 | 契约 | 合计（人天） | 相比 v0.1 |
++|---|---|---|---|---|---|---|
++| A 步骤排序 | 0.5（仅 keyPairs/素材扩展） | 2.0 | 0.5 | 0 | **3.0** | −2.5 |
++| B 参数/公式填空 | 2.0 | 1.5 | 0.75 | 0.25 | **4.5** | −1.5 |
++| C 错误定位与纠正 | 1.5 | 1.5 | 0.5 | 0 | **3.5** | −1.0 |
++| D 工具操作指令 | 2.5 | 1.5 | 1.5 | 0.5 | **6.0** | −1.5 |
++| E 案例判断 | 1.5 | 0.75 | 0.5 | 0.25 | **3.0** | −1.25 |
++| F 图文标注 | 1.5 | 2.5 | 1.0 | 2.0（素材通道） | **7.0** | −1.5 |
++| G 实验数据解读 | 2.0 | 1.5 | 1.0 | 0 | **4.5** | −1.25 |
++
++共享基建（三类先做也要）：`subtype` 常量与空态扩展 0.5、题量配额 0.5、回归与灰度埋点 1.0 = **2.0 人天**（v0.1 的 5.0 里，五型 1.5、迁移 1.5 已由 v22 完成，预检 1.0 已有 `practiceInventory` 骨架）。
++
++### 5.2 两周闭环：A + B + C
++
++**合计 11 + 2 = 13 人天。** 资源假设：2 名开发（1 名本机服务 + 1 名渲染层）+ 0.5 名测试，10 个工作日约 25 人天可用，**余量约 12 人天，足够把 E 一并做掉**（16 人天）。
++
++选择理由：
++
++- **服务端已有一半**：A 的生成与相邻对判分、C 的素材（`pitfalls_json`）都已具备；B 可复用 `code_cloze` 的槽位判分。
++- **共享一个判分内核**：A 是相邻对、B 是槽位、C 是两段式，三者都不需要 AI 判分即可给出稳定分数。
++- **覆盖专业最广**：护理/会计/化学/机械用 A，会计/护理/电子/经济用 B，护理/会计/法学/电子用 C，足以支撑「非计算机专业不再是空壳」的验收口径。
++- **渲染层只需 3 个原语**（排序 / 空位 / 两段式），D/F/G 后续可复用。
++
++**排期（按工作日）**
++
++| 时间 | 内容 | 产出/验收 |
++|---|---|---|
++| D1 | 新 `subtype` 常量、`payload/rubric` 契约对齐、`practiceInventory` 扩展（formula/case 槽位）、空态文案 | 不改 schema；预检能列出某门课可用族 |
++| D2–D4 | 桌面接 `step_order`（拖拽 + 键盘）与 `code_cloze`（按空位输入），提交形状对齐现有 `answer_json` | 2 门非计算机课能完整作答；不再退回单一 textarea |
++| D5–D6 | A 补 `keyPairs`；C 的 `bug_hunt` 生成 + 两段判分 | 单测：顺序全对/局部错/关键对错/逆序；定位错封顶 |
++| D7–D8 | B 公式槽位抽取 + 数值容差/单位 + 选公式降级 | 单测：单位缺失、符号等价、容差边界 |
++| D9 | E 案例（若时间够）：`case_apply` + 依据关键词 | 结论对依据空判错且 ≤0.6 |
++| D10 | 回归（`fill/short/code/step_order/code_cloze` 不受影响）、灰度 1–2 门课 | 灰度日志：各族出题数、降级率、判分分布 |
++
++**若只有 1 名开发**：两周闭环 **A + C**（6.5 + 2 = 8.5 人天，留缓冲），B 顺延；不要压缩测试。
++
++### 5.3 后置顺序
++
++1. **E 案例判断**（3.0 人天）：成本最低，法学/会计/教育刚需；2 名开发时建议直接放进两周窗口。
++2. **D 工具操作**（6.0 人天）：价值高但强依赖 OCR 命令识别，需先用灰度数据证明「命令行可读率 ≥ 60%」。
++3. **G 实验数据解读**（4.5 人天）：表格 OCR 最不可靠，先做「教具数据」版本验证判分，再谈真实表格。
++4. **F 图文标注**（7.0 人天）：需要只读素材通道与坐标体系，风险最高，放最后；没有清晰图就不做。
++
++---
++
++## 6. 风险与应对
++
++| # | 风险 | 触发信号 | 影响 | 对策 | 兜底 |
++|---|---|---|---|---|---|
++| R1 | 非计算机课程的步骤不足 3 条 | `stepCandidates` 返回 <3，或只有普通要点（`points-plain`） | A 出不了题，或把并列要点当步骤 | 已有空态与原因；`points-plain` 必须在题干标注「要点顺序」而非「操作步骤」 | 路由到 C/B；仍不行回到通用填空/简答 |
++| R2 | 公式素材失真 | `kp_note.example_kind='formula'` 覆盖低；OCR 公式 `ocr_conf` 低、上下标丢失、`×`→`x` | B 判分误伤或出不了题 | 公式优先取 `kp_note.example`（有 evidence 约束），OCR 只做交叉验证；只挖 1 空、单位独立成槽、容差与符号归一 | 改「选公式」单选；仍不行则不出 |
++| R3 | 模型编造材料外知识 | `groundedRatio` 偏低（`review.mjs:772-778`、`963-964`） | 题不可信、判分争议 | 入库前卡 grounded 阈值；非计算机课程额外要求锚点 `t:/s:/b:` | 丢弃该题，不计入题量 |
++| R4 | 五型判定把实践课误判成概念课 | `form_confidence < 0.55`（默认 concept）；标题无信号 | 不走实践分支，仍是简答 | 低置信时允许实践族作为补充题型；提供人工改型（`form_source='manual'`） | 该课回到通用题型，不影响其他课 |
++| R5 | 判分弹性大、用户不服 | 同一答案两次判分结果不一致、申诉集中 | 信任下降 | 结构/数值优先；AI 只判短答；提交后回显判分依据 | 错题进薄弱点，允许重做；不提供「人工改分」 |
++| R6 | 题型膨胀拖垮渲染层 | 每族一个组件、样式与交互不一致 | 交付延期 | 先做 3 个原语（排序/空位/两段式），其余复用 `payload` 渲染 | 砍掉低价值族，保 A/B/C |
++| R7 | 判分成本与延迟 | 新增族每题都调模型 | 复习卡顿、token 超预算 | `step_order`/`code_cloze` 已是纯本地判分；新族沿用「关键词先判、判错才复核」 | 离线时纯本地判分，降级不影响流程 |
++| R8 | 安全边界被突破 | 执行学生命令、渲染层读绝对路径、跨课程取素材 | 违反产品边界 | 静态判分不执行（v22 已如此）；图片走受限只读协议；上下文按 courseId 隔离 | 代码评审卡口，发现即回滚 |
++| R9 | **桌面作答 UI 未接新题型** | `Question` 类型仍只有 5 型；排序题只能手打顺序 | 服务端能力用户感知不到，等于没做 | 把「接 `payload`」列为两周闭环第一优先级；先 A/C，再 B | 保留文本框降级，但必须在题干提示作答格式 |
++| R10 | `kp_note` 覆盖率不足 | 老课程未重生成笔记，`kp_note` 为空 | B/C/E 的素材只剩 `kp.points`，公式/案例/易错全缺 | 素材预检把「无 kp_note」单独标因；灰度优先选已重生成笔记的课 | 该课只出 A 或通用题 |
++
++**素材风险的具体处置口径（重要）**
++
++- 素材分三档：**A 档 `kp_note` 三字段 + `kp.points` 步骤**（可直接出题）→ **B 档 字幕叙述**（需模型抽取 + 锚点校验）→ **C 档 图片/表格 OCR**（需置信度或交叉验证）。
++- 只有 A 档可以「不降级直接出题」；B 档必须挂锚点；C 档必须过阈值，否则只做「看原图作答」或直接不用。
++- 每门课在出题前输出一行预检结论，例如：`步骤 4 / 公式 0 / 案例 2 / 易错 3 / 清晰图 12 → 可用：step_order, case_apply, bug_hunt`。这条日志是灰度与验收的主要依据。
++
++---
++
++## 7. 验收标准
++
++**全局（每类都适用）**
++
++1. 题目下发不含答案、判分依据、正确顺序、热区坐标（`payload_json` 里不得出现 `answer_json` 的内容）。
++2. 每道题带至少一个证据锚点，可回看原片/原页（`kp_note.pitfalls_json` 已带 `evidence`）。
++3. 降级链可观测：任一出题失败必须记录「为什么降级/为什么不出」，不得静默变成简答。
++4. 存量 `fill/short/code/single/multi` 与已实现的 `step_order/code_cloze` 判分、导出、展示零回归。
++5. 新增题型不引入任何外部网络调用、不执行学生输入、不放宽鉴权。
++6. **桌面必须真实渲染 `payload`**：`step_order` 可拖拽/键盘排序，`code_cloze` 按空位输入，不得退回单一 textarea。
++
++**分类验收**
++
++| 题型 | 通过标准 |
++|---|---|
++| A 排序 | 全对 = 1.0；错 1 对（n=6）= 0.8 判对；逆序 = 0；步骤文本不含序号（沿用 `stripOrdinalPrefix`）；启用 `keyPairs` 时关键对错封顶 0.5 且判错 |
++| B 公式 | 符号等价（`×/*`、全半角、上下标）判对；数值在 ±2% 内判对；单位缺失扣半槽；结果错但代入式对给 0.3 |
++| C 纠正 | 定位错 → 判错且 ≤ 0.6；定位对纠正错 → ≤ 0.6；两段都对 → 1.0；干扰项全部来自同课程 `pitfalls` |
++| D 指令 | `SUMIFS` 大小写等价；`$A$1` 与 `A1` 按要求区分；SQL 空白折叠；不执行任何命令 |
++| E 案例 | 结论对依据空 → 判错且 ≤ 0.6；案例实体替换后仍可判；干扰项同章节 |
++| F 标注 | 命中区域且标签别名正确才计分；容差 2%；提交前无坐标下发 |
++| G 数据 | 数值 ±2%、结论关键词 ≥ 0.6、单位必填；示意数据有明确标注 |
++
++**灰度指标（两周闭环后看）**
++
++- 非计算机课程专项练习中实践题占比 ≥ 40%（配额下限是 1 道，目标 40%）。
++- `step_order` / `code_cloze` 在桌面的完成率不低于现有 fill/short（证明 UI 可用）。
++- 出题降级率 ≤ 35%；「因素材不足不出题」的课程占比 ≤ 20%；其中「无 `kp_note`」应单列计数。
++- 判分一致性抽检：同一答案重复提交 3 次，结果一致率 100%（本地判分部分）。
++- 用户跳过率：单题 ≤ 15%。
++
++---
++
++## 8. 不做与待决
++
++**明确不做**
++
++- 不做「自动答题 / 代刷课 / 答案直出」；不做题库外链与云端同步。
++- 不在客户端执行学生写的命令、代码、Excel 公式（只做静态比对）。
++- 不为凑题量编造素材；素材不足时宁可不做实践题。
++- 不新增「按专业硬编码」的判分分支（避免 9 个专业 9 套逻辑）。
++- 不改现有 `fill/short/code` 的判分语义，只在 `exercise` 里新增题型。
++
++**待决问题（需要拍板）**
++
++1. 是否把 `durationMs / pasted` 从 preload 与渲染层接上？后端已支持（`review.mjs:1179-1212`），现在只差前端传参，属于低成本防作弊。
++2. 老课程是否回填 `kp_note`？不回填则 B/C/E 只对「重生成过笔记」的课程可用，灰度范围会被限制。
++3. 五型低置信（`< 0.55` 默认概念型）时，是否允许实践族作为补充题型插入，还是必须先人工改型？
++4. 是否新增 `practice_asset` 表？只有在 F 需要「底图版本 + 人工校正坐标」时才必要，两周闭环不需要。
++5. 专业标签由谁维护：内置枚举（会计/护理/法学/机械/电子/化学/经济/外语/教育）还是允许用户自建？
++6. 图文标注的底图是否直接复用 `slide` 原图（本机课程截图），是否需要额外的二次确认提示？
++7. 是否允许用户自建「步骤排序」题（手动录入步骤）作为素材不足时的补充？
++
++---
++
++## 附：版本说明模板（每次交付用）
++
++```
++版本：v0.x（实践操作题型 - 第 N 批）
++新增：<题型清单>，覆盖 <专业>，素材来源 <A/B/C 档>
++修复：<判分/降级/展示问题>
++已知限制：
++  - <课程/专业> 因素材不足暂不支持 <题型>（无 kp_note / 步骤 <3 / 无可信代码）
++  - step_order / code_cloze 桌面作答组件本批才接入，旧数据仍按文本框兼容
++  - 公式素材优先取 kp_note.example(formula)，OCR 仅交叉验证
++  - 标注题暂不支持缩放后重新标注
++数据口径：实践题占比 x%，降级率 y%，不出题课程 z%
++```
+diff --git a/packages/shared/src/index.d.ts b/packages/shared/src/index.d.ts
+index 6bcbb3d..c13fe2a 100644
+--- a/packages/shared/src/index.d.ts
++++ b/packages/shared/src/index.d.ts
+@@ -36,8 +36,10 @@ export declare const FORM_TYPE_LABELS: Record<FormType, string>;
+ export declare const QUESTION_SUBTYPES: {
+   readonly STEP_ORDER: 'step_order';
+   readonly CODE_CLOZE: 'code_cloze';
+-  readonly CMD_REPRO: 'cmd_repro';
++  readonly FORMULA_CLOZE: 'formula_cloze';
+   readonly BUG_HUNT: 'bug_hunt';
++  readonly CASE_APPLY: 'case_apply';
++  readonly CMD_REPRO: 'cmd_repro';
+   readonly API_REWRITE: 'api_rewrite';
+   readonly MINIMAL_DEMO: 'minimal_demo';
+ };
+@@ -45,8 +47,10 @@ export declare const QUESTION_SUBTYPES: {
+ export type QuestionSubtype =
+   | 'step_order'
+   | 'code_cloze'
+-  | 'cmd_repro'
++  | 'formula_cloze'
+   | 'bug_hunt'
++  | 'case_apply'
++  | 'cmd_repro'
+   | 'api_rewrite'
+   | 'minimal_demo';
+ 
+diff --git a/packages/shared/src/index.js b/packages/shared/src/index.js
+index 607574e..b362363 100644
+--- a/packages/shared/src/index.js
++++ b/packages/shared/src/index.js
+@@ -49,12 +49,18 @@ export const FORM_TYPE_LABELS = {
+   code: '代码实现型'
+ };
+ 
+-/** 复现题型：P0 只落地 step_order / code_cloze，其余为 P1/P2 预留 */
++/**
++ * 复现题型：P0 已落地 step_order / code_cloze；
++ * 批次 1.5 新增 formula_cloze（计算型）、bug_hunt（实践型）、case_apply（概念型）；
++ * cmd_repro / api_rewrite / minimal_demo 仍为预留。
++ */
+ export const QUESTION_SUBTYPES = {
+   STEP_ORDER: 'step_order',
+   CODE_CLOZE: 'code_cloze',
+-  CMD_REPRO: 'cmd_repro',
++  FORMULA_CLOZE: 'formula_cloze',
+   BUG_HUNT: 'bug_hunt',
++  CASE_APPLY: 'case_apply',
++  CMD_REPRO: 'cmd_repro',
+   API_REWRITE: 'api_rewrite',
+   MINIMAL_DEMO: 'minimal_demo'
+ };
+@@ -62,8 +68,10 @@ export const QUESTION_SUBTYPES = {
+ export const QUESTION_SUBTYPE_LABELS = {
+   step_order: '步骤排序',
+   code_cloze: '代码补全',
+-  cmd_repro: '命令复现',
++  formula_cloze: '公式填空',
+   bug_hunt: '错误定位',
++  case_apply: '案例判断',
++  cmd_repro: '命令复现',
+   api_rewrite: '接口改写',
+   minimal_demo: '最小可运行示例'
+ };
+diff --git a/packages/shared/test/practice-subtypes.test.mjs b/packages/shared/test/practice-subtypes.test.mjs
+new file mode 100644
+index 0000000..98c269c
+--- /dev/null
++++ b/packages/shared/test/practice-subtypes.test.mjs
+@@ -0,0 +1,28 @@
++/**
++ * 专项练习题型契约：批次 1.5 新增 formula_cloze / case_apply，
++ * 并确认 bug_hunt 仍沿用已预留的常量（三端只从 @cc/shared 取）。
++ * 运行：npm run test:shared
++ */
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++
++import { QUESTION_SUBTYPE_LABELS, QUESTION_SUBTYPES } from '../src/index.js';
++
++test('题型常量：三类新题型齐全，标签可用于导出与界面', () => {
++  assert.equal(QUESTION_SUBTYPES.FORMULA_CLOZE, 'formula_cloze');
++  assert.equal(QUESTION_SUBTYPES.BUG_HUNT, 'bug_hunt');
++  assert.equal(QUESTION_SUBTYPES.CASE_APPLY, 'case_apply');
++  assert.equal(QUESTION_SUBTYPE_LABELS.formula_cloze, '公式填空');
++  assert.equal(QUESTION_SUBTYPE_LABELS.bug_hunt, '错误定位');
++  assert.equal(QUESTION_SUBTYPE_LABELS.case_apply, '案例判断');
++});
++
++test('题型常量：批次 1 已落地的 step_order / code_cloze 不回归', () => {
++  assert.equal(QUESTION_SUBTYPES.STEP_ORDER, 'step_order');
++  assert.equal(QUESTION_SUBTYPES.CODE_CLOZE, 'code_cloze');
++  assert.equal(QUESTION_SUBTYPE_LABELS.step_order, '步骤排序');
++  assert.equal(QUESTION_SUBTYPE_LABELS.code_cloze, '代码补全');
++  for (const value of Object.values(QUESTION_SUBTYPES)) {
++    assert.equal(typeof QUESTION_SUBTYPE_LABELS[value], 'string');
++  }
++});
+diff --git a/services/core/src/export.mjs b/services/core/src/export.mjs
+index f27ee65..eac2a7c 100644
+--- a/services/core/src/export.mjs
++++ b/services/core/src/export.mjs
+@@ -240,6 +240,25 @@ export function createExport({ store, pack, log = () => {} }) {
+       const blanks = Array.isArray(view.truth.blanks) ? view.truth.blanks : [];
+       return blanks.map((blank, index) => `第 ${index + 1} 空：${blank}`);
+     }
++    if (view.subtype === 'formula_cloze') {
++      const slots = Array.isArray(view.truth.slots) ? view.truth.slots : [];
++      return slots.map((slot, index) => {
++        const accept = Array.isArray(slot.accept) ? slot.accept : [];
++        const unit = slot.kind === 'unit' ? '（单位）' : '';
++        return `第 ${index + 1} 空：${accept[0] ?? ''}${unit}`;
++      });
++    }
++    if (view.subtype === 'bug_hunt') {
++      const where = view.payload?.mode === 'code' ? '行' : '步';
++      return [`错在第 ${view.truth.locate} ${where}；正确写法：${view.truth.value || ''}`];
++    }
++    if (view.subtype === 'case_apply') {
++      const options = Array.isArray(view.payload?.options) ? view.payload.options : [];
++      const picked = (Array.isArray(view.truth.value) ? view.truth.value : [])
++        .map((index) => options[Number(index)]?.id || String.fromCharCode(65 + Number(index)))
++        .join('、');
++      return picked ? [`正确选项：${picked}`] : [];
++    }
+     return [];
+   }
+ 
+@@ -267,6 +286,25 @@ export function createExport({ store, pack, log = () => {} }) {
+           const lang = view.payload.lang && view.payload.lang !== 'text' ? view.payload.lang : '';
+           lines.push('```' + lang, String(view.payload.template || ''), '```', '');
+           if (view.payload.sourceLabel) lines.push(`> 素材：${view.payload.sourceLabel}`, '');
++        } else if (view.subtype === 'formula_cloze') {
++          lines.push('```', String(view.payload.template || ''), '```', '');
++          for (const blank of view.payload.blanks || []) {
++            lines.push(`- 第 ${blank.index} 空：${blank.hint || blank.kind}`);
++          }
++          lines.push('');
++          if (view.payload.sourceLabel) lines.push(`> 素材：${view.payload.sourceLabel}`, '');
++        } else if (view.subtype === 'bug_hunt') {
++          const lang = view.payload.mode === 'code' ? String(view.payload.lang || '') : '';
++          if (view.payload.mode === 'code') lines.push('```' + (lang === 'unknown' ? '' : lang));
++          for (const line of view.payload.lines || []) {
++            lines.push(view.payload.mode === 'code' ? String(line.text) : `${line.no}. ${line.text}`);
++          }
++          if (view.payload.mode === 'code') lines.push('```');
++          lines.push('');
++          if (view.payload.sourceLabel) lines.push(`> 素材：${view.payload.sourceLabel}`, '');
++        } else if (view.subtype === 'case_apply') {
++          for (const option of view.payload.options || []) lines.push(`- ${option.id}. ${option.text}`);
++          lines.push('');
+         }
+         lines.push('<details>', '<summary>答案与评分点</summary>', '');
+         const answers = answerLines({ ...view, payload_json: JSON.stringify(view.payload), answer_json: JSON.stringify(view.truth) });
+@@ -274,6 +312,9 @@ export function createExport({ store, pack, log = () => {} }) {
+         if (view.explanation) lines.push('', view.explanation);
+         if (view.subtype === 'step_order') lines.push('', '顺序全对 1.0；按相邻对给部分分，≥0.8 判过。');
+         if (view.subtype === 'code_cloze') lines.push('', '每空 1 分，≥0.75 判过；只做静态判分，不执行代码。');
++        if (view.subtype === 'formula_cloze') lines.push('', '分槽给分；数值相对误差 ≤1% 算对，单位缺失判错，≥0.8 判过。');
++        if (view.subtype === 'bug_hunt') lines.push('', '定位 0.4 + 纠正 0.6；定位错时总分不超过 0.6。');
++        if (view.subtype === 'case_apply') lines.push('', '全对 1.0；多选漏选按比例，错选不得分。');
+         lines.push('', '</details>', '');
+       }
+     }
+@@ -289,6 +330,12 @@ export function createExport({ store, pack, log = () => {} }) {
+           '',
+           ...(view.payload.steps || []).map((step) => `${step.id}. ${step.text}`)
+         );
++      } else if (view.subtype === 'formula_cloze') {
++        frontParts.push('', String(view.payload.template || ''));
++      } else if (view.subtype === 'bug_hunt') {
++        frontParts.push('', ...(view.payload.lines || []).map((line) => `${line.no}. ${line.text}`));
++      } else if (view.subtype === 'case_apply') {
++        frontParts.push('', ...(view.payload.options || []).map((option) => `${option.id}. ${option.text}`));
+       }
+       const answers = answerLines(question);
+       const backParts = answers.length ? answers : [];
+@@ -300,6 +347,12 @@ export function createExport({ store, pack, log = () => {} }) {
+         )
+         .digest('hex')
+         .slice(0, 16);
++      const subtypeTag =
++        view.subtype === 'step_order'
++          ? 'SM::code::order'
++          : view.subtype === 'code_cloze'
++            ? 'SM::code::cloze'
++            : `SM::practice::${view.subtype || 'unknown'}`;
+       return {
+         guid,
+         tags: [
+@@ -307,7 +360,7 @@ export function createExport({ store, pack, log = () => {} }) {
+           'practice',
+           `course:${String(course.fingerprint || '').slice(0, 8)}`,
+           `round:${view.roundNo}`,
+-          view.subtype === 'step_order' ? 'SM::code::order' : 'SM::code::cloze'
++          subtypeTag
+         ],
+         fields: {
+           Front: frontParts.join('\n'),
+diff --git a/services/core/src/pack.mjs b/services/core/src/pack.mjs
+index f4b4e64..03cea8b 100644
+--- a/services/core/src/pack.mjs
++++ b/services/core/src/pack.mjs
+@@ -49,7 +49,7 @@ export const PACK_KINDS = { notes: 'notes', plan: 'study_plan', review: 'review_
+ export const EXPORT_KINDS = { apkg: 'anki_apkg', markdown: 'markdown' };
+ /** 复习题导出 → artifact.kind（迁移 22 起允许，与笔记产物分开避免 manifest 串台） */
+ export const REVIEW_EXPORT_KINDS = { apkg: 'review_apkg', markdown: 'review_markdown' };
+-export const REVIEW_EXPORT_FORMAT_REV = 'review-vexp-1';
++export const REVIEW_EXPORT_FORMAT_REV = 'review-vexp-2';
+ /** 各导出格式的格式版本：进入 base_rev，格式升级会让旧产物自动 stale
+  *  v2：内容开始取 kp_note 的讲解 / 例子 / 关联（笔记深度合入后） */
+ export const EXPORT_FORMAT_REV = { apkg: 'apkg-v2', markdown: 'md-v2' };
+diff --git a/services/core/src/review-practice.mjs b/services/core/src/review-practice.mjs
+index a26aa34..fc82f61 100644
+--- a/services/core/src/review-practice.mjs
++++ b/services/core/src/review-practice.mjs
+@@ -1,11 +1,13 @@
+ /**
+- * 实践类课程复现题型（P0）：步骤排序与代码补全。
++ * 实践类课程复现题型：步骤排序、代码补全，以及批次 1.5 的
++ * 公式填空（formula_cloze）、错误定位（bug_hunt）、案例判断（case_apply）。
+  *
+- * 边界（与 docs/实践类课程-复现任务设计.md 一致）：
+- * - 绝不执行用户代码；代码补全只做字符串归一化 + 关键 token 必含 + 顺序检查；
+- * - 代码素材优先读 kp_note.example_text（example_kind='code'），没有就不硬造；
+- * - 步骤素材优先读 kp_note.explanation，其次 knowledge_point.points_json；
+- * - 步骤少于 3 条、代码不足 3 个空或代码健全性检查不通过时返回明确空态。
++ * 边界（与 docs/非计算机专业实践操作题型设计-v0.2.md 一致，以当前实现为准）：
++ * - 绝不执行用户代码/命令/公式；所有判分只做字符串归一化、token 比对与数值容差；
++ * - 公式素材优先 kp_note.example_text（example_kind='formula'），其次讲解中的公式句，素材不可信就不出；
++ * - 错误定位素材优先 kp_note.pitfalls_json + 讲解步骤，代码只做单处符号改写的兜底；
++ * - 案例判断的干扰项只从同课程其他知识点取，不凭空编造；
++ * - 步骤少于 3 条、代码不足 3 个空、公式/易错/案例素材不足时返回明确空态。
+  */
+ import crypto from 'node:crypto';
+ import { QUESTION_SUBTYPES } from '@cc/shared';
+@@ -664,10 +666,700 @@ export function buildCodeCloze({
+   };
+ }
+ 
+-// ── 判分（纯确定性，不调模型、不执行代码） ─────────────────────────────
++// ── 公式填空（计算型） ────────────────────────────────────────────────
++
++const MIN_FORMULA_CHARS = 5;
++const MAX_FORMULA_CHARS = 120;
++const MAX_FORMULA_SLOTS = 3;
++const FORMULA_TOLERANCE = 0.01;
++
++/** 公式里不当变量挖空的函数名与关键字 */
++const FORMULA_FUNCTIONS = new Set([
++  'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lg', 'exp',
++  'sqrt', 'max', 'min', 'abs', 'avg', 'mean', 'sum', 'round', 'floor', 'ceil', 'lim', 'mod'
++]);
++
++/** 单字母单位白名单：只有这些单字母才当单位，避免把普通变量误判成单位 */
++const SINGLE_LETTER_UNITS = new Set(['m', 's', 'g', 'l', 'v', 'a', 'w', 'j', 'n', 'h', 'd', 't']);
++
++/** 多字母单位白名单（小写比对） */
++const MULTI_LETTER_UNITS = new Set([
++  'cm', 'mm', 'km', 'um', 'μm', 'nm', 'kg', 'mg', 'ug', 'μg', 'ms', 'min',
++  'ml', 'dl', 'μl', 'mol', 'mmol', 'mol/l', 'ml/min', 'ml/h', 'g/l', 'kg/m3',
++  'kg/m³', 'pa', 'kpa', 'mpa', 'kj', 'kw', 'mv', 'ma', 'ω', 'hz', 'nm', '℃', '°c'
++]);
++
++const CHINESE_UNITS = new Set([
++  '元', '万元', '个', '次', '人', '件', '台', '米', '厘米', '毫米', '千米', '克',
++  '千克', '毫克', '微克', '升', '毫升', '摩尔', '毫摩尔', '秒', '分钟', '小时',
++  '天', '年', '焦', '千焦', '瓦', '千瓦', '伏', '毫伏', '安', '毫安', '欧', '帕',
++  '千帕', '赫兹', '牛', '度'
++]);
+ 
+ const FULLWIDTH_OFFSET = 0xfee0;
+ 
++function toHalfWidth(text) {
++  return textOf(text).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - FULLWIDTH_OFFSET));
++}
++
++/** 单位是否可信：单字母白名单 / 多字母白名单 / 中文单位 / 带斜杠或点的复合单位 */
++export function isKnownUnit(value) {
++  const text = textOf(value).trim();
++  if (!text) return false;
++  if (CHINESE_UNITS.has(text)) return true;
++  const lower = text.toLowerCase();
++  if (lower.length === 1) return SINGLE_LETTER_UNITS.has(lower);
++  if (MULTI_LETTER_UNITS.has(lower)) return true;
++  if (['%', '‰'].includes(text)) return true;
++  // mol/L、mL/min、g·L-1 这类复合单位：必须带斜杠/点且每段都是单位词
++  if (/[\/·]/.test(text)) {
++    return text.split(/[\/·]/).every((part) => {
++      const key = part.trim().toLowerCase();
++      return key && (MULTI_LETTER_UNITS.has(key) || CHINESE_UNITS.has(part.trim()) || SINGLE_LETTER_UNITS.has(key));
++    });
++  }
++  return false;
++}
++
++/** 取数字后面的单位（允许空格），不是可信单位就返回 null */
++function unitAfter(text, end) {
++  const rest = text.slice(end);
++  const match = /^\s*([A-Za-zμΩ°%‰℃][A-Za-z0-9μΩ°%‰℃]*(?:\s*[\/·]\s*[A-Za-z0-9μΩ°%‰℃]+)?|[\u4e00-\u9fa5]{1,3})/.exec(rest);
++  if (!match) return null;
++  const unit = match[1].trim();
++  if (!isKnownUnit(unit)) return null;
++  const start = end + match.index + match[0].indexOf(match[1]);
++  return { unit, start, end: start + match[1].length };
++}
++
++export function normalizeFormula(value) {
++  return toHalfWidth(value)
++    .replace(/[×·⋅∗]/g, '*')
++    .replace(/[÷／]/g, '/')
++    .replace(/[−–—]/g, '-')
++    .replace(/[（]/g, '(')
++    .replace(/[）]/g, ')')
++    .replace(/\s+/g, '')
++    .replace(/[。；;，,]+$/g, '');
++}
++
++/** 公式素材是否可信：有等号、有变量、长度合理、无问句和乱码 */
++export function analyzeFormulaMaterial(text) {
++  const value = textOf(text).trim();
++  if (!value) return { ok: false, reason: 'no_formula_material' };
++  if (value.length < MIN_FORMULA_CHARS) return { ok: false, reason: 'formula_not_reliable' };
++  if (value.length > MAX_FORMULA_CHARS) return { ok: false, reason: 'formula_not_reliable' };
++  if (!/[=＝]/.test(value)) return { ok: false, reason: 'formula_not_reliable' };
++  if (/[？?]/.test(value)) return { ok: false, reason: 'formula_not_reliable' };
++  if (/[�□]/.test(value)) return { ok: false, reason: 'formula_not_reliable' };
++  if (!/[A-Za-z\u0391-\u03c9]/.test(toHalfWidth(value))) return { ok: false, reason: 'formula_not_reliable' };
++  return { ok: true, reason: null };
++}
++
++/** 公式候选：example_kind='formula' 的笔记优先，其次讲解里带等号的短句 */
++export function formulaCandidates({ exampleText = '', exampleKind = 'none', explanations = [] } = {}) {
++  const out = [];
++  const seen = new Set();
++  const push = (text, source, sourceLabel) => {
++    const value = textOf(text).trim().replace(/^[-*•·]\s*/, '');
++    const key = normalizeFormula(value);
++    if (!key || seen.has(key)) return;
++    if (!analyzeFormulaMaterial(value).ok) return;
++    seen.add(key);
++    out.push({ text: value, source, sourceLabel });
++  };
++  if (exampleKind === 'formula') {
++    for (const line of textOf(exampleText).split('\n')) push(line, 'kp_note_formula', '笔记公式（example_kind=formula）');
++  }
++  for (const explanation of explanations) {
++    for (const sentence of splitSentences(explanation)) push(sentence, 'kp_note_explanation', '讲解中的公式');
++  }
++  return out;
++}
++
++/** 公式 token 化：数字、变量、运算符、等号、单位（紧跟在数字后） */
++function formulaTokens(text) {
++  const tokens = [];
++  const pattern = /\d+(?:\.\d+)?|[A-Za-z_\u0391-\u03c9][A-Za-z0-9_\u0391-\u03c9\u2080-\u2089\u00b9\u00b2\u00b3\u2070\u2074-\u207f]*|[=＝]|[+\-−*/×÷·^()]/g;
++  let match;
++  while ((match = pattern.exec(text))) {
++    const value = match[0];
++    const token = { value, start: match.index, end: pattern.lastIndex, type: 'other' };
++    if (/^\d/.test(value)) token.type = 'number';
++    else if (/^[=＝]$/.test(value)) token.type = 'equals';
++    else if (/^[A-Za-z_\u0391-\u03c9]/.test(value)) token.type = FORMULA_FUNCTIONS.has(value.toLowerCase()) ? 'function' : 'ident';
++    else token.type = 'operator';
++    tokens.push(token);
++    if (token.type === 'number') {
++      const unit = unitAfter(text, token.end);
++      if (unit) tokens.push({ value: unit.unit, start: unit.start, end: unit.end, type: 'unit' });
++    }
++  }
++  return tokens;
++}
++
++function occurrencesOfToken(tokens, value) {
++  return tokens.filter((token) => token.value === value).length;
++}
++
++/**
++ * 公式槽位：优先「数字+单位」，其次乘法/除法项（公式槽），再其次变量与运算符。
++ * 每个槽位都是原文的连续区间，替换成 [[n]]；槽位之间不重叠，等号永不挖空。
++ */
++function formulaSlotCandidates(text) {
++  // 全角转半角是 1:1 字符替换，token 下标可直接用于原文切片。
++  const normalized = toHalfWidth(text);
++  const tokens = formulaTokens(normalized);
++  const valueCounts = new Map();
++  for (const token of tokens) valueCounts.set(token.value, (valueCounts.get(token.value) || 0) + 1);
++  const candidates = [];
++
++  tokens.forEach((token, index) => {
++    if (token.type === 'number' && valueCounts.get(token.value) === 1) {
++      const unit = tokens[index + 1]?.type === 'unit' ? tokens[index + 1] : null;
++      candidates.push({
++        kind: 'numeric',
++        start: token.start,
++        end: token.end,
++        answer: token.value,
++        priority: unit ? 0 : 3
++      });
++      if (unit && valueCounts.get(unit.value) === 1) {
++        candidates.push({
++          kind: 'unit',
++          start: unit.start,
++          end: unit.end,
++          answer: unit.value,
++          priority: 0
++        });
++      }
++    }
++  });
++
++  // 按等号与加减号切项；一项里带乘除/幂等运算符时作为「公式槽」
++  const termRanges = [];
++  let startIndex = 0;
++  for (let i = 0; i <= tokens.length; i += 1) {
++    const isBreak = i === tokens.length || tokens[i].type === 'equals' || (tokens[i].type === 'operator' && /^[+\-−]$/.test(tokens[i].value));
++    if (!isBreak) continue;
++    if (i > startIndex) termRanges.push(tokens.slice(startIndex, i));
++    startIndex = i + 1;
++  }
++  for (const range of termRanges) {
++    const content = range.filter((token) => token.type !== 'function');
++    if (!content.length) continue;
++    const start = range[0].start;
++    const end = range[range.length - 1].end;
++    const raw = text.slice(start, end);
++    if (raw.length > 24) continue;
++    const hasVariable = content.some((token) => token.type === 'ident');
++    const hasOperator = content.some((token) => token.type === 'operator');
++    if (!hasVariable) continue;
++    if (!hasOperator && content.length !== 1) continue;
++    if (occurrences(text, raw) !== 1) continue;
++    candidates.push({
++      kind: hasOperator ? 'formula' : 'symbol',
++      start,
++      end,
++      answer: raw,
++      priority: hasOperator ? 1 : 2
++    });
++  }
++
++  tokens.forEach((token) => {
++    if (token.type !== 'operator') return;
++    if (/^[()]$/.test(token.value)) return;
++    if (valueCounts.get(token.value) !== 1) return;
++    candidates.push({ kind: 'operator', start: token.start, end: token.end, answer: token.value, priority: 4 });
++  });
++
++  return candidates;
++}
++
++const FORMULA_SLOT_HINTS = {
++  numeric: '数值',
++  unit: '单位',
++  formula: '公式片段',
++  symbol: '变量',
++  operator: '运算符'
++};
++
++/**
++ * 公式填空：挖 1–3 个槽（数值/单位/公式片段/变量/运算符），payload 不含答案。
++ * 素材优先 example_kind='formula' 的笔记，其次讲解里的公式句；都不可信就不出题。
++ */
++export function buildFormulaCloze({
++  kpId,
++  kpTitle = '',
++  formulaText = '',
++  exampleText = '',
++  exampleKind = 'none',
++  explanations = [],
++  source = null,
++  sourceLabel = null,
++  seed = 1,
++  roundNo = 2
++} = {}) {
++  const candidates = [];
++  const direct = analyzeFormulaMaterial(formulaText);
++  if (direct.ok) {
++    candidates.push({ text: textOf(formulaText).trim(), source: source || 'kp_note_formula', sourceLabel: sourceLabel || '公式素材' });
++  }
++  candidates.push(...formulaCandidates({ exampleText, exampleKind, explanations }));
++  if (!candidates.length) {
++    const hadMaterial =
++      (exampleKind === 'formula' && textOf(exampleText).trim()) ||
++      explanations.some((item) => splitSentences(item).some((sentence) => /[=＝]/.test(sentence)));
++    return { question: null, reason: hadMaterial ? 'formula_not_reliable' : 'no_formula_material' };
++  }
++
++  let reason = 'no_formula_material';
++  for (const candidate of candidates) {
++    const analysis = analyzeFormulaMaterial(candidate.text);
++    if (!analysis.ok) {
++      reason = analysis.reason;
++      continue;
++    }
++    const tokenList = formulaTokens(candidate.text);
++    if (!tokenList.length) {
++      reason = 'formula_not_reliable';
++      continue;
++    }
++    const slots = formulaSlotCandidates(candidate.text);
++    if (!slots.length) {
++      reason = 'formula_not_reliable';
++      continue;
++    }
++    const variantSeed = variantSeedOf(seed, `formula:${kpId}:${roundNo}:${normalizeFormula(candidate.text)}`);
++    const ordered = slots
++      .map((slot, index) => ({ ...slot, tie: index }))
++      .sort((a, b) => a.priority - b.priority || a.start - b.start || a.tie - b.tie);
++    const selected = [];
++    for (const slot of ordered) {
++      if (selected.length >= MAX_FORMULA_SLOTS) break;
++      if (selected.some((item) => slot.start < item.end && item.start < slot.end)) continue;
++      selected.push(slot);
++    }
++    if (!selected.length) {
++      reason = 'formula_not_reliable';
++      continue;
++    }
++    // 至少留 2 个可见 token 作为上下文，避免把整条公式挖空只剩等号。
++    const visibleTokenCount = () =>
++      tokenList.filter((token) => !selected.some((slot) => token.start >= slot.start && token.end <= slot.end)).length;
++    while (selected.length > 1 && visibleTokenCount() < 2) {
++      let dropIndex = 0;
++      selected.forEach((slot, index) => {
++        if (slot.priority > selected[dropIndex].priority) dropIndex = index;
++      });
++      selected.splice(dropIndex, 1);
++    }
++    if (visibleTokenCount() < 2) {
++      reason = 'formula_not_reliable';
++      continue;
++    }
++    selected.sort((a, b) => a.start - b.start);
++    const template = candidate.text.replace(/[=＝]/g, '=');
++    let output = '';
++    let cursor = 0;
++    const blanks = [];
++    selected.forEach((slot, index) => {
++      output += template.slice(cursor, slot.start);
++      output += `[[${index + 1}]]`;
++      cursor = slot.end;
++      blanks.push({
++        index: index + 1,
++        kind: slot.kind,
++        hint: FORMULA_SLOT_HINTS[slot.kind] || '公式',
++        line: 1
++      });
++    });
++    output += template.slice(cursor);
++    const visible = output.replace(/\[\[\d+\]\]/g, '').replace(/\s+/g, '');
++    if (visible.length < 2) {
++      reason = 'formula_not_reliable';
++      continue;
++    }
++    const slotsAnswer = selected.map((slot, index) => {
++      const accept = [slot.answer];
++      if (slot.kind === 'formula') accept.push(slot.answer.replace(/[×·∗]/g, '*').replace(/\s+/g, ''));
++      if (slot.kind === 'numeric') {
++        accept.push(String(Number(slot.answer)));
++      }
++      return {
++        index: index + 1,
++        kind: slot.kind,
++        accept: [...new Set(accept.filter(Boolean))],
++        tolerance: slot.kind === 'numeric' ? FORMULA_TOLERANCE : null,
++        unit: null
++      };
++    });
++    return {
++      question: {
++        kpId: Number(kpId) || null,
++        type: 'fill',
++        subtype: QUESTION_SUBTYPES.FORMULA_CLOZE,
++        stem: `补全「${cleanInline(kpTitle, 60)}」中的公式空位。`,
++        options: [],
++        payload: {
++          instruction: '在空位填入缺失的变量、系数或运算符；单位单独成空时必须填写。',
++          template: output,
++          blanks,
++          slotCount: blanks.length,
++          source: candidate.source,
++          sourceLabel: candidate.sourceLabel
++        },
++        answer: { slots: slotsAnswer },
++        rubric: { pass: 0.8, tolerance: FORMULA_TOLERANCE },
++        variantSeed,
++        codeLang: null,
++        explanation: `完整公式：${candidate.text}`,
++        difficulty: roundNo >= 3 ? '进阶' : '基础'
++      },
++      reason: null,
++      slotCount: blanks.length
++    };
++  }
++  return { question: null, reason };
++}
++
++// ── 错误定位与纠正（实践型） ──────────────────────────────────────────
++
++const BUG_MIN_STEPS = 3;
++const BUG_MAX_LINES = 5;
++const BUG_MAX_PITFALL_CHARS = 60;
++const BUG_CODE_MIN_LINES = 4;
++
++const PITFALL_PREFIX = /^(?:请?不要|请?不能|不可|不得|禁止|避免|切勿|切忌|严禁|别|勿|小心|注意)\s*/;
++const PITFALL_TAIL = /(?:[，,；;：:]\s*)?(?:否则|不然|以免|防止|从而|导致).*$/;
++
++function pitfallTextOf(item) {
++  if (typeof item === 'string') return item;
++  return textOf(item?.text);
++}
++
++/** 易错句 -> 错误动作：去掉「不要/不能」等祈使前缀与「否则…」尾巴 */
++export function bugPitfallsOf(pitfalls = []) {
++  const out = [];
++  const seen = new Set();
++  for (const item of pitfalls) {
++    const raw = cleanInline(pitfallTextOf(item), 100);
++    if (!raw) continue;
++    let text = raw.replace(PITFALL_PREFIX, '').replace(PITFALL_TAIL, '').trim();
++    text = stripOrdinalPrefix(text).replace(/^[，,、：:\s]+|[，,、：:。\s]+$/g, '');
++    if (text.length < 4 || text.length > BUG_MAX_PITFALL_CHARS) continue;
++    if (/[？?]/.test(text)) continue;
++    const key = text.replace(/[\s，。；、：！？,.;:!?]/g, '').toLowerCase();
++    if (!key || seen.has(key)) continue;
++    seen.add(key);
++    out.push({ text, evidence: item?.evidence ?? null });
++  }
++  return out;
++}
++
++function bigramCoverage(expected, submitted) {
++  const cleanText = (value) =>
++    toHalfWidth(value)
++      .toLowerCase()
++      .replace(/[^\p{L}\p{N}+*/=<>!&|.、-]/gu, '');
++  const target = cleanText(expected);
++  const given = cleanText(submitted);
++  if (!target || !given) return 0;
++  if (given.includes(target)) return 1;
++  const grams = [];
++  if (target.length <= 3) {
++    for (const ch of target) grams.push(ch);
++  } else {
++    for (let i = 0; i < target.length - 1; i += 1) grams.push(target.slice(i, i + 2));
++  }
++  const hit = grams.filter((gram) => given.includes(gram)).length;
++  return grams.length ? hit / grams.length : 0;
++}
++
++/** 同一行代码里单处运算符改反，答案就是原始行；不执行任何代码 */
++function mutateCodeLine(line) {
++  if (/^\s*(\/\/|#|\/\*|\*|import|from|package|using|require)\b/.test(line)) return null;
++  if (/["'`]/.test(line)) return null;
++  const pattern = /<=|>=|===|!==|==|!=|\+=|-=|\*=|\/=|&&|\|\||[<>]|[+\-*/%]/g;
++  const matches = [...line.matchAll(pattern)];
++  if (matches.length !== 1) return null;
++  const found = matches[0][0];
++  const flip = {
++    '<=': '>=',
++    '>=': '<=',
++    '==': '!=',
++    '!=': '==',
++    '===': '!==',
++    '!==': '===',
++    '+=': '-=',
++    '-=': '+=',
++    '*=': '/=',
++    '/=': '*=',
++    '&&': '||',
++    '||': '&&',
++    '<': '>',
++    '>': '<',
++    '+': '-',
++    '-': '+',
++    '*': '/',
++    '/': '*'
++  };
++  const target = flip[found];
++  if (!target) return null;
++  const index = matches[0].index;
++  return `${line.slice(0, index)}${target}${line.slice(index + found.length)}`;
++}
++
++function buildBugHuntFromSteps({ kpId, kpTitle, steps, pitfalls, seed, roundNo }) {
++  const clean = [];
++  const seen = new Set();
++  for (const item of steps) {
++    const text = cleanInline(stripOrdinalPrefix(typeof item === 'string' ? item : item?.text), 60);
++    const key = text.replace(/[\s，。；、：！？,.;:!?]/g, '');
++    if (!text || key.length < 2 || seen.has(key)) continue;
++    seen.add(key);
++    clean.push(text);
++  }
++  const wrongActions = bugPitfallsOf(pitfalls);
++  if (clean.length < BUG_MIN_STEPS || !wrongActions.length) return null;
++
++  const lineCount = Math.min(BUG_MAX_LINES, clean.length);
++  const picked = clean.slice(0, lineCount);
++  const variantSeed = variantSeedOf(seed, `bug:${kpId}:${roundNo}:step:${picked.join('|')}`);
++  const position = variantSeed % lineCount;
++  const wrong = wrongActions[variantSeed % wrongActions.length];
++  if (!wrong?.text) return null;
++  if (bigramCoverage(picked[position], wrong.text) >= 0.6) return null;
++  const lines = picked.map((text, index) => ({ no: index + 1, text: index === position ? wrong.text : text }));
++  return {
++    question: {
++      kpId: Number(kpId) || null,
++      type: 'short',
++      subtype: QUESTION_SUBTYPES.BUG_HUNT,
++      stem: `下面这段「${cleanInline(kpTitle, 60)}」步骤有一处写错了：先指出错在第几步，再写出正确做法。`,
++      options: [],
++      payload: {
++        instruction: '第一步只选错在第几步（不判对错）；第二步写出这一步应该怎么做。',
++        mode: 'step',
++        lines,
++        lineCount: lines.length,
++        source: 'kp_note_pitfall',
++        sourceLabel: '易错提示 + 讲解步骤'
++      },
++      answer: {
++        locate: position + 1,
++        value: picked[position],
++        keywords: picked[position].split(/[，,、；;]/).map((item) => item.trim()).filter(Boolean)
++      },
++      rubric: { locate: 0.4, correct: 0.6, pass: 0.8 },
++      variantSeed,
++      codeLang: null,
++      explanation: `第 ${position + 1} 步应写成：${picked[position]}`,
++      difficulty: roundNo >= 3 ? '进阶' : '基础'
++    },
++    reason: null
++  };
++}
++
++function buildBugHuntFromCode({ kpId, kpTitle, codeText, langHint, seed, roundNo }) {
++  const analysis = analyzeCodeMaterial(codeText, kpTitle, langHint);
++  if (!analysis.ok) return { question: null, reason: analysis.reason };
++  const text = textOf(codeText).replace(/\r\n/g, '\n');
++  const lines = text.split('\n');
++  if (lines.length < BUG_CODE_MIN_LINES) return { question: null, reason: 'no_error_material' };
++  const variantSeed = variantSeedOf(seed, `bug:${kpId}:${roundNo}:code:${text.length}`);
++  const indexes = lines
++    .map((line, index) => ({ line, index }))
++    .filter((item) => item.line.trim() && item.line.length <= 80)
++    .filter((item) => mutateCodeLine(item.line));
++  if (!indexes.length) return { question: null, reason: 'no_error_material' };
++  const target = indexes[variantSeed % indexes.length];
++  const broken = mutateCodeLine(target.line);
++  if (!broken) return { question: null, reason: 'no_error_material' };
++  const display = lines.map((line, index) => ({ no: index + 1, text: index === target.index ? broken : line }));
++  return {
++    question: {
++      kpId: Number(kpId) || null,
++      type: 'short',
++      subtype: QUESTION_SUBTYPES.BUG_HUNT,
++      stem: `下面这段「${cleanInline(kpTitle, 60)}」代码有一行写错了：先指出错在第几行，再写出正确的这一行。`,
++      options: [],
++      payload: {
++        instruction: '第一步只选错在第几行（不判对错）；第二步写出这一行原本应该怎么写。',
++        mode: 'code',
++        lang: analysis.lang,
++        lines: display,
++        lineCount: display.length,
++        source: 'kp_code',
++        sourceLabel: '知识点代码（单处符号改写，不执行）'
++      },
++      answer: {
++        locate: target.index + 1,
++        value: target.line.trim(),
++        keywords: [target.line.trim()]
++      },
++      rubric: { locate: 0.4, correct: 0.6, pass: 0.8 },
++      variantSeed,
++      codeLang: analysis.lang,
++      explanation: `第 ${target.index + 1} 行应为：${target.line.trim()}`,
++      difficulty: roundNo >= 3 ? '进阶' : '基础'
++    },
++    reason: null
++  };
++}
++
++/**
++ * 错误定位：优先「易错句 + 讲解步骤」造题（错的是被替换的那一步），
++ * 没有易错句时只对可信代码做单处符号改写；两者都没有就不出题。
++ */
++export function buildBugHunt({
++  kpId,
++  kpTitle = '',
++  steps = [],
++  pitfalls = [],
++  codeText = '',
++  langHint = null,
++  seed = 1,
++  roundNo = 2
++} = {}) {
++  const fromSteps = buildBugHuntFromSteps({ kpId, kpTitle, steps, pitfalls, seed, roundNo });
++  if (fromSteps) return fromSteps;
++  if (String(codeText || '').trim()) {
++    return buildBugHuntFromCode({ kpId, kpTitle, codeText, langHint, seed, roundNo });
++  }
++  const reasons = [];
++  if (steps.length < BUG_MIN_STEPS) reasons.push('too_few_steps');
++  if (!bugPitfallsOf(pitfalls).length) reasons.push('no_pitfall_material');
++  return { question: null, reason: reasons[0] || 'no_error_material' };
++}
++
++// ── 案例判断与规范适用（概念型） ──────────────────────────────────────
++
++const CASE_MIN_RULE_CHARS = 6;
++const CASE_MAX_RULE_CHARS = 70;
++
++function sentencesOf(value) {
++  return textOf(value)
++    .split(/[。；;！？!?\n]+/)
++    .map((item) => cleanInline(item, 90))
++    .filter(Boolean);
++}
++
++/** 规则句：讲解里带「应/须/原则/规范/条件」的短句 */
++export function caseRuleSentences(value) {
++  return sentencesOf(value).filter(
++    (sentence) =>
++      sentence.length >= CASE_MIN_RULE_CHARS &&
++      sentence.length <= CASE_MAX_RULE_CHARS &&
++      /(应|须|必须|不得|不能|禁止|原则|规范|要求|标准|流程|条件|先|再|后)/.test(sentence)
++  );
++}
++
++function caseSceneOf({ exampleText, exampleKind, pitfalls, explanation, kpTitle }) {
++  if (exampleKind === 'case' && textOf(exampleText).trim()) {
++    return cleanInline(exampleText, 160);
++  }
++  for (const item of pitfalls) {
++    const raw = cleanInline(pitfallTextOf(item), 80);
++    if (!raw) continue;
++    const action = raw.replace(PITFALL_PREFIX, '').replace(PITFALL_TAIL, '').trim();
++    if (action.length >= 4) return `${cleanInline(kpTitle, 40)}——有人${action}。`;
++  }
++  for (const sentence of sentencesOf(explanation)) {
++    if (/(例如|比如|当|若|如果|一旦)/.test(sentence) && sentence.length >= 8) {
++      return cleanInline(sentence, 120);
++    }
++  }
++  return null;
++}
++
++function ruleKey(value) {
++  return textOf(value).replace(/[\s，。；、：！？,.;:!?]/g, '').toLowerCase();
++}
++
++/**
++ * 案例判断：场景来自案例例子/易错句/条件句，正确项来自本知识点讲解，
++ * 干扰项只从同课程其他知识点的规则句或标题取；不够 3 个选项就不出题。
++ */
++export function buildCaseApply({
++  kpId,
++  kpTitle = '',
++  explanation = '',
++  pitfalls = [],
++  exampleText = '',
++  exampleKind = 'none',
++  points = [],
++  distractors = [],
++  seed = 1,
++  roundNo = 2
++} = {}) {
++  const rules = caseRuleSentences(explanation);
++  const correctRules = [];
++  for (const rule of [...rules, cleanInline(kpTitle, CASE_MAX_RULE_CHARS), ...points.map((point) => cleanInline(point, CASE_MAX_RULE_CHARS))]) {
++    if (!rule || rule.length < 2) continue;
++    if (correctRules.some((item) => ruleKey(item) === ruleKey(rule))) continue;
++    correctRules.push(rule);
++    if (correctRules.length >= 2) break;
++  }
++  if (!correctRules.length) return { question: null, reason: 'no_rule_material' };
++  const scene = caseSceneOf({ exampleText, exampleKind, pitfalls, explanation, kpTitle });
++  if (!scene) return { question: null, reason: 'no_case_material' };
++
++  const pool = [];
++  for (const other of distractors) {
++    const rule = caseRuleSentences(other?.explanation)[0] || cleanInline(other?.title, CASE_MAX_RULE_CHARS);
++    if (!rule || rule.length < 2) continue;
++    if (correctRules.some((item) => ruleKey(item) === ruleKey(rule))) continue;
++    if (pool.some((item) => ruleKey(item) === ruleKey(rule))) continue;
++    pool.push(rule);
++  }
++
++  const multi = correctRules.length >= 2 && pool.length >= 2;
++  const right = multi ? correctRules.slice(0, 2) : [correctRules[0]];
++  if (pool.length < 2) return { question: null, reason: pool.length ? 'too_few_distractors' : 'no_distractors' };
++  const wrong = pool.slice(0, multi ? 2 : Math.min(3, pool.length));
++  const variantSeed = variantSeedOf(seed, `case:${kpId}:${roundNo}:${ruleKey(correctRules[0])}:${scene.length}`);
++  const stemScene = /^案例[：:]/.test(scene) ? scene : `案例：${scene}`;
++  const sceneLine = /[。！？]$/.test(stemScene) ? stemScene : `${stemScene}。`;
++  const mixed = [
++    ...right.map((text) => ({ text, correct: true })),
++    ...wrong.map((text) => ({ text, correct: false }))
++  ];
++  const shuffled = seededShuffle(mixed, variantSeed);
++  const ids = ['A', 'B', 'C', 'D', 'E'];
++  const options = shuffled.map((item, index) => ({ id: ids[index], text: item.text }));
++  const value = shuffled.map((item, index) => (item.correct ? index : -1)).filter((index) => index >= 0);
++  return {
++    question: {
++      kpId: Number(kpId) || null,
++      type: multi ? 'multi' : 'single',
++      subtype: QUESTION_SUBTYPES.CASE_APPLY,
++      stem: multi
++        ? `${sceneLine}下列哪些做法符合「${cleanInline(kpTitle, 40)}」的规范？（多选）`
++        : `${sceneLine}这应当依据下列哪一条规范/原则？`,
++      options: options.map((option) => option.text),
++      payload: {
++        instruction: multi ? '选出所有符合的规范/原则；漏选按比例给分，错选不得分。' : '选出最符合的一条。',
++        scene,
++        options,
++        optionCount: options.length,
++        multi,
++        sourceLabel: '讲解 · 易错 · 同课知识点'
++      },
++      answer: { value },
++      rubric: { pass: 1, partial: 'missing' },
++      variantSeed,
++      codeLang: null,
++      explanation: `正确选项：${options.filter((option) => value.includes(Number(option.id.charCodeAt(0) - 65))).map((option) => option.text).join('；')}`,
++      difficulty: roundNo >= 3 ? '进阶' : '基础'
++    },
++    reason: null,
++    optionCount: options.length
++  };
++}
++
++// ── 判分（纯确定性，不调模型、不执行代码） ─────────────────────────────
++
+ export function normalizeCodeText(value) {
+   return textOf(value)
+     .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - FULLWIDTH_OFFSET))
+@@ -783,11 +1475,228 @@ function safeJson(value, fallback) {
+   }
+ }
+ 
++// ── 公式填空判分：数值容差 1%、单位缺失判错、公式归一化与交换律 ────────
++
++function parseNumberWithUnit(value) {
++  const text = toHalfWidth(value).trim();
++  const match = /^([+-]?\d[\d,，]*(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*)$/.exec(text);
++  if (!match) return null;
++  const number = Number(match[1].replace(/[,，]/g, ''));
++  if (!Number.isFinite(number)) return null;
++  return { number, rest: match[2].trim() };
++}
++
++export function normalizeUnit(value) {
++  return toHalfWidth(value)
++    .toLowerCase()
++    .replace(/\s+/g, '')
++    .replace(/[·⋅.]/g, '')
++    .replace(/／/g, '/');
++}
++
++function numericClose(got, target, tolerance = FORMULA_TOLERANCE) {
++  if (!Number.isFinite(got) || !Number.isFinite(target)) return false;
++  if (target === 0) return Math.abs(got) <= 1e-9;
++  return Math.abs(got - target) <= Math.abs(target) * tolerance + 1e-9;
++}
++
++function formulaVariants(value) {
++  const normalized = normalizeFormula(value);
++  return [...new Set([normalized, normalized.replace(/\*/g, '')].filter(Boolean))];
++}
++
++/** 公式槽等价：归一化后相等；纯乘法项允许交换律（按因子多重集比较） */
++export function formulaEquivalent(given, accept) {
++  const left = formulaVariants(given);
++  const right = formulaVariants(accept);
++  if (!left.length || !right.length) return false;
++  if (left.some((item) => right.includes(item))) return true;
++  const factors = (value) => value.split('*').filter(Boolean).sort();
++  for (const a of left) {
++    for (const b of right) {
++      if (a === b) return true;
++      if (/[+\-/^()]/.test(a) || /[+\-/^()]/.test(b)) continue;
++      const fa = factors(a);
++      const fb = factors(b);
++      if (fa.length > 1 && fa.length === fb.length && fa.every((item, index) => item === fb[index])) return true;
++    }
++  }
++  return false;
++}
++
++/** 分槽判分：数值按相对误差 1%，单位单独成槽（缺失即错），公式槽做归一化比对 */
++export function gradeFormulaCloze(answerJson, answer) {
++  const truth = typeof answerJson === 'string' ? safeJson(answerJson, {}) : answerJson || {};
++  const slots = Array.isArray(truth.slots) ? truth.slots : [];
++  const given = Array.isArray(answer) ? answer : Array.isArray(answer?.slots) ? answer.slots : [];
++  const wrongSlots = [];
++  const missingUnits = [];
++  let total = 0;
++  slots.forEach((slot, index) => {
++    const slotNo = Number(slot.index) || index + 1;
++    const raw = textOf(given[index]).trim();
++    let ok = false;
++    if (raw) {
++      if (slot.kind === 'numeric') {
++        const parsed = parseNumberWithUnit(raw);
++        if (parsed) {
++          const target = Number((slot.accept || [])[0]);
++          const close = numericClose(parsed.number, target, Number(slot.tolerance) || FORMULA_TOLERANCE);
++          if (slot.unit) {
++            if (!parsed.rest) missingUnits.push(slotNo);
++            else ok = close && normalizeUnit(parsed.rest) === normalizeUnit(slot.unit);
++          } else {
++            ok = close;
++          }
++        }
++      } else if (slot.kind === 'unit') {
++        ok = (slot.accept || []).some((item) => normalizeUnit(raw) === normalizeUnit(item));
++      } else {
++        ok = (slot.accept || []).some((item) => formulaEquivalent(raw, item));
++      }
++    } else if (slot.kind === 'unit') {
++      missingUnits.push(slotNo);
++    }
++    if (!ok) wrongSlots.push(slotNo);
++    total += ok ? 1 : 0;
++  });
++  const score = slots.length ? Math.round((total / slots.length) * 100) / 100 : 0;
++  const parts = [];
++  const otherWrong = wrongSlots.filter((item) => !missingUnits.includes(item));
++  if (otherWrong.length) parts.push(`第 ${otherWrong.join('、')} 空还不对`);
++  if (missingUnits.length) parts.push(`第 ${missingUnits.join('、')} 空缺单位`);
++  return {
++    isCorrect: slots.length > 0 && score >= 0.8,
++    score,
++    wrongSlots,
++    missingUnits,
++    slotTotal: slots.length,
++    slotHit: slots.length - wrongSlots.length,
++    feedback: parts.length ? `${parts.join('；')}。` : null
++  };
++}
++
++// ── 错误定位判分：定位 0.4 + 纠正 0.6，纠正做归一化与等价写法比对 ──────
++
++const FLAG_ALIASES = {
++  '-r': 'recursive',
++  '--recursive': 'recursive',
++  '-f': 'force',
++  '--force': 'force',
++  '-v': 'verbose',
++  '--verbose': 'verbose',
++  '-q': 'quiet',
++  '--quiet': 'quiet',
++  '-i': 'interactive',
++  '--interactive': 'interactive',
++  '-n': 'dry-run',
++  '--dry-run': 'dry-run',
++  '-a': 'all',
++  '--all': 'all',
++  '-u': 'update',
++  '--update': 'update',
++  '-p': 'port',
++  '--port': 'port'
++};
++
++export function normalizeCorrection(value) {
++  return toHalfWidth(value)
++    .toLowerCase()
++    .replace(/\s+/g, ' ')
++    .trim()
++    .replace(/[。；;，,]+$/g, '');
++}
++
++function correctionTokens(value) {
++  return normalizeCorrection(value)
++    .split(/\s+/)
++    .filter(Boolean)
++    .map((token) => FLAG_ALIASES[token] || token);
++}
++
++/** 纠正等价：归一化后相同，或按空格切分后 token 一一对应（含 -r/--recursive 别名） */
++export function correctionEquivalent(given, expected) {
++  if (!textOf(given).trim() || !textOf(expected).trim()) return false;
++  if (normalizeCorrection(given) === normalizeCorrection(expected)) return true;
++  const left = correctionTokens(given);
++  const right = correctionTokens(expected);
++  return left.length > 0 && left.length === right.length && left.every((token, index) => token === right[index]);
++}
++
++function correctionCredit(expected, submitted) {
++  if (!textOf(submitted).trim()) return 0;
++  if (correctionEquivalent(submitted, expected)) return 1;
++  const coverage = bigramCoverage(expected, submitted);
++  if (coverage >= 0.8) return 0.8;
++  if (coverage >= 0.5) return 0.4;
++  return 0;
++}
++
++export function gradeBugHunt(answerJson, answer) {
++  const truth = typeof answerJson === 'string' ? safeJson(answerJson, {}) : answerJson || {};
++  const given = answer && typeof answer === 'object' && !Array.isArray(answer) ? answer : { value: answer };
++  const locateOk = Number(given.locate) === Number(truth.locate) && Number(truth.locate) > 0;
++  const expected = truth.value || (Array.isArray(truth.keywords) ? truth.keywords.join('，') : '');
++  const credit = correctionCredit(expected, given.value ?? given.text);
++  const score = Math.round(((locateOk ? 0.4 : 0) + 0.6 * credit) * 100) / 100;
++  let feedback = null;
++  if (!locateOk) feedback = `定位不对：错在第 ${truth.locate} 步。`;
++  else if (!credit) feedback = '定位对了，但正确做法还没写出来。';
++  else if (credit < 0.8) feedback = '定位对了，正确做法还缺关键信息。';
++  else if (credit < 1) feedback = '定位对了，正确做法基本正确但表述有偏差。';
++  return {
++    isCorrect: locateOk && credit >= 0.8,
++    score,
++    locateCorrect: locateOk,
++    correctionScore: credit,
++    feedback
++  };
++}
++
++// ── 案例判断判分：全对满分、漏选按比例、错选为零 ────────────────────
++
++export function gradeCaseApply(answerJson, answer) {
++  const truth = typeof answerJson === 'string' ? safeJson(answerJson, {}) : answerJson || {};
++  const expected = (Array.isArray(truth.value) ? truth.value : []).map(Number).sort((a, b) => a - b);
++  let picked = [];
++  if (Array.isArray(answer)) picked = answer.map(Number);
++  else if (Array.isArray(answer?.indexes)) picked = answer.indexes.map(Number);
++  else if (answer?.index != null) picked = [Number(answer.index)];
++  picked = [...new Set(picked.filter((item) => Number.isFinite(item)))].sort((a, b) => a - b);
++  if (!expected.length) {
++    return { isCorrect: false, score: 0, missingOptions: [], wrongOptions: [], feedback: '题目缺少标准答案。' };
++  }
++  const wrongOptions = picked.filter((item) => !expected.includes(item));
++  if (wrongOptions.length) {
++    return {
++      isCorrect: false,
++      score: 0,
++      missingOptions: expected.filter((item) => !picked.includes(item)),
++      wrongOptions,
++      feedback: '选项里有不属于本题的规范，错选不得分。'
++    };
++  }
++  const hit = expected.filter((item) => picked.includes(item)).length;
++  const score = Math.round((hit / expected.length) * 100) / 100;
++  const missingOptions = expected.filter((item) => !picked.includes(item));
++  return {
++    isCorrect: score === 1,
++    score,
++    missingOptions,
++    wrongOptions: [],
++    feedback: score === 1 ? null : `还漏了 ${missingOptions.length} 条正确规范，漏选按比例给分。`
++  };
++}
++
+ export const PRACTICE_LIMITS = {
+   MIN_STEPS,
+   MAX_STEPS,
+   MIN_CLOZE_BLANKS,
+   MAX_CLOZE_BLANKS,
+   CODE_MIN_LINES,
+-  CODE_MAX_LINES
++  CODE_MAX_LINES,
++  MAX_FORMULA_SLOTS,
++  FORMULA_TOLERANCE,
++  BUG_MIN_STEPS,
++  BUG_MAX_LINES
+ };
+diff --git a/services/core/src/review.mjs b/services/core/src/review.mjs
+index e5d8ec2..db7b8c8 100644
+--- a/services/core/src/review.mjs
++++ b/services/core/src/review.mjs
+@@ -18,9 +18,15 @@ import {
+ } from './course-form.mjs';
+ import {
+   analyzeCodeMaterial,
++  buildBugHunt,
++  buildCaseApply,
+   buildCodeCloze,
++  buildFormulaCloze,
+   buildStepOrder,
++  gradeBugHunt,
++  gradeCaseApply,
+   gradeCodeCloze,
++  gradeFormulaCloze,
+   gradeStepOrder,
+   normalizeLanguageTag,
+   stepCandidates
+@@ -1132,6 +1138,15 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+     if (row.subtype === QUESTION_SUBTYPES.STEP_ORDER) {
+       return { ...gradeStepOrder(row.answer_json, answer), source: 'local' };
+     }
++    if (row.subtype === QUESTION_SUBTYPES.FORMULA_CLOZE) {
++      return { ...gradeFormulaCloze(row.answer_json, answer), source: 'local' };
++    }
++    if (row.subtype === QUESTION_SUBTYPES.BUG_HUNT) {
++      return { ...gradeBugHunt(row.answer_json, answer), source: 'local' };
++    }
++    if (row.subtype === QUESTION_SUBTYPES.CASE_APPLY) {
++      return { ...gradeCaseApply(row.answer_json, answer), source: 'local' };
++    }
+     const local = localGrade(row, answer);
+     if (row.type === 'single' || row.type === 'multi') return { ...local, source: 'local' };
+     const student = clean(typeof answer === 'string' ? answer : answer?.text, 1200);
+@@ -1355,29 +1370,94 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+     return materials;
+   }
+ 
+-  function practiceInventory(course, roundNo) {
++  function practiceInventory(course, roundNo, form = null) {
+     const kps = activeKps(course.id);
+     const notes = kpNoteMap(course.id);
++    const primary = form || guessKind(course);
+     const stepSlots = [];
+     const codeSlots = [];
++    const formulaSlots = [];
++    const bugSlots = [];
++    const caseSlots = [];
++    const codeReasons = new Set();
++    const formulaReasons = new Set();
++    const bugReasons = new Set();
++    const caseReasons = new Set();
+     const materialsByKp = new Map();
++    const wantCode = primary === FORM_TYPES.CODE || primary === FORM_TYPES.PRACTICE;
++    const wantFormula = primary === FORM_TYPES.DERIVATION;
++    const wantBug = primary === FORM_TYPES.PRACTICE;
++    const wantCase = primary === FORM_TYPES.CONCEPT;
+     for (const kp of kps) {
+       const note = notes.get(kp.id) || null;
+-      const steps = stepCandidates({
+-        points: kp.points,
+-        explanations: note && note.state !== 'failed' ? [note.explanation] : []
+-      });
++      const noteOk = Boolean(note && note.state !== 'failed');
++      const explanations = noteOk ? [note.explanation] : [];
++      const steps = stepCandidates({ points: kp.points, explanations });
+       if (steps.length >= 3) stepSlots.push({ kp, steps });
+       const materials = codeMaterialsOf(kp, note);
+-      if (!materials.length) continue;
+-      materialsByKp.set(kp.id, materials);
++      if (materials.length) materialsByKp.set(kp.id, materials);
++
++      if (wantFormula) {
++        const built = buildFormulaCloze({
++          kpId: kp.id,
++          kpTitle: kp.title,
++          exampleText: noteOk ? note.exampleText : '',
++          exampleKind: noteOk ? note.exampleKind : 'none',
++          explanations,
++          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
++          roundNo
++        });
++        if (built.question) formulaSlots.push(built.question);
++        else if (built.reason) formulaReasons.add(built.reason);
++      }
++
++      if (wantBug) {
++        const built = buildBugHunt({
++          kpId: kp.id,
++          kpTitle: kp.title,
++          steps,
++          pitfalls: noteOk ? note.pitfalls : [],
++          codeText: materials[0]?.codeText || '',
++          langHint: materials[0]?.langHint || null,
++          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
++          roundNo
++        });
++        if (built.question) bugSlots.push(built.question);
++        else if (built.reason) bugReasons.add(built.reason);
++      }
++
++      if (wantCase) {
++        const distractors = kps
++          .filter((other) => other.id !== kp.id)
++          .map((other) => {
++            const otherNote = notes.get(other.id) || null;
++            return {
++              title: other.title,
++              explanation: otherNote && otherNote.state !== 'failed' ? otherNote.explanation : ''
++            };
++          });
++        const built = buildCaseApply({
++          kpId: kp.id,
++          kpTitle: kp.title,
++          explanation: noteOk ? note.explanation : '',
++          pitfalls: noteOk ? note.pitfalls : [],
++          exampleText: noteOk ? note.exampleText : '',
++          exampleKind: noteOk ? note.exampleKind : 'none',
++          points: kp.points,
++          distractors,
++          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
++          roundNo
++        });
++        if (built.question) caseSlots.push(built.question);
++        else if (built.reason) caseReasons.add(built.reason);
++      }
+     }
+     let codeMaterialCount = 0;
+-    const codeReasons = new Set();
+     for (const kp of kps) {
+       const materials = materialsByKp.get(kp.id);
+       if (!materials?.length) continue;
+       codeMaterialCount += 1;
++      if (!wantCode) continue;
+       const built = buildCodeCloze({
+         kpId: kp.id,
+         kpTitle: kp.title,
+@@ -1391,33 +1471,119 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+       if (built.question) codeSlots.push(built.question);
+       else if (built.reason) codeReasons.add(built.reason);
+     }
+-    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons };
++    return {
++      kps,
++      notes,
++      primary,
++      stepSlots,
++      codeSlots,
++      formulaSlots,
++      bugSlots,
++      caseSlots,
++      codeMaterialCount,
++      codeReasons,
++      formulaReasons,
++      bugReasons,
++      caseReasons
++    };
++  }
++
++  function firstReason(set, fallback) {
++    for (const reason of set) return reason;
++    return fallback;
+   }
+ 
+   function practiceAvailabilityOf(inventory) {
++    const primary = inventory.primary;
+     const stepAvailable = inventory.stepSlots.length > 0;
+     const codeAvailable = inventory.codeSlots.length > 0;
++    const formulaAvailable = inventory.formulaSlots.length > 0;
++    const bugAvailable = inventory.bugSlots.length > 0;
++    const caseAvailable = inventory.caseSlots.length > 0;
+     return {
+       stepOrder: {
+         available: stepAvailable,
+         candidates: inventory.stepSlots.length,
+-        reason: stepAvailable ? null : 'too_few_steps'
++        reason: stepAvailable ? null : 'too_few_steps',
++        applicable: true
+       },
+       codeCloze: {
+         available: codeAvailable,
+         candidates: inventory.codeSlots.length,
+-        reason: codeAvailable ? null : inventory.codeMaterialCount ? 'code_not_reliable' : 'no_code_material'
++        reason: codeAvailable
++          ? null
++          : inventory.primary === FORM_TYPES.CODE || inventory.primary === FORM_TYPES.PRACTICE
++            ? inventory.codeMaterialCount
++              ? 'code_not_reliable'
++              : 'no_code_material'
++            : 'not_applicable',
++        applicable: primary === FORM_TYPES.CODE || primary === FORM_TYPES.PRACTICE
++      },
++      formulaCloze: {
++        available: formulaAvailable,
++        candidates: inventory.formulaSlots.length,
++        reason: formulaAvailable
++          ? null
++          : inventory.primary === FORM_TYPES.DERIVATION
++            ? firstReason(inventory.formulaReasons, 'no_formula_material')
++            : 'not_applicable',
++        applicable: primary === FORM_TYPES.DERIVATION
++      },
++      bugHunt: {
++        available: bugAvailable,
++        candidates: inventory.bugSlots.length,
++        reason: bugAvailable
++          ? null
++          : inventory.primary === FORM_TYPES.PRACTICE
++            ? firstReason(inventory.bugReasons, 'no_error_material')
++            : 'not_applicable',
++        applicable: primary === FORM_TYPES.PRACTICE
++      },
++      caseApply: {
++        available: caseAvailable,
++        candidates: inventory.caseSlots.length,
++        reason: caseAvailable
++          ? null
++          : inventory.primary === FORM_TYPES.CONCEPT
++            ? firstReason(inventory.caseReasons, 'no_case_material')
++            : 'not_applicable',
++        applicable: primary === FORM_TYPES.CONCEPT
+       }
+     };
+   }
+ 
+-  /** 第 2 轮 步骤 2–3 + 代码 1；第 3 轮 代码 2 + 步骤 1；第 4 轮 各 1。 */
+-  function buildPracticeQuestions(course, roundNo) {
+-    const inventory = practiceInventory(course, roundNo);
+-    const stepLimit = roundNo === 2 ? 3 : 1;
+-    const codeLimit = roundNo === 2 ? 1 : roundNo === 3 ? 2 : 1;
++  /**
++   * 题型路由（沿用五型，不新增分类器）：
++   * - 概念理解型 → 案例判断；素材不足才回到通用出题；
++   * - 计算推导型 → 公式填空 + 步骤排序；
++   * - 实践操作型 → 错误定位 + 步骤排序 + 代码补全；
++   * - 代码实现型 → 步骤排序 + 代码补全（批次 1 行为不变）。
++   */
++  function practiceQuota(form, roundNo) {
++    if (form === FORM_TYPES.CONCEPT) {
++      return { caseApply: roundNo >= 3 ? 2 : 3, formulaCloze: 0, bugHunt: 0, stepOrder: 0, codeCloze: 0 };
++    }
++    if (form === FORM_TYPES.DERIVATION) {
++      return { caseApply: 0, formulaCloze: roundNo === 2 ? 2 : 1, bugHunt: 0, stepOrder: roundNo === 2 ? 2 : 1, codeCloze: 0 };
++    }
++    if (form === FORM_TYPES.PRACTICE) {
++      return { caseApply: 0, formulaCloze: 0, bugHunt: roundNo === 2 ? 2 : 1, stepOrder: roundNo === 2 ? 2 : 1, codeCloze: 1 };
++    }
++    return {
++      caseApply: 0,
++      formulaCloze: 0,
++      bugHunt: 0,
++      stepOrder: roundNo === 2 ? 3 : 1,
++      codeCloze: roundNo === 2 ? 1 : roundNo === 3 ? 2 : 1
++    };
++  }
++
++  function buildPracticeQuestions(course, roundNo, form = null) {
++    const primary = form || guessKind(course);
++    const inventory = practiceInventory(course, roundNo, primary);
++    const quota = practiceQuota(primary, roundNo);
+     const stepQuestions = [];
+-    for (const slot of inventory.stepSlots.slice(0, stepLimit)) {
++    for (const slot of inventory.stepSlots.slice(0, quota.stepOrder)) {
+       const built = buildStepOrder({
+         kpId: slot.kp.id,
+         kpTitle: slot.kp.title,
+@@ -1427,8 +1593,20 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+       });
+       if (built.question) stepQuestions.push(built.question);
+     }
+-    const codeQuestions = inventory.codeSlots.slice(0, codeLimit);
+-    const questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
++    const codeQuestions = inventory.codeSlots.slice(0, quota.codeCloze);
++    const formulaQuestions = inventory.formulaSlots.slice(0, quota.formulaCloze);
++    const bugQuestions = inventory.bugSlots.slice(0, quota.bugHunt);
++    const caseQuestions = inventory.caseSlots.slice(0, quota.caseApply);
++    let questions;
++    if (primary === FORM_TYPES.CONCEPT) {
++      questions = caseQuestions;
++    } else if (primary === FORM_TYPES.DERIVATION) {
++      questions = [...formulaQuestions, ...stepQuestions];
++    } else if (primary === FORM_TYPES.PRACTICE) {
++      questions = [...bugQuestions, ...stepQuestions, ...codeQuestions];
++    } else {
++      questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
++    }
+     return { questions: questions.slice(0, 5), availability: practiceAvailabilityOf(inventory), inventory };
+   }
+ 
+@@ -1700,23 +1878,53 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+     };
+   }
+ 
+-  function emptyPracticeState(course, roundNo) {
+-    const inventory = practiceInventory(course, roundNo);
++  /** 未出题时必须说清缺哪族素材，不静默退回简答。 */
++  function emptyPracticeState(course, roundNo, form = null) {
++    const primary = form || guessKind(course);
++    const inventory = practiceInventory(course, roundNo, primary);
+     const availability = practiceAvailabilityOf(inventory);
+     const reasons = [];
+-    if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+-    if (!availability.codeCloze.available) {
+-      reasons.push(
+-        availability.codeCloze.reason === 'no_code_material'
+-          ? '没有可信代码行'
+-          : '代码素材未通过健全性检查'
+-      );
++    const label = FORM_TYPE_LABELS[primary] || '当前';
++    if (primary === FORM_TYPES.CONCEPT) {
++      if (!availability.caseApply.available) {
++        if (availability.caseApply.reason === 'no_case_material') reasons.push('缺少可用的案例场景（案例例子/易错句/条件句）');
++        else if (availability.caseApply.reason === 'no_rule_material') reasons.push('缺少可用的讲解或规则句');
++        else reasons.push('同课程其他知识点不足，凑不出 3 个选项');
++      }
++    } else if (primary === FORM_TYPES.DERIVATION) {
++      if (!availability.formulaCloze.available) {
++        reasons.push(
++          availability.formulaCloze.reason === 'no_formula_material'
++            ? '没有可信公式素材（笔记公式或讲解中的公式句）'
++            : '公式素材未通过可信度检查'
++        );
++      }
++      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
++    } else if (primary === FORM_TYPES.PRACTICE) {
++      if (!availability.bugHunt.available) {
++        if (availability.bugHunt.reason === 'no_pitfall_material') reasons.push('没有可用易错素材');
++        else if (availability.bugHunt.reason === 'too_few_steps') reasons.push('步骤不足 3 条');
++        else reasons.push('没有可改写的可信代码行');
++      }
++      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
++      if (!availability.codeCloze.available) {
++        reasons.push(
++          availability.codeCloze.reason === 'no_code_material' ? '没有可信代码行' : '代码素材未通过健全性检查'
++        );
++      }
++    } else {
++      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
++      if (!availability.codeCloze.available) {
++        reasons.push(
++          availability.codeCloze.reason === 'no_code_material' ? '没有可信代码行' : '代码素材未通过健全性检查'
++        );
++      }
+     }
+     return {
+       availability,
+       emptyState: {
+         code: 'NO_PRACTICE_MATERIAL',
+-        message: `本课暂未生成实践题：${reasons.join('；') || '缺少可用素材'}。补充笔记或深度讲解后再试。`
++        message: `本课暂未生成${label}专项题：${[...new Set(reasons)].join('；') || '缺少可用素材'}。补充笔记或深度讲解后再试。`
+       }
+     };
+   }
+@@ -2018,17 +2226,20 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+     // ensureCourseForm 可能刚写入缓存；让后面的 fallback / AI 分支看到最新形态
+     if (form?.primary) course.form_type = form.primary;
+     const roundNo = Number(round.round_no);
+-    // 实践类课程（计算推导 / 实践操作 / 代码实现）的专项练习由本地确定性生成，
++    // 概念型 / 计算推导型 / 实践操作型 / 代码实现型的专项练习由本地确定性生成，
+     // 不再回落到「请写出关键代码步骤」这类无法验证的作文题。
+-    if (task.kind === 'exercise' && [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)) {
+-      let built = buildPracticeQuestions(course, roundNo);
++    if (
++      task.kind === 'exercise' &&
++      [FORM_TYPES.CONCEPT, FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)
++    ) {
++      let built = buildPracticeQuestions(course, roundNo, form?.primary);
+       // 代码补全默认 Java：本地素材不是 Java 时按 Java 让模型重出，失败则保留本地素材并标注回退。
+       built = await upgradeDefaultCodeQuestion(course, built);
+       if (built.questions.length) {
+         insertQuestionList(task, course, built.questions, 'local-practice', nowSec());
+         return db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
+       }
+-      // 没有足够步骤 / 可信代码时，代码补全与步骤排序都不硬造；退回概念型简答（弱题型），
++      // 概念型没有案例素材、计算/实践型没有公式/易错素材时都不硬造，退回通用出题；
+       // taskGet 仍会返回 practice 空态说明哪一族素材缺失。
+     }
+     const sig = signatureOf(course.id, roundNo, task.kind);
+@@ -4127,8 +4338,9 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
+       .all(task.id);
+     const latest = new Map(latestRows.map((row) => [Number(row.question_id), row]));
+     const form = ensureCourseForm(course);
+-    const practiceForm = [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary);
+-    const practiceInfo = task.kind === 'exercise' && practiceForm ? emptyPracticeState(course, round.round_no) : null;
++    const practiceForm = [FORM_TYPES.CONCEPT, FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary);
++    const practiceInfo =
++      task.kind === 'exercise' && practiceForm ? emptyPracticeState(course, round.round_no, form?.primary) : null;
+     return {
+       ...base,
+       questions: rows.map((row) => {
+diff --git a/services/core/test/review-practice.test.mjs b/services/core/test/review-practice.test.mjs
+index 2504a7f..65702ca 100644
+--- a/services/core/test/review-practice.test.mjs
++++ b/services/core/test/review-practice.test.mjs
+@@ -12,11 +12,18 @@ import { createExport } from '../src/export.mjs';
+ import { classifyCourseForm } from '../src/course-form.mjs';
+ import {
+   analyzeCodeMaterial,
++  buildBugHunt,
++  buildCaseApply,
+   buildCodeCloze,
++  buildFormulaCloze,
+   buildStepOrder,
++  bugPitfallsOf,
+   detectCourseLanguage,
+   extractCodeVariants,
++  gradeBugHunt,
++  gradeCaseApply,
+   gradeCodeCloze,
++  gradeFormulaCloze,
+   gradeStepOrder,
+   normalizeLanguageTag,
+   stepCandidates
+@@ -110,13 +117,24 @@ function columnsOf(db, table) {
+ 
+ function seedPracticePlan(
+   db,
+-  { courseId = 19, title = '算法讲解063【必备】双向广搜', withKps = true, exampleText = CODE } = {}
++  {
++    courseId = 19,
++    title = '算法讲解063【必备】双向广搜',
++    withKps = true,
++    exampleText = CODE,
++    formType = 'code',
++    formSource = 'auto',
++    exampleKind = 'code',
++    kpCount = 2,
++    explanation = '先初始化队列；然后标记已访问；接着扩展一层；最后回溯路径。',
++    pitfalls = '["忘记标记已访问"]'
++  } = {}
+ ) {
+   const ts = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
+   db.prepare(
+-    `INSERT INTO course (id, fingerprint, platform, title, url, created_at, last_seen_at, form_type, form_confidence)
+-     VALUES (?, ?, 'bilibili', ?, ?, ?, ?, 'code', 0.88)`
+-  ).run(courseId, `fp-${courseId}`, title, `https://example.com/${courseId}`, ts, ts);
++    `INSERT INTO course (id, fingerprint, platform, title, url, created_at, last_seen_at, form_type, form_confidence, form_source)
++     VALUES (?, ?, 'bilibili', ?, ?, ?, ?, ?, 0.88, ?)`
++  ).run(courseId, `fp-${courseId}`, title, `https://example.com/${courseId}`, ts, ts, formType, formSource);
+   db.prepare(
+     `INSERT INTO artifact (course_id, kind, path, base_rev, bytes, sha256, generated_at, state)
+      VALUES (?, 'notes', ?, 0, 1024, 'sha', ?, 'ready')`
+@@ -137,7 +155,7 @@ function seedPracticePlan(
+   ).run(courseId, courseId, courseId, ts, ts);
+   if (!withKps) return { ts, kpIds: [] };
+   const kpIds = [];
+-  for (let i = 1; i <= 2; i += 1) {
++  for (let i = 1; i <= kpCount; i += 1) {
+     const info = db
+       .prepare(
+         `INSERT INTO knowledge_point
+@@ -162,15 +180,8 @@ function seedPracticePlan(
+     `INSERT INTO kp_note
+        (course_id, kp_id, template, prompt_version, explanation, example_text, example_kind,
+         pitfalls_json, links_json, evidence_json, source_hash, state, created_at, updated_at)
+-     VALUES (?, ?, 'detailed', 'test-v1', ?, ?, 'code', '["忘记标记已访问"]', '[]', '["原文摘录"]', 'sh', 'ready', ?, ?)`
+-  ).run(
+-    courseId,
+-    kpIds[0],
+-    '先初始化队列；然后标记已访问；接着扩展一层；最后回溯路径。',
+-    exampleText,
+-    ts,
+-    ts
+-  );
++     VALUES (?, ?, 'detailed', 'test-v1', ?, ?, ?, ?, '[]', '["原文摘录"]', 'sh', 'ready', ?, ?)`
++  ).run(courseId, kpIds[0], explanation, exampleText, exampleKind, pitfalls, ts, ts);
+   return { ts, kpIds };
+ }
+ 
+@@ -474,6 +485,325 @@ test('C/Java 语言规则拒绝缺少分号与关键字不匹配的代码', () =
+   assert.equal(analyzeCodeMaterial(badJava, 'Java', 'java').reason, 'language_keyword_missing');
+ });
+ 
++// ── 3c. 批次 1.5：公式填空 ─────────────────────────────────────────────
++
++test('公式填空：挖 1–3 槽、payload 不含答案、数值容差 1% 与单位缺失判错', () => {
++  const built = buildFormulaCloze({
++    kpId: 1,
++    kpTitle: '流速换算',
++    exampleText: 'v = 100 mL/min',
++    exampleKind: 'formula',
++    seed: 3,
++    roundNo: 2
++  });
++  assert.ok(built.question, built.reason);
++  assert.equal(built.question.subtype, 'formula_cloze');
++  assert.equal(built.question.type, 'fill');
++  assert.ok(built.question.payload.slotCount >= 1 && built.question.payload.slotCount <= 3);
++  const payloadText = JSON.stringify(built.question.payload);
++  for (const slot of built.question.answer.slots) {
++    assert.ok(!payloadText.includes(`"${slot.accept[0]}"`), `payload 泄漏答案 ${slot.accept[0]}`);
++  }
++
++  const truth = {
++    slots: [
++      { index: 1, kind: 'numeric', accept: ['100'], tolerance: 0.01 },
++      { index: 2, kind: 'unit', accept: ['mL/min'] },
++      { index: 3, kind: 'formula', accept: ['C1*V1'] }
++    ]
++  };
++  // 101 相对误差 1%：容差内；101.5 超差
++  assert.equal(gradeFormulaCloze(truth, ['101', 'mL/min', 'V1 × C1']).isCorrect, true);
++  const outside = gradeFormulaCloze(truth, ['101.5', 'ml/min', 'C1*V1']);
++  assert.equal(outside.isCorrect, false);
++  assert.deepEqual(outside.wrongSlots, [1]);
++  // 单位槽留空：该槽判错，总分不足 0.8
++  const missingUnit = gradeFormulaCloze(truth, ['100', '', 'C1*V1']);
++  assert.equal(missingUnit.isCorrect, false);
++  assert.deepEqual(missingUnit.missingUnits, [2]);
++  assert.ok(missingUnit.feedback.includes('缺单位'));
++  // 单位大小写与全半角归一化
++  assert.equal(gradeFormulaCloze({ slots: [truth.slots[1]] }, ['ＭＬ／ＭＩＮ']).score, 1);
++  // 除法不适用交换律
++  assert.equal(gradeFormulaCloze({ slots: [{ index: 1, kind: 'formula', accept: ['s/t'] }] }, ['t/s']).score, 0);
++});
++
++test('公式填空：无公式素材 / 素材不可信都不出题，讲解公式句可兜底', () => {
++  assert.equal(buildFormulaCloze({ exampleKind: 'none', explanations: ['这一段只是口头说明。'] }).reason, 'no_formula_material');
++  const unreliable = buildFormulaCloze({ exampleText: '这是一句话，不是公式', exampleKind: 'formula' });
++  assert.equal(unreliable.question, null);
++  assert.equal(unreliable.reason, 'formula_not_reliable');
++  const fromExplanation = buildFormulaCloze({
++    kpId: 2,
++    kpTitle: '稀释',
++    exampleKind: 'none',
++    explanations: ['稀释公式是 C1 × V1 = C2 × V2，记得先换算单位。']
++  });
++  assert.ok(fromExplanation.question, fromExplanation.reason);
++  assert.equal(fromExplanation.question.payload.source, 'kp_note_explanation');
++  // 下标变量与全角等号不能被拆成半个 token
++  const subscript = buildFormulaCloze({
++    kpId: 3,
++    kpTitle: '稀释',
++    exampleText: 'C₁ × V₁ ＝ C₂ × V₂',
++    exampleKind: 'formula',
++    seed: 2
++  });
++  assert.ok(subscript.question, subscript.reason);
++  assert.equal(subscript.question.answer.slots.length, 1);
++  assert.equal(subscript.question.answer.slots[0].accept[0], 'C₂ × V₂');
++  assert.equal(
++    gradeFormulaCloze(subscript.question.answer, ['V₂ × C₂']).score,
++    1,
++    '乘法交换律等价写法应判对'
++  );
++});
++
++// ── 3d. 批次 1.5：错误定位 ─────────────────────────────────────────────
++
++const BUG_STEPS = ['先核对患者身份', '然后准备给药器具', '接着按医嘱配药', '最后在给药前再次核对'];
++
++test('错误定位：两步作答、定位 0.4 + 纠正 0.6、等价写法与定位错封顶', () => {
++  const built = buildBugHunt({
++    kpId: 1,
++    kpTitle: '给药流程',
++    steps: BUG_STEPS,
++    pitfalls: ['不要先配药再核对身份，否则容易给错人'],
++    seed: 5,
++    roundNo: 2
++  });
++  assert.ok(built.question, built.reason);
++  assert.equal(built.question.subtype, 'bug_hunt');
++  assert.equal(built.question.payload.mode, 'step');
++  assert.ok(built.question.payload.lines.length >= 3);
++  const payloadText = JSON.stringify(built.question.payload);
++  assert.ok(!payloadText.includes(built.question.answer.value), 'payload 不能下发正确做法');
++  assert.ok(!payloadText.includes('"locate"'));
++
++  const truth = built.question.answer;
++  const both = gradeBugHunt(truth, { locate: truth.locate, value: truth.value });
++  assert.equal(both.isCorrect, true);
++  assert.equal(both.score, 1);
++  // 定位对但纠正错：只有 0.4
++  const locateOnly = gradeBugHunt(truth, { locate: truth.locate, value: '不知道' });
++  assert.equal(locateOnly.isCorrect, false);
++  assert.equal(locateOnly.score, 0.4);
++  // 定位错但纠正对：封顶 0.6，仍判错
++  const wrongLocate = gradeBugHunt(truth, { locate: 99, value: truth.value });
++  assert.equal(wrongLocate.isCorrect, false);
++  assert.equal(wrongLocate.score, 0.6);
++  // 等价写法：-r 与 --recursive 视为同一答案
++  const flagTruth = { locate: 2, value: 'grep -r foo .', keywords: [] };
++  assert.equal(gradeBugHunt(flagTruth, { locate: 2, value: 'grep --recursive foo .' }).score, 1);
++  assert.equal(gradeBugHunt(flagTruth, { locate: 2, value: 'grep  --recursive   foo .' }).score, 1);
++});
++
++test('错误定位：易错句与步骤不足都不硬编，代码只做单处符号改写兜底', () => {
++  assert.equal(buildBugHunt({ steps: BUG_STEPS, pitfalls: [] }).reason, 'no_pitfall_material');
++  assert.equal(buildBugHunt({ steps: ['一步', '两步'], pitfalls: ['不要先做这个'] }).reason, 'too_few_steps');
++  assert.equal(buildBugHunt({ steps: BUG_STEPS, pitfalls: ['不要先配药再核对身份'], codeText: '' }).question !== null, true);
++  assert.equal(bugPitfallsOf(['不要先配药再核对身份，否则容易给错人'])[0].text, '先配药再核对身份');
++  const fromCode = buildBugHunt({ kpId: 9, kpTitle: 'C 求和', steps: [], pitfalls: [], codeText: C_CODE, seed: 2 });
++  assert.ok(fromCode.question, fromCode.reason);
++  assert.equal(fromCode.question.payload.mode, 'code');
++  const codeTruth = fromCode.question.answer;
++  assert.equal(gradeBugHunt(codeTruth, { locate: codeTruth.locate, value: codeTruth.value }).score, 1);
++  // 无任何素材：不出题
++  assert.equal(buildBugHunt({ steps: [], pitfalls: [], codeText: '' }).reason, 'too_few_steps');
++});
++
++// ── 3e. 批次 1.5：案例判断 ─────────────────────────────────────────────
++
++function caseDistractors() {
++  return [
++    { title: '给药核对', explanation: '给药前应核对患者姓名与药名。' },
++    { title: '医疗废物', explanation: '医疗废物应按类别投放并登记。' }
++  ];
++}
++
++test('案例判断：3–5 个选项、干扰项来自同课、漏选按比例与错选为零', () => {
++  const built = buildCaseApply({
++    kpId: 1,
++    kpTitle: '无菌操作',
++    explanation: '进行无菌操作时应先洗手并戴无菌手套。操作中手臂不得跨越无菌区。',
++    pitfalls: ['不要用手直接接触无菌敷料'],
++    points: [],
++    distractors: caseDistractors(),
++    seed: 7,
++    roundNo: 2
++  });
++  assert.ok(built.question, built.reason);
++  assert.equal(built.question.subtype, 'case_apply');
++  assert.ok(built.question.payload.optionCount >= 3 && built.question.payload.optionCount <= 5);
++  assert.equal(built.question.payload.options.length, built.question.payload.optionCount);
++  const texts = built.question.payload.options.map((option) => option.text);
++  for (const item of caseDistractors()) {
++    assert.ok(texts.some((text) => text.includes(item.title) || item.explanation.includes(text)));
++  }
++  assert.equal(JSON.stringify(built.question.payload).includes('"value"'), false);
++
++  const truth = built.question.answer;
++  const full = gradeCaseApply(truth, { indexes: truth.value });
++  assert.equal(full.isCorrect, true);
++  assert.equal(full.score, 1);
++  if (truth.value.length > 1) {
++    const partial = gradeCaseApply(truth, { indexes: truth.value.slice(0, 1) });
++    assert.equal(partial.isCorrect, false);
++    assert.ok(partial.score > 0 && partial.score < 1);
++  }
++  const wrong = gradeCaseApply(truth, { indexes: [0, 1, 2, 3, 4].slice(0, truth.value.length + 1) });
++  assert.equal(wrong.score, 0);
++  assert.equal(wrong.isCorrect, false);
++  // 单选只认一个下标
++  assert.equal(gradeCaseApply({ value: [2] }, { index: 2 }).score, 1);
++  assert.equal(gradeCaseApply({ value: [2] }, { index: 1 }).score, 0);
++});
++
++test('案例判断：没有场景 / 选项不够 / 没有规则句都不出题', () => {
++  assert.equal(
++    buildCaseApply({
++      kpTitle: '无菌操作',
++      explanation: '进行无菌操作时应先洗手。',
++      distractors: caseDistractors()
++    }).reason,
++    'no_case_material'
++  );
++  assert.equal(
++    buildCaseApply({
++      kpTitle: '无菌操作',
++      explanation: '进行无菌操作时应先洗手。',
++      pitfalls: ['不要用手直接接触伤口'],
++      distractors: []
++    }).reason,
++    'no_distractors'
++  );
++  assert.equal(
++    buildCaseApply({
++      kpTitle: '无菌操作',
++      explanation: '进行无菌操作时应先洗手。',
++      pitfalls: ['不要用手直接接触伤口'],
++      distractors: [caseDistractors()[0]]
++    }).reason,
++    'too_few_distractors'
++  );
++});
++
++// ── 3f. 批次 1.5：路由与集成 ───────────────────────────────────────────
++
++test('题型路由：概念→案例判断、计算→公式填空、实践→错误定位', async () => {
++  const { db } = openDatabase({ file: ':memory:' });
++  const store = createStore({ db });
++  const review = createReview({ store, pack: null, llm: null });
++
++  seedPracticePlan(db, {
++    courseId: 31,
++    title: '护理操作规范',
++    formType: 'concept',
++    formSource: 'manual',
++    kpCount: 3,
++    exampleKind: 'none',
++    exampleText: '',
++    explanation: '进行无菌操作时应先洗手并戴无菌手套。操作中手臂不得跨越无菌区。',
++    pitfalls: '["不要用手直接接触无菌敷料"]'
++  });
++  seedPracticePlan(db, {
++    courseId: 32,
++    title: '会计基础·折旧计算',
++    formType: 'derivation',
++    formSource: 'manual',
++    kpCount: 2,
++    exampleKind: 'formula',
++    exampleText: 'S = a × b',
++    explanation: '先确定原值；然后确定使用年限；接着计算年折旧额；最后登记入账。',
++    pitfalls: '["不要忘记扣除残值"]'
++  });
++  seedPracticePlan(db, {
++    courseId: 33,
++    title: '护理给药操作',
++    formType: 'practice',
++    formSource: 'manual',
++    kpCount: 2,
++    exampleKind: 'none',
++    exampleText: '',
++    explanation: '先核对患者身份；然后准备给药器具；接着按医嘱配药；最后在给药前再次核对。',
++    pitfalls: '["不要先配药再核对身份，否则容易给错人"]'
++  });
++
++  const concept = await review.taskGet({ taskId: 31 });
++  assert.ok(concept.questions.some((question) => question.subtype === 'case_apply'), '概念型应出案例判断');
++  assert.equal(concept.practice.caseApply.available, true);
++
++  const derivation = await review.taskGet({ taskId: 32 });
++  assert.ok(derivation.questions.some((question) => question.subtype === 'formula_cloze'), '计算型应出公式填空');
++  assert.equal(derivation.practice.formulaCloze.available, true);
++
++  const practice = await review.taskGet({ taskId: 33 });
++  assert.ok(practice.questions.some((question) => question.subtype === 'bug_hunt'), '实践型应出错误定位');
++  assert.equal(practice.practice.bugHunt.available, true);
++
++  // 三类判分都能落库并写 judge_source
++  const caseQuestion = concept.questions.find((question) => question.subtype === 'case_apply');
++  const caseTruth = JSON.parse(db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(caseQuestion.id).answer_json);
++  const caseResult = await review.answerSubmit({
++    questionId: caseQuestion.id,
++    answer: { indexes: caseTruth.value },
++    today: '2026-12-08',
++    durationMs: 8888,
++    pasted: true
++  });
++  assert.equal(caseResult.isCorrect, true);
++  assert.equal(caseResult.score, 1);
++
++  const formulaQuestion = derivation.questions.find((question) => question.subtype === 'formula_cloze');
++  const formulaTruth = JSON.parse(
++    db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(formulaQuestion.id).answer_json
++  );
++  const formulaResult = await review.answerSubmit({
++    questionId: formulaQuestion.id,
++    answer: { slots: formulaTruth.slots.map((slot) => slot.accept[0]) },
++    today: '2026-12-08',
++    durationMs: 1200
++  });
++  assert.equal(formulaResult.isCorrect, true);
++
++  const bugQuestion = practice.questions.find((question) => question.subtype === 'bug_hunt');
++  const bugTruth = JSON.parse(db.prepare('SELECT answer_json FROM review_question WHERE id = ?').get(bugQuestion.id).answer_json);
++  const bugResult = await review.answerSubmit({
++    questionId: bugQuestion.id,
++    answer: { locate: bugTruth.locate, value: bugTruth.value },
++    today: '2026-12-08'
++  });
++  assert.equal(bugResult.isCorrect, true);
++
++  const answerRow = db
++    .prepare('SELECT judge_source, pasted, duration_ms FROM review_answer WHERE question_id = ? ORDER BY id DESC LIMIT 1')
++    .get(caseQuestion.id);
++  assert.equal(answerRow.judge_source, 'local');
++  assert.equal(Number(answerRow.pasted), 1);
++  assert.equal(Number(answerRow.duration_ms), 8888);
++  db.close();
++});
++
++test('未出题空态：概念型缺案例素材时说明缺哪种素材，不静默退回简答', async () => {
++  const { db } = openDatabase({ file: ':memory:' });
++  const store = createStore({ db });
++  const review = createReview({ store, pack: null, llm: null });
++  seedPracticePlan(db, {
++    courseId: 34,
++    title: '空白概念课',
++    formType: 'concept',
++    formSource: 'manual',
++    withKps: false
++  });
++  const data = await review.taskGet({ taskId: 34 });
++  assert.equal(data.questionTotal, 0);
++  assert.equal(data.practice.caseApply.available, false);
++  assert.equal(data.practice.caseApply.reason, 'no_case_material');
++  assert.equal(data.emptyState.code, 'NO_PRACTICE_MATERIAL');
++  assert.ok(data.emptyState.message.includes('案例'));
++  db.close();
++});
++
+ // ── 4. 迁移 ────────────────────────────────────────────────────────────
+ 
+ test('迁移 21/22/23：加列建缓存表、幂等、可回滚再升级', () => {
+-- 
+2.47.3
+

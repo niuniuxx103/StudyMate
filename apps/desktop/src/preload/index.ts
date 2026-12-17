@@ -126,6 +126,7 @@ const api = {
     template?: string;
     linkMode?: string;
     force?: boolean;
+    scope?: 'notes' | 'review';
   }) => ipcRenderer.invoke('cc:products.export', payload),
   previewPack: (payload: { courseId: number; formats?: string[]; template?: string; linkMode?: string }) =>
     ipcRenderer.invoke('cc:products.preview', payload),

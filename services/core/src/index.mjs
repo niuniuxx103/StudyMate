@@ -842,7 +842,8 @@ async function dispatch(ws, msg) {
           formats: params.formats,
           template: params.template,
           force: Boolean(params.force),
-          linkMode: params.linkMode
+          linkMode: params.linkMode,
+          scope: params.scope === 'review' ? 'review' : 'notes'
         })
       );
     }

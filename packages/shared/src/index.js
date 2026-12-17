@@ -28,6 +28,51 @@ export const ROLES = {
   EXTENSION: 'extension'
 };
 
+/**
+ * 课程形态五型：按「用户要交付什么」定义，不是学科标签。
+ * review_plan.kind 仍只存 memory / skill 作为旧界面投影：
+ * memory / concept → memory，derivation / practice / code → skill。
+ */
+export const FORM_TYPES = {
+  MEMORY: 'memory',
+  CONCEPT: 'concept',
+  DERIVATION: 'derivation',
+  PRACTICE: 'practice',
+  CODE: 'code'
+};
+
+export const FORM_TYPE_LABELS = {
+  memory: '记忆型',
+  concept: '概念理解型',
+  derivation: '计算推导型',
+  practice: '实践操作型',
+  code: '代码实现型'
+};
+
+/** 复现题型：P0 只落地 step_order / code_cloze，其余为 P1/P2 预留 */
+export const QUESTION_SUBTYPES = {
+  STEP_ORDER: 'step_order',
+  CODE_CLOZE: 'code_cloze',
+  CMD_REPRO: 'cmd_repro',
+  BUG_HUNT: 'bug_hunt',
+  API_REWRITE: 'api_rewrite',
+  MINIMAL_DEMO: 'minimal_demo'
+};
+
+export const QUESTION_SUBTYPE_LABELS = {
+  step_order: '步骤排序',
+  code_cloze: '代码补全',
+  cmd_repro: '命令复现',
+  bug_hunt: '错误定位',
+  api_rewrite: '接口改写',
+  minimal_demo: '最小可运行示例'
+};
+
+export const EXPORT_SCOPES = {
+  NOTES: 'notes',
+  REVIEW: 'review'
+};
+
 /** RPC 方法（域.对象.动作） */
 export const METHODS = {
   CORE_HEALTH: 'core.health',

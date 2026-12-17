@@ -10,8 +10,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { buildSeekUrl } from '@cc/shared/time';
+import { FORM_TYPE_LABELS, QUESTION_SUBTYPE_LABELS } from '@cc/shared';
 import {
   EXPORT_KINDS,
+  REVIEW_EXPORT_FORMAT_REV,
+  REVIEW_EXPORT_KINDS,
   codeLikeOcr,
   courseReliable,
   displayTime,
@@ -32,6 +35,24 @@ const MEDIA_TOTAL_BYTES = 50 * 1024 * 1024;
 const MD_DIR_NAME = '笔记双链';
 const APKG_FILE_NAME = '知识点卡包.apkg';
 const MANIFEST_NAME = 'export-manifest.json';
+const REVIEW_DIR_NAME = '实践题';
+const REVIEW_APKG_FILE = '实践题.apkg';
+const REVIEW_INDEX_FILE = 'index.md';
+const REVIEW_MANIFEST_NAME = 'practice-manifest.json';
+
+/** 复习题卡包字段：Front 不出现答案，答案只在 Back / Explanation */
+const REVIEW_FIELDS = ['Front', 'Back', 'Code', 'Subtype', 'Explanation'];
+const REVIEW_QFMT = [
+  '<div class="sm-kicker">StudyMate · 实践题 · {{Subtype}}</div>',
+  '<div class="sm-title">{{Front}}</div>',
+  '{{#Code}}<div class="sm-sec"><div class="sm-h">代码</div><div class="sm-code">{{Code}}</div></div>{{/Code}}'
+].join('\n');
+const REVIEW_AFMT = [
+  '{{FrontSide}}',
+  '<hr id="answer">',
+  '{{#Back}}<div class="sm-sec"><div class="sm-h">答案与评分点</div><div>{{Back}}</div></div>{{/Back}}',
+  '{{#Explanation}}<div class="sm-sec"><div class="sm-h">说明</div><div>{{Explanation}}</div></div>{{/Explanation}}'
+].join('\n');
 
 const ALL_FORMATS = ['word', 'apkg', 'markdown'];
 const DEFAULT_FORMATS = ['apkg', 'markdown'];
@@ -114,6 +135,189 @@ export function createExport({ store, pack, log = () => {} }) {
     } catch {
       return null;
     }
+  }
+
+  // ── 复习题导出（scope='review'） ─────────────────────────────────────
+  function reviewDirOf(course) {
+    return path.join(artifactsDirOf(course), REVIEW_DIR_NAME);
+  }
+
+  function reviewManifestPathOf(course) {
+    return path.join(reviewDirOf(course), REVIEW_MANIFEST_NAME);
+  }
+
+  function reviewArtifactFresh(courseId, format, rev) {
+    const artifact = store.getArtifact(courseId, REVIEW_EXPORT_KINDS[format]);
+    if (!artifact || artifact.base_rev !== rev) return false;
+    if (format === 'apkg') return /\.apkg$/i.test(String(artifact.path)) && fs.existsSync(artifact.path);
+    return fs.existsSync(path.join(String(artifact.path), REVIEW_INDEX_FILE));
+  }
+
+  function collectReviewQuestions(courseId, planId = null) {
+    const db = store.db;
+    const plan = planId
+      ? db.prepare('SELECT * FROM review_plan WHERE id = ? AND course_id = ?').get(Number(planId), Number(courseId))
+      : db.prepare("SELECT * FROM review_plan WHERE course_id = ? AND status = 'active'").get(Number(courseId));
+    if (!plan) return { ok: false, reason: 'no-review-plan' };
+    const questions = db
+      .prepare(
+        `SELECT q.*, t.kind AS task_kind, r.round_no,
+                kp.title AS kp_title, kp.seq AS kp_seq
+           FROM review_question q
+           JOIN review_task t ON t.id = q.task_id
+           JOIN review_round r ON r.id = t.round_id
+           LEFT JOIN knowledge_point kp ON kp.id = q.kp_id
+          WHERE r.plan_id = ? AND q.course_id = ? AND q.subtype IS NOT NULL
+          ORDER BY r.round_no ASC, q.seq ASC`
+      )
+      .all(Number(plan.id), Number(courseId));
+    const answers = new Map();
+    for (const question of questions) {
+      const answer = db
+        .prepare(
+          'SELECT answer_json, is_correct, score, judge_source FROM review_answer WHERE question_id = ? ORDER BY attempt DESC LIMIT 1'
+        )
+        .get(Number(question.id));
+      if (answer) answers.set(Number(question.id), answer);
+    }
+    return { ok: true, plan, questions, answers };
+  }
+
+  function reviewExportRevOf(plan, questions) {
+    const maxCreated = questions.reduce((max, question) => Math.max(max, Number(question.created_at) || 0), 0);
+    return `${Number(plan.generation) || 1}:${questions.length}:${maxCreated}:${REVIEW_EXPORT_FORMAT_REV}`;
+  }
+
+  function reviewFormOf(courseId) {
+    const row = store.db
+      .prepare('SELECT form_type, form_confidence, form_signals_json FROM course WHERE id = ?')
+      .get(Number(courseId));
+    const signals = row?.form_signals_json ? safeParse(row.form_signals_json, null) : null;
+    return {
+      primary: row?.form_type || signals?.primary || null,
+      label: FORM_TYPE_LABELS[row?.form_type] || row?.form_type || '未判定',
+      secondary: signals?.secondary || null,
+      secondaryLabel: signals?.secondary ? FORM_TYPE_LABELS[signals.secondary] || signals.secondary : null,
+      confidence: row?.form_confidence == null ? null : Number(row.form_confidence),
+      manual: Boolean(signals?.manual)
+    };
+  }
+
+  function safeParse(text, fallback) {
+    try {
+      const value = JSON.parse(text);
+      return value == null ? fallback : value;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function questionView(question, answer) {
+    const payload = safeParse(question.payload_json, {});
+    const truth = safeParse(question.answer_json, {});
+    return {
+      id: Number(question.id),
+      roundNo: Number(question.round_no),
+      seq: Number(question.seq),
+      subtype: question.subtype,
+      subtypeLabel: QUESTION_SUBTYPE_LABELS[question.subtype] || question.subtype,
+      kpTitle: question.kp_title || '知识点',
+      stem: question.stem,
+      payload,
+      truth,
+      explanation: question.explanation || '',
+      answer: answer || null
+    };
+  }
+
+  function answerLines(question) {
+    const view = questionView(question, null);
+    if (view.subtype === 'step_order') {
+      const texts = Array.isArray(view.truth.texts) ? view.truth.texts : [];
+      return texts.length ? [texts.join(' → ')] : [];
+    }
+    if (view.subtype === 'code_cloze') {
+      const blanks = Array.isArray(view.truth.blanks) ? view.truth.blanks : [];
+      return blanks.map((blank, index) => `第 ${index + 1} 空：${blank}`);
+    }
+    return [];
+  }
+
+  function renderReviewMarkdown({ course, form, groups, generatedAt }) {
+    const title = String(course.title || '').replace(/_哔哩哔哩_bilibili$/i, '').trim() || '课程';
+    const lines = [];
+    lines.push(`# ${title} · 实践复现题`, '');
+    lines.push(
+      `> 课程形态：${form.label}${form.secondaryLabel ? `（副：${form.secondaryLabel}）` : ''}${
+        form.confidence == null ? '' : ` · 置信度 ${Math.round(form.confidence * 100)}%`
+      }`
+    );
+    lines.push(`> 生成于 ${new Date(generatedAt).toISOString().slice(0, 10)}`, '');
+    let questionNo = 0;
+    for (const group of groups) {
+      lines.push(`## 第 ${group.roundNo} 轮`, '');
+      for (const view of group.items) {
+        questionNo += 1;
+        lines.push(`### ${questionNo}. ${view.subtypeLabel}：${view.kpTitle}`, '');
+        lines.push(view.stem, '');
+        if (view.subtype === 'step_order') {
+          for (const step of view.payload.steps || []) lines.push(`- ${step.id}. ${step.text}`);
+          lines.push('');
+        } else if (view.subtype === 'code_cloze') {
+          const lang = view.payload.lang && view.payload.lang !== 'text' ? view.payload.lang : '';
+          lines.push('```' + lang, String(view.payload.template || ''), '```', '');
+          if (view.payload.sourceLabel) lines.push(`> 素材：${view.payload.sourceLabel}`, '');
+        }
+        lines.push('<details>', '<summary>答案与评分点</summary>', '');
+        const answers = answerLines({ ...view, payload_json: JSON.stringify(view.payload), answer_json: JSON.stringify(view.truth) });
+        if (answers.length) for (const answer of answers) lines.push(answer);
+        if (view.explanation) lines.push('', view.explanation);
+        if (view.subtype === 'step_order') lines.push('', '顺序全对 1.0；按相邻对给部分分，≥0.8 判过。');
+        if (view.subtype === 'code_cloze') lines.push('', '每空 1 分，≥0.75 判过；只做静态判分，不执行代码。');
+        lines.push('', '</details>', '');
+      }
+    }
+    return `${lines.join('\n')}\n`;
+  }
+
+  function buildReviewApkgNotes({ course, plan, questions }) {
+    return questions.map((question) => {
+      const view = questionView(question, null);
+      const frontParts = [view.stem];
+      if (view.subtype === 'step_order') {
+        frontParts.push(
+          '',
+          ...(view.payload.steps || []).map((step) => `${step.id}. ${step.text}`)
+        );
+      }
+      const answers = answerLines(question);
+      const backParts = answers.length ? answers : [];
+      if (question.explanation && answers.length) backParts.push('', question.explanation);
+      const guid = crypto
+        .createHash('sha1')
+        .update(
+          `${Number(course.id)}|${Number(plan.generation) || 1}|${Number(question.id)}|${Number(question.variant_seed) || 0}`
+        )
+        .digest('hex')
+        .slice(0, 16);
+      return {
+        guid,
+        tags: [
+          'studymate',
+          'practice',
+          `course:${String(course.fingerprint || '').slice(0, 8)}`,
+          `round:${view.roundNo}`,
+          view.subtype === 'step_order' ? 'SM::code::order' : 'SM::code::cloze'
+        ],
+        fields: {
+          Front: frontParts.join('\n'),
+          Back: backParts.join('\n'),
+          Code: view.subtype === 'code_cloze' ? String(view.payload.template || '') : '',
+          Subtype: view.subtypeLabel,
+          Explanation: question.explanation || ''
+        }
+      };
+    });
   }
 
   function artifactFresh(courseId, course, format, rev) {
@@ -547,7 +751,181 @@ export function createExport({ store, pack, log = () => {} }) {
     return files;
   }
 
-  async function run({ courseId, formats, template = 'detailed', force = false, linkMode = 'wiki' } = {}) {
+  async function runReview({ courseId, formats, force = false } = {}) {
+    const list = normalizeFormats(formats).filter((format) => format !== 'word');
+    if (!list.length) return { ok: false, scope: 'review', reason: 'no-formats' };
+    const key = `review:${courseId}`;
+    if (running.has(key)) return { ok: false, scope: 'review', reason: 'busy' };
+    running.add(key);
+    const startedAt = Date.now();
+    try {
+      const course = store.getCourseById(courseId);
+      if (!course) return { ok: false, scope: 'review', reason: 'no-course' };
+      const collected = collectReviewQuestions(courseId);
+      if (!collected.ok) return { ...collected, scope: 'review' };
+      if (!collected.questions.length) return { ok: false, scope: 'review', reason: 'no-review-questions' };
+      const rev = reviewExportRevOf(collected.plan, collected.questions);
+      if (!force && list.every((format) => reviewArtifactFresh(courseId, format, rev))) {
+        return {
+          ok: true,
+          reused: true,
+          scope: 'review',
+          revision: rev,
+          planId: Number(collected.plan.id),
+          questionCount: collected.questions.length,
+          files: Object.fromEntries(
+            list.map((format) => {
+              const artifact = store.getArtifact(courseId, REVIEW_EXPORT_KINDS[format]);
+              return [format, { kind: REVIEW_EXPORT_KINDS[format], path: artifact.path, bytes: Number(artifact.bytes || 0) }];
+            })
+          ),
+          warnings: [],
+          stats: { questions: collected.questions.length, rounds: 0, cards: 0, seconds: Math.round((Date.now() - startedAt) / 100) / 10 }
+        };
+      }
+
+      const dir = reviewDirOf(course);
+      fs.mkdirSync(dir, { recursive: true });
+      const form = reviewFormOf(courseId);
+      const groups = new Map();
+      for (const question of collected.questions) {
+        const roundNo = Number(question.round_no);
+        if (!groups.has(roundNo)) groups.set(roundNo, []);
+        groups.get(roundNo).push(questionView(question, collected.answers.get(Number(question.id)) || null));
+      }
+      const groupList = [...groups.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([roundNo, items]) => ({ roundNo, items }));
+      const warnings = [];
+      const files = {};
+      const stats = {
+        questions: collected.questions.length,
+        rounds: groupList.length,
+        cards: 0,
+        costCnY: null,
+        seconds: 0
+      };
+
+      if (list.includes('markdown')) {
+        const markdown = renderReviewMarkdown({ course, form, groups: groupList, generatedAt: Date.now() });
+        const roundFiles = [];
+        groupList.forEach((group) => {
+          const file = path.join(dir, `第${group.roundNo}轮.md`);
+          const body = renderReviewMarkdown({ course, form, groups: [group], generatedAt: Date.now() });
+          writeFile(file, body);
+          roundFiles.push({ roundNo: group.roundNo, file: path.basename(file), bytes: Buffer.byteLength(body) });
+        });
+        const indexBody = [
+          `# ${String(course.title || '课程').replace(/_哔哩哔哩_bilibili$/i, '').trim()} · 实践复现题`,
+          '',
+          `> 共 ${groupList.length} 轮 / ${collected.questions.length} 题`,
+          '',
+          ...roundFiles.map((item) => `- [第 ${item.roundNo} 轮](${encodeURI(item.file)})`)
+        ].join('\n');
+        writeFile(path.join(dir, REVIEW_INDEX_FILE), `${indexBody}\n`);
+        writeFile(path.join(dir, '全部.md'), markdown);
+        const bytes = roundFiles.reduce((sum, item) => sum + item.bytes, 0) + Buffer.byteLength(indexBody);
+        store.saveArtifact({
+          courseId,
+          kind: REVIEW_EXPORT_KINDS.markdown,
+          path: dir,
+          baseRev: rev,
+          bytes,
+          sha256: sha256(Buffer.from(`${rev}:${roundFiles.map((item) => item.file).join(',')}:${bytes}`))
+        });
+        files.markdown = {
+          kind: REVIEW_EXPORT_KINDS.markdown,
+          path: dir,
+          indexPath: path.join(dir, REVIEW_INDEX_FILE),
+          bytes,
+          files: roundFiles.length
+        };
+      }
+
+      if (list.includes('apkg')) {
+        const notes = buildReviewApkgNotes({ course, plan: collected.plan, questions: collected.questions });
+        if (!notes.length) {
+          warnings.push('没有可导出的实践题，跳过 Anki 卡包');
+        } else {
+          const buffer = buildApkg({
+            deckName: `StudyMate::实践题::${String(course.title || '课程').replace(/_哔哩哔哩_bilibili$/i, '').trim()}`,
+            modelName: 'StudyMate-Practice',
+            fields: REVIEW_FIELDS,
+            qfmt: REVIEW_QFMT,
+            afmt: REVIEW_AFMT,
+            notes
+          });
+          const file = writeFile(path.join(dir, REVIEW_APKG_FILE), buffer);
+          store.saveArtifact({
+            courseId,
+            kind: REVIEW_EXPORT_KINDS.apkg,
+            path: file,
+            baseRev: rev,
+            bytes: buffer.length,
+            sha256: sha256(buffer)
+          });
+          files.apkg = {
+            kind: REVIEW_EXPORT_KINDS.apkg,
+            path: file,
+            bytes: buffer.length,
+            cards: notes.length,
+            guids: notes.map((note) => note.guid)
+          };
+          stats.cards = notes.length;
+        }
+      }
+
+      writeFile(
+        reviewManifestPathOf(course),
+        JSON.stringify(
+          {
+            version: 'practice-export-v1',
+            rev,
+            planId: Number(collected.plan.id),
+            planGeneration: Number(collected.plan.generation) || 1,
+            generatedAt: Date.now(),
+            form,
+            rounds: groupList.map((group) => ({ roundNo: group.roundNo, questions: group.items.length })),
+            apkg: files.apkg
+              ? { file: path.basename(files.apkg.path), guids: files.apkg.guids, bytes: files.apkg.bytes }
+              : null,
+            markdown: files.markdown
+              ? { dir: REVIEW_DIR_NAME, index: REVIEW_INDEX_FILE, files: files.markdown.files, bytes: files.markdown.bytes }
+              : null
+          },
+          null,
+          2
+        )
+      );
+      stats.seconds = Math.round((Date.now() - startedAt) / 100) / 10;
+      log('export', '实践题导出完成', {
+        courseId,
+        formats: list,
+        questions: stats.questions,
+        rounds: stats.rounds,
+        cards: stats.cards
+      });
+      return {
+        ok: true,
+        reused: false,
+        scope: 'review',
+        revision: rev,
+        planId: Number(collected.plan.id),
+        questionCount: collected.questions.length,
+        files,
+        warnings,
+        stats
+      };
+    } catch (err) {
+      log('export', '实践题导出失败', { courseId, error: String((err && err.message) || err) });
+      return { ok: false, scope: 'review', reason: 'error', error: String((err && err.message) || err) };
+    } finally {
+      running.delete(key);
+    }
+  }
+
+  async function run({ courseId, formats, template = 'detailed', force = false, linkMode = 'wiki', scope = 'notes' } = {}) {
+    if (scope === 'review') return runReview({ courseId, formats, force });
     const list = normalizeFormats(formats);
     if (!list.length) return { ok: false, reason: 'no-formats' };
     const key = String(courseId);

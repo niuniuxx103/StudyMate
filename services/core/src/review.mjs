@@ -3825,7 +3825,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const rows = await ensureQuestions(task);
     const latestRows = db
       .prepare(
-        `SELECT a.question_id, a.answer_json, a.is_correct
+        `SELECT a.question_id, a.answer_json, a.is_correct, a.feedback
          FROM review_answer a
          JOIN (
            SELECT question_id, MAX(attempt) AS max_attempt
@@ -3848,6 +3848,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
           answered: Boolean(hit),
           lastCorrect: hit ? Boolean(Number(hit.is_correct)) : null,
           lastAnswer: hit ? parseJson(hit.answer_json, null) : null,
+          lastFeedback: hit ? hit.feedback || null : null,
           explanation: hit ? row.explanation || null : null
         };
       }),

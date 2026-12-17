@@ -359,6 +359,12 @@ test('代码课专项练习：生成步骤排序 + 代码补全，作答前不�
   assert.ok(clozeResult.feedback.includes('第 1 空'));
   assert.equal(Object.prototype.hasOwnProperty.call(clozeResult, 'correctAnswer'), false);
 
+  // 重新进入任务时，上一轮的错空提示也要能恢复，而不是只剩「答错」。
+  const refreshed = await review.taskGet({ taskId: 19 });
+  const refreshedCloze = refreshed.questions.find((question) => question.id === cloze.id);
+  assert.ok(refreshedCloze.lastFeedback.includes('第 1 空'));
+  assert.deepEqual(refreshedCloze.lastAnswer.blanks, wrong);
+
   const answerRow = db.prepare('SELECT judge_source, pasted FROM review_answer WHERE question_id = ?').get(cloze.id);
   assert.equal(answerRow.judge_source, 'local');
   assert.equal(Number(answerRow.pasted), 1);

@@ -2849,6 +2849,153 @@ button.review-day:focus-visible {
   background: var(--cc-danger-soft);
 }
 
+/* 专项练习：代码补全（行号 + 空位内联输入）与步骤排序（可拖拽 + 键盘上下移动） */
+.review-practice-notice {
+  margin: 0;
+}
+
+.practice-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cc-text-2);
+}
+
+.practice-code-wrap,
+.practice-step-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-code {
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface-2, var(--cc-surface));
+  padding: 8px 0;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+
+.practice-code-line {
+  display: flex;
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.practice-code-no {
+  flex: 0 0 2.5em;
+  text-align: right;
+  color: var(--cc-text-3);
+  user-select: none;
+}
+
+.practice-code-body {
+  white-space: pre;
+  font: inherit;
+}
+
+.practice-blank {
+  width: 6ch;
+  min-width: 4ch;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px solid var(--cc-primary-line);
+  border-radius: 3px 3px 0 0;
+  background: var(--cc-primary-soft);
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.practice-blank:focus {
+  outline: 2px solid var(--cc-primary-line);
+  outline-offset: 1px;
+}
+
+.practice-blank:disabled {
+  opacity: 0.85;
+}
+
+.practice-blank-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--cc-text-2);
+}
+
+.practice-source {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cc-text-3);
+}
+
+.practice-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface);
+  cursor: grab;
+}
+
+.practice-step:focus-visible {
+  outline: 2px solid var(--cc-primary-line);
+  outline-offset: 1px;
+}
+
+.practice-step.is-dragging {
+  opacity: 0.5;
+}
+
+.practice-step.is-over {
+  border-color: var(--cc-primary-line);
+  background: var(--cc-primary-soft);
+}
+
+.practice-step-handle {
+  color: var(--cc-text-3);
+  user-select: none;
+}
+
+.practice-step-no {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--cc-surface-2, var(--cc-surface));
+  font-size: 11px;
+}
+
+.practice-step-text {
+  flex: 1;
+}
+
+.practice-step-move {
+  display: flex;
+  gap: 2px;
+}
+
+.practice-step-move .btn {
+  padding: 0 6px;
+  line-height: 1.4;
+}
+
 .review-chat {
   display: flex;
   flex-direction: column;

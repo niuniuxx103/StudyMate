@@ -7,6 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildReviewContext, pickReviewKps, REVIEW_CONTEXT_VERSION } from './review-context.mjs';
 import { tokenize } from './retrieval.mjs';
+import {
+  DESIRED_RETENTION,
+  FSRS_VERSION,
+  parseParamsJson,
+  ratingFromScore,
+  schedule as fsrsSchedule
+} from './fsrs.mjs';
 
 const DAY_MS = 86400000;
 /** 提示词/上下文版本：参与 review_ai_cache 签名，升级后旧缓存自动失效。 */
@@ -258,6 +265,195 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return db.prepare('SELECT * FROM course WHERE id = ? AND deleted_at IS NULL').get(courseId) || null;
   }
 
+  // ---------------------------------------------------------------------------
+  // FSRS 影子排程（v19）：只算“今天到期哪些卡、建议复习什么”，供与四轮对照。
+  // 线程纪律：不读也不写 review_plan/review_round/review_task 的排期字段，
+  // 不改变打卡口径与清理语义；卡片与日志只挂 course/kp，第 4 轮清理后仍在。
+  // ---------------------------------------------------------------------------
+
+  /** 权重从 fsrs_param 读（固定版本），缺失或损坏时退回 FSRS-4.5 默认值 */
+  function fsrsParams() {
+    const row = db.prepare('SELECT params_json FROM fsrs_param WHERE version = ?').get(FSRS_VERSION);
+    return parseParamsJson(row?.params_json);
+  }
+
+  function fsrsCard(courseId, kpId) {
+    return (
+      db
+        .prepare('SELECT * FROM review_card WHERE course_id = ? AND kp_id = ?')
+        .get(Number(courseId), Number(kpId)) || null
+    );
+  }
+
+  function ensureCard(courseId, kpId, seededFrom = 'plan') {
+    const existing = fsrsCard(courseId, kpId);
+    if (existing) return existing;
+    const ts = nowSec();
+    db.prepare(
+      `INSERT OR IGNORE INTO review_card
+         (course_id, kp_id, state, due_at, reps, lapses, elapsed_days, scheduled_days, seeded_from, created_at, updated_at)
+       VALUES (?, ?, 'new', ?, 0, 0, 0, 0, ?, ?, ?)`
+    ).run(Number(courseId), Number(kpId), ts, seededFrom, ts, ts);
+    return fsrsCard(courseId, kpId);
+  }
+
+  /** 补齐一门课的卡片：只补 active 知识点，已有卡不动（幂等） */
+  function seedCards(courseId, seededFrom = 'plan') {
+    const kps = db
+      .prepare("SELECT id FROM knowledge_point WHERE course_id = ? AND state = 'active'")
+      .all(Number(courseId));
+    for (const kp of kps) ensureCard(courseId, kp.id, seededFrom);
+    return kps.length;
+  }
+
+  /**
+   * 记一次评分：同一事务写 review_card + review_log，只更新记忆状态。
+   * 返回本次排程结果；知识点不存在/已删时返回 null。
+   */
+  function rateCard({
+    courseId,
+    kpId,
+    rating,
+    source = 'task',
+    roundId = null,
+    taskId = null,
+    durationMs = null,
+    now = nowSec()
+  }) {
+    const kp = db
+      .prepare("SELECT id FROM knowledge_point WHERE id = ? AND course_id = ? AND state = 'active'")
+      .get(Number(kpId), Number(courseId));
+    if (!kp || rating == null) return null;
+    return tx(() => {
+      const before = ensureCard(courseId, kpId, source === 'seed' ? 'seed' : 'task');
+      const next = fsrsSchedule({ card: before, rating, now, params: fsrsParams() });
+      db.prepare(
+        `UPDATE review_card
+            SET state = ?, stability = ?, difficulty = ?, due_at = ?, last_review_at = ?,
+                reps = ?, lapses = ?, elapsed_days = ?, scheduled_days = ?, retrievability = ?, updated_at = ?
+          WHERE id = ?`
+      ).run(
+        next.state,
+        next.stability,
+        next.difficulty,
+        next.dueAt,
+        now,
+        next.reps,
+        next.lapses,
+        next.elapsedDays,
+        next.scheduledDays,
+        next.retrievability,
+        now,
+        before.id
+      );
+      db.prepare(
+        `INSERT INTO review_log
+           (card_id, course_id, kp_id, rating, state_before, stability_before, difficulty_before,
+            stability_after, difficulty_after, due_before, due_after, reviewed_at, duration_ms,
+            source, round_id, task_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        before.id,
+        Number(courseId),
+        Number(kpId),
+        next.rating,
+        before.state,
+        before.stability,
+        before.difficulty,
+        next.stability,
+        next.difficulty,
+        before.due_at,
+        next.dueAt,
+        now,
+        durationMs == null ? null : Number(durationMs),
+        source,
+        roundId == null ? null : Number(roundId),
+        taskId == null ? null : Number(taskId),
+        now
+      );
+      return next;
+    });
+  }
+
+  /** 题目判分后写影子评分；kp_id 为空或判分失败直接跳过，任何异常都不影响作答 */
+  function shadowRateQuestion(question, task, graded) {
+    if (!question?.kp_id || graded?.score == null) return null;
+    const rating = ratingFromScore(graded.score);
+    if (rating == null) return null;
+    try {
+      return rateCard({
+        courseId: question.course_id,
+        kpId: question.kp_id,
+        rating,
+        source: 'task',
+        roundId: task?.round_id ?? null,
+        taskId: task?.id ?? null
+      });
+    } catch (err) {
+      log('review', 'FSRS 影子评分失败（不影响作答）', {
+        questionId: question.id,
+        message: clean(err.message, 120)
+      });
+      return null;
+    }
+  }
+
+  /** 活跃计划课程的卡片补齐；已有卡片的课程跳过，避免每次 bootstrap 全表写 */
+  function seedShadowCards() {
+    const rows = db.prepare("SELECT DISTINCT course_id FROM review_plan WHERE status = 'active'").all();
+    for (const row of rows) {
+      const courseId = Number(row.course_id);
+      const hit = db.prepare('SELECT 1 AS hit FROM review_card WHERE course_id = ? LIMIT 1').get(courseId);
+      if (hit) continue;
+      try {
+        seedCards(courseId, 'plan');
+      } catch (err) {
+        log('review', 'FSRS 补卡失败（不阻断复习）', { courseId, message: clean(err.message, 120) });
+      }
+    }
+  }
+
+  /** 今天到期哪些卡：按 due_at 升序，只统计未暂停且知识点仍 active 的卡 */
+  function fsrsSnapshot(today) {
+    const dueBefore = Math.floor(utcOf(today) / 1000) + 86399;
+    const rows = db
+      .prepare(
+        `SELECT rc.id AS card_id, rc.course_id, rc.kp_id, rc.state, rc.due_at, rc.stability, rc.difficulty,
+                kp.title AS kp_title, c.title AS course_title
+           FROM review_card rc
+           JOIN knowledge_point kp ON kp.id = rc.kp_id AND kp.state = 'active'
+           JOIN course c ON c.id = rc.course_id AND c.deleted_at IS NULL
+          WHERE rc.state <> 'suspended' AND rc.due_at IS NOT NULL AND rc.due_at <= ?
+          ORDER BY rc.due_at ASC, rc.id ASC`
+      )
+      .all(dueBefore);
+    const dueItems = rows.slice(0, 5).map((row) => ({
+      cardId: Number(row.card_id),
+      courseId: Number(row.course_id),
+      courseTitle: row.course_title,
+      kpId: Number(row.kp_id),
+      title: clean(row.kp_title, 80),
+      state: row.state,
+      dueAt: Number(row.due_at),
+      overdueDays: Math.max(0, diffDays(dateKeyOf(new Date(Number(row.due_at) * 1000)), today)),
+      stability: row.stability == null ? null : Number(row.stability),
+      difficulty: row.difficulty == null ? null : Number(row.difficulty)
+    }));
+    const counts = { new: 0, learning: 0, review: 0, relearning: 0, suspended: 0 };
+    for (const row of db.prepare('SELECT state, COUNT(*) AS n FROM review_card GROUP BY state').all()) {
+      if (row.state in counts) counts[row.state] = Number(row.n);
+    }
+    return {
+      version: FSRS_VERSION,
+      mode: 'shadow',
+      desiredRetention: DESIRED_RETENTION,
+      dueCount: rows.length,
+      dueItems,
+      suggestedKps: dueItems.map((item) => ({ kpId: item.kpId, courseId: item.courseId, title: item.title })),
+      counts
+    };
+  }
+
   function activePlan(courseId) {
     return db.prepare("SELECT * FROM review_plan WHERE course_id = ? AND status = 'active'").get(courseId) || null;
   }
@@ -398,6 +594,12 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
         insertRound.run(planId, courseId, index + 1, offset, due, status, ts, ts);
       });
       created += 1;
+      // FSRS 影子：课程进入复习时补齐新卡（幂等，不覆盖已有记忆状态，不影响排期）。
+      try {
+        seedCards(courseId, 'plan');
+      } catch (err) {
+        log('review', 'FSRS 补卡失败（不阻断入组）', { courseId, message: clean(err.message, 120) });
+      }
       log('review', '课程进入复习计划', { courseId, planId, anchor, firstDue, kind, generation });
     }
     return created;
@@ -556,6 +758,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       log('review', '复习明细归档失败（不阻断清理）', { planId, message: clean(err.message, 120) });
     }
     db.prepare('DELETE FROM review_weak_point WHERE course_id = ?').run(plan.course_id);
+    // FSRS 卡片与日志不随计划清理：它们只挂 course/kp，review_log.round_id/task_id 走 SET NULL，
+    // 这样第 4 轮之后长期记忆状态不断档，后续共存/切换才有依据（本版只影子对照）。
     db.prepare('DELETE FROM review_plan WHERE id = ?').run(planId);
     log('review', '第 4 轮完成，复习数据已清理', { courseId: plan.course_id, title: course?.title, score });
     return db.prepare('SELECT * FROM review_completion WHERE course_id = ?').get(plan.course_id);
@@ -745,6 +949,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       `INSERT INTO review_answer (question_id, attempt, answer_json, is_correct, score, feedback, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).run(question.id, attempt, JSON.stringify(answer ?? null), graded.isCorrect ? 1 : 0, graded.score, graded.feedback || null, nowSec());
+    // FSRS 影子：判分后顺手记一次评分；只写卡片/日志，不影响题目、任务与四轮排期。
+    shadowRateQuestion(question, task, graded);
     const total = Number(db.prepare('SELECT COUNT(*) AS n FROM review_question WHERE task_id = ?').get(task.id).n || 0);
     const answered = Number(
       db
@@ -3315,6 +3521,13 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const created = syncEnrollment(today);
     purgeOldCheckins(today);
     refreshAll(today);
+    // FSRS 影子：只补卡与统计，不参与上面的四轮刷新与今日计划。
+    try {
+      seedShadowCards();
+    } catch (err) {
+      log('review', 'FSRS 影子补卡失败（不阻断 bootstrap）', { message: clean(err.message, 120) });
+    }
+    const fsrs = fsrsSnapshot(today);
     const calendar = monthCalendar(today);
     const plans = db.prepare("SELECT * FROM review_plan WHERE status = 'active' ORDER BY updated_at DESC").all();
     const todayPlan = [];
@@ -3382,6 +3595,10 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       todayPlan,
       fullPlan,
       completions,
+      // FSRS 影子：仅供对照，四轮计划与打卡口径不受影响。
+      fsrs,
+      fsrsDue: { count: fsrs.dueCount, items: fsrs.dueItems },
+      fsrsSuggestedKps: fsrs.suggestedKps,
       canGenerateAny: todayPlan.some((item) => item.canGenerate)
     };
   }

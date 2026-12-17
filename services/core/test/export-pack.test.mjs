@@ -13,7 +13,7 @@ process.env.CC_LIBRARY_DIR = root;
 const { createPack } = await import('../src/pack.mjs');
 const { createExport } = await import('../src/export.mjs');
 const { NOTE_FIELDS } = await import('../src/apkg.mjs');
-const { openDatabase, migrate } = await import('../src/db.mjs');
+const { openDatabase, migrate, SCHEMA_VERSION } = await import('../src/db.mjs');
 
 function sha1(buffer) {
   return crypto.createHash('sha1').update(buffer).digest('hex');
@@ -400,7 +400,7 @@ test('迁移 17：artifact 表可容纳新 kind，旧 base_rev 文本值原样�
   ).run(courseId, legacyRev);
 
   const result = migrate(db);
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 18, '合并后 SCHEMA_VERSION 取最大值 18');
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION, '升级后取当前 SCHEMA_VERSION');
   assert.ok(result.applied.includes('artifact-export-kinds'));
 
   const legacy = db.prepare("SELECT * FROM artifact WHERE kind = 'notes'").get();
@@ -454,7 +454,7 @@ test('合并兼容：停在中间版本 17 的库按任一顺序都能补齐导�
   exportOnly.db.exec('DROP TABLE weekly_archive; DROP TABLE weekly_report; PRAGMA user_version = 17;');
   const exportOnlyResult = migrate(exportOnly.db);
   assert.equal(exportOnlyResult.from, 17);
-  assert.equal(Number(exportOnly.db.prepare('PRAGMA user_version').get().user_version), 18);
+  assert.equal(Number(exportOnly.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   assert.ok(hasTable(exportOnly.db, 'weekly_report'), '导出分支升到 17 的库要补齐周报表');
   assert.ok(hasTable(exportOnly.db, 'weekly_archive'));
   assert.ok(artifactKinds(exportOnly.db).includes('anki_apkg'), 'artifact 已重建过就不应再被重建');
@@ -468,7 +468,7 @@ test('合并兼容：停在中间版本 17 的库按任一顺序都能补齐导�
   assert.ok(!artifactKinds(weeklyOnly.db).includes('anki_apkg'), '先确认还原成旧 CHECK');
   const weeklyOnlyResult = migrate(weeklyOnly.db);
   assert.equal(weeklyOnlyResult.from, 17);
-  assert.equal(Number(weeklyOnly.db.prepare('PRAGMA user_version').get().user_version), 18);
+  assert.equal(Number(weeklyOnly.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   assert.ok(artifactKinds(weeklyOnly.db).includes('anki_apkg'), '周报分支升到 17 的库要补齐导出的新 kind');
   assert.ok(hasTable(weeklyOnly.db, 'weekly_report'), '已有的周报表不能被重建掉');
   const course = weeklyOnly.db

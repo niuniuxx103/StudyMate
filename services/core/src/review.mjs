@@ -71,7 +71,7 @@ const WRONG_CLUE_HINTS = [
 
 /**
  * 线索推理合成玩法（M1）：
- * - 默认 classic，行为与 0.6.43 完全一致；只有 setting.review.inference.mode = synthesis 才走推理台；
+ * - 默认 synthesis（推理台）；设置页可切回 classic，行为与 0.6.43 的旧气泡流程一致；
  * - 判定分「结构性错误」（self/blocked/dup，免费）与「判断性错误」（invalid/foreign，扣体力）；
  * - 体力归零不结束游戏：自动回血 2 点并记一次提示，保证任何时候都有可行路径。
  */
@@ -197,11 +197,11 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return Number(settingValue('review.enroll_after', 0)) || 0;
   }
 
-  /** 推理台模式：只认 synthesis，其余一律 classic（含脏值、缺省值）。 */
+  /** 推理台模式：只认 classic（回退值），其余一律 synthesis（含脏值、缺省值）。 */
   function inferenceMode() {
-    return String(settingValue(INFER_MODE_KEY, INFER_MODES.CLASSIC) || '') === INFER_MODES.SYNTHESIS
-      ? INFER_MODES.SYNTHESIS
-      : INFER_MODES.CLASSIC;
+    return String(settingValue(INFER_MODE_KEY, INFER_MODES.SYNTHESIS) || '') === INFER_MODES.CLASSIC
+      ? INFER_MODES.CLASSIC
+      : INFER_MODES.SYNTHESIS;
   }
 
   /**

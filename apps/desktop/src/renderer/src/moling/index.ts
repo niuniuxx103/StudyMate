@@ -23,16 +23,16 @@ export type { MolingAction } from './momo-actions';
 
 const SHOCK_DURATION = 0.42;
 
-/** 墨墨着色开关的持久化键：默认 legacy，写成 v2 才启用，删掉即回到线上现状 */
+/** 墨墨着色开关的持久化键：默认 v2（toon），写成 legacy 才回到线上旧外观 */
 const RENDER_MODE_KEY = 'studymate.momo.renderMode';
 
 function resolveRenderMode(explicit?: 'legacy' | 'v2'): 'legacy' | 'v2' {
   if (explicit) return explicit;
   try {
-    return window.localStorage.getItem(RENDER_MODE_KEY) === 'v2' ? 'v2' : 'legacy';
+    return window.localStorage.getItem(RENDER_MODE_KEY) === 'legacy' ? 'legacy' : 'v2';
   } catch {
     // 隐私模式/禁用存储时按默认走，绝不因为读设置失败改变外观
-    return 'legacy';
+    return 'v2';
   }
 }
 
@@ -51,7 +51,7 @@ export function mountMoling(
     glbUrl?: string;
     /** 预览用：钉死脸层键（'3'..'8'）与嘴型格（0..7） */
     faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean };
-    /** 着色模式：默认 legacy（线上现状），v2 为 toon 质感版，可随时一键切回 */
+    /** 着色模式：默认 v2（toon 质感版），legacy 为线上旧外观，可随时一键切回 */
     renderMode?: 'legacy' | 'v2';
     /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
     useTextures?: boolean;
@@ -448,7 +448,7 @@ export function mountMoling(
       return actor.textureInfo?.() ?? { albedo: 'none', ao: false, on: false };
     },
     renderMode() {
-      return actor.renderMode?.() ?? 'legacy';
+      return actor.renderMode?.() ?? 'v2';
     },
     orbit(yawDeg, pitchDeg) {
       actor.setOrbit?.(yawDeg, pitchDeg);

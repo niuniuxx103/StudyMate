@@ -214,6 +214,7 @@ test('第 4 轮完成：清理复习数据，保留笔记、打卡与完成记�
 
 test('线索接口不泄露成立与否；点错只给温和提示，逐轮点对才完成任务', async () => {
   const { db, review } = fresh();
+  review.inferenceMode({ mode: 'classic' }); // 这条用例验证经典气泡流程，显式回退
   const cutoff = Math.floor(new Date('2026-12-05T00:00:00').getTime() / 1000);
   db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.enroll_after', ?, ?)").run(
     String(cutoff),

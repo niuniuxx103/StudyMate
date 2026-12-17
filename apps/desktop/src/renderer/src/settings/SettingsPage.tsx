@@ -31,7 +31,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
   const [splashBacking, setSplashBacking] = useState(false);
   const [allowScreenCapture, setAllowScreenCapture] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
-  const [inferMode, setInferMode] = useState<'classic' | 'synthesis'>('classic');
+  const [inferMode, setInferMode] = useState<'classic' | 'synthesis'>('synthesis');
 
   useEffect(() => {
     let alive = true;
@@ -61,7 +61,7 @@ export function SettingsPage({ snapshot }: { snapshot: Snapshot | null }) {
         if (alive && res?.mode) setInferMode(res.mode);
       })
       .catch(() => {
-        /* 保持默认 classic */
+        /* 保持默认 synthesis（推理台） */
       });
     return () => {
       alive = false;

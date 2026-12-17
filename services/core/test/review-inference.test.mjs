@@ -94,8 +94,9 @@ async function finishInference(review, db, taskId) {
   throw new Error('推理台没有在预期步数内完成');
 }
 
-test('开关默认 classic：台面不出现，老气泡流程原样返回', async () => {
+test('开关默认 synthesis；显式切 classic 后台面不出现，老气泡流程原样返回', async () => {
   const { db, review } = fresh();
+  assert.equal(review.inferenceMode().mode, 'synthesis', '缺省值必须是推理台');
   const { data } = await startInference(review, db, 'classic');
   assert.equal(data.inferMode, 'classic');
   assert.equal(data.infer, undefined);

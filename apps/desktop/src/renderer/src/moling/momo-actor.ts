@@ -30,7 +30,7 @@ import mouthInfoJson from '../../../../resources/brand/momo/mouth.json';
 /** 与产品球场同尺度：1 世界单位 = 117 CSS px。GLB 自身高 1.0，正好铺满 117px。 */
 const BALL_PX = 117;
 
-/** 桌宠着色模式：legacy 为线上现状，v2 为 toon 质感版；默认 legacy，可一键切回。 */
+/** 桌宠着色模式：v2 为 toon 质感版（默认），legacy 为线上旧外观，可一键切回。 */
 export type MomoRenderMode = 'legacy' | 'v2';
 
 const CFG = {
@@ -1212,8 +1212,8 @@ export function createMomoActor(
   glbUrlOverride?: string,
   /** 预览用：不按表情走映射，直接钉死脸层键与嘴型格，方便看单张贴图效果 */
   faceOverride?: { faceKey?: string; mouthTile?: number; hideBook?: boolean },
-  /** 着色模式：legacy = 线上现状（默认），v2 = toon 分色 + 描边 + 接触阴影 */
-  renderMode: MomoRenderMode = 'legacy',
+  /** 着色模式：v2 = toon 分色 + 描边 + 接触阴影（默认），legacy = 线上旧外观 */
+  renderMode: MomoRenderMode = 'v2',
   /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
   useTextures = true
 ): MolingActor {

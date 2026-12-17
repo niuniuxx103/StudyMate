@@ -83,7 +83,7 @@ export interface MolingHandle {
   seamDebug?(): { gapNow: number; gapRest: number; bodyDelta: number; handDelta: number } | null;
   /** 验证用：临时忽略系统「减少动态效果」设置，强制播放呼吸/待机动画 */
   motion?(on: boolean): void;
-  /** 着色模式：legacy（线上现状，默认）/ v2（toon 质感版），切换即时生效 */
+  /** 着色模式：v2（toon 质感版，默认）/ legacy（线上旧外观），切换即时生效 */
   setRenderMode?(mode: 'legacy' | 'v2'): void;
   renderMode?(): 'legacy' | 'v2';
   /** 基准用：关掉描边与接触阴影，只量本体剪影 */

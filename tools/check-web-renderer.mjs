@@ -55,10 +55,11 @@ function bundleText(dir) {
 
 const desktopBundle = bundleText(path.join(DESKTOP_OUT, 'assets'));
 const webBundle = bundleText(path.join(DIST, 'app', 'assets'));
-check('桌面构建包含卡牌工坊：扇形牌列 / 双槽 / 合成动画',
+check('桌面构建包含卡牌工坊：扇形牌列 / 双槽 / 成功金线 / 失败墨迹',
   desktopBundle.includes('cg-card-pos') &&
     desktopBundle.includes('cg-slot-layer') &&
-    desktopBundle.includes('cg-fusion'));
+    desktopBundle.includes('cg-gold-trace') &&
+    desktopBundle.includes('cg-ink'));
 check('Web 构建复用同一套卡牌工坊样式（不白屏）',
   webBundle.includes('cg-card') && webBundle.includes('cg-slot') && webBundle.includes('cg-desk'));
 check('旧固定卡位合成台已下线',

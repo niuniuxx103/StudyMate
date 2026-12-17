@@ -159,6 +159,7 @@
       figure.shot.span2 { grid-column: span 2; }
       figure.shot.span3 { grid-column: span 3; }
       figure.shot img { display: block; width: 100%; height: auto; }
+      figure.shot.is-detail img { height: 320px; object-fit: contain; }
       figure.shot figcaption {
         display: flex;
         align-items: baseline;
@@ -261,26 +262,27 @@
   <body>
     <header class="hero">
       <div class="wrap">
-        <span class="kicker">STUDYMATE · REVIEW ROUND 1</span>
-        <h1>线索合成台，改成<em>卡牌工坊</em></h1>
+        <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第二轮修订</span>
+        <h1>卡牌工坊：<em>两套台面 · 三版卡面 · 克制动效</em></h1>
         <p class="lede">
-          复习第 1 轮「线索推理合成台」的表现层重做：扇形手牌、滚轮切换、两张落位合成、发牌节奏与炫彩终局。
-          配方 DAG、六种判定、体力与卡位仍是 core 内核，渲染层只经 <code>window.cc.*</code> 取数。
+          针对上一轮的三条反馈重做表现层：台面 A/B 换成两张不同构图的写实生成背景；卡面按「双层外框 + 两套材质 + 三级字级」重排，
+          先出三版方向待选；特效删掉全部纯 glow，粒子降到 12 颗纸屑 / 金箔，成功 600ms 内走完压合 → 金线扫边 → 短促震动。
+          配方 DAG、六种判定、体力与卡位仍是 core 内核，渲染层只经 <code>window.cc.*</code> 取数，判定逻辑一行未改。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
           <span>基线 merge/v22-main @ be87016</span>
-          <span>11 个 HTML 入口不变</span>
-          <span>2026-12-17</span>
+          <span>core 判定未改动</span>
+          <span>2026-12-18</span>
           <span>中文界面</span>
         </div>
         <div class="stats">
-          <div class="stat"><b>5</b><span>课程五型属性</span></div>
-          <div class="stat"><b>4</b><span>普 / 银 / 金 / 炫彩</span></div>
-          <div class="stat"><b>16.8ms</b><span>帧间隔 p95</span></div>
+          <div class="stat"><b>2</b><span>不同构图台面</span></div>
+          <div class="stat"><b>3</b><span>卡面方向待选</span></div>
+          <div class="stat"><b>16.7ms</b><span>帧间隔 p95</span></div>
+          <div class="stat"><b>12</b><span>颗粒子上限</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
-          <div class="stat"><b>1</b><span>粒子 canvas</span></div>
-          <div class="stat"><b>263KB</b><span>生成背景 webp</span></div>
+          <div class="stat"><b>600ms</b><span>成功 / 失败总时长</span></div>
         </div>
       </div>
     </header>
@@ -292,47 +294,56 @@
           <div class="step"><b><i>01</i>发牌</b><p>本轮知识点全部成为普卡进入牌堆，先发 6 张；能合的合完，或连续判断落空，再补 3 张。</p></div>
           <div class="step"><b><i>02</i>选牌</b><p>卡牌扇形列在屏幕最下方，最中间一张完整可见，两侧被邻牌遮挡。滚轮 / ← → 左右切换。</p></div>
           <div class="step"><b><i>03</i>打出</b><p>左键或 Enter 打出：第一张飞到中间偏左，第二张飞到中间偏右，卡牌沿弧线移动而不是消失出现。</p></div>
-          <div class="step"><b><i>04</i>合成</b><p>第二张落位后自动合成：两张输入卡向中间汇聚、淡出，产出卡在中央弹出，再回到卡槽。</p></div>
+          <div class="step"><b><i>04</i>合成</b><p>第二张落位后自动合成：两卡向内压合，金线沿结果卡边框扫过，一次短促震动；全程 600ms。</p></div>
         </div>
       </section>
 
       <section>
         <h2>逐帧：完整操作链</h2>
-        <p class="sub">以下为 1440×880 实际渲染截图；为方便评审，定格帧使用 3 倍慢放 + 暂停动画，生产节奏见「实现口径」。</p>
+        <p class="sub">以下为 1440×880 实际渲染截图；定格帧使用 3 倍慢放 + 暂停动画，生产节奏见「动效参数表」。台面默认 A 实木，可切 B 深空石台。</p>
         <div class="gallery">
           <figure class="shot"><img src="./shots/01-dealing.webp" alt="发牌中" loading="lazy" /><figcaption><b>发牌</b><span>01 · 从右下牌堆飞出</span></figcaption></figure>
           <figure class="shot"><img src="./shots/02-fan.webp" alt="扇形手牌" loading="lazy" /><figcaption><b>扇形手牌</b><span>02 · 中间完整，两侧遮挡</span></figcaption></figure>
           <figure class="shot"><img src="./shots/03-wheel.webp" alt="滚轮切换" loading="lazy" /><figcaption><b>滚轮切换</b><span>03 · 焦点牌换人</span></figcaption></figure>
           <figure class="shot"><img src="./shots/04-flight.webp" alt="打出移动" loading="lazy" /><figcaption><b>打出·移动中</b><span>04 · 定格在扇形与左槽之间</span></figcaption></figure>
           <figure class="shot"><img src="./shots/05-left-slot.webp" alt="第一张落位" loading="lazy" /><figcaption><b>落位·中间偏左</b><span>05 · 右槽等待第二张</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/06-fusing.webp" alt="合成动画" loading="lazy" /><figcaption><b>合成动画</b><span>06 · 汇聚、光环、产出</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/07-success-silver.webp" alt="银卡成功" loading="lazy" /><figcaption><b>合成成功 · 银</b><span>07 · 输入卡淡出，新卡回槽</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/08-fail-ink.webp" alt="失败抖墨" loading="lazy" /><figcaption><b>失败·抖墨</b><span>08 · 不立刻弹回，给出原因</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/06-fusing.webp" alt="合成压合" loading="lazy" /><figcaption><b>压合中</b><span>06 · 两卡向内压合，无光环</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/07-success-silver.webp" alt="银卡成功" loading="lazy" /><figcaption><b>成功 · 银</b><span>07 · 金线扫边 + 纸屑金箔</span></figcaption></figure>
+          <figure class="shot is-detail"><img src="./shots/07b-success-detail.webp" alt="成功细节" loading="lazy" /><figcaption><b>成功·细节</b><span>07b · 纸屑 7 颗 / 金箔 5 颗</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/08-fail-ink.webp" alt="失败墨迹" loading="lazy" /><figcaption><b>失败 · 墨迹</b><span>08 · 墨迹渗开 + 卡面下沉</span></figcaption></figure>
+          <figure class="shot is-detail"><img src="./shots/08b-fail-detail.webp" alt="失败细节" loading="lazy" /><figcaption><b>失败·细节</b><span>08b · 湿边不透明度与下沉量</span></figcaption></figure>
           <figure class="shot"><img src="./shots/09-gold-result.webp" alt="金卡结果" loading="lazy" /><figcaption><b>合成成功 · 金</b><span>09 · 二次合成深度</span></figcaption></figure>
           <figure class="shot"><img src="./shots/10-deal-batch.webp" alt="补牌" loading="lazy" /><figcaption><b>补下一批</b><span>10 · 台上无可用组合</span></figcaption></figure>
-          <figure class="shot span2"><img src="./shots/11-rainbow.webp" alt="炫彩终局" loading="lazy" /><figcaption><b>炫彩终局</b><span>11 · 终局配方 + 独立庆祝</span></figcaption></figure>
-          <figure class="shot span3"><img src="./shots/12-desk-a.webp" alt="程序化台面" loading="lazy" /><figcaption><b>台面 A</b><span>12 · 程序化绘制，零图片体积</span></figcaption></figure>
+          <figure class="shot span2"><img src="./shots/11-rainbow.webp" alt="炫彩终局" loading="lazy" /><figcaption><b>炫彩终局</b><span>11 · 终局配方，庆祝并入金线扫边，不再单独放光</span></figcaption></figure>
+          <figure class="shot is-detail"><img src="./shots/11b-rainbow-detail.webp" alt="炫彩细节" loading="lazy" /><figcaption><b>炫彩·细节</b><span>11b · 虹彩描边替代外发光</span></figcaption></figure>
+          <figure class="shot span3"><img src="./shots/14-desk-triptych.webp" alt="A/B 台面同机位对比" loading="lazy" /><figcaption><b>台面 A / B 同机位对比</b><span>14 · 左 A 实木、中 B 深空石台、右 A 细节，同一视口同一手牌</span></figcaption></figure>
         </div>
       </section>
 
       <section>
-        <h2>卡面：属性 × 稀有度</h2>
-        <p class="sub">同一套卡面组件。<b>属性</b>沿用课程五型（记忆 / 概念 / 计算 / 实践 / 代码），用属性色 + 角标；<b>稀有度</b>由合成深度决定，卡框层次、烫金、拉丝、全息与角花都不同，不只是换颜色。</p>
-        <figure class="shot"><img src="./shots/13-cards.webp" alt="卡面图鉴" loading="lazy" /><figcaption><b>卡面图鉴</b><span>上排稀有度，下排五型属性</span></figcaption></figure>
-        <div class="atlas">
-          <figure><img src="./shots/card-common.webp" alt="普卡" loading="lazy" /><figcaption><b>普 · Common</b>哑光纸面，单线压边，1 枚菱形；初始全普。</figcaption></figure>
-          <figure><img src="./shots/card-silver.webp" alt="银卡" loading="lazy" /><figcaption><b>银 · Silver</b>拉丝银框、双层压线、细密金属纹；1 合。</figcaption></figure>
-          <figure><img src="./shots/card-gold.webp" alt="金卡" loading="lazy" /><figcaption><b>金 · Gold</b>烫金渐变框、四角花、暖光；2 合。</figcaption></figure>
-          <figure><img src="./shots/card-rainbow.webp" alt="炫彩卡" loading="lazy" /><figcaption><b>炫彩 · Prism</b>虹彩描边、全息斜光、终局角标；3 合及以上或终局。</figcaption></figure>
+        <h2>卡面：三版方向待选</h2>
+        <p class="sub">
+          按反馈先做风格探索，<b>尚未落地生产卡</b>。三版同一机位、同一张 300×420、同一金卡稀有度、同一组文案，
+          只拉开边框 / 材质 / 排布方向。共同遵守：外细线 + 内浮雕台阶的双层边框、四角轻微圆角收口；
+          纸卡与金属卡两套材质；标题 / 属性 / 数值三级字级；信息集中在下三分之一、上方留白；
+          属性色只出现在角标与底纹一线，不整卡染色。
+        </p>
+        <figure class="shot span3"><img src="./shots/15-style-lab.webp" alt="三版卡面风格探索" loading="lazy" /><figcaption><b>三版并排</b><span>S1 纸本档案 / S2 金属铭牌 / S3 朱砂索引 · 同机位同内容</span></figcaption></figure>
+        <div class="atlas" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+          <figure><img src="./shots/style-s1.webp" alt="S1 纸本档案" loading="lazy" /><figcaption><b>S1 · 纸本档案</b>米纸纹理 + 纤维噪点，外层细线、内层浅浮雕；左上金角、底部盲压圆章；衬线标题居中压在信息区上方，信息收在底部三分之一。</figcaption></figure>
+          <figure><img src="./shots/style-s2.webp" alt="S2 金属铭牌" loading="lazy" /><figcaption><b>S2 · 金属铭牌</b>深灰拉丝钢 + 金色外框与内倒角，四角铜栓；左对齐数据栏，sans 标题，右上淡刻编号；金属卡走拉丝与边缘高光，不靠提亮。</figcaption></figure>
+          <figure><img src="./shots/style-s3.webp" alt="S3 朱砂索引" loading="lazy" /><figcaption><b>S3 · 朱砂索引</b>米纸 + 朱砂细框与内压线，右侧竖向属性标、朱砂小印、右下金角；信息底部左对齐，留白最多，索引感最强。</figcaption></figure>
         </div>
+        <p class="note">三版都还没有替换 <code>GameCard</code>。选定方向后再按该版的边框、材质、字级与信息密度落到生产卡，并补普 / 银 / 金 / 炫彩四档的材质差异（只换材质与角花）。</p>
       </section>
 
       <section>
-        <h2>工作台：两版方向</h2>
-        <p class="sub">右上角「台面」按钮切换，选择写入本地设置。B 为生成插画（webp 263KB，单张 ≤1.5MB），A 为纯 CSS/SVG 程序化绘制（0 图片体积）。</p>
+        <h2>工作台：两套不同构图</h2>
+        <p class="sub">A 实木合成台：斜射暖光、木纹与划痕、边缘有旧铜件与火漆；B 深空墨色石台：冷顶光、星屑浮尘、远处极淡星图。两张都是 1920×1080 生成图，已裁掉平台水印，右上角「台面 A/B」切换并写入本地设置。</p>
+        <figure class="shot span3"><img src="./shots/14-desk-triptych.webp" alt="A/B 并排三联" loading="lazy" /><figcaption><b>同机位并排三联</b><span>左 A 实木 · 中 B 深空石台 · 右 A 局部；同一视口、同一初始手牌</span></figcaption></figure>
         <div class="compare">
-          <figure><img src="./shots/02-fan.webp" alt="生成图台面 B" loading="lazy" /><figcaption><b>B · 生成图</b>深胡桃木案 + 墨绿皮革垫 + 黄铜灯与香炉，263KB。</figcaption></figure>
-          <figure><img src="./shots/12-desk-a.webp" alt="程序化台面 A" loading="lazy" /><figcaption><b>A · 程序化</b>木纹、皮革垫、铜角、灯池与纸叠全部由 CSS 渐变绘制，0 字节图片。</figcaption></figure>
+          <figure><img src="./shots/12-desk-wood.webp" alt="台面 A 实木" loading="lazy" /><figcaption><b>A · 实木合成台</b>暖橙斜光，木纹与划痕、旧铜件与火漆；webp 357KB。</figcaption></figure>
+          <figure><img src="./shots/12-desk-stone.webp" alt="台面 B 深空石台" loading="lazy" /><figcaption><b>B · 深空墨色石台</b>冷蓝黑顶光，星屑浮尘与极淡星图；webp 485KB。</figcaption></figure>
         </div>
       </section>
 
@@ -348,21 +359,51 @@
               <li><b>结构 / 判断</b>：dup / self / blocked 不扣体力、卡牌原样退回；invalid / foreign 扣 1 点，体力归零自动回 2 点。</li>
               <li><b>死路保护</b>：手牌所有组合都试过，或连续 2 次判断落空，自动补 3 张；牌堆空也有既有体力回填。</li>
               <li><b>操作</b>：滚轮 / ← → 选牌，Enter / 空格 / 左键打出，Esc 收回，H 提示，R 原文，B 台面，P 暂停；卡片 roving tabindex。</li>
-              <li><b>性能</b>：单 canvas 事件驱动粒子，粒子清空即停；动画只动 transform / opacity；<code>prefers-reduced-motion</code> 关闭全部动画与粒子。</li>
+              <li><b>性能</b>：单 canvas 事件驱动粒子，粒子清空即停；动画只动 transform / opacity；<code>prefers-reduced-motion</code> 关闭金线、震动、墨迹与粒子。</li>
             </ul>
           </div>
           <div class="panel">
             <ul>
               <li><b>发牌节奏</b>：首批 6 张；补牌触发为「手牌内所有组合都已尝试」或「连续 2 次判断落空」，与「台上能合的合完再发」一致，且不会死锁。</li>
-              <li><b>失败不弹回</b>：卡牌留在双槽 3.2s，抖墨 + 原因条，可点「收回卡牌」提前结束。</li>
-              <li><b>合成产出</b>：结果卡在中央弹出（沿用 DAG 产出的 title/text/anchor），680ms 后回到扇形；输入卡淡出后回到手牌。</li>
+              <li><b>成功 600ms</b>：两卡压合 150ms → 金线沿结果卡边框扫过 90–390ms → 360–480ms 一次短促震动 → 600ms 回槽；不再有光环、射线、独立庆祝。</li>
+              <li><b>失败 600ms</b>：墨迹 260ms 渗开 + 卡面 120ms 起下沉 260ms → 600ms 回手牌；原因条文字另留 2.4s 供阅读，不靠卡牌长停留。</li>
+              <li><b>粒子</b>：每次成功固定 12 颗（纸屑 7 + 金箔 5），自转 + 阻力 + 重力，单 canvas 两个 fill 批次；失败不发射粒子，走纯 CSS 墨迹。</li>
               <li><b>键盘全流程</b>：选牌、打出、收回、提示、原文、台面切换、暂停均可不碰鼠标完成；焦点环与 aria-live 状态齐备。</li>
-              <li><b>降级</b>：<code>pondMode=off</code> 关闭环境光与全息；<code>reduced-motion</code> 下位移与庆祝全部取消，保留状态与文案。</li>
-              <li><b>Web 预览</b>：同一套组件与样式被打进 <code>apps/web</code>；<code>check:web</code> 新增卡牌工坊标记与旧固定卡位下线断言。</li>
+              <li><b>降级</b>：<code>reduced-motion</code> 下取消位移、金线、震动、墨迹与粒子，只保留状态与文案。</li>
+              <li><b>Web 预览</b>：同一套组件与样式被打进 <code>apps/web</code>；<code>check:web</code> 断言扇形牌列、双槽、成功金线与失败墨迹标记，以及旧固定卡位下线。</li>
             </ul>
           </div>
         </div>
         <p class="note">说明：评审截图来自 <code>tools/cardgame-demo</code> 的模拟桥（非生产逻辑），用于稳定复现发牌 / 失败 / 炫彩等分支；生产环境仍由 core 判定。</p>
+      </section>
+
+      <section>
+        <h2>动效参数表</h2>
+        <p class="sub">所有数值与 <code>motion.ts</code> 的 <code>DUR</code>、<code>cardgame.css</code> 的 keyframes、<code>CardFx.tsx</code> 的粒子常量一一对应；成功与失败都在 600ms 内结束。</p>
+        <div class="two">
+          <div class="panel">
+            <table>
+              <tr><th>阶段</th><th>时长 / 延迟</th><th>实现</th></tr>
+              <tr><td>成功 · 卡面压合</td><td>150ms</td><td><code>cg-result-press</code>：translateY(-5→0) + scale(.93→1.006→1)</td></tr>
+              <tr><td>成功 · 金线扫边</td><td>300ms，延迟 90ms</td><td><code>cg-trace</code>：stroke-dashoffset 100→0，2px 金线，non-scaling-stroke</td></tr>
+              <tr><td>成功 · 短促震动</td><td>120ms，延迟 360ms</td><td><code>cg-result-shake</code>：±3px 衰减横移，一次</td></tr>
+              <tr><td>成功 · 回槽</td><td>600ms 节点</td><td><code>DUR.result</code>，随后清结果态</td></tr>
+              <tr><td>失败 · 墨迹渗开</td><td>260ms</td><td><code>cg-ink-bleed</code>：opacity → .74，scale → 1.15，带湿边</td></tr>
+              <tr><td>失败 · 卡面下沉</td><td>260ms，延迟 120ms</td><td><code>cg-card-sink</code>：下沉 20px + scale .955 + brightness .58</td></tr>
+              <tr><td>失败 · 回手牌</td><td>600ms 节点</td><td><code>DUR.fail</code>，原因条文字另留 <code>DUR.reason</code> 2.4s</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <table>
+              <tr><th>粒子实体</th><th>数量</th><th>参数</th></tr>
+              <tr><td>纸屑 paper</td><td>7</td><td>尺寸 14–22，速度 170–400 px/s，重力 760，阻力 0.16/帧秒，自转 ±4.5 rad/s，寿命 540–600ms</td></tr>
+              <tr><td>金箔 foil</td><td>5</td><td>尺寸 7–12，速度 260–520 px/s，重力 1320，阻力 0.42/帧秒，自转 ±8 rad/s，寿命 540–600ms</td></tr>
+              <tr><td>发射</td><td>12 颗上限</td><td>径向四散，起始上偏 90px/s，初位抖动 ±55×±28</td></tr>
+              <tr><td>绘制</td><td>2 draw call</td><td>每帧一次清屏 + 纸 / 箔两个 batch fill；清空即停 rAF</td></tr>
+              <tr><td>禁用</td><td>—</td><td><code>reduced-motion</code> 或失败分支不发射</td></tr>
+            </table>
+          </div>
+        </div>
       </section>
 
       <section>
@@ -372,21 +413,23 @@
           <div class="panel">
             <table>
               <tr><th>指标</th><th>实测</th><th>目标</th></tr>
-              <tr><td>采样帧数</td><td>1466</td><td>—</td></tr>
-              <tr><td>平均帧间隔</td><td>17.09ms</td><td>≈16.7ms</td></tr>
+              <tr><td>采样帧数</td><td>1502</td><td>—</td></tr>
+              <tr><td>平均帧间隔</td><td>16.67ms</td><td>≈16.7ms</td></tr>
               <tr><td>p50</td><td>16.7ms</td><td>—</td></tr>
-              <tr><td>p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
-              <tr><td>p99 / max</td><td>33.3 / 50.1ms</td><td>偶发</td></tr>
+              <tr><td>p95</td><td class="ok">16.7ms</td><td>≤18ms</td></tr>
+              <tr><td>p99 / max</td><td>16.8 / 16.8ms</td><td>无长帧</td></tr>
               <tr><td>空闲常驻 rAF</td><td class="ok">0</td><td>0</td></tr>
               <tr><td>峰值 rAF</td><td>2</td><td>采样器 + 粒子</td></tr>
+              <tr><td>draw call 增幅</td><td class="ok">+2</td><td>≤2</td></tr>
             </table>
           </div>
           <div class="panel">
             <ul>
-              <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布，成功 / 炫彩 / 抖墨共用；粒子清空后停止 rAF 并清屏。</li>
+              <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布；每帧一次清屏 + 纸 / 箔两个 batch fill，粒子清空后停 rAF 并清屏。</li>
               <li><b>无布局抖动</b>：所有卡牌坐标由容器尺寸算出，位移只改 <code>transform</code>；发牌 / 打出用 WAAPI 与 CSS 过渡。</li>
-              <li><b>降级</b>：<code>pondMode=off</code> 关闭全息与环境光；<code>prefers-reduced-motion</code> 关闭全部动画后仍可完成全流程。</li>
-              <li><b>体积</b>：背景图 263KB webp；渲染层新增 CSS 约 30KB（gzip 后更小）；无新增运行时依赖。</li>
+              <li><b>去 glow</b>：删除彩色外发光、光环、射线与庆祝层后，合成阶段不再有额外合成层，p99 从 33.3ms 收到 16.8ms。</li>
+              <li><b>降级</b>：<code>prefers-reduced-motion</code> 关闭金线 / 震动 / 墨迹 / 粒子后仍可完成全流程。</li>
+              <li><b>体积</b>：台面 A 357KB + B 485KB webp（按需二选一渲染）；渲染层无新增运行时依赖。</li>
             </ul>
           </div>
         </div>
@@ -397,11 +440,11 @@
         <div class="panel">
           <table>
             <tr><th>命令</th><th>结果</th><th>备注</th></tr>
-            <tr><td><code>npm run test:core</code></td><td class="ok">112 pass / 0 fail</td><td>新增卡面元数据测试：五型、时间锚点、depth、final，且仍不下发配方</td></tr>
+            <tr><td><code>npm run test:core</code></td><td class="ok">112 pass / 0 fail</td><td>core 判定未改；卡面元数据测试仍在，且仍不下发配方与答案</td></tr>
             <tr><td><code>npm run typecheck</code></td><td class="ok">通过</td><td>TypeScript strict</td></tr>
             <tr><td><code>npm run build</code></td><td class="ok">通过</td><td>electron-vite 渲染层 + 主进程</td></tr>
-            <tr><td><code>npm run build:web</code></td><td class="ok">通过</td><td>104 个文件，复用同一套卡牌样式</td></tr>
-            <tr><td><code>npm run check:web</code></td><td class="ok">全部通过</td><td>复习页不白屏、合成台接线、旧固定卡位下线、时间锚点降级</td></tr>
+            <tr><td><code>npm run build:web</code></td><td class="ok">通过</td><td>105 个文件，复用同一套卡牌样式</td></tr>
+            <tr><td><code>npm run check:web</code></td><td class="ok">全部通过</td><td>断言改为「扇形牌列 / 双槽 / 成功金线 / 失败墨迹」；旧固定卡位仍下线</td></tr>
           </table>
         </div>
       </section>
@@ -411,8 +454,8 @@
         <div class="demo">
           <div>
             <b>卡牌工坊 · 演示页</b>
-            <p>生产组件 + 模拟桥，含发牌、滚轮、成功 / 失败、炫彩完整链路；支持键盘与台面 A/B 切换。</p>
-            <p class="note">模块脚本不能从 file:// 加载，请在仓库根目录起一个静态服务器再打开。</p>
+            <p>生产组件 + 模拟桥，含发牌、滚轮、成功 / 失败、炫彩完整链路；支持键盘、台面 A/B 切换与三版卡面风格实验室。</p>
+            <p class="note">模块脚本不能从 file:// 加载，请在仓库根目录起一个静态服务器再打开。演示参数：<code>?desk=wood|stone</code> 固定台面，<code>?lab=1</code> 打开风格实验室，<code>?slow=3</code> 慢放。</p>
           </div>
           <a href="./demo/index.html">打开演示 →</a>
         </div>
@@ -426,9 +469,10 @@
         <div class="panel">
           <ul>
             <li><span class="tag">有意保留</span>台面契约不下发配方，所以「无可用配方」由 UI 侧「手牌组合是否都试过 + 连续判断落空」推断；若后续希望完全精确，可让 core 下发一个不泄露配对的可用布尔，但当前选择保持答案不落到前端。</li>
+            <li><span class="tag warn">待定</span>卡面只做到三版方向探索，<b>生产卡还没有替换</b>，等选定 S1 / S2 / S3 后再落地四档稀有度的材质与角花差异。</li>
             <li><span class="tag warn">已知</span>知识点粒度五型是对同一套课程级规则的复用；标题信号弱的线索会落到「概念」，这是 classifier 的保守缺省。</li>
-            <li><span class="tag warn">已知</span>生成背景图为平台生成图，已裁掉底部平台水印并转 webp；如不喜欢写实风，可切台面 A。</li>
-            <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
+            <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；默认 A，可在右上角切换。</li>
+            <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥（含 160ms RTT 以便看清压合帧）与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
           </ul>
         </div>
       </section>
@@ -444,14 +488,14 @@
             <li><code>node tools/cardgame-demo/build.mjs</code>（演示页）</li>
             <li><code>node tools/cardgame-demo/shoot.mjs</code>（截图 + 性能采样，需 Chrome）</li>
           </ul>
-          <p class="note">桌面端验收：进入复习第 1 轮 → 出现「线索合成 · 卡牌工坊」→ 滚轮切牌 → 左键两张 → 观察落位与合成 → 失败时检查抖墨与体力 → 合出炫彩观察庆祝；右上角可切台面 A/B。</p>
+          <p class="note">桌面端验收：进入复习第 1 轮 → 出现「线索合成 · 卡牌工坊」→ 滚轮切牌 → 左键两张 → 观察压合、金线扫边与短促震动 → 失败时检查墨迹渗开与卡面下沉 → 右上角切台面 A/B，确认两张背景构图明显不同。</p>
         </div>
       </section>
     </main>
 
     <footer class="wrap">
-      <span>StudyMate · 渲染层 · 卡牌工坊评审页</span>
-      <span>基线 be87016 · 分支 feat/review-card-game · 2026-12-17</span>
+      <span>StudyMate · 渲染层 · 卡牌工坊评审页 · 第二轮</span>
+      <span>基线 be87016 · 分支 feat/review-card-game · 2026-12-18</span>
     </footer>
   </body>
 </html>

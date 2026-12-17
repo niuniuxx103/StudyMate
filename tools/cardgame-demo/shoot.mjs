@@ -99,9 +99,38 @@ const shot = async (name) => {
   await page.screenshot({ path: path.join(shots, `${name}.png`) });
   console.log('截图', name, 'phase=', await phase());
 };
+/** 卡面细节裁切，避免总是用全景看不清金线 / 墨迹 / 碎屑。 */
+const shotDetail = async (name, selector = '.cg-card.is-result', pad = 90) => {
+  const box = await page.evaluate((sel) => {
+    const elements = [...document.querySelectorAll(sel)];
+    if (!elements.length) return null;
+    const rects = elements.map((element) => element.getBoundingClientRect());
+    const left = Math.min(...rects.map((rect) => rect.left));
+    const top = Math.min(...rects.map((rect) => rect.top));
+    const right = Math.max(...rects.map((rect) => rect.right));
+    const bottom = Math.max(...rects.map((rect) => rect.bottom));
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }, selector);
+  if (!box) return;
+  const view = page.viewport();
+  const x = Math.max(0, box.x - pad);
+  const y = Math.max(0, box.y - pad * 0.7);
+  const width = Math.min((view?.width || 1440) - x, box.width + pad * 2);
+  const height = Math.min((view?.height || 880) - y, box.height + pad * 1.5);
+  await page.screenshot({ path: path.join(shots, `${name}.png`), clip: { x, y, width, height } });
+  console.log('细节', name);
+};
 /** 定格当前 CSS 过渡 / WAAPI，避免截图编码期间动画跑完。 */
-const freeze = () => page.evaluate(() => document.getAnimations().forEach((animation) => animation.pause()));
-const thaw = () => page.evaluate(() => document.getAnimations().forEach((animation) => animation.play()));
+const freeze = () =>
+  page.evaluate(() => {
+    window.__cgPause = true;
+    document.getAnimations().forEach((animation) => animation.pause());
+  });
+const thaw = () =>
+  page.evaluate(() => {
+    window.__cgResume?.();
+    document.getAnimations().forEach((animation) => animation.play());
+  });
 
 import { mkdirSync } from 'node:fs';
 mkdirSync(shots, { recursive: true });
@@ -141,20 +170,39 @@ await shot('05-left-slot');
 // 3. 第二张落位 → 合成成功（银）
 await focusCard('c0b');
 await page.keyboard.press('Enter');
-await sleep(1250);
+await page.waitForFunction(
+  () => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'fusing',
+  { timeout: 8000 }
+);
+await sleep(90);
 await freeze();
 await shot('06-fusing');
 await thaw();
-await sleep(700);
+await page.waitForFunction(
+  () => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'success',
+  { timeout: 8000 }
+);
+await sleep(240);
+await freeze();
 await shot('07-success-silver');
+await shotDetail('07b-success-detail');
+await thaw();
 await idle(20000);
 await sleep(300);
 
 // 4. 失败：干扰卡 → 抖墨
 await playCard('c0a', 650);
-await playCard('d1', 1450);
+await focusCard('d1');
+await page.keyboard.press('Enter');
+await page.waitForFunction(
+  () => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'fail',
+  { timeout: 8000 }
+);
+await sleep(240);
+await freeze();
 await shot('08-fail-ink');
-await page.evaluate(() => document.querySelector('.cg-reason-close')?.click());
+await shotDetail('08b-fail-detail', '.cg-card-pos.is-inking', 70);
+await thaw();
 await idle(20000);
 
 // 5. 合成链 → 金 → 炫彩
@@ -166,15 +214,20 @@ await page.keyboard.press('Enter');
 await sleep(750);
 await focusCard('c2a');
 await page.keyboard.press('Enter');
-await sleep(1600);
+await page.waitForFunction(
+  () => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'success',
+  { timeout: 8000 }
+);
+await sleep(240);
+await freeze();
 await shot('09-gold-result');
+await thaw();
 await idle(20000);
 await sleep(300);
 
 // 触发下一批发牌：两次判断性错误（都用已发到手的干扰卡）
 await playCard('c0b', 650);
 await playCard('d1', 1450);
-await page.evaluate(() => document.querySelector('.cg-reason-close')?.click());
 await idle(20000);
 await playCard('c0a', 650);
 await playCard('d1', 1450);
@@ -198,25 +251,39 @@ await page.waitForFunction(
   () => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'success',
   { timeout: 20000 }
 );
-await sleep(320);
+await sleep(240);
 await freeze();
 await shot('11-rainbow');
+await shotDetail('11b-rainbow-detail');
 await thaw();
 const rainbowTitle = await page.evaluate(
   () => document.querySelector('.cg-result-banner .cg-result-title')?.textContent || ''
 );
 
-// 7. 台面 A（程序化绘制）
-await page.evaluate(() => {
-  const button = [...document.querySelectorAll('.cg-tool')].find((element) => element.textContent?.includes('台面'));
-  button?.click();
-});
-await sleep(500);
-await shot('12-desk-a');
-
-// 8. 常驻 rAF 检查：粒子结束后应归零
-await sleep(5200);
+// 7. 常驻 rAF 检查：粒子结束后应归零
+await sleep(3200);
 const idleRaf = await page.evaluate(() => window.__rafActive);
+
+// 8. A/B 台面：同一机位、同一手牌状态
+await page.goto(`http://127.0.0.1:${PORT}/?desk=wood`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.cg-card');
+await idle(20000);
+await shot('12-desk-wood');
+await page.goto(`http://127.0.0.1:${PORT}/?desk=stone`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.cg-card');
+await idle(20000);
+await shot('12-desk-stone');
+
+// 9. 卡面三版方向（同一机位）
+await page.goto(`http://127.0.0.1:${PORT}/?lab=1`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.sl-card');
+await new Promise((resolve) => setTimeout(resolve, 400));
+const labStage = await page.$('.lab-stage');
+await labStage.screenshot({ path: path.join(shots, '15-style-lab.png') });
+const styleCards = await page.$$('.sl-card');
+for (let index = 0; index < styleCards.length; index += 1) {
+  await styleCards[index].screenshot({ path: path.join(shots, `style-s${index + 1}.png`) });
+}
 
 // 8. 性能：重开一局，无截图跑完整链路，采样帧间隔
 await goto();
@@ -267,17 +334,7 @@ const frames = await page.evaluate(() => {
   return { count: list.length, avg, p50: pick(0.5), p95: pick(0.95), p99: pick(0.99), max: list[list.length - 1] || 0 };
 });
 
-// 9. 卡面对照图鉴
-await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
-await page.goto(`http://127.0.0.1:${PORT}/?gallery=1`, { waitUntil: 'networkidle0' });
-await page.waitForSelector('.gallery-stage');
-await new Promise((resolve) => setTimeout(resolve, 500));
-await page.screenshot({ path: path.join(shots, '13-cards.png'), fullPage: true });
-const rarityKeys = ['common', 'silver', 'gold', 'rainbow'];
-const cards = await page.$$('.gallery-card');
-for (let index = 0; index < Math.min(4, cards.length); index += 1) {
-  await cards[index].screenshot({ path: path.join(shots, `card-${rarityKeys[index]}.png`) });
-}
+// 9. 卡面对照图鉴已不在评审页使用，停止生成 13-cards / card-*，避免留下孤儿文件。
 
 console.log(
   JSON.stringify(

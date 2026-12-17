@@ -5,14 +5,47 @@ import ReactDOM from 'react-dom/client';
 import { CardGameStage } from '@renderer/review/cardgame/CardGameStage';
 import { createDemoBridge } from './mock';
 import { Gallery } from './gallery';
+import { StyleLab } from './style-lab';
 import './demo.css';
+
+declare global {
+  interface Window {
+    __cgPause?: boolean;
+    __cgResume?: () => void;
+  }
+}
 
 // 评审截图用慢放：只放慢定时器与 Web Animations，不改生产代码。
 const slow = Number(new URLSearchParams(location.search).get('slow') || '1') || 1;
 if (slow > 1) {
+  // 评审截图用：暂停 JS 定时器 / rAF / CSS 动画，截图编码期间状态不会继续推进。
+  const pendingTimers: Array<() => void> = [];
+  const pendingRaf: Array<() => void> = [];
   const rawTimeout = window.setTimeout.bind(window);
   window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
-    rawTimeout(handler, Number(timeout || 0) * slow, ...args)) as typeof window.setTimeout;
+    rawTimeout(() => {
+      if (window.__cgPause) {
+        pendingTimers.push(() => {
+          if (typeof handler === 'function') handler(...args);
+        });
+        return;
+      }
+      if (typeof handler === 'function') handler(...args);
+    }, Number(timeout || 0) * slow)) as typeof window.setTimeout;
+  const rawRaf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = ((callback: FrameRequestCallback) =>
+    rawRaf((time) => {
+      if (window.__cgPause) {
+        pendingRaf.push(() => callback(time));
+        return;
+      }
+      callback(time);
+    })) as typeof window.requestAnimationFrame;
+  window.__cgResume = () => {
+    window.__cgPause = false;
+    pendingTimers.splice(0).forEach((fn) => fn());
+    pendingRaf.splice(0).forEach((fn) => fn());
+  };
   const rawAnimate = Element.prototype.animate;
   Element.prototype.animate = function patchedAnimate(keyframes, options) {
     if (typeof options === 'number') {
@@ -30,11 +63,23 @@ const bridge = createDemoBridge();
 (window as unknown as { cc: unknown }).cc = bridge;
 const board = bridge.__board();
 
-const gallery = new URLSearchParams(location.search).has('gallery');
+const params = new URLSearchParams(location.search);
+const deskParam = params.get('desk');
+if (deskParam === 'wood' || deskParam === 'stone') {
+  try {
+    localStorage.setItem('studymate.cardgame.desk', deskParam);
+  } catch {
+    /* 演示环境允许禁用存储 */
+  }
+}
+const gallery = params.has('gallery');
+const lab = params.has('lab');
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {gallery ? (
+    {lab ? (
+      <StyleLab />
+    ) : gallery ? (
       <Gallery />
     ) : (
       <div className="demo-shell">

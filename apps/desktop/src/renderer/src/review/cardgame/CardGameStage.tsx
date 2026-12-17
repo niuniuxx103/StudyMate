@@ -47,8 +47,7 @@ export function CardGameStage({
     useHint,
     openSource,
     closeSource,
-    dismissHint,
-    dismissOutcome
+    dismissHint
   } = useCardGame({ taskId, initial, onDone });
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -57,9 +56,12 @@ export function CardGameStage({
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   const [desk, setDesk] = useState<DeskVariant>(() => {
     try {
-      return localStorage.getItem('studymate.cardgame.desk') === 'procedural' ? 'procedural' : 'photo';
+      const stored = localStorage.getItem('studymate.cardgame.desk');
+      if (stored === 'stone' || stored === 'photo') return 'stone';
+      if (stored === 'wood' || stored === 'procedural') return 'wood';
+      return 'wood';
     } catch {
-      return 'photo';
+      return 'wood';
     }
   });
   const [effects, setEffects] = useState<'full' | 'lite' | 'off'>('full');
@@ -213,41 +215,19 @@ export function CardGameStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deal.token, size.w, size.h, reduced]);
 
-  /** 合成成功：金火花 / 炫彩礼花；失败：卡面抖墨。 */
+  /** 合成成功只放一次纸屑 + 金箔；失败完全交给卡面墨迹与下沉。 */
   useEffect(() => {
     if (!successToken) return;
     const target = resultKey ? resultPose : slotPose(0);
     const x = target.x + metrics.cardW / 2;
     const y = target.y + metrics.cardH / 2;
     fx.current?.fire(x, y, resultRarity === 'rainbow' ? 'rainbow' : 'success');
-    if (resultRarity === 'rainbow' && !reduced) {
-      const timers = [
-        setTimeout(() => fx.current?.fire(x, y, 'rainbow'), 260),
-        setTimeout(() => fx.current?.fire(metrics.centerX, metrics.slotY + metrics.cardH * 0.4, 'success'), 520)
-      ];
-      return () => timers.forEach(clearTimeout);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [successToken]);
 
-  useEffect(() => {
-    if (phase !== 'fail' || !outcome) return;
-    if (reduced) return;
-    const centers: { x: number; y: number }[] = [];
-    for (const slot of [0, 1] as const) {
-      const key = slots[slot];
-      if (!key) continue;
-      const pose = slotPose(slot);
-      centers.push({ x: pose.x + metrics.cardW / 2, y: pose.y + metrics.cardH / 2 });
-    }
-    if (!centers.length) centers.push({ x: metrics.centerX, y: metrics.slotY + metrics.cardH / 2 });
-    for (const point of centers) fx.current?.fire(point.x, point.y, 'ink');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, outcome]);
-
   const toggleDesk = useCallback(() => {
     setDesk((current) => {
-      const next: DeskVariant = current === 'photo' ? 'procedural' : 'photo';
+      const next: DeskVariant = current === 'wood' ? 'stone' : 'wood';
       try {
         localStorage.setItem('studymate.cardgame.desk', next);
       } catch {
@@ -439,7 +419,7 @@ export function CardGameStage({
               回看原文
             </button>
             <button type="button" className="cg-tool" onClick={toggleDesk} title="切换工作台背景">
-              台面 {desk === 'photo' ? 'B' : 'A'}
+              台面 {desk === 'wood' ? 'A' : 'B'}
             </button>
             {onPause ? (
               <button type="button" className="cg-tool" onClick={onPause}>
@@ -496,12 +476,17 @@ export function CardGameStage({
               const pose = poseFor(node.key);
               if (!pose) return null;
               const inSlot = slots[0] === node.key || slots[1] === node.key;
+              const slotSide = slots[0] === node.key ? 'is-left' : slots[1] === node.key ? 'is-right' : '';
+              const pressed = inSlot && (phase === 'fusing' || phase === 'success');
+              const inking = inSlot && phase === 'fail';
               const isResult = resultKey === node.key;
               const rarity = rarityOf(node);
               return (
                 <div
                   key={node.key}
-                  className={`cg-card-pos ${inSlot ? 'is-slotted' : ''} ${isResult ? 'is-result-pos' : ''} ${
+                  className={`cg-card-pos ${inSlot ? 'is-slotted' : ''} ${slotSide} ${
+                    pressed ? 'is-pressed' : ''
+                  } ${inking ? 'is-inking' : ''} ${isResult ? 'is-result-pos' : ''} ${
                     inSlot && phase === 'success' ? 'is-consumed' : ''
                   }`}
                   style={{ ...poseStyle(pose), width: metrics.cardW, height: metrics.cardH }}
@@ -525,23 +510,6 @@ export function CardGameStage({
               );
             })}
           </div>
-
-          {phase === 'fusing' || phase === 'success' ? (
-            <div
-              className={`cg-fusion is-${resultRarity} ${phase === 'success' ? 'is-burst' : ''}`}
-              style={
-                {
-                  left: metrics.centerX,
-                  top: metrics.slotY + metrics.cardH * 0.5
-                } as CSSProperties
-              }
-              aria-hidden
-            >
-              <i className="cg-ring is-outer" />
-              <i className="cg-ring is-inner" />
-              <i className="cg-beam" />
-            </div>
-          ) : null}
 
           <CardFx ref={fx} reduced={reduced || effects === 'off'} />
 
@@ -570,18 +538,6 @@ export function CardGameStage({
               <span className="cg-reason-text">{outcome.message}</span>
               {outcome.nearMiss ? <span className="cg-reason-near">有一条能接上的组合，换个搭配试试。</span> : null}
               {outcome.refilled ? <span className="cg-reason-refill">体力归零，已自动回到 2 点。</span> : null}
-              {phase === 'fail' ? (
-                <button type="button" className="cg-reason-close" onClick={dismissOutcome}>
-                  收回卡牌
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {resultRarity === 'rainbow' && phase === 'success' ? (
-            <div className="cg-celebrate" aria-hidden>
-              <i className="cg-rainbow-rays" />
-              <span>炫彩合成</span>
             </div>
           ) : null}
 

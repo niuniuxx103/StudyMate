@@ -158,7 +158,7 @@ function CardTile({ sample }: { sample: Sample }) {
 export function Gallery() {
   return (
     <div className="gallery-stage">
-      <Workbench variant="photo" />
+      <Workbench variant="stone" />
       <header className="gallery-head">
         <span className="gallery-kicker">CARD ATLAS</span>
         <h1>卡面与稀有度对照</h1>

@@ -383,7 +383,11 @@ export function createDemoBridge() {
     __board: () => game.board(),
     uiSettings: async () => ({ pondMode: 'full', backgroundTheme: 'basic' }),
     reviewTaskGet: async () => ({ ok: true, inferMode: 'synthesis', infer: game.board() }),
-    reviewInferCombine: async ({ a, b }: { taskId: number; a: string; b: string }) => game.combine(a, b),
+    reviewInferCombine: async ({ a, b }: { taskId: number; a: string; b: string }) => {
+      // 模拟一个短 RPC 延迟，让「压合」阶段真实可见（生产由 core 往返决定）。
+      await new Promise((resolve) => setTimeout(resolve, 160));
+      return game.combine(a, b);
+    },
     reviewInferHint: async ({ level }: { taskId: number; level: 1 | 2 | 3 }) => game.hint(level),
     reviewInferSource: async () => game.source()
   };

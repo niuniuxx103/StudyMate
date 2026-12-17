@@ -4,6 +4,8 @@ export type FxKind = 'success' | 'rainbow' | 'ink';
 
 export type FxHandle = { fire: (x: number, y: number, kind: FxKind) => void };
 
+type Material = 'paper' | 'foil';
+
 type Particle = {
   x: number;
   y: number;
@@ -12,17 +14,18 @@ type Particle = {
   life: number;
   max: number;
   size: number;
-  color: string;
-  shape: 'dot' | 'shard' | 'ring';
   rot: number;
   spin: number;
+  material: Material;
 };
 
-const RAINBOW = ['#ffd479', '#ff9e6b', '#f47fb0', '#a78bfa', '#6fd7e6', '#9be7a8', '#fff4cf'];
-const MAX_PARTICLES = 220;
+const MAX_PARTICLES = 12;
+const PAPER_COLOR = '#d8c4a0';
+const FOIL_COLOR = '#d9b25f';
 
 /**
- * 卡牌工坊唯一的粒子画布：事件驱动，粒子清空即停，空闲时 rAF 计数为 0。
+ * 唯一的一块粒子画布：只做纸屑与金箔两种实体，最多 12 颗。
+ * 每帧固定两个批次（纸 / 箔），各一次 fill；粒子清空即停，空闲 rAF 为 0。
  */
 export const CardFx = forwardRef<FxHandle, { reduced?: boolean; className?: string }>(function CardFx(
   { reduced, className },
@@ -35,33 +38,74 @@ export const CardFx = forwardRef<FxHandle, { reduced?: boolean; className?: stri
   const last = useRef(0);
   const size = useRef({ w: 0, h: 0, dpr: 1 });
 
+  const drawGroup = (
+    ctx: CanvasRenderingContext2D,
+    group: Particle[],
+    color: string,
+    kind: Material
+  ) => {
+    if (!group.length) return;
+    const alpha = group.reduce((sum, p) => sum + Math.max(0, p.life / p.max), 0) / group.length;
+    if (alpha <= 0.01) return;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (const p of group) {
+      const cos = Math.cos(p.rot);
+      const sin = Math.sin(p.rot);
+      const half = p.size * 0.5;
+      if (kind === 'paper') {
+        // 纸条：一端略宽，带一点折痕造成的缺口
+        const points: [number, number][] = [
+          [-half, -half * 0.34],
+          [half * 0.92, -half * 0.44],
+          [half, half * 0.36],
+          [-half * 0.82, half * 0.44],
+          [-half * 0.9, half * 0.02]
+        ];
+        points.forEach(([px, py], index) => {
+          const x = p.x + px * cos - py * sin;
+          const y = p.y + px * sin + py * cos;
+          if (index === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+      } else {
+        // 金箔：细长的不规则碎片
+        const points: [number, number][] = [
+          [-half, 0],
+          [-half * 0.2, -half * 0.5],
+          [half * 0.9, -half * 0.18],
+          [half * 0.5, half * 0.34],
+          [-half * 0.3, half * 0.46]
+        ];
+        points.forEach(([px, py], index) => {
+          const x = p.x + px * cos - py * sin;
+          const y = p.y + px * sin + py * cos;
+          if (index === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+      }
+      ctx.closePath();
+    }
+    ctx.fill();
+  };
+
   const draw = (ctx: CanvasRenderingContext2D) => {
     const { w, h, dpr } = size.current;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    for (const p of parts.current) {
-      const alpha = Math.max(0, Math.min(1, p.life / p.max));
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.globalAlpha = alpha;
-      if (p.shape === 'ring') {
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = Math.max(1, p.size * 0.18);
-        ctx.beginPath();
-        ctx.arc(0, 0, p.size * (1.6 - alpha), 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (p.shape === 'shard') {
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size * 0.5, -p.size * 0.16, p.size, p.size * 0.32);
-      } else {
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    drawGroup(
+      ctx,
+      parts.current.filter((p) => p.material === 'paper'),
+      PAPER_COLOR,
+      'paper'
+    );
+    drawGroup(
+      ctx,
+      parts.current.filter((p) => p.material === 'foil'),
+      FOIL_COLOR,
+      'foil'
+    );
     ctx.globalAlpha = 1;
   };
 
@@ -72,18 +116,20 @@ export const CardFx = forwardRef<FxHandle, { reduced?: boolean; className?: stri
       running.current = false;
       return;
     }
-    const delta = last.current ? Math.min(3, (now - last.current) / 16.667) : 1;
+    const dt = last.current ? Math.min(34, now - last.current) : 16.7;
+    const seconds = dt / 1000;
     last.current = now;
     const alive: Particle[] = [];
     for (const p of parts.current) {
-      p.life -= delta;
+      p.life -= dt;
       if (p.life <= 0) continue;
-      const drag = p.shape === 'ring' ? 1 : 0.985;
+      const drag = Math.pow(p.material === 'paper' ? 0.16 : 0.42, seconds);
+      const gravity = p.material === 'paper' ? 760 : 1320;
       p.vx *= drag;
-      p.vy = p.vy * drag + (p.shape === 'shard' ? 0.11 : 0.04);
-      p.x += p.vx * delta;
-      p.y += p.vy * delta;
-      p.rot += p.spin * delta;
+      p.vy = p.vy * drag + gravity * seconds;
+      p.x += p.vx * seconds;
+      p.y += p.vy * seconds;
+      p.rot += p.spin * seconds;
       alive.push(p);
     }
     parts.current = alive;
@@ -104,86 +150,33 @@ export const CardFx = forwardRef<FxHandle, { reduced?: boolean; className?: stri
     raf.current = requestAnimationFrame(step);
   };
 
-  const push = (particle: Particle) => {
-    if (parts.current.length >= MAX_PARTICLES) parts.current.shift();
-    parts.current.push(particle);
-  };
-
   useImperativeHandle(
     ref,
     () => ({
-      fire(x: number, y: number, kind: FxKind) {
-        if (reduced) return;
-        if (kind === 'ink') {
-          for (let index = 0; index < 26; index += 1) {
-            const angle = Math.random() * Math.PI * 2;
-            const speed = 0.6 + Math.random() * 2.6;
-            push({
-              x: x + (Math.random() - 0.5) * 30,
-              y: y + (Math.random() - 0.5) * 22,
-              vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed - 0.6,
-              life: 26 + Math.random() * 22,
-              max: 48,
-              size: 3 + Math.random() * 9,
-              color: index % 3 === 0 ? 'rgba(20,24,26,.72)' : 'rgba(12,16,18,.5)',
-              shape: 'dot',
-              rot: 0,
-              spin: 0
-            });
-          }
-        } else if (kind === 'rainbow') {
-          for (let index = 0; index < 96; index += 1) {
-            const angle = Math.random() * Math.PI * 2;
-            const speed = 2.4 + Math.random() * 7;
-            push({
-              x,
-              y,
-              vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed - 1.6,
-              life: 52 + Math.random() * 40,
-              max: 92,
-              size: 7 + Math.random() * 12,
-              color: RAINBOW[index % RAINBOW.length],
-              shape: index % 3 === 0 ? 'shard' : 'dot',
-              rot: Math.random() * Math.PI,
-              spin: (Math.random() - 0.5) * 0.3
-            });
-          }
-          for (let index = 0; index < 3; index += 1) {
-            push({
-              x,
-              y,
-              vx: 0,
-              vy: 0,
-              life: 34 + index * 8,
-              max: 34 + index * 8,
-              size: 26 + index * 18,
-              color: index === 0 ? 'rgba(255,236,178,.95)' : 'rgba(255,255,255,.5)',
-              shape: 'ring',
-              rot: 0,
-              spin: 0
-            });
-          }
-        } else {
-          for (let index = 0; index < 40; index += 1) {
-            const angle = Math.random() * Math.PI * 2;
-            const speed = 1 + Math.random() * 4.2;
-            push({
-              x,
-              y,
-              vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed - 1.2,
-              life: 30 + Math.random() * 28,
-              max: 58,
-              size: 3 + Math.random() * 6,
-              color: index % 4 === 0 ? '#fff4cf' : index % 3 === 0 ? '#ffd479' : 'rgba(255,214,140,.82)',
-              shape: index % 5 === 0 ? 'ring' : 'dot',
-              rot: 0,
-              spin: 0
-            });
-          }
+      fire(x, y, kind) {
+        if (reduced || kind === 'ink') return;
+        const total = 12;
+        const paperCount = 7;
+        const born: Particle[] = [];
+        for (let index = 0; index < total; index += 1) {
+          const material: Material = index < paperCount ? 'paper' : 'foil';
+          const angle = Math.random() * Math.PI * 2;
+          const speed = (material === 'paper' ? 170 : 260) + Math.random() * (material === 'paper' ? 230 : 260);
+          const life = 540 + Math.random() * 60;
+          born.push({
+            x: x + (Math.random() - 0.5) * 110,
+            y: y + (Math.random() - 0.5) * 56,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 90,
+            life,
+            max: life,
+            size: material === 'paper' ? 14 + Math.random() * 8 : 7 + Math.random() * 6,
+            rot: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * (material === 'paper' ? 9 : 16),
+            material
+          });
         }
+        parts.current = [...parts.current, ...born].slice(-MAX_PARTICLES);
         start();
       }
     }),

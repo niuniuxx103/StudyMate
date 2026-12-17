@@ -4,11 +4,12 @@ export const DUR = {
   move: 280,
   fly: 340,
   fuse: 300,
-  result: 680,
-  reason: 3200,
+  result: 600,
+  fail: 600,
+  reason: 2400,
+  done: 900,
   deal: 520,
   dealStagger: 64,
-  celebrate: 1800,
   round: 900
 } as const;
 

@@ -59,6 +59,20 @@ export function GameCard({
           {meta.glyph}
         </span>
         <span className="cg-card-frame" aria-hidden />
+        <span className="cg-ink" aria-hidden />
+        {result ? (
+          <svg className="cg-gold-trace" viewBox="0 0 100 136" preserveAspectRatio="none" aria-hidden>
+            <rect
+              x="1.4"
+              y="1.4"
+              width="97.2"
+              height="133.2"
+              rx="4.6"
+              pathLength={100}
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        ) : null}
         {rarity !== 'common' ? (
           <span className="cg-card-corners" aria-hidden>
             <i />

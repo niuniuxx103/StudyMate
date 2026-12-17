@@ -82,6 +82,7 @@ export function useCardGame({
   const tried = useRef(new Set<string>());
   const failStreak = useRef(0);
   const failTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const outcomeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const doneRef = useRef(false);
 
   const later = useCallback((fn: () => void, delay: number) => {
@@ -99,6 +100,7 @@ export function useCardGame({
       timers.current.forEach(clearTimeout);
       timers.current = [];
       if (failTimer.current) clearTimeout(failTimer.current);
+      if (outcomeTimer.current) clearTimeout(outcomeTimer.current);
     };
   }, []);
 
@@ -191,6 +193,10 @@ export function useCardGame({
       clearTimeout(failTimer.current);
       failTimer.current = null;
     }
+    if (outcomeTimer.current) {
+      clearTimeout(outcomeTimer.current);
+      outcomeTimer.current = null;
+    }
     setSlots([null, null]);
     setOutcome(null);
     setPhase('idle');
@@ -215,6 +221,14 @@ export function useCardGame({
 
   const runCombine = useCallback(
     async (a: string, b: string) => {
+      if (outcomeTimer.current) {
+        clearTimeout(outcomeTimer.current);
+        outcomeTimer.current = null;
+      }
+      if (failTimer.current) {
+        clearTimeout(failTimer.current);
+        failTimer.current = null;
+      }
       setPhase('fusing');
       setOutcome(null);
       tried.current.add(pairKey(a, b));
@@ -227,9 +241,12 @@ export function useCardGame({
         setPhase('fail');
         failTimer.current = setTimeout(() => {
           if (!alive.current) return;
+          failTimer.current = null;
           setSlots([null, null]);
-          setOutcome(null);
           setPhase('idle');
+        }, DUR.fail);
+        outcomeTimer.current = setTimeout(() => {
+          if (alive.current) setOutcome(null);
         }, DUR.reason);
         return;
       }
@@ -239,9 +256,12 @@ export function useCardGame({
         setPhase('fail');
         failTimer.current = setTimeout(() => {
           if (!alive.current) return;
+          failTimer.current = null;
           setSlots([null, null]);
-          setOutcome(null);
           setPhase('idle');
+        }, DUR.fail);
+        outcomeTimer.current = setTimeout(() => {
+          if (alive.current) setOutcome(null);
         }, DUR.reason);
         return;
       }
@@ -273,7 +293,7 @@ export function useCardGame({
           });
           if (!doneRef.current) {
             doneRef.current = true;
-            later(() => onDone('卡牌合成完成'), DUR.celebrate);
+            later(() => onDone('卡牌合成完成'), DUR.done);
           }
           return;
         }
@@ -333,9 +353,11 @@ export function useCardGame({
         if (!alive.current) return;
         failTimer.current = null;
         setSlots([null, null]);
-        setOutcome(null);
         setPhase('idle');
         maybeDeal(next, dealt);
+      }, DUR.fail);
+      outcomeTimer.current = setTimeout(() => {
+        if (alive.current) setOutcome(null);
       }, DUR.reason);
     },
     [applyRound, board, dealt, later, maybeDeal, onDone, taskId]
@@ -388,9 +410,6 @@ export function useCardGame({
 
   const closeSource = useCallback(() => setSource({ open: false, loading: false, data: null }), []);
   const dismissHint = useCallback(() => setHint(null), []);
-  const dismissOutcome = useCallback(() => {
-    if (phase === 'fail') returnCards();
-  }, [phase, returnCards]);
 
   return {
     board,
@@ -414,7 +433,6 @@ export function useCardGame({
     useHint,
     openSource,
     closeSource,
-    dismissHint,
-    dismissOutcome
+    dismissHint
   };
 }

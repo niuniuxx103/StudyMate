@@ -123,6 +123,47 @@ async function captureVideoRegion(page: PageSnapshot): Promise<Shot> {
   // （125%/150%/175%/200%）下会出现 7~13px 取整偏差，按它定位会把裁剪框顶出屏幕。
   // 用"视口/显示器"的尺寸比值判断是否铺满，命中就直接按整屏裁剪，与缩放比无关。
   const viewport = page.viewport;
+  const fullscreenVideo =
+    Boolean(page.fullscreen) ||
+    page.playerMode === 'fullscreen' ||
+    String(page.playerMode || '').includes('full');
+  // 浏览器全屏（含 B 站自带全屏 / Edge 视频全屏 / 页面缩放不是 100%）时，
+  // 扩展上报的视口 CSS 尺寸和 screenX/screenY 与 Electron display.bounds 可能对不上
+  // （例如视口 1536×864、bounds 1463×914、scale 1.75），按坐标换算会把裁剪框顶出屏幕。
+  // 全屏时改为：用 videoRect 的宽高比在整屏截图里居中裁出最大同比例矩形（自动去掉上下/左右黑边），
+  // 坐标一律以真实截图像素为准。
+  if (fullscreenVideo && rect.width >= 40 && rect.height >= 40) {
+    const aspect = rect.width / rect.height;
+    if (Number.isFinite(aspect) && aspect >= 0.2 && aspect <= 5) {
+      let fitWidth = bounds.width;
+      let fitHeight = Math.round(fitWidth / aspect);
+      if (fitHeight > bounds.height) {
+        fitHeight = bounds.height;
+        fitWidth = Math.round(fitHeight * aspect);
+      }
+      const fitX = Math.max(0, Math.floor((bounds.width - fitWidth) / 2));
+      const fitY = Math.max(0, Math.floor((bounds.height - fitHeight) / 2));
+      const croppedFit = cropToBitmap(image, fitX, fitY, fitWidth, fitHeight);
+      if (croppedFit) {
+        let fitBitmap = croppedFit;
+        if (fitBitmap.width > MAX_EDGE || fitBitmap.height > MAX_EDGE) {
+          fitBitmap = resizeBitmap(fitBitmap, MAX_EDGE);
+        }
+        return {
+          ok: true,
+          bitmap: fitBitmap,
+          meta: {
+            displayId: String(display.id),
+            scale,
+            crop: { x: fitX, y: fitY, width: fitWidth, height: fitHeight },
+            fullscreenFit: true,
+            size: { width: fitBitmap.width, height: fitBitmap.height },
+            dpr: page.screen?.dpr || scale
+          }
+        };
+      }
+    }
+  }
   const fillsDisplay =
     !!viewport &&
     Math.abs(viewport.width / display.bounds.width - 1) <= 0.01 &&
@@ -221,7 +262,12 @@ export class CaptureRunner {
     const res = await requestCore('capture.check', {}, 3000);
     const check = (res && res.result) as CaptureCheck | undefined;
     if (!check || !check.active) {
-      this.lastShot = { skipped: check?.reason || 'core-offline', at: Date.now() };
+      const reason = check?.reason || 'core-offline';
+      const pausedMsg = (check as { paused?: { message?: string } } | undefined)?.paused?.message || null;
+      if (this.lastShot?.skipped !== reason) {
+        log('capture', '暂停抓帧', { reason, paused: pausedMsg });
+      }
+      this.lastShot = { skipped: reason, paused: pausedMsg, at: Date.now() };
       return;
     }
     if (!this.tracker.active) {

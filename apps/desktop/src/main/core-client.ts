@@ -92,6 +92,9 @@ export interface P1Status {
     dropped?: Record<string, number>;
     last?: unknown;
     lastAt?: number | null;
+    /** 抓帧暂停原因：未识别到课程 / 未开启伴学 / 未授权 / 视频未播放 */
+    paused?: { reason: string; message: string } | null;
+    lastSkip?: { reason: string; at: number } | null;
   };
   subtitle?: {
     pulled: boolean;

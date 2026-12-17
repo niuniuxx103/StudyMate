@@ -1,7 +1,7 @@
 {
  "3": {
   "src": "faces/v2/face3.png",
-  "srcNoMouth": "faces/v2/face3_nomouth.png",
+  "srcNoMouth": "face3_nomouth.png",
   "w": 320,
   "h": 180,
   "midNorm": [
@@ -68,7 +68,7 @@
  },
  "4": {
   "src": "faces/v2/face4.png",
-  "srcNoMouth": "faces/v2/face4_nomouth.png",
+  "srcNoMouth": "face4_nomouth.png",
   "w": 320,
   "h": 178,
   "midNorm": [
@@ -135,7 +135,7 @@
  },
  "5": {
   "src": "faces/v2/face5.png",
-  "srcNoMouth": "faces/v2/face5_nomouth.png",
+  "srcNoMouth": "face5_nomouth.png",
   "w": 320,
   "h": 156,
   "midNorm": [
@@ -202,7 +202,7 @@
  },
  "6": {
   "src": "faces/v2/face6.png",
-  "srcNoMouth": "faces/v2/face6_nomouth.png",
+  "srcNoMouth": "face6_nomouth.png",
   "w": 320,
   "h": 180,
   "midNorm": [
@@ -269,7 +269,7 @@
  },
  "7": {
   "src": "faces/v2/face7.png",
-  "srcNoMouth": "faces/v2/face7_nomouth.png",
+  "srcNoMouth": "face7_nomouth.png",
   "w": 320,
   "h": 180,
   "midNorm": [
@@ -336,7 +336,7 @@
  },
  "8": {
   "src": "faces/v2/face8.png",
-  "srcNoMouth": "faces/v2/face8_nomouth.png",
+  "srcNoMouth": "face8_nomouth.png",
   "w": 320,
   "h": 180,
   "midNorm": [
@@ -403,7 +403,7 @@
  },
  "9": {
   "src": "faces/v2/face9.png",
-  "srcNoMouth": "faces/v2/face9_nomouth.png",
+  "srcNoMouth": "face9_nomouth.png",
   "w": 320,
   "h": 180,
   "midNorm": [

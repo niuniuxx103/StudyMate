@@ -1321,7 +1321,7 @@ function initDatabase() {
   exporter = createExport({ store, pack, log });
   weekly = createWeekly({ store, llm, log });
   bubble = createBubble({ store, pack, llm, weekly, log, statePath: path.join(BASE_DIR, 'bubble-state.json') });
-  library = createLibrary({ store, deck, pack, log });
+  library = createLibrary({ store, deck, pack, log, dataDir: DATA_DIR });
   review = createReview({ store, pack, llm, weekly, log });
   p1 = createP1({
     store,
@@ -1353,6 +1353,24 @@ function initDatabase() {
   });
 }
 
+const AUTO_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function runAutoCleanup(trigger = 'timer') {
+  if (!library) return null;
+  try {
+    const result = library.autoCleanup();
+    const deleted = Number(result?.sweep?.deleted || 0);
+    const purged = Number(result?.purge?.purged || 0);
+    if (deleted > 0 || purged > 0) {
+      log('library', '自动清理空课程', { trigger, deleted, purged, courseIds: (result?.sweep?.courses || []).map((c) => c.id) });
+    }
+    return result;
+  } catch (err) {
+    log('library', '自动清理空课程失败', { trigger, message: err?.message || String(err) });
+    return null;
+  }
+}
+
 function main() {
   ensureDirs();
   hardenDataDir();
@@ -1360,6 +1378,7 @@ function main() {
 
   try {
     initDatabase();
+    runAutoCleanup('startup');
   } catch (err) {
     log('fatal', '数据库初始化失败，P1 能力不可用', { message: err.message });
     log('fatal', '请确认使用 Node >= 22.5 启动本服务（node:sqlite）', { node: process.version });
@@ -1410,11 +1429,15 @@ function main() {
     }
   }, 10000);
 
+  const autoCleanupTimer = setInterval(() => runAutoCleanup('timer'), AUTO_CLEANUP_INTERVAL_MS);
+  if (typeof autoCleanupTimer.unref === 'function') autoCleanupTimer.unref();
+
   let shuttingDown = false;
   const shutdown = (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(heartbeat);
+    clearInterval(autoCleanupTimer);
     log('stop', `signal=${signal}`);
     removeEndpoint();
     // 主动断开所有连接，避免 server.close 一直等待长连接导致进程残留

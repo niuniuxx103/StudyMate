@@ -57,11 +57,33 @@ function stripNoise(text) {
 }
 
 /**
+ * 去掉分集序号前缀："036-配合@Builder注解" → "配合@Builder注解"。
+ * 只认 1~3 位数字 + 分隔符开头（避免把 2026 这类年份当集数），
+ * 《合集》《全集》这类没有数字前缀的标题原样保留。
+ */
+export function stripEpisodePrefix(rawTitle) {
+  const s = String(rawTitle || '').trim();
+  const m = s.match(/^0*([0-9]{1,3})\s*[-_.、．]\s*(?=\S)/);
+  return m ? s.slice(m[0].length) : s;
+}
+
+/** 从 B 站 URL 读取分 P 序号（?p=47 → 47），读不到返回 null */
+export function pageFromUrl(rawUrl) {
+  try {
+    const url = new URL(String(rawUrl || ''));
+    const p = Number(url.searchParams.get('p') || 0);
+    return Number.isFinite(p) && p > 1 ? Math.floor(p) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 标题归一化：去掉集数标记、标点与空白，只留作品名。
  * 归一化结果直接参与 canonical key，必须稳定，不能依赖 OCR 之外的随机因素。
  */
 export function normalizeTitle(rawTitle) {
-  const cleaned = stripNoise(rawTitle)
+  const cleaned = stripEpisodePrefix(stripNoise(rawTitle))
     .replace(/[\s\u3000]+/g, '')
     .replace(/[【】\[\]（）()「」『』<>《》"'“”‘’]/g, '')
     .replace(/[,.，。:：;；!！?？~～、\/\\+*_—\-|]/g, '')
@@ -81,6 +103,7 @@ export function normalizeTitle(rawTitle) {
 export function parseEpisode(rawTitle) {
   const text = stripNoise(rawTitle);
   const patterns = [
+    { re: /^0*([0-9]{1,3})\s*[-_.、．]\s*(?=\S)/g, kind: 'prefix' },
     { re: /第\s*([0-9]{1,4}|[一二三四五六七八九十百零〇两]{1,6})\s*[集讲课期回话]/g, kind: 'cn-episode' },
     { re: /(?:^|[^a-z])(?:ep|part|e)\s*[\.\-_]?\s*([0-9]{1,4})(?![0-9])/gi, kind: 'ep' },
     { re: /(?:^|[^a-z])p\s*[\.\-_]?\s*([0-9]{1,4})(?![0-9])/gi, kind: 'p' },
@@ -130,6 +153,8 @@ export function resolveIdentity(input = {}) {
   const aid = Number(input.aid) || extractAvid(url) || null;
   const cid = Number(input.cid) || null;
   const seasonId = input.seasonId == null || input.seasonId === '' ? null : String(input.seasonId);
+  // 分 P 序号：优先用调用方给的（扩展上报的当前页），其次从 URL 的 ?p= 读取
+  const page = Number(input.page) > 0 ? Math.floor(Number(input.page)) : pageFromUrl(url);
   const parsed = input.episode != null ? { episode: Number(input.episode), marker: 'payload' } : parseEpisode(title);
   const episode = parsed.episode;
   const titleKey = normalizeTitle(title);
@@ -137,17 +162,21 @@ export function resolveIdentity(input = {}) {
 
   const base = {
     titleKey,
-    episodeNo: episode,
+    episodeNo: episode != null ? episode : page && page > 1 ? page : null,
     marker: parsed.marker,
     durationBucket: bucket,
     bvid: bvid || null,
     aid,
     cid,
-    seasonId
+    seasonId,
+    page: page || null
   };
 
   if (bvid) {
-    return { ...base, canonicalKey: `bvid:${bvid}`, layer: 'bvid', confidence: 1, stable: true, mediaKind: 'video' };
+    // 同一个 BV 的不同分 P 是不同集：p>1 时 canonical key 带上分 P；
+    // p=1 或读不到 p 沿用旧的 bvid:<bvid>，兼容历史课程数据。
+    const canonicalKey = page && page > 1 ? `bvid:${bvid}#p${page}` : `bvid:${bvid}`;
+    return { ...base, canonicalKey, layer: 'bvid', confidence: 1, stable: true, mediaKind: 'video' };
   }
   if (aid) {
     return {

@@ -1518,6 +1518,9 @@ function Overlay() {
           </div>
 
           {sessionMsg ? <div className="pet-panel-msg">{sessionMsg}</div> : null}
+          {!p1?.capture?.active && !sessionMsg && p1?.capture?.paused?.message ? (
+            <div className="pet-panel-msg">{p1.capture.paused.message}</div>
+          ) : null}
 
           <div className="pet-panel-list" ref={listRef}>
             <div className="pet-list-label">最近记下的</div>

@@ -88,12 +88,12 @@ export function createStore({ db, log = () => {} }) {
         (SELECT COUNT(*) FROM knowledge_point k WHERE k.course_id = c.id AND k.state = 'active') AS kps,
         (SELECT COUNT(*) FROM slide sl WHERE sl.course_id = c.id) AS slides
       FROM course c
-      WHERE c.platform = 'bilibili_desktop' AND c.deleted_at IS NULL
+      WHERE c.deleted_at IS NULL
       ORDER BY c.last_seen_at DESC, c.id DESC
       LIMIT ?
     `),
     recentDesktopTotal: db.prepare(
-      "SELECT COUNT(*) AS n FROM course WHERE platform = 'bilibili_desktop' AND deleted_at IS NULL"
+      'SELECT COUNT(*) AS n FROM course WHERE deleted_at IS NULL'
     ),
 
     insSession: db.prepare(`
@@ -606,7 +606,7 @@ export function createStore({ db, log = () => {} }) {
     return getCourseById(courseId);
   }
 
-  /** 最近采集过的桌面视频：只查最近 N 条，不删除任何历史数据 */
+  /** 最近采集过的视频（桌面端 + 浏览器 B 站）：只查最近 N 条，不删除任何历史数据 */
   function recentDesktopCourses(limit = 5) {
     const cap = Math.max(1, Math.min(50, Number(limit) || 5));
     return q.recentDesktop.all(cap).map((row) => ({

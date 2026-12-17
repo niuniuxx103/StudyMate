@@ -39,7 +39,10 @@ export function CaptureStats({ p1, p2, page, geometry }: Props) {
       <div className="course-card-head">
         <h2>本次采集</h2>
         <span className="course-card-note">
-          {p1?.capture?.active ? '持续写入本地' : '采集已停止'} · {coverage || '无字幕覆盖数据'}
+          {p1?.capture?.active
+            ? '持续写入本地'
+            : p1?.capture?.paused?.message || '采集已停止'}{' '}
+          · {coverage || '无字幕覆盖数据'}
         </span>
       </div>
 

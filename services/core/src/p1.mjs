@@ -51,6 +51,8 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     ingestJob: null,
     jobState: null,
     dismissed: new Map(),
+    /** 仅本进程有效的“本次不再询问”：用于还没同意、因此尚未落库的候选课程 */
+    localSuppress: new Map(),
     manualStopped: null,
     capture: { active: false, slides: 0, dropped: {}, last: null, lastAt: null },
     subtitle: { pulled: false, at: null, source: null, lang: null, error: null },
@@ -62,19 +64,45 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
   }
 
   function currentCoverage() {
-    if (!state.course) return [];
+    if (!state.course || !state.course.id) return [];
     const job = store.getIngestJob(state.course.id);
     return mergeIntervals((job && job.checkpoint && job.checkpoint.coverage) || []);
   }
 
-  function captureSnapshot() {
+  /** 当前为什么抓不了帧：直接给悬浮窗/工作台显示，别让用户从「课件 0 页」猜 */
+  function capturePaused() {
     if (!state.course) {
-      return { active: false, slides: 0, dropped: {}, last: null, lastAt: null, transcripts: 0, chars: 0 };
+      if (state.scene && state.scene.reason) return { reason: 'no-course', message: `已暂停：未识别到课程（${state.scene.reason}）` };
+      return { reason: 'no-course', message: '已暂停：未识别到课程' };
+    }
+    if (state.course && state.course.pending) return { reason: 'no-session', message: '已暂停：等待确认是否开启伴学' };
+    if (!state.session) return { reason: 'no-session', message: '已暂停：还没有开启伴学' };
+    if (state.consent.state !== CONSENT_STATES.ALLOWED) return { reason: 'not-allowed', message: '已暂停：尚未授权' };
+    if (!state.page || !state.page.playing) return { reason: 'paused', message: '已暂停：视频未在播放' };
+    return null;
+  }
+
+  function captureSnapshot() {
+    const paused = capturePaused();
+    if (!state.course || !state.course.id) {
+      return {
+        active: false,
+        slides: 0,
+        dropped: {},
+        last: null,
+        lastAt: null,
+        transcripts: 0,
+        chars: 0,
+        paused,
+        lastSkip: state.capture.lastSkip || (paused ? { reason: paused.reason, at: Date.now() } : null)
+      };
     }
     const summary = store.courseSummary(state.course.id);
     const coverage = summary ? summary.coverage : [];
     return {
       ...state.capture,
+      active: paused ? false : state.capture.active,
+      paused,
       slides: summary ? summary.slides : 0,
       transcripts: summary?.transcript?.segments || 0,
       chars: summary?.transcript?.chars || 0,
@@ -84,7 +112,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
   }
 
   function subtitlesSummary() {
-    if (!state.course) return null;
+    if (!state.course || !state.course.id) return null;
     const stats = store.transcriptStats(state.course.id);
     const duration = Number(state.course.totalDurationMs || 0);
     // 用区间并集算覆盖：直接拿 maxEndMs 会被串入的其它视频字幕撑到 >100%
@@ -112,11 +140,12 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
   }
 
   function status() {
+    const visibleCourse = state.course && !state.course.pending ? state.course : null;
     return {
       scene: state.scene,
       ask: state.ask,
       consent: state.consent,
-      course: presentCourse(state.course),
+      course: presentCourse(visibleCourse),
       session: state.session,
       capture: captureSnapshot(),
       subtitle: { ...state.subtitle, stats: subtitlesSummary() },
@@ -158,13 +187,75 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     log('subtitle', '请求扩展拉取字幕', { sent, courseId: state.course.id });
   }
 
-  function ensureCourseFromScene(scene) {
-    if (!scene || !scene.candidate) return null;
+  /** 浏览器页面身份：统一走 identity.mjs（bvid > aid+cid > season+集数 > 标题+集数 > 标题+时长桶） */
+  function browserIdentity(page) {
+    const p = page || {};
+    return resolveIdentity({
+      title: p.title || '',
+      url: p.url || '',
+      seasonId: p.seasonId || null,
+      page: Number(p.page) > 0 ? Number(p.page) : null,
+      cid: Number(p.cid) > 0 ? Number(p.cid) : null,
+      durationMs: Math.round(Number(p.duration || 0) * 1000)
+    });
+  }
+
+  /**
+   * 浏览器路径建课/找课：和桌面端一样走 identity.mjs 的 canonical key，而不是只靠 scene.fingerprint。
+   * - 同一集（同 canonical key）重用已有课程；
+   * - 同一 BV 的不同分 P canonical 带 #pN，各自一门课，series_key 用于归组展示；
+   * - 新课程指纹由 canonical key 派生，重启后仍能命中。
+   */
+  /** 只查不建：候选页在用户点“允许开启伴学”之前不能写 course 表，避免误开课程留下空壳 */
+  function locateCourseForScene(scene) {
     const page = state.page || {};
-    return store.upsertCourse({
+    const identity = browserIdentity(page);
+    let target = null;
+    if (identity.canonicalKey) {
+      const picked = pickCanonicalCourse(identity, { durationMs: Math.round(Number(page.duration || 0) * 1000) });
+      if (picked.course) target = picked.course;
+    }
+    if (!target) {
+      const legacy = store.getCourse(scene.fingerprint);
+      // 旧指纹只在身份不冲突时沿用（例如历史的主页面课程）
+      if (legacy && (!identity.canonicalKey || !legacy.canonicalKey || legacy.canonicalKey === identity.canonicalKey)) target = legacy;
+    }
+    return { identity, target };
+  }
+
+  /** 未授权候选课的临时对象：只活在内存里，id 为空，不会被任何落盘逻辑当成真课程 */
+  function pendingCourse(scene) {
+    const page = state.page || {};
+    return {
+      id: null,
+      pending: true,
       fingerprint: scene.fingerprint,
       platform: page.platform === 'bilibili_desktop' ? 'bilibili_desktop' : 'bilibili',
-      title: scene.title,
+      title: scene.title || '',
+      url: scene.normalizedUrl || page.url || '',
+      autoPolicy: 'ask',
+      suppressUntil: null,
+      totalDurationMs: Math.round(Number(page.duration || 0) * 1000),
+      sceneConfidence: scene.confidence
+    };
+  }
+
+  /**
+   * 浏览器路径建课/找课：和桌面端一样走 identity.mjs 的 canonical key，而不是只靠 scene.fingerprint。
+   * - 同一集（同 canonical key）重用已有课程；
+   * - 同一 BV 的不同分 P canonical 带 #pN，各自一门课，series_key 用于归组展示；
+   * - 新课程指纹与原始页面场景指纹一致，已有历史指纹仍然兼容。
+   */
+  function ensureCourseFromScene(scene, options = {}) {
+    if (!scene || (!scene.candidate && !options.manual)) return null;
+    const page = state.page || {};
+    const { identity, target } = locateCourseForScene(scene);
+    const fp = target ? target.fingerprint : scene.fingerprint;
+    const title = options.title || scene.title;
+    const upserted = store.upsertCourse({
+      fingerprint: fp,
+      platform: page.platform === 'bilibili_desktop' ? 'bilibili_desktop' : 'bilibili',
+      title,
       upName: page.upName || null,
       zone: page.zone || null,
       url: scene.normalizedUrl,
@@ -173,18 +264,29 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
       seasonTitle: page.seasonTitle || null,
       pages: Array.isArray(page.pages) ? page.pages : [],
       sceneConfidence: scene.confidence,
-      sceneReason: scene.reason
+      sceneReason: options.reason || scene.reason,
+      ...(options.manual ? { source: 'manual' } : {})
     });
+    if (upserted && identity.canonicalKey && typeof store.setCourseIdentity === 'function') {
+      return store.setCourseIdentity(upserted.id, identity, { source: options.manual ? 'manual' : 'capture' }) || upserted;
+    }
+    return upserted;
   }
 
   function computeConsent(course, session) {
     const dismissedAt = course ? state.dismissed.get(course.fingerprint) : null;
     const fresh = dismissedAt && Date.now() - dismissedAt > DISMISS_TTL_MS;
     if (fresh) state.dismissed.delete(course.fingerprint);
+    let suppressUntil = course ? course.suppressUntil : null;
+    if (course) {
+      const localUntil = state.localSuppress.get(course.fingerprint);
+      if (localUntil && localUntil <= Date.now()) state.localSuppress.delete(course.fingerprint);
+      else if (localUntil > Number(suppressUntil || 0)) suppressUntil = localUntil;
+    }
     return decideConsent(
       {
         autoPolicy: course ? course.autoPolicy : 'ask',
-        suppressUntil: course ? course.suppressUntil : null,
+        suppressUntil,
         sessionActive: Boolean(session),
         dismissedAt: fresh ? null : dismissedAt
       },
@@ -276,7 +378,12 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     const prevPage = state.page;
     const askBefore = state.ask ? state.ask.id : null;
     state.page = page;
-    const scene = judgeScene(page);
+    const pageIdentity = browserIdentity(page);
+    // 同一 BV 已经确认过课程：后续分集即使标题不含课程关键词也继承候选资格
+    const knownBvid = Boolean(
+      pageIdentity.bvid && store.coursesByCanonical(`bvid:${pageIdentity.bvid}`).length > 0
+    );
+    const scene = judgeScene(page, { knownBvid });
     const prevScene = state.scene;
     const prevFp = prevScene ? prevScene.fingerprint : null;
     const newEntry =
@@ -333,12 +440,28 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     }
 
     // 课程切换：结束旧会话
+    // - 同一个 BV 换分 P：结束旧集会话，沿用授权，自动为新一集开会话（不重复弹窗）
+    // - 换了 BV（另一门课）：结束旧会话且必须重新授权，不能越权抓别的视频
+    const prevCourseBvid = state.course ? resolveIdentity({ url: state.course.url, title: state.course.title }).bvid || null : null;
+    const sameBvid = Boolean(state.course && pageIdentity.bvid && prevCourseBvid && pageIdentity.bvid === prevCourseBvid);
+    const inheritConsent = Boolean(sameBvid && state.session && state.consent.state === CONSENT_STATES.ALLOWED);
+    let episodeSwitch = false;
     if (state.session && prevFp && prevFp !== scene.fingerprint) {
-      endSession('course_changed');
+      if (sameBvid) {
+        episodeSwitch = true;
+        endSession('episode_changed');
+        log('scene', '同视频换集', { from: state.course?.title || null, to: scene.title, bvid: pageIdentity.bvid, inheritConsent });
+      } else {
+        endSession('course_changed');
+      }
     }
 
     if (scene.candidate) {
-      state.course = ensureCourseFromScene(scene);
+      // 延迟建课：只有已有课程或用户已授权（同 BV 换集沿用授权）时才写 course 表；
+      // 新候选页在用户点“允许开启伴学”前只保留内存中的 pending 草稿。
+      const located = locateCourseForScene(scene);
+      const willInherit = episodeSwitch && inheritConsent;
+      state.course = located.target || willInherit ? ensureCourseFromScene(scene) : pendingCourse(scene);
       store.putSceneCache({
         fingerprint: scene.fingerprint,
         isCourse: true,
@@ -346,12 +469,31 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
         reason: scene.reason,
         model: RULES_VERSION
       });
+      // 同一 BV 换集：沿用上一集授权，直接为新一集开启会话
+      if (episodeSwitch && inheritConsent && state.course && !state.session) {
+        const sessionId = store.beginSession({
+          courseId: state.course.id,
+          tabId: page.tabId ?? null,
+          mode: 'text_only',
+          slideEnabled: 1,
+          source: 'episode'
+        });
+        state.session = store.getSession(sessionId);
+        state.ingestJob = store.ensureJob(state.course.id, 'ingest');
+        if (state.ingestJob.state !== 'running') {
+          state.ingestJob = store.setJobState(state.ingestJob.id, 'running');
+        }
+        store.ensureJob(state.course.id, 'slides');
+        state.jobState = 'running';
+        state.consent = { state: CONSENT_STATES.ALLOWED, source: 'same_bvid_episode', suppressUntil: state.course.suppressUntil || null };
+        log('scene', '开启伴学', { courseId: state.course.id, sessionId, title: state.course.title, inherit: 'same_bvid_episode' });
+      }
     } else if (prevFp && prevFp !== scene.fingerprint) {
       state.course = null;
       if (state.session) endSession('left_course');
     }
 
-    if (state.course) {
+    if (state.course && state.course.id) {
       const existing = store.openSessionOf(state.course.id);
       if (existing && !state.session) {
         state.session = existing;
@@ -388,8 +530,18 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     if (!state.course || !state.scene) {
       return { ok: false, error: { code: 'NO_CANDIDATE', message: '当前页面没有可开启的课程' } };
     }
-    const course = state.course;
+    let course = state.course;
     if (action === CONSENT_ACTIONS.ALLOW) {
+      // 用户点了允许才真正建课；此前只是内存里的 pending 草稿
+      if (course.pending) {
+        const materialized = ensureCourseFromScene(state.scene);
+        if (!materialized) {
+          return { ok: false, error: { code: 'COURSE_FAILED', message: '课程创建失败，请稍后重试' } };
+        }
+        state.course = materialized;
+        course = materialized;
+      }
+      state.localSuppress.delete(course.fingerprint);
       if (!state.session) {
         const sessionId = store.beginSession({
           courseId: course.id,
@@ -421,10 +573,11 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
       log('scene', '用户暂不', { courseId: course.id });
     } else if (action === CONSENT_ACTIONS.MUTE) {
       const until = Date.now() + SCENE_DEFAULTS.suppressMs;
-      state.course = store.setCoursePolicy(course.id, { autoPolicy: 'ask', suppressUntil: until });
+      state.localSuppress.set(course.fingerprint, until);
+      if (!course.pending) state.course = store.setCoursePolicy(course.id, { autoPolicy: 'ask', suppressUntil: until });
       state.consent = { state: CONSENT_STATES.SUPPRESSED, source: 'suppress_until', suppressUntil: until };
       if (state.session) endSession('user_muted');
-      log('scene', '本次不再询问', { courseId: course.id, until });
+      log('scene', '本次不再询问', { courseId: course.id || null, until });
     } else {
       return { ok: false, error: { code: 'BAD_ACTION', message: `未知授权动作：${action}` } };
     }
@@ -435,7 +588,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     return {
       ok: true,
       consent: state.consent,
-      course: presentCourse(state.course),
+      course: state.course && !state.course.pending ? presentCourse(state.course) : null,
       session: state.session,
       note: extra.note || null
     };
@@ -485,23 +638,12 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
       };
     }
 
-    const scene = judgeScene(page);
     const title = String(page.title || '').trim() || fallbackCourseTitle(page.url);
-    const course = store.upsertCourse({
-      fingerprint: scene.fingerprint,
-      platform: 'bilibili',
-      title,
-      upName: page.upName || null,
-      zone: page.zone || null,
-      url: scene.normalizedUrl,
-      totalDurationMs: Math.round(duration * 1000),
-      seasonId: page.seasonId || null,
-      seasonTitle: page.seasonTitle || null,
-      pages: Array.isArray(page.pages) ? page.pages : [],
-      sceneConfidence: scene.confidence,
-      sceneReason: `手动开启（${scene.reason}）`,
-      source: 'manual'
-    });
+    const pageIdentity = browserIdentity(page);
+    const knownBvid = Boolean(pageIdentity.bvid && store.coursesByCanonical(`bvid:${pageIdentity.bvid}`).length > 0);
+    const scene = judgeScene(page, { knownBvid });
+    // 手动开启同样走 identity.mjs（同一集续用原课程，同一 BV 的不同分 P 各建一门课）
+    const course = ensureCourseFromScene(scene, { manual: true, title, reason: `手动开启（${scene.reason}）` });
     if (!course) {
       return { ok: false, error: { code: 'COURSE_FAILED', message: '课程创建失败，请稍后重试' } };
     }
@@ -815,7 +957,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
     return { ok: true, sessionId: null };
   }
 
-  /** 最近 10 个桌面视频：只读，不做清理；换课后仍可据此补生成 */
+  /** 最近 N 个采集过的视频（桌面端 + 浏览器）：只读，不做清理；换课后仍可据此补生成 */
   function recentDesktopCourses(limit = 5) {
     return {
       ok: true,
@@ -912,12 +1054,20 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
 
   /** 桌面端每次想截图前调用：只回答"此刻是否在授权会话里、是否在播" */
   function captureCheck(options = {}) {
-    if (!state.course) return { active: false, reason: 'no-course' };
-    if (!state.session) return { active: false, reason: 'no-session' };
-    if (state.consent.state !== CONSENT_STATES.ALLOWED) return { active: false, reason: 'not-allowed' };
+    const skip = (reason) => {
+      const changed = !state.capture.lastSkip || state.capture.lastSkip.reason !== reason;
+      state.capture.lastSkip = { reason, at: Date.now() };
+      state.capture.active = false;
+      if (changed) emitCapture();
+      return { active: false, reason, paused: capturePaused() };
+    };
+    if (!state.course) return skip('no-course');
+    if (!state.session) return skip('no-session');
+    if (state.consent.state !== CONSENT_STATES.ALLOWED) return skip('not-allowed');
     // seek 采样时视频是"跳转中/暂停"的，只有 core 在落定窗口内放行才允许截帧
-    if (!options.allowPaused && (!state.page || !state.page.playing)) return { active: false, reason: 'paused' };
+    if (!options.allowPaused && (!state.page || !state.page.playing)) return skip('paused');
     state.capture.active = true;
+    state.capture.lastSkip = null;
     return {
       active: true,
       courseId: state.course.id,
@@ -935,7 +1085,7 @@ export function createP1({ store, dataDir, log = () => {}, emit = () => {}, requ
    * metrics: {laplacian, uniqueColors, dominantRatio, contentBbox, edgeCount}，来自采集侧质量门。
    */
   function slideReport(payload = {}) {
-    if (!state.course) return { ok: false, error: { code: 'NO_COURSE', message: '当前没有课程' } };
+    if (!state.course || !state.course.id) return { ok: false, error: { code: 'NO_COURSE', message: '当前没有课程' } };
     const courseId = state.course.id;
     const sessionId = state.session?.id || null;
     const timeMs = Math.round(Number(payload.timeMs || (state.page?.currentTime || 0) * 1000));

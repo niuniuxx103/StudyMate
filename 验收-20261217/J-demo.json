@@ -1,0 +1,94 @@
+{
+  "at": "2026-12-17T02:22:39.903Z",
+  "appearance": "moling",
+  "avatar": "momo",
+  "theme": "moon",
+  "probe": {
+    "body": true,
+    "canvas": true,
+    "width": 472,
+    "height": 472,
+    "fallback2d": false
+  },
+  "fpsSample": 60,
+  "fpsWorkbench": 62,
+  "frogProbe": {
+    "hasMolingStage": false,
+    "hasFrog": true
+  },
+  "backProbe": {
+    "hasMolingStage": true,
+    "hasFrog": false,
+    "canvas": true,
+    "width": 472
+  },
+  "statsMomo": {
+    "calls": 7,
+    "triangles": 9414
+  },
+  "statsPlanet": {
+    "calls": 5,
+    "triangles": 118278
+  },
+  "seam": {
+    "a": {
+      "gapNow": 0,
+      "gapRest": 0,
+      "bodyDelta": 0.0012042197556532642,
+      "handDelta": 0.0012042197556532642
+    },
+    "b": {
+      "gapNow": 0,
+      "gapRest": 0,
+      "bodyDelta": 0.002489867222629576,
+      "handDelta": 0.002489867222629576
+    },
+    "c": {
+      "gapNow": 0,
+      "gapRest": 0,
+      "bodyDelta": 0.002560589634430856,
+      "handDelta": 0.002560589634430856
+    },
+    "sweep": {
+      "maxBody": 0.0028005316430033756,
+      "maxHand": 0.0028005316430033756,
+      "maxGapDrift": 0,
+      "end": {
+        "gapNow": 0,
+        "gapRest": 0,
+        "bodyDelta": 0.002560589634430856,
+        "handDelta": 0.002560589634430856
+      }
+    }
+  },
+  "bounds": {
+    "x": 1056,
+    "y": 209,
+    "width": 219,
+    "height": 311
+  },
+  "shots": {
+    "idle": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\01-moling-idle.png",
+    "white": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\02-moling-white.png",
+    "black": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\03-moling-black.png",
+    "click": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\30-moling-click.png",
+    "drag": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\40-moling-drag.png",
+    "dragRelease": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\41-moling-drag-release.png",
+    "switchBack": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\50-moling-switch-back.png",
+    "momoMoon": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\60-momo-moon.png",
+    "momoPond": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\61-momo-pond.png",
+    "planetPond": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\70-planet-pond.png",
+    "planetMoon": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\71-planet-moon.png",
+    "momoBack": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\80-momo-back-moon.png",
+    "breathA": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\81-momo-breath-a.png",
+    "breathB": "C:\\Users\\hp\\AppData\\Local\\Temp\\cc-moling-demo\\verify\\moling\\82-momo-breath-b.png"
+  },
+  "notes": [
+    "01 新墨墨（momo）待机，117px 舞台",
+    "60/61 新墨墨在月夜/荷塘主题",
+    "70/71 星球（原版）在荷塘/月夜主题",
+    "80 从星球切回新墨墨后的重建结果",
+    "81/82 呼吸动画两个相位，用于确认手未脱离身体",
+    "seam.a/b/c 为 Body 与 Hand 接缝最近距离；seam.sweep 为 2 秒动画扫描的最大位移与最大接缝漂移"
+  ]
+}

@@ -651,6 +651,10 @@ export interface CcApi {
   }): Promise<{ ok: boolean; message?: string }>;
   revealArtifacts(courseId: number): Promise<{ ok: boolean; message?: string; path?: string }>;
   reviewBootstrap(payload?: { today?: string }): Promise<any>;
+  reviewCodeLangGet(): Promise<{ ok: boolean; primaryLang: 'auto' | 'python' | 'c' | 'java' }>;
+  reviewCodeLangSet(payload: {
+    primaryLang: 'auto' | 'python' | 'c' | 'java';
+  }): Promise<{ ok: boolean; primaryLang?: 'auto' | 'python' | 'c' | 'java'; invalidated?: number; message?: string }>;
   reviewStartRound(payload: { courseId?: number; roundId?: number }): Promise<any>;
   reviewTaskGet(payload: { taskId: number }): Promise<any>;
   reviewAnswerSubmit(payload: { questionId: number; answer: unknown }): Promise<any>;

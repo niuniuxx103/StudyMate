@@ -83,6 +83,8 @@ export declare const METHODS: {
   readonly P4_PACK_PREVIEW: 'p4.packPreview';
   readonly WEEKLY_REPORT_GET: 'report.weekly.get';
   readonly WEEKLY_REPORT_GENERATE: 'report.weekly.generate';
+  readonly REVIEW_CODE_LANG_GET: 'review.codeLang.get';
+  readonly REVIEW_CODE_LANG_SET: 'review.codeLang.set';
 };
 
 export declare const EVENTS: {

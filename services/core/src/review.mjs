@@ -20,6 +20,7 @@ import {
   analyzeCodeMaterial,
   buildCodeCloze,
   buildStepOrder,
+  detectCourseLanguage,
   gradeCodeCloze,
   gradeStepOrder,
   stepCandidates
@@ -217,6 +218,58 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
 
   function enrollAfter() {
     return Number(settingValue('review.enroll_after', 0)) || 0;
+  }
+
+  const PRIMARY_CODE_LANGS = new Set(['auto', 'python', 'c', 'java']);
+
+  /** 用户主语言：auto=跟随课程；其它值只接受 Python / C / Java。 */
+  function primaryCodeLang() {
+    const value = String(settingValue('review.primary_lang', 'auto') || 'auto');
+    return PRIMARY_CODE_LANGS.has(value) ? value : 'auto';
+  }
+
+  /**
+   * 切换主语言后，未完成任务的旧题不能复用：
+   * 删掉含代码补全的未完成任务的全部题目与作答，下一次 taskGet 按新偏好重出。
+   * 已完成任务保留历史，不追溯改写。
+   */
+  function invalidateCodeQuestions() {
+    const taskRows = db
+      .prepare(
+        `SELECT DISTINCT task_id FROM review_question
+         WHERE subtype = 'code_cloze'
+           AND task_id IN (SELECT id FROM review_task WHERE status <> 'done')`
+      )
+      .all();
+    if (!taskRows.length) return 0;
+    const taskIds = taskRows.map((row) => Number(row.task_id));
+    const marks = taskIds.map(() => '?').join(',');
+    tx(() => {
+      db.prepare(
+        `DELETE FROM review_answer
+         WHERE question_id IN (SELECT id FROM review_question WHERE task_id IN (${marks}))`
+      ).run(...taskIds);
+      db.prepare(`DELETE FROM review_question WHERE task_id IN (${marks})`).run(...taskIds);
+    });
+    return taskIds.length;
+  }
+
+  function codeLangGet() {
+    return { ok: true, primaryLang: primaryCodeLang() };
+  }
+
+  function codeLangSet({ primaryLang = 'auto' } = {}) {
+    const value = String(primaryLang || 'auto');
+    if (!PRIMARY_CODE_LANGS.has(value)) {
+      return { ok: false, message: '主语言只能是 auto / python / c / java' };
+    }
+    const before = primaryCodeLang();
+    db.prepare(
+      `INSERT INTO setting (key, value, updated_at) VALUES ('review.primary_lang', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    ).run(value, nowSec());
+    const invalidated = before === value ? 0 : invalidateCodeQuestions();
+    return { ok: true, primaryLang: value, invalidated };
   }
 
   /**
@@ -1074,6 +1127,9 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   }
 
   function sanitizeQuestion(row) {
+    const payload = row.payload_json ? parseJson(row.payload_json, null) : null;
+    // variants 只留在库里供后端选语言；一次只向前端下发已选中的那一份。
+    if (payload && typeof payload === 'object') delete payload.variants;
     return {
       id: Number(row.id),
       seq: Number(row.seq),
@@ -1082,7 +1138,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       stem: row.stem,
       options: parseJson(row.options_json, []),
       // payload 只含渲染安全数据（模板、乱序步骤、语言、空位提示），绝不含答案。
-      payload: row.payload_json ? parseJson(row.payload_json, null) : null,
+      payload,
       codeLang: row.code_lang || null,
       difficulty: row.difficulty || null
     };
@@ -1243,7 +1299,9 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const form = guessKind(courseRow(courseId));
     return crypto
       .createHash('sha256')
-      .update(`${REVIEW_PROMPT_VERSION}|${REVIEW_CONTEXT_VERSION}|${form}|${courseId}|${roundNo}|${kind}|${kps.map((kp) => `${kp.id}:${kp.updated_at}`).join(',')}`)
+      .update(
+        `${REVIEW_PROMPT_VERSION}|${REVIEW_CONTEXT_VERSION}|${form}|${courseId}|${roundNo}|${kind}|${primaryCodeLang()}|${kps.map((kp) => `${kp.id}:${kp.updated_at}`).join(',')}`
+      )
       .digest('hex')
       .slice(0, 40);
   }
@@ -1328,18 +1386,25 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   // 不执行用户代码；没有素材就返回空态，不硬造。
   // ---------------------------------------------------------------------------
 
-  function codeMaterialOf(kp, note) {
-    if (note && note.state !== 'failed' && note.exampleKind === 'code' && String(note.exampleText || '').trim()) {
-      return {
-        codeText: note.exampleText,
-        source: note.template === 'detailed' ? 'kp_note_detailed' : 'kp_note_draft',
-        sourceLabel: '通用标准实现，非课上原话'
-      };
+  /** 一个知识点可能有笔记示例 + 抽取代码两份素材，每份还可能含多个围栏代码块。 */
+  function codeMaterialsOf(kp, note) {
+    const materials = [];
+    const seen = new Set();
+    const push = (codeText, source, sourceLabel) => {
+      const text = String(codeText || '').trim();
+      if (!text || seen.has(text)) return;
+      seen.add(text);
+      materials.push({ codeText: text, source, sourceLabel });
+    };
+    if (note && note.state !== 'failed' && note.exampleKind === 'code') {
+      push(
+        note.exampleText,
+        note.template === 'detailed' ? 'kp_note_detailed' : 'kp_note_draft',
+        '通用标准实现，非课上原话'
+      );
     }
-    if (String(kp?.codeText || '').trim()) {
-      return { codeText: kp.codeText, source: 'kp_code', sourceLabel: '知识点代码（已过健全性检查）' };
-    }
-    return null;
+    push(kp?.codeText, 'kp_code', '知识点代码（已过健全性检查）');
+    return materials;
   }
 
   function practiceInventory(course, roundNo) {
@@ -1347,8 +1412,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const notes = kpNoteMap(course.id);
     const stepSlots = [];
     const codeSlots = [];
-    let codeMaterialCount = 0;
-    const codeReasons = new Set();
+    const materialsByKp = new Map();
+    const allCodeTexts = [];
     for (const kp of kps) {
       const note = notes.get(kp.id) || null;
       const steps = stepCandidates({
@@ -1356,22 +1421,35 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
         explanations: note && note.state !== 'failed' ? [note.explanation] : []
       });
       if (steps.length >= 3) stepSlots.push({ kp, steps });
-      const material = codeMaterialOf(kp, note);
-      if (!material) continue;
+      const materials = codeMaterialsOf(kp, note);
+      if (!materials.length) continue;
+      materialsByKp.set(kp.id, materials);
+      for (const material of materials) allCodeTexts.push(material.codeText);
+    }
+    const courseLang = detectCourseLanguage({ title: course.title, codeTexts: allCodeTexts });
+    const preferredLang = primaryCodeLang();
+    let codeMaterialCount = 0;
+    const codeReasons = new Set();
+    for (const kp of kps) {
+      const materials = materialsByKp.get(kp.id);
+      if (!materials?.length) continue;
       codeMaterialCount += 1;
       const built = buildCodeCloze({
         kpId: kp.id,
         kpTitle: kp.title,
-        codeText: material.codeText,
-        source: material.source,
-        sourceLabel: material.sourceLabel,
+        codeText: materials[0].codeText,
+        source: materials[0].source,
+        sourceLabel: materials[0].sourceLabel,
+        alternates: materials.slice(1),
+        courseLang,
+        preferredLang,
         seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
         roundNo
       });
       if (built.question) codeSlots.push(built.question);
       else if (built.reason) codeReasons.add(built.reason);
     }
-    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons };
+    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons, courseLang };
   }
 
   function practiceAvailabilityOf(inventory) {
@@ -3825,7 +3903,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const rows = await ensureQuestions(task);
     const latestRows = db
       .prepare(
-        `SELECT a.question_id, a.answer_json, a.is_correct
+        `SELECT a.question_id, a.answer_json, a.is_correct, a.feedback
          FROM review_answer a
          JOIN (
            SELECT question_id, MAX(attempt) AS max_attempt
@@ -3848,6 +3926,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
           answered: Boolean(hit),
           lastCorrect: hit ? Boolean(Number(hit.is_correct)) : null,
           lastAnswer: hit ? parseJson(hit.answer_json, null) : null,
+          lastFeedback: hit ? hit.feedback || null : null,
           explanation: hit ? row.explanation || null : null
         };
       }),
@@ -4100,6 +4179,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     },
     clearAll,
     setKind,
-    syncEnrollment
+    syncEnrollment,
+    codeLangGet,
+    codeLangSet
   };
 }

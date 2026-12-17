@@ -1,0 +1,371 @@
+{
+  "input": "apps/desktop/resources/brand/momo/MoMo_v3_2mat_toon.glb",
+  "inputBytes": 695932,
+  "materials": [
+    "Body",
+    "Hand",
+    "BookCover",
+    "Book",
+    "BookGold"
+  ],
+  "primitives": [
+    {
+      "index": 0,
+      "material": "Body",
+      "vertices": 2861,
+      "triangles": 4542
+    },
+    {
+      "index": 1,
+      "material": "Hand",
+      "vertices": 157,
+      "triangles": 152
+    },
+    {
+      "index": 2,
+      "material": "BookCover",
+      "vertices": 1834,
+      "triangles": 772
+    },
+    {
+      "index": 3,
+      "material": "Book",
+      "vertices": 3084,
+      "triangles": 1316
+    },
+    {
+      "index": 4,
+      "material": "BookGold",
+      "vertices": 418,
+      "triangles": 512
+    }
+  ],
+  "body": {
+    "trianglesBefore": 4542,
+    "trianglesAfter": 4530,
+    "degenerateRemoved": [
+      2941,
+      2942,
+      2944
+    ],
+    "backfacingSliversRemoved": [
+      759,
+      818,
+      2334,
+      2587,
+      2685,
+      2909,
+      2945,
+      2947,
+      3621
+    ],
+    "normalVerticesSnapped": 15,
+    "groups": [
+      {
+        "pos": [
+          -0.3437,
+          0.1755,
+          0.0145
+        ],
+        "verts": [
+          74,
+          75
+        ],
+        "mainArea": 0.00109575,
+        "minorityArea": 6.83e-06,
+        "snappedFaces": [
+          129
+        ]
+      },
+      {
+        "pos": [
+          -0.3379,
+          0.1633,
+          0.0304
+        ],
+        "verts": [
+          76,
+          77
+        ],
+        "mainArea": 0.00034077,
+        "minorityArea": 6.83e-06,
+        "snappedFaces": [
+          129
+        ]
+      },
+      {
+        "pos": [
+          -0.3359,
+          0.1605,
+          0.0348
+        ],
+        "verts": [
+          78,
+          79
+        ],
+        "mainArea": 0.00295689,
+        "minorityArea": 6.83e-06,
+        "snappedFaces": [
+          129
+        ]
+      },
+      {
+        "pos": [
+          -0.0226,
+          0.9045,
+          -0.0023
+        ],
+        "verts": [
+          942,
+          943,
+          944,
+          945
+        ],
+        "mainArea": 0.00671438,
+        "minorityArea": 0.00010884,
+        "snappedFaces": [
+          1554
+        ]
+      },
+      {
+        "pos": [
+          0.0816,
+          0.9166,
+          0.0454
+        ],
+        "verts": [
+          959,
+          960
+        ],
+        "mainArea": 0.00032322,
+        "minorityArea": 2.057e-05,
+        "snappedFaces": [
+          1536
+        ]
+      },
+      {
+        "pos": [
+          0.0803,
+          0.923,
+          0.0427
+        ],
+        "verts": [
+          962,
+          963
+        ],
+        "mainArea": 0.00025678,
+        "minorityArea": 2.057e-05,
+        "snappedFaces": [
+          1536
+        ]
+      },
+      {
+        "pos": [
+          -0.016,
+          0.9069,
+          -0.0318
+        ],
+        "verts": [
+          977,
+          978
+        ],
+        "mainArea": 0.00199494,
+        "minorityArea": 0.00010884,
+        "snappedFaces": [
+          1554
+        ]
+      },
+      {
+        "pos": [
+          0.146,
+          0.9922,
+          -0.0613
+        ],
+        "verts": [
+          1014,
+          1015,
+          1016,
+          1017
+        ],
+        "mainArea": 0.00123824,
+        "minorityArea": 2.28e-06,
+        "snappedFaces": [
+          1632
+        ]
+      },
+      {
+        "pos": [
+          0.1453,
+          0.9945,
+          -0.068
+        ],
+        "verts": [
+          1036,
+          1037,
+          1038
+        ],
+        "mainArea": 0.00019932,
+        "minorityArea": 2.28e-06,
+        "snappedFaces": [
+          1632
+        ]
+      },
+      {
+        "pos": [
+          0.1142,
+          0.9708,
+          -0.1143
+        ],
+        "verts": [
+          1059,
+          1060
+        ],
+        "mainArea": 0.00143115,
+        "minorityArea": 0.00011488,
+        "snappedFaces": [
+          1672
+        ]
+      },
+      {
+        "pos": [
+          -0.296,
+          0.1191,
+          0.095
+        ],
+        "verts": [
+          1565,
+          1566
+        ],
+        "mainArea": 0.00491812,
+        "minorityArea": 1.245e-05,
+        "snappedFaces": [
+          2450
+        ]
+      },
+      {
+        "pos": [
+          -0.2943,
+          0.1043,
+          0.0605
+        ],
+        "verts": [
+          1569,
+          1570
+        ],
+        "mainArea": 0.00230543,
+        "minorityArea": 1.245e-05,
+        "snappedFaces": [
+          2450
+        ]
+      },
+      {
+        "pos": [
+          -0.2958,
+          0.1135,
+          0.0834
+        ],
+        "verts": [
+          1574,
+          1575
+        ],
+        "mainArea": 0.00024501,
+        "minorityArea": 1.245e-05,
+        "snappedFaces": [
+          2450
+        ]
+      },
+      {
+        "pos": [
+          0.2006,
+          0.6495,
+          -0.1652
+        ],
+        "verts": [
+          2004,
+          2005
+        ],
+        "mainArea": 0.0035278,
+        "minorityArea": 1.496e-05,
+        "snappedFaces": [
+          3164
+        ]
+      },
+      {
+        "pos": [
+          0.1828,
+          0.6808,
+          -0.142
+        ],
+        "verts": [
+          2012,
+          2013
+        ],
+        "mainArea": 0.00249722,
+        "minorityArea": 1.496e-05,
+        "snappedFaces": [
+          3164
+        ]
+      },
+      {
+        "pos": [
+          0.1978,
+          0.6558,
+          -0.1609
+        ],
+        "verts": [
+          2015,
+          2016
+        ],
+        "mainArea": 0.00223447,
+        "minorityArea": 1.496e-05,
+        "snappedFaces": [
+          3164
+        ]
+      },
+      {
+        "pos": [
+          0.1273,
+          0.8388,
+          -0.0048
+        ],
+        "verts": [
+          2121,
+          2122
+        ],
+        "mainArea": 0.00469232,
+        "minorityArea": 3.263e-05,
+        "snappedFaces": [
+          3364
+        ]
+      }
+    ]
+  },
+  "hand": {
+    "levels": 2,
+    "verticesBefore": 157,
+    "verticesAfter": 1420,
+    "uniquePositionsAfter": 1271,
+    "trianglesBefore": 152,
+    "afterSliverRemoval": 145,
+    "trianglesAfter": 2320,
+    "backfacingSliversRemoved": [
+      21,
+      36,
+      40,
+      45,
+      67,
+      117,
+      118
+    ],
+    "taubinIterations": 2,
+    "normalMode": "taubin + position-dominant smooth"
+  },
+  "output": "work/momo-v4/MoMo_v4_2mat_toon.glb",
+  "outputBytes": 841500,
+  "outputSha256": "6f4a71c0f77e40615289bac58da9a5669a46e051369243aad97f74a0e8557cf6",
+  "totalVertices": 9617,
+  "totalTriangles": 9450,
+  "materialCount": 5,
+  "meshCount": 1,
+  "nodeCount": 1
+}

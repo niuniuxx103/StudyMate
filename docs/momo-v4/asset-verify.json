@@ -1,0 +1,81 @@
+{
+  "file": "apps/desktop/resources/brand/momo/MoMo_v4_2mat_toon.glb",
+  "bytes": 841500,
+  "sha256": "6f4a71c0f77e40615289bac58da9a5669a46e051369243aad97f74a0e8557cf6",
+  "meshCount": 1,
+  "nodeCount": 1,
+  "materialCount": 5,
+  "materials": [
+    "Body",
+    "Hand",
+    "BookCover",
+    "Book",
+    "BookGold"
+  ],
+  "imageCount": 1,
+  "textureCount": 1,
+  "skinCount": 0,
+  "boneCount": 0,
+  "animationCount": 0,
+  "animationFrames": [],
+  "binBytes": 834548,
+  "primitives": [
+    {
+      "material": "Body",
+      "vertices": 2861,
+      "triangles": 4530,
+      "attributes": [
+        "COLOR_0",
+        "NORMAL",
+        "POSITION",
+        "TEXCOORD_0"
+      ]
+    },
+    {
+      "material": "Hand",
+      "vertices": 1420,
+      "triangles": 2320,
+      "attributes": [
+        "COLOR_0",
+        "NORMAL",
+        "POSITION",
+        "TEXCOORD_0"
+      ]
+    },
+    {
+      "material": "BookCover",
+      "vertices": 1834,
+      "triangles": 772,
+      "attributes": [
+        "COLOR_0",
+        "NORMAL",
+        "POSITION",
+        "TEXCOORD_0"
+      ]
+    },
+    {
+      "material": "Book",
+      "vertices": 3084,
+      "triangles": 1316,
+      "attributes": [
+        "COLOR_0",
+        "NORMAL",
+        "POSITION",
+        "TEXCOORD_0"
+      ]
+    },
+    {
+      "material": "BookGold",
+      "vertices": 418,
+      "triangles": 512,
+      "attributes": [
+        "COLOR_0",
+        "NORMAL",
+        "POSITION",
+        "TEXCOORD_0"
+      ]
+    }
+  ],
+  "totalVertices": 9617,
+  "totalTriangles": 9450
+}

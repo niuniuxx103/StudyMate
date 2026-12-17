@@ -6,7 +6,7 @@ import type { ActorView, MolingActor } from './actor';
 import type { MolingExpression } from './types';
 import type { MolingPalette } from './theme';
 
-import glbUrl from '../../../../resources/brand/momo/MoMo_v3_2mat_toon.glb?url';
+import glbUrl from '../../../../resources/brand/momo/MoMo_v4_2mat_toon.glb?url';
 /**
  * 无贴图的旧 GLB：legacy 模式的唯一依赖，同时是「带贴图 GLB 加载失败」时的白模兜底。
  * 几何与新 GLB 逐点一致、且不依赖任何 KTX2 解码器，所以 legacy 与降级都靠它 —— 不要当历史文件删掉。
@@ -558,6 +558,87 @@ function buildOutlineHull(
     return { geo: slice.geo, start };
   });
 
+  /**
+   * 轮廓外壳的顶点是沿索引展开的，UV 缝/折边两侧同位置会有多份不同法线。
+   * 直接按这些分裂法线外扩，会在腹部凹陷处把外壳推到正面，形成黑缝。
+   * 这里按位置焊接法线并做两轮邻域平滑，让外扩方向连续。
+   */
+  const smoothHullNormals = (start: number, count: number) => {
+    const ids = new Map<string, number>();
+    const idOf = new Int32Array(count);
+    const acc: number[][][] = [];
+    for (let i = 0; i < count; i += 1) {
+      const o = (start + i) * 3;
+      const key = `${positions[o].toFixed(5)},${positions[o + 1].toFixed(5)},${positions[o + 2].toFixed(5)}`;
+      let id = ids.get(key);
+      if (id === undefined) {
+        id = acc.length;
+        ids.set(key, id);
+        acc.push([]);
+      }
+      idOf[i] = id;
+      acc[id].push([normals[o], normals[o + 1], normals[o + 2]]);
+    }
+    const norm = (a: number[]) => {
+      const l = Math.hypot(a[0], a[1], a[2]);
+      return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : null;
+    };
+    // 同一位置若是正反两层面，取数量占优的一簇，避免相加抵消成零向量
+    const dirs = acc.map((list) => {
+      const clusters: { dir: number[]; n: number }[] = [];
+      for (const v of list) {
+        let best = clusters.find((c) => c.dir[0] * v[0] + c.dir[1] * v[1] + c.dir[2] * v[2] > 0.5);
+        if (!best) {
+          best = { dir: v.slice(), n: 0 };
+          clusters.push(best);
+        }
+        best.dir[0] += v[0];
+        best.dir[1] += v[1];
+        best.dir[2] += v[2];
+        best.n += 1;
+      }
+      clusters.sort((a, b) => b.n - a.n);
+      return norm(clusters[0].dir) || [0, 1, 0];
+    });
+    const adj: Set<number>[] = dirs.map(() => new Set<number>());
+    for (let t = 0; t + 2 < count; t += 3) {
+      const a = idOf[t];
+      const b = idOf[t + 1];
+      const c = idOf[t + 2];
+      adj[a].add(b);
+      adj[a].add(c);
+      adj[b].add(a);
+      adj[b].add(c);
+      adj[c].add(a);
+      adj[c].add(b);
+    }
+    let cur = dirs;
+    for (let iter = 0; iter < 2; iter += 1) {
+      const next = cur.map((a, id) => {
+        const sum = [a[0] * 0.6, a[1] * 0.6, a[2] * 0.6];
+        const nb = adj[id];
+        if (nb.size) {
+          const w = 0.4 / nb.size;
+          for (const j of nb) {
+            sum[0] += cur[j][0] * w;
+            sum[1] += cur[j][1] * w;
+            sum[2] += cur[j][2] * w;
+          }
+        }
+        return norm(sum) || a;
+      });
+      cur = next;
+    }
+    for (let i = 0; i < count; i += 1) {
+      const n = cur[idOf[i]];
+      const o = (start + i) * 3;
+      normals[o] = n[0];
+      normals[o + 1] = n[1];
+      normals[o + 2] = n[2];
+    }
+  };
+  for (const range of ranges) smoothHullNormals(range.start, range.geo.index ? range.geo.index.count : 0);
+
   const geo = new THREE.BufferGeometry();
   const posAttr = new THREE.BufferAttribute(positions, 3);
   posAttr.setUsage(THREE.DynamicDrawUsage);
@@ -669,6 +750,9 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       Math.max(1e-4, (b[2] - b[0]) / 2) * 1.06,
       Math.max(1e-4, (b[3] - b[1]) / 2) * 1.06
     );
+  const eyeH = Math.max(1e-4, Math.max(ea[0][3] - ea[0][1], (ea[1] || ea[0])[3] - (ea[1] || ea[0])[1]));
+  // 睁眼程度：闭眼/困倦脸（6/9）眼眶高度约 0.33，不画程序化瞳孔
+  const eyeOpen = Math.min(1, Math.max(0, (eyeH - 0.34) / 0.05));
   const u = {
     uBlinkL: MU.lidL,
     uBlinkR: MU.lidR,
@@ -677,6 +761,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
     uLash: { value: new THREE.Color(0x080b0f) },
     uEyeL: { value: eyeUV(ea[0]) },
     uEyeR: { value: eyeUV(ea[1] || ea[0]) },
+    uEyeOpen: { value: eyeOpen },
+    uV2: MU.uV2,
     uEyeGlow: MU.uEyeGlow,
     uGrain: MU.uGrain,
     uGrainTex: MU.uGrainTex,
@@ -705,6 +791,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       uniform float uGoldLo; uniform float uGoldHi; uniform float uGoldGlow; uniform float uGoldEmit;
       uniform float uRing;
       uniform float uEyeHi;
+      uniform float uEyeOpen;
+      uniform float uV2;
     ` +
       sh.fragmentShader.replace(
         '#include <map_fragment>',
@@ -745,7 +833,7 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
         } else {
           texel.rgb = mix(inkCol, texel.rgb, smoothstep(0.45, 0.80, lum));
         }
-        if (uRing > 0.5) {
+        if (uRing > 0.5 && (uV2 < 0.5 || uEyeOpen < 0.5)) {
           // 暖金眼白 + 金色虹膜：眼白保留贴图明暗，叠一层低饱和香槟金；虹膜单独染金。
           vec2 dLr = (vLidUv - uEyeL.xy) / uEyeL.zw;
           vec2 dRr = (vLidUv - uEyeR.xy) / uEyeR.zw;
@@ -773,6 +861,67 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
           float iris = irisMask * eyeMask * (1.0 - lidClose);
           texel.rgb = mix(texel.rgb, uGold * 0.80, iris * 0.80);
           totalEmissiveRadiance += uGold * iris * 0.14;
+        }
+        // v2 睁眼：按眼眶归一化坐标重画眼白 / 虹膜层次 / 瞳孔 / 高光，
+        // 不再依赖贴图里那层灰网纹，128px 下也能读出「金虹膜 + 深瞳 + 高光」。
+        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.01 && lidClose < 0.5) {
+          vec2 dLp = (vLidUv - uEyeL.xy) / uEyeL.zw;
+          vec2 dRp = (vLidUv - uEyeR.xy) / uEyeR.zw;
+          float rLp = length(dLp);
+          float rRp = length(dRp);
+          float rr = min(rLp, rRp);
+          vec2 d = rLp < rRp ? dLp : dRp;
+          float inside = 1.0 - smoothstep(0.93, 1.04, rr);
+          if (inside > 0.001) {
+            vec2 q = d - vec2(0.0, -0.04);
+            float ir = length(q);
+            float ang = atan(q.y, q.x);
+            vec3 deep = vec3(0.30, 0.12, 0.010);
+            vec3 gold = vec3(0.98, 0.62, 0.08);
+            vec3 bright = vec3(1.0, 0.82, 0.32);
+            // 虹膜底：外深内亮，保留金色饱和度；radial striation 给手绘感
+            vec3 irisCol = mix(deep, gold, smoothstep(0.14, 0.66, ir));
+            irisCol = mix(irisCol, bright, smoothstep(0.52, 0.16, ir) * 0.50);
+            float stri = 0.5 + 0.5 * sin(ang * 24.0 + 3.0 * sin(ang * 5.0));
+            irisCol *= 0.90 + 0.20 * stri;
+            // 上暗下亮，虹膜有球面感
+            irisCol *= 1.0 + 0.14 * smoothstep(0.25, -0.55, q.y);
+            // 内圈亮环（collarette）
+            float ringIn = smoothstep(0.52, 0.58, ir) * (1.0 - smoothstep(0.62, 0.69, ir));
+            irisCol = mix(irisCol, bright, ringIn * 0.55);
+            // 外缘暗环（limbal）
+            float limbal = smoothstep(0.76, 0.84, ir) * (1.0 - smoothstep(0.87, 0.94, ir));
+            irisCol = mix(irisCol, vec3(0.12, 0.05, 0.006), limbal * 0.85);
+            // 瞳孔边
+            float pupEdge = smoothstep(0.21, 0.25, ir) * (1.0 - smoothstep(0.29, 0.34, ir));
+            irisCol = mix(irisCol, vec3(0.05, 0.03, 0.012), pupEdge * 0.75);
+            // 眼白：暖白，上眼睑略压暗
+            vec3 sclera = vec3(1.0, 0.985, 0.95);
+            sclera *= 1.0 - 0.14 * smoothstep(-0.10, 1.0, d.y);
+            float irisMaskP = 1.0 - smoothstep(0.84, 0.93, ir);
+            vec3 col = mix(sclera, irisCol, irisMaskP);
+            float pupil = 1.0 - smoothstep(0.23, 0.27, ir);
+            vec3 pupilCol = mix(vec3(0.012, 0.015, 0.022), vec3(0.06, 0.035, 0.012), smoothstep(0.15, 0.0, ir));
+            col = mix(col, pupilCol, pupil);
+            // 高光：左上软光 + 硬核，右下小反光；位置固定，不随贴图漂移
+            vec2 hl = vec2(-0.34, 0.36);
+            float soft = 1.0 - smoothstep(0.0, 0.40, length(q - hl));
+            float core = 1.0 - smoothstep(0.105, 0.145, length(q - hl));
+            col = mix(col, vec3(1.0, 0.995, 0.97), clamp(soft * 0.30 + core, 0.0, 0.99));
+            float glint = 1.0 - smoothstep(0.0, 0.075, length(q - vec2(0.30, -0.34)));
+            col = mix(col, vec3(1.0, 0.96, 0.88), glint * 0.75);
+            // 上眼睑投影
+            col *= 1.0 - smoothstep(0.35, 0.95, d.y) * 0.20;
+            // 眼眶墨线：在贴图 lash 之外再压一圈清晰暗边，128px 也读得出眼形
+            float outline = smoothstep(0.86, 0.97, rr) * (1.0 - smoothstep(1.00, 1.10, rr));
+            float rim = smoothstep(0.72, 0.95, rr) * (1.0 - smoothstep(0.97, 1.06, rr));
+            float ink = 1.0 - smoothstep(0.08, 0.22, lum);
+            col = mix(col, vec3(0.05, 0.03, 0.02), rim * ink * 0.55 + outline * 0.85);
+            texel.rgb = mix(texel.rgb, col, inside);
+            // 眼白与金虹膜各自补一点自发光，避免被脸层光照压灰
+            totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (1.0 - irisMaskP) * inside * 0.28;
+            totalEmissiveRadiance += vec3(1.0, 0.62, 0.08) * irisMaskP * (1.0 - pupil) * inside * 0.16;
+          }
         }
         diffuseColor *= texel;
       }
@@ -805,8 +954,16 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       {
         vec4 ft = texture2D(map, vMapUv);
         float fl = max(max(ft.r, ft.g), ft.b);
+        float eyeProc = 0.0;
+        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.5) {
+          vec2 dLq = (vLidUv - uEyeL.xy) / uEyeL.zw;
+          vec2 dRq = (vLidUv - uEyeR.xy) / uEyeR.zw;
+          float rrq = min(length(dLq), length(dRq));
+          eyeProc = 1.0 - smoothstep(0.96, 1.10, rrq);
+        }
         if (uDuo <= 0.5) {
-          totalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * smoothstep(0.55, 0.92, fl) * uEyeGlow;
+          // v2 程序化眼睛已重画，贴图高光不再二次叠暖光，避免眼白泛黄
+          totalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * smoothstep(0.55, 0.92, fl) * uEyeGlow * (1.0 - eyeProc);
         }
       }
       float ndvF = abs(dot(normalize(vNormal), normalize(vViewPosition)));
@@ -1697,8 +1854,9 @@ export function createMomoActor(
       bodyGroup.add(gltf);
       bodyGroup.updateMatrixWorld(true);
 
-      // v2 资源：描边外壳（Body+Hand 合成 1 份几何）与脚下接触阴影
-      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, handMesh, MU, canvas);
+      // v2 资源：描边外壳（只取 Body）与脚下接触阴影
+      // 手是开口薄壳，反向外壳在腕口/折痕处会穿到正面形成黑缝，故手不参与外壳描边
+      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, null, MU, canvas);
       bodyGroup.add(outline.mesh);
       contactShadow = buildContactShadow(MU);
       scene.add(contactShadow);

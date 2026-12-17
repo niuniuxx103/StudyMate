@@ -1,0 +1,2273 @@
+{
+  "version": "v4",
+  "sizes": [
+    128,
+    256,
+    512
+  ],
+  "angles": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "rows": [
+    {
+      "size": 128,
+      "angle": 0,
+      "iou": 0.99971,
+      "ssim": 0.9587,
+      "deMean": 1.647,
+      "deP95": 14.527,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 632,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 7.443,
+          "deP95": 38.012,
+          "deMax": 56.447,
+          "gt2": 39.24,
+          "gt5": 33.86,
+          "ssim": 0.5236
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 643,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 8.717,
+          "deP95": 40.986,
+          "deMax": 48.847,
+          "gt2": 47.9,
+          "gt5": 41.99,
+          "ssim": 0.7139
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 614,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 2.203,
+          "deP95": 11.583,
+          "deMax": 85.874,
+          "gt2": 16.29,
+          "gt5": 8.63,
+          "ssim": 0.9148
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.068,
+          "deP95": 0.0,
+          "deMax": 18.45,
+          "gt2": 0.69,
+          "gt5": 0.69,
+          "ssim": 0.9575
+        }
+      },
+      "legacySsim": 0.9954,
+      "legacyDe": 0.074
+    },
+    {
+      "size": 128,
+      "angle": 45,
+      "iou": 1.0,
+      "ssim": 0.9794,
+      "deMean": 0.819,
+      "deP95": 2.324,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 624,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 0.069,
+          "deP95": 0.0,
+          "deMax": 15.409,
+          "gt2": 0.8,
+          "gt5": 0.8,
+          "ssim": 0.9861
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 681,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 4.161,
+          "deP95": 28.061,
+          "deMax": 45.797,
+          "gt2": 23.94,
+          "gt5": 19.53,
+          "ssim": 0.7312
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 594,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 0.9996
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.507,
+          "deP95": 2.215,
+          "deMax": 33.739,
+          "gt2": 5.48,
+          "gt5": 2.16,
+          "ssim": 0.9588
+        }
+      },
+      "legacySsim": 0.9985,
+      "legacyDe": 0.072
+    },
+    {
+      "size": 128,
+      "angle": 90,
+      "iou": 1.0,
+      "ssim": 0.9869,
+      "deMean": 0.323,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 611,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 691,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 1.363,
+          "deP95": 9.056,
+          "deMax": 41.868,
+          "gt2": 8.54,
+          "gt5": 6.66,
+          "ssim": 0.9127
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 603,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9996,
+      "legacyDe": 0.05
+    },
+    {
+      "size": 128,
+      "angle": 135,
+      "iou": 0.9994,
+      "ssim": 0.9919,
+      "deMean": 0.371,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 613,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 671,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 0.059,
+          "deP95": 0.0,
+          "deMax": 19.945,
+          "gt2": 0.3,
+          "gt5": 0.3,
+          "ssim": 0.999
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 599,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 0.033,
+          "deP95": 0.0,
+          "deMax": 19.762,
+          "gt2": 0.17,
+          "gt5": 0.17,
+          "ssim": 0.9996
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9999,
+      "legacyDe": 0.027
+    },
+    {
+      "size": 128,
+      "angle": 180,
+      "iou": 0.99985,
+      "ssim": 0.9971,
+      "deMean": 0.058,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 617,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 653,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 0.054,
+          "deP95": 0.0,
+          "deMax": 19.711,
+          "gt2": 0.31,
+          "gt5": 0.31,
+          "ssim": 0.9993
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 620,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 0.042,
+          "deP95": 0.0,
+          "deMax": 17.813,
+          "gt2": 0.32,
+          "gt5": 0.32,
+          "ssim": 0.9961
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 1.0,
+      "legacyDe": 0.003
+    },
+    {
+      "size": 128,
+      "angle": 225,
+      "iou": 1.0,
+      "ssim": 0.998,
+      "deMean": 0.057,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 632,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 0.009,
+          "deP95": 0.0,
+          "deMax": 5.799,
+          "gt2": 0.16,
+          "gt5": 0.16,
+          "ssim": 0.998
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 625,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 0.045,
+          "deP95": 0.0,
+          "deMax": 19.762,
+          "gt2": 0.32,
+          "gt5": 0.32,
+          "ssim": 0.9994
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 942,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 0.021,
+          "deP95": 0.0,
+          "deMax": 19.711,
+          "gt2": 0.11,
+          "gt5": 0.11,
+          "ssim": 0.9981
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.005,
+          "deP95": 0.0,
+          "deMax": 6.647,
+          "gt2": 0.08,
+          "gt5": 0.08,
+          "ssim": 0.9991
+        }
+      },
+      "legacySsim": 0.9999,
+      "legacyDe": 0.001
+    },
+    {
+      "size": 128,
+      "angle": 270,
+      "iou": 1.0,
+      "ssim": 0.9936,
+      "deMean": 0.405,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 636,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 0.006,
+          "deP95": 0.0,
+          "deMax": 1.606,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 0.9996
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 611,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 0.009,
+          "deP95": 0.0,
+          "deMax": 5.653,
+          "gt2": 0.16,
+          "gt5": 0.16,
+          "ssim": 0.9987
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 869,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 0.173,
+          "deP95": 0.0,
+          "deMax": 37.161,
+          "gt2": 1.27,
+          "gt5": 0.69,
+          "ssim": 0.9957
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 1.0,
+      "legacyDe": 0.0
+    },
+    {
+      "size": 128,
+      "angle": 315,
+      "iou": 0.99943,
+      "ssim": 0.9578,
+      "deMean": 1.566,
+      "deP95": 9.34,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 637,
+          "bbox": [
+            38,
+            35,
+            60,
+            64
+          ],
+          "deMean": 7.617,
+          "deP95": 45.156,
+          "deMax": 53.945,
+          "gt2": 35.48,
+          "gt5": 31.4,
+          "ssim": 0.7071
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 620,
+          "bbox": [
+            79,
+            37,
+            103,
+            70
+          ],
+          "deMean": 0.008,
+          "deP95": 0.0,
+          "deMax": 4.783,
+          "gt2": 0.16,
+          "gt5": 0.0,
+          "ssim": 0.9992
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 736,
+          "bbox": [
+            8,
+            67,
+            38,
+            101
+          ],
+          "deMean": 3.46,
+          "deP95": 27.795,
+          "deMax": 85.888,
+          "gt2": 10.87,
+          "gt5": 8.02,
+          "ssim": 0.7282
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 1295,
+          "bbox": [
+            40,
+            76,
+            75,
+            113
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9998,
+      "legacyDe": 0.033
+    },
+    {
+      "size": 256,
+      "angle": 0,
+      "iou": 0.99986,
+      "ssim": 0.9531,
+      "deMean": 1.867,
+      "deP95": 16.871,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2441,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 9.333,
+          "deP95": 46.63,
+          "deMax": 56.727,
+          "gt2": 39.49,
+          "gt5": 34.7,
+          "ssim": 0.5126
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2630,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 9.627,
+          "deP95": 41.628,
+          "deMax": 48.876,
+          "gt2": 44.94,
+          "gt5": 40.53,
+          "ssim": 0.6369
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 2503,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 2.281,
+          "deP95": 8.395,
+          "deMax": 85.888,
+          "gt2": 14.06,
+          "gt5": 6.79,
+          "ssim": 0.8792
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.094,
+          "deP95": 0.0,
+          "deMax": 43.622,
+          "gt2": 0.61,
+          "gt5": 0.61,
+          "ssim": 0.9595
+        }
+      },
+      "legacySsim": 0.9967,
+      "legacyDe": 0.07
+    },
+    {
+      "size": 256,
+      "angle": 45,
+      "iou": 0.9999,
+      "ssim": 0.975,
+      "deMean": 0.897,
+      "deP95": 1.838,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2417,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 0.06,
+          "deP95": 0.0,
+          "deMax": 21.705,
+          "gt2": 0.62,
+          "gt5": 0.62,
+          "ssim": 0.9838
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2786,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 4.592,
+          "deP95": 35.397,
+          "deMax": 46.667,
+          "gt2": 21.54,
+          "gt5": 18.31,
+          "ssim": 0.7466
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 2429,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.418,
+          "deP95": 1.908,
+          "deMax": 37.357,
+          "gt2": 4.74,
+          "gt5": 1.8,
+          "ssim": 0.9734
+        }
+      },
+      "legacySsim": 0.9973,
+      "legacyDe": 0.065
+    },
+    {
+      "size": 256,
+      "angle": 90,
+      "iou": 1.0,
+      "ssim": 0.9894,
+      "deMean": 0.336,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2383,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2818,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 1.538,
+          "deP95": 12.259,
+          "deMax": 44.019,
+          "gt2": 8.52,
+          "gt5": 6.96,
+          "ssim": 0.916
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 2463,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 0.006,
+          "deP95": 0.0,
+          "deMax": 15.38,
+          "gt2": 0.04,
+          "gt5": 0.04,
+          "ssim": 1.0
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.007,
+          "deP95": 0.0,
+          "deMax": 20.038,
+          "gt2": 0.04,
+          "gt5": 0.04,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9993,
+      "legacyDe": 0.038
+    },
+    {
+      "size": 256,
+      "angle": 135,
+      "iou": 0.99959,
+      "ssim": 0.9899,
+      "deMean": 0.406,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2378,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 0.006,
+          "deP95": 0.0,
+          "deMax": 15.38,
+          "gt2": 0.04,
+          "gt5": 0.04,
+          "ssim": 0.9998
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2729,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 0.062,
+          "deP95": 0.0,
+          "deMax": 36.709,
+          "gt2": 0.4,
+          "gt5": 0.4,
+          "ssim": 0.9991
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 2445,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9997,
+      "legacyDe": 0.024
+    },
+    {
+      "size": 256,
+      "angle": 180,
+      "iou": 0.99992,
+      "ssim": 0.9981,
+      "deMean": 0.056,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2397,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 0.004,
+          "deP95": 0.0,
+          "deMax": 4.363,
+          "gt2": 0.13,
+          "gt5": 0.0,
+          "ssim": 0.9988
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2659,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 0.015,
+          "deP95": 0.0,
+          "deMax": 19.762,
+          "gt2": 0.08,
+          "gt5": 0.08,
+          "ssim": 0.9902
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 2527,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 0.059,
+          "deP95": 0.0,
+          "deMax": 19.762,
+          "gt2": 0.44,
+          "gt5": 0.44,
+          "ssim": 0.9873
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9999,
+      "legacyDe": 0.003
+    },
+    {
+      "size": 256,
+      "angle": 225,
+      "iou": 1.0,
+      "ssim": 0.9978,
+      "deMean": 0.045,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2439,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2543,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 0.03,
+          "deP95": 0.0,
+          "deMax": 33.392,
+          "gt2": 0.12,
+          "gt5": 0.12,
+          "ssim": 0.9992
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 3752,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 0.016,
+          "deP95": 0.0,
+          "deMax": 18.874,
+          "gt2": 0.11,
+          "gt5": 0.11,
+          "ssim": 0.9995
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.006,
+          "deP95": 0.0,
+          "deMax": 7.582,
+          "gt2": 0.08,
+          "gt5": 0.08,
+          "ssim": 0.9983
+        }
+      },
+      "legacySsim": 1.0,
+      "legacyDe": 0.001
+    },
+    {
+      "size": 256,
+      "angle": 270,
+      "iou": 1.0,
+      "ssim": 0.9871,
+      "deMean": 0.475,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2449,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2492,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 0.005,
+          "deP95": 0.0,
+          "deMax": 5.68,
+          "gt2": 0.08,
+          "gt5": 0.08,
+          "ssim": 0.9993
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 3436,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 0.137,
+          "deP95": 0.0,
+          "deMax": 51.406,
+          "gt2": 0.52,
+          "gt5": 0.47,
+          "ssim": 0.9711
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9991,
+      "legacyDe": 0.003
+    },
+    {
+      "size": 256,
+      "angle": 315,
+      "iou": 0.99958,
+      "ssim": 0.959,
+      "deMean": 1.756,
+      "deP95": 12.864,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 2450,
+          "bbox": [
+            77,
+            71,
+            120,
+            128
+          ],
+          "deMean": 9.016,
+          "deP95": 45.896,
+          "deMax": 54.188,
+          "gt2": 36.53,
+          "gt5": 33.43,
+          "ssim": 0.6697
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 2525,
+          "bbox": [
+            159,
+            74,
+            208,
+            141
+          ],
+          "deMean": 0.045,
+          "deP95": 0.0,
+          "deMax": 19.762,
+          "gt2": 0.28,
+          "gt5": 0.24,
+          "ssim": 0.9989
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 2991,
+          "bbox": [
+            17,
+            136,
+            77,
+            203
+          ],
+          "deMean": 3.488,
+          "deP95": 17.953,
+          "deMax": 85.888,
+          "gt2": 8.79,
+          "gt5": 6.62,
+          "ssim": 0.8406
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 5106,
+          "bbox": [
+            82,
+            154,
+            151,
+            228
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9994,
+      "legacyDe": 0.034
+    },
+    {
+      "size": 512,
+      "angle": 0,
+      "iou": 0.99976,
+      "ssim": 0.9561,
+      "deMean": 2.016,
+      "deP95": 17.867,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9785,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 10.098,
+          "deP95": 48.726,
+          "deMax": 57.041,
+          "gt2": 38.17,
+          "gt5": 34.58,
+          "ssim": 0.539
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 10364,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 10.619,
+          "deP95": 42.568,
+          "deMax": 49.377,
+          "gt2": 44.09,
+          "gt5": 41.04,
+          "ssim": 0.626
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 9756,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 2.398,
+          "deP95": 7.596,
+          "deMax": 85.888,
+          "gt2": 13.03,
+          "gt5": 6.24,
+          "ssim": 0.8998
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.097,
+          "deP95": 0.0,
+          "deMax": 44.212,
+          "gt2": 0.45,
+          "gt5": 0.45,
+          "ssim": 0.9768
+        }
+      },
+      "legacySsim": 0.9969,
+      "legacyDe": 0.069
+    },
+    {
+      "size": 512,
+      "angle": 45,
+      "iou": 0.99989,
+      "ssim": 0.9765,
+      "deMean": 0.949,
+      "deP95": 1.436,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9681,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 0.052,
+          "deP95": 0.0,
+          "deMax": 31.193,
+          "gt2": 0.5,
+          "gt5": 0.5,
+          "ssim": 0.9847
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 10963,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 5.069,
+          "deP95": 39.725,
+          "deMax": 48.048,
+          "gt2": 21.0,
+          "gt5": 18.93,
+          "ssim": 0.784
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 9458,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 0.002,
+          "deP95": 0.0,
+          "deMax": 19.762,
+          "gt2": 0.01,
+          "gt5": 0.01,
+          "ssim": 1.0
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.444,
+          "deP95": 1.948,
+          "deMax": 47.712,
+          "gt2": 4.88,
+          "gt5": 1.73,
+          "ssim": 0.9632
+        }
+      },
+      "legacySsim": 0.9976,
+      "legacyDe": 0.062
+    },
+    {
+      "size": 512,
+      "angle": 90,
+      "iou": 1.0,
+      "ssim": 0.9893,
+      "deMean": 0.358,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9524,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 0.002,
+          "deP95": 0.0,
+          "deMax": 20.105,
+          "gt2": 0.01,
+          "gt5": 0.01,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 11102,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 1.705,
+          "deP95": 17.268,
+          "deMax": 44.031,
+          "gt2": 8.01,
+          "gt5": 7.04,
+          "ssim": 0.9259
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 9586,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 0.006,
+          "deP95": 0.0,
+          "deMax": 19.762,
+          "gt2": 0.03,
+          "gt5": 0.03,
+          "ssim": 0.9999
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.007,
+          "deP95": 0.0,
+          "deMax": 21.704,
+          "gt2": 0.05,
+          "gt5": 0.03,
+          "ssim": 0.9978
+        }
+      },
+      "legacySsim": 0.9986,
+      "legacyDe": 0.035
+    },
+    {
+      "size": 512,
+      "angle": 135,
+      "iou": 0.99968,
+      "ssim": 0.9912,
+      "deMean": 0.418,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9519,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 0.011,
+          "deP95": 0.0,
+          "deMax": 20.105,
+          "gt2": 0.06,
+          "gt5": 0.06,
+          "ssim": 0.9998
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 10750,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 0.063,
+          "deP95": 0.0,
+          "deMax": 53.502,
+          "gt2": 0.34,
+          "gt5": 0.34,
+          "ssim": 0.9979
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 9531,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 0.008,
+          "deP95": 0.0,
+          "deMax": 33.392,
+          "gt2": 0.03,
+          "gt5": 0.03,
+          "ssim": 0.9999
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9997,
+      "legacyDe": 0.02
+    },
+    {
+      "size": 512,
+      "angle": 180,
+      "iou": 0.99997,
+      "ssim": 0.9984,
+      "deMean": 0.05,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9603,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 0.003,
+          "deP95": 0.0,
+          "deMax": 5.253,
+          "gt2": 0.09,
+          "gt5": 0.01,
+          "ssim": 0.9992
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 10468,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 0.012,
+          "deP95": 0.0,
+          "deMax": 20.105,
+          "gt2": 0.11,
+          "gt5": 0.06,
+          "ssim": 0.9993
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 9859,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 0.062,
+          "deP95": 0.0,
+          "deMax": 28.517,
+          "gt2": 0.4,
+          "gt5": 0.4,
+          "ssim": 0.985
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9999,
+      "legacyDe": 0.003
+    },
+    {
+      "size": 512,
+      "angle": 225,
+      "iou": 1.0,
+      "ssim": 0.9979,
+      "deMean": 0.038,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9776,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 0.002,
+          "deP95": 0.0,
+          "deMax": 13.188,
+          "gt2": 0.02,
+          "gt5": 0.02,
+          "ssim": 0.9978
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 10011,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 0.015,
+          "deP95": 0.0,
+          "deMax": 34.499,
+          "gt2": 0.1,
+          "gt5": 0.1,
+          "ssim": 0.9995
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 14678,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 0.004,
+          "deP95": 0.0,
+          "deMax": 19.711,
+          "gt2": 0.03,
+          "gt5": 0.03,
+          "ssim": 0.9998
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.005,
+          "deP95": 0.0,
+          "deMax": 15.231,
+          "gt2": 0.07,
+          "gt5": 0.07,
+          "ssim": 0.9985
+        }
+      },
+      "legacySsim": 1.0,
+      "legacyDe": 0.0
+    },
+    {
+      "size": 512,
+      "angle": 270,
+      "iou": 1.0,
+      "ssim": 0.9883,
+      "deMean": 0.526,
+      "deP95": 0.0,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9823,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 1.662,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 9820,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 0.004,
+          "deP95": 0.0,
+          "deMax": 15.38,
+          "gt2": 0.05,
+          "gt5": 0.05,
+          "ssim": 0.9996
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 13348,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 0.191,
+          "deP95": 0.0,
+          "deMax": 59.491,
+          "gt2": 0.65,
+          "gt5": 0.61,
+          "ssim": 0.9859
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9989,
+      "legacyDe": 0.006
+    },
+    {
+      "size": 512,
+      "angle": 315,
+      "iou": 0.9997,
+      "ssim": 0.9654,
+      "deMean": 1.869,
+      "deP95": 15.05,
+      "regions": {
+        "eyeL": {
+          "region": "eyeL",
+          "pixels": 9825,
+          "bbox": [
+            153,
+            143,
+            240,
+            256
+          ],
+          "deMean": 9.518,
+          "deP95": 46.71,
+          "deMax": 55.881,
+          "gt2": 35.57,
+          "gt5": 33.06,
+          "ssim": 0.6841
+        },
+        "eyeR": {
+          "region": "eyeR",
+          "pixels": 9934,
+          "bbox": [
+            317,
+            148,
+            414,
+            281
+          ],
+          "deMean": 0.017,
+          "deP95": 0.0,
+          "deMax": 20.105,
+          "gt2": 0.1,
+          "gt5": 0.1,
+          "ssim": 0.9997
+        },
+        "hand": {
+          "region": "hand",
+          "pixels": 11677,
+          "bbox": [
+            35,
+            271,
+            153,
+            404
+          ],
+          "deMean": 3.751,
+          "deP95": 17.137,
+          "deMax": 85.888,
+          "gt2": 8.67,
+          "gt5": 6.64,
+          "ssim": 0.8559
+        },
+        "belly": {
+          "region": "belly",
+          "pixels": 20572,
+          "bbox": [
+            163,
+            307,
+            302,
+            455
+          ],
+          "deMean": 0.0,
+          "deP95": 0.0,
+          "deMax": 0.0,
+          "gt2": 0.0,
+          "gt5": 0.0,
+          "ssim": 1.0
+        }
+      },
+      "legacySsim": 0.9992,
+      "legacyDe": 0.033
+    }
+  ],
+  "summary": {
+    "128": {
+      "iouMean": 0.9998,
+      "iouMin": 0.9994,
+      "ssimMean": 0.9829,
+      "ssimMin": 0.9578,
+      "deMean": 0.656,
+      "legacySsimMin": 0.9954,
+      "legacyDeMean": 0.033,
+      "eyeDeMean": 1.893,
+      "eyeDeMax": 56.45,
+      "handDeMean": 0.742,
+      "handDeMax": 85.89,
+      "bellyDeMean": 0.072,
+      "bellyDeMax": 33.74,
+      "bellyGt5": 0.37,
+      "eyeSsim": 0.9018,
+      "handSsim": 0.954,
+      "bellySsim": 0.9894
+    },
+    "256": {
+      "iouMean": 0.99986,
+      "iouMin": 0.99958,
+      "ssimMean": 0.9812,
+      "ssimMin": 0.9531,
+      "deMean": 0.73,
+      "legacySsimMin": 0.9967,
+      "legacyDeMean": 0.03,
+      "eyeDeMean": 2.302,
+      "eyeDeMax": 56.73,
+      "handDeMean": 0.748,
+      "handDeMax": 85.89,
+      "bellyDeMean": 0.066,
+      "bellyDeMax": 43.62,
+      "bellyGt5": 0.32,
+      "eyeSsim": 0.8956,
+      "handSsim": 0.9597,
+      "bellySsim": 0.9914
+    },
+    "512": {
+      "iouMean": 0.99988,
+      "iouMin": 0.99968,
+      "ssimMean": 0.9829,
+      "ssimMin": 0.9561,
+      "deMean": 0.778,
+      "legacySsimMin": 0.9969,
+      "legacyDeMean": 0.029,
+      "eyeDeMean": 2.461,
+      "eyeDeMax": 57.04,
+      "handDeMean": 0.803,
+      "handDeMax": 85.89,
+      "bellyDeMean": 0.069,
+      "bellyDeMax": 47.71,
+      "bellyGt5": 0.28,
+      "eyeSsim": 0.9006,
+      "handSsim": 0.9658,
+      "bellySsim": 0.992
+    }
+  },
+  "geometry": {
+    "input": "apps/desktop/resources/brand/momo/MoMo_v3_2mat_toon.glb",
+    "output": "work/momo-v4/MoMo_v4_2mat_toon.glb",
+    "outputBytes": 841500,
+    "outputSha256": "6f4a71c0f77e40615289bac58da9a5669a46e051369243aad97f74a0e8557cf6",
+    "materials": [
+      "Body",
+      "Hand",
+      "BookCover",
+      "Book",
+      "BookGold"
+    ],
+    "materialCount": 5,
+    "meshCount": 1,
+    "nodeCount": 1,
+    "totalVertices": 9617,
+    "totalTriangles": 9450,
+    "body": {
+      "trianglesBefore": 4542,
+      "trianglesAfter": 4530,
+      "degenerateRemoved": [
+        2941,
+        2942,
+        2944
+      ],
+      "backfacingSliversRemoved": [
+        759,
+        818,
+        2334,
+        2587,
+        2685,
+        2909,
+        2945,
+        2947,
+        3621
+      ],
+      "normalVerticesSnapped": 15,
+      "groups": [
+        {
+          "pos": [
+            -0.3437,
+            0.1755,
+            0.0145
+          ],
+          "verts": [
+            74,
+            75
+          ],
+          "mainArea": 0.00109575,
+          "minorityArea": 6.83e-06,
+          "snappedFaces": [
+            129
+          ]
+        },
+        {
+          "pos": [
+            -0.3379,
+            0.1633,
+            0.0304
+          ],
+          "verts": [
+            76,
+            77
+          ],
+          "mainArea": 0.00034077,
+          "minorityArea": 6.83e-06,
+          "snappedFaces": [
+            129
+          ]
+        },
+        {
+          "pos": [
+            -0.3359,
+            0.1605,
+            0.0348
+          ],
+          "verts": [
+            78,
+            79
+          ],
+          "mainArea": 0.00295689,
+          "minorityArea": 6.83e-06,
+          "snappedFaces": [
+            129
+          ]
+        },
+        {
+          "pos": [
+            -0.0226,
+            0.9045,
+            -0.0023
+          ],
+          "verts": [
+            942,
+            943,
+            944,
+            945
+          ],
+          "mainArea": 0.00671438,
+          "minorityArea": 0.00010884,
+          "snappedFaces": [
+            1554
+          ]
+        },
+        {
+          "pos": [
+            0.0816,
+            0.9166,
+            0.0454
+          ],
+          "verts": [
+            959,
+            960
+          ],
+          "mainArea": 0.00032322,
+          "minorityArea": 2.057e-05,
+          "snappedFaces": [
+            1536
+          ]
+        },
+        {
+          "pos": [
+            0.0803,
+            0.923,
+            0.0427
+          ],
+          "verts": [
+            962,
+            963
+          ],
+          "mainArea": 0.00025678,
+          "minorityArea": 2.057e-05,
+          "snappedFaces": [
+            1536
+          ]
+        },
+        {
+          "pos": [
+            -0.016,
+            0.9069,
+            -0.0318
+          ],
+          "verts": [
+            977,
+            978
+          ],
+          "mainArea": 0.00199494,
+          "minorityArea": 0.00010884,
+          "snappedFaces": [
+            1554
+          ]
+        },
+        {
+          "pos": [
+            0.146,
+            0.9922,
+            -0.0613
+          ],
+          "verts": [
+            1014,
+            1015,
+            1016,
+            1017
+          ],
+          "mainArea": 0.00123824,
+          "minorityArea": 2.28e-06,
+          "snappedFaces": [
+            1632
+          ]
+        },
+        {
+          "pos": [
+            0.1453,
+            0.9945,
+            -0.068
+          ],
+          "verts": [
+            1036,
+            1037,
+            1038
+          ],
+          "mainArea": 0.00019932,
+          "minorityArea": 2.28e-06,
+          "snappedFaces": [
+            1632
+          ]
+        },
+        {
+          "pos": [
+            0.1142,
+            0.9708,
+            -0.1143
+          ],
+          "verts": [
+            1059,
+            1060
+          ],
+          "mainArea": 0.00143115,
+          "minorityArea": 0.00011488,
+          "snappedFaces": [
+            1672
+          ]
+        },
+        {
+          "pos": [
+            -0.296,
+            0.1191,
+            0.095
+          ],
+          "verts": [
+            1565,
+            1566
+          ],
+          "mainArea": 0.00491812,
+          "minorityArea": 1.245e-05,
+          "snappedFaces": [
+            2450
+          ]
+        },
+        {
+          "pos": [
+            -0.2943,
+            0.1043,
+            0.0605
+          ],
+          "verts": [
+            1569,
+            1570
+          ],
+          "mainArea": 0.00230543,
+          "minorityArea": 1.245e-05,
+          "snappedFaces": [
+            2450
+          ]
+        },
+        {
+          "pos": [
+            -0.2958,
+            0.1135,
+            0.0834
+          ],
+          "verts": [
+            1574,
+            1575
+          ],
+          "mainArea": 0.00024501,
+          "minorityArea": 1.245e-05,
+          "snappedFaces": [
+            2450
+          ]
+        },
+        {
+          "pos": [
+            0.2006,
+            0.6495,
+            -0.1652
+          ],
+          "verts": [
+            2004,
+            2005
+          ],
+          "mainArea": 0.0035278,
+          "minorityArea": 1.496e-05,
+          "snappedFaces": [
+            3164
+          ]
+        },
+        {
+          "pos": [
+            0.1828,
+            0.6808,
+            -0.142
+          ],
+          "verts": [
+            2012,
+            2013
+          ],
+          "mainArea": 0.00249722,
+          "minorityArea": 1.496e-05,
+          "snappedFaces": [
+            3164
+          ]
+        },
+        {
+          "pos": [
+            0.1978,
+            0.6558,
+            -0.1609
+          ],
+          "verts": [
+            2015,
+            2016
+          ],
+          "mainArea": 0.00223447,
+          "minorityArea": 1.496e-05,
+          "snappedFaces": [
+            3164
+          ]
+        },
+        {
+          "pos": [
+            0.1273,
+            0.8388,
+            -0.0048
+          ],
+          "verts": [
+            2121,
+            2122
+          ],
+          "mainArea": 0.00469232,
+          "minorityArea": 3.263e-05,
+          "snappedFaces": [
+            3364
+          ]
+        }
+      ]
+    },
+    "hand": {
+      "levels": 2,
+      "verticesBefore": 157,
+      "verticesAfter": 1420,
+      "uniquePositionsAfter": 1271,
+      "trianglesBefore": 152,
+      "afterSliverRemoval": 145,
+      "trianglesAfter": 2320,
+      "backfacingSliversRemoved": [
+        21,
+        36,
+        40,
+        45,
+        67,
+        117,
+        118
+      ],
+      "taubinIterations": 2,
+      "normalMode": "taubin + position-dominant smooth"
+    },
+    "primitivesBefore": [
+      {
+        "index": 0,
+        "material": "Body",
+        "vertices": 2861,
+        "triangles": 4542
+      },
+      {
+        "index": 1,
+        "material": "Hand",
+        "vertices": 157,
+        "triangles": 152
+      },
+      {
+        "index": 2,
+        "material": "BookCover",
+        "vertices": 1834,
+        "triangles": 772
+      },
+      {
+        "index": 3,
+        "material": "Book",
+        "vertices": 3084,
+        "triangles": 1316
+      },
+      {
+        "index": 4,
+        "material": "BookGold",
+        "vertices": 418,
+        "triangles": 512
+      }
+    ]
+  }
+}

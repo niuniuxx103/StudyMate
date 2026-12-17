@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>墨墨 v4 质感交付</title>
+<style>
+body{margin:0;padding:30px 38px 70px;background:#f4f1ea;color:#1b2228;font-family:"Noto Sans CJK SC","Segoe UI",sans-serif}
+h1{font-size:26px;margin:0 0 4px} h2{font-size:18px;margin:30px 0 10px}
+p,li{font-size:13.5px;line-height:1.75;color:#33404a} .meta{font-size:12.5px;color:#5d6b76}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:12.5px}
+th,td{border:1px solid #dcd6cb;padding:6px 9px;text-align:right} th:first-child,td:first-child{text-align:left}
+thead th{background:#efeadf} .ok{color:#157347;font-weight:700} .bad{color:#b3261e;font-weight:700}
+figure{margin:0 0 24px} figure img{width:100%;border:1px solid #dcd6cb;background:#e7e3db}
+figcaption{font-size:12px;color:#5d6b76;margin-top:5px} code{background:#ece6da;padding:1px 5px;border-radius:3px}
+.card{background:#fff;border:1px solid #dcd6cb;padding:14px 18px;margin:12px 0}
+</style></head><body>
+<h1>墨墨 v4 质感交付（腹部裂缝 / 手部明暗 / 眼部层次）</h1>
+<p class="meta">基线 merge/v22-main @ be87016（v3 资产） → v4。定机位：透视 30°、球体 117 CSS px、8 角度；无后处理时算剪影。</p>
+<div class="card"><p><b>三处修改</b>：① 腹部黑缝来自反向外壳沿分裂法线外扩 + 身体碎面；删 12 个碎面（3 零面积 + 9 反向）、修 15 个法线、外壳法线按位置焊接并两轮平滑。② 手部 152 三角细分到 2320，Taubin 保体积平滑后按位置重算法线。③ 眼部在 v2 下改为程序化绘制：眼白、金虹膜三层环、深瞳、左上高光；legacy 路径完全不动。</p>
+<p><b>约束</b>：材质槽 5 个（Body/Hand/BookCover/Book/BookGold 名称不变）；三角数 7294 → 9450；剪影 IoU 最低 0.9994。</p></div>
+<h2>汇总</h2><table><thead><tr><th>尺寸</th><th>IoU 均值</th><th>IoU 最低</th><th>SSIM 均值</th><th>SSIM 最低</th>
+<th>眼部 SSIM</th><th>手部 SSIM</th><th>腹部 SSIM</th><th>ΔE00 全图</th><th>眼 ΔE00 均值</th><th>眼 ΔE00 峰值</th><th>手 ΔE00 均值</th><th>手 ΔE00 峰值</th><th>腹 ΔE00 均值</th><th>腹 ΔE00 峰值</th><th>legacy↔v3 SSIM</th><th>legacy ΔE00</th></tr></thead><tbody><tr><td>128px</td><td>0.9998</td><td>0.9994</td><td>0.9829</td><td>0.9578</td><td>0.9018</td><td>0.954</td><td>0.9894</td><td>0.656</td><td>1.893</td><td>56.45</td><td>0.742</td><td>85.89</td><td>0.072</td><td>33.74</td><td>0.9954</td><td>0.033</td></tr><tr><td>256px</td><td>0.99986</td><td>0.99958</td><td>0.9812</td><td>0.9531</td><td>0.8956</td><td>0.9597</td><td>0.9914</td><td>0.73</td><td>2.302</td><td>56.73</td><td>0.748</td><td>85.89</td><td>0.066</td><td>43.62</td><td>0.9967</td><td>0.03</td></tr><tr><td>512px</td><td>0.99988</td><td>0.99968</td><td>0.9829</td><td>0.9561</td><td>0.9006</td><td>0.9658</td><td>0.992</td><td>0.778</td><td>2.461</td><td>57.04</td><td>0.803</td><td>85.89</td><td>0.069</td><td>47.71</td><td>0.9969</td><td>0.029</td></tr></tbody></table>
+<p class="meta">SSIM：8×8 块、灰度、透明区按 #e7e3db 合成，与 <code>ab-bench.mjs</code> 同式。ΔE00：CIEDE2000，D65，仅统计剪影内像素。区域框：眼 L/R、手、腹，见 metrics.json。</p>
+<h2>512 / 256 / 128 A/B</h2>
+<figure><img src="ab-512.webp"><figcaption>512px：每行一个角度；左 v3 基准 / 中 v4 / 右差分 ×4。</figcaption></figure>
+<figure><img src="ab-256.png"><figcaption>256px。</figcaption></figure>
+<figure><img src="ab-128.png"><figcaption>128px。</figcaption></figure>
+<h2>特写</h2>
+<figure><img src="closeup-belly.png"><figcaption>腹部：两条 &lt;2px 黑缝已消失（裁自 1024px 定机位，2× 放大）。</figcaption></figure>
+<figure><img src="closeup-hand.png"><figcaption>手部：大三角面分档边界被细分 + 平滑法线打散；描边不再穿进手背。</figcaption></figure>
+<figure><img src="closeup-eye.png"><figcaption>眼部：左 1:1 原尺寸，右 3× 放大；金虹膜在 toon 分档下仍读得出金色。</figcaption></figure>
+<h2>几何自检</h2>
+<table><thead><tr><th>项</th><th>v3</th><th>v4</th><th>说明</th></tr></thead><tbody>
+<tr><td>Body 三角</td><td>4542</td><td>4530</td><td>删 3 个零面积 + 9 个反向碎面（共 12）；法线修正 15 个顶点</td></tr>
+<tr><td>Hand 三角</td><td>152</td><td>2320</td><td>先删 7 个反向碎面（145），线性中点细分 2 级</td></tr>
+<tr><td>总三角</td><td>7294</td><td>9450</td><td>仍为 1 mesh / 5 材质槽</td></tr>
+<tr><td>顶点</td><td>8354</td><td>9617</td><td>Body 顶点数不变；Hand 157 → 1420</td></tr>
+<tr><td>GLB</td><td></td><td>841500 B</td><td>6f4a71c0f77e40615289bac58da9a5669a46e051369243aad97f74a0e8557cf6</td></tr>
+</tbody></table>
+<h2>逐角度明细</h2>
+<table><thead><tr><th>尺寸</th><th>角度</th><th>IoU</th><th>SSIM</th><th>眼 ΔE00</th><th>手 ΔE00</th><th>腹 ΔE00</th><th>眼 SSIM</th><th>手 SSIM</th><th>腹 SSIM</th><th>legacy SSIM</th><th>legacy ΔE00</th></tr></thead><tbody><tr><td>128</td><td>0</td><td>0.99971</td><td>0.9587</td><td>7.443</td><td>2.203</td><td>0.068</td><td>0.5236</td><td>0.9148</td><td>0.9575</td><td>0.9954</td><td>0.074</td></tr><tr><td>128</td><td>45</td><td>1.0</td><td>0.9794</td><td>0.069</td><td>0.0</td><td>0.507</td><td>0.9861</td><td>0.9996</td><td>0.9588</td><td>0.9985</td><td>0.072</td></tr><tr><td>128</td><td>90</td><td>1.0</td><td>0.9869</td><td>0.0</td><td>0.0</td><td>0.0</td><td>1.0</td><td>1.0</td><td>1.0</td><td>0.9996</td><td>0.05</td></tr><tr><td>128</td><td>135</td><td>0.9994</td><td>0.9919</td><td>0.0</td><td>0.033</td><td>0.0</td><td>1.0</td><td>0.9996</td><td>1.0</td><td>0.9999</td><td>0.027</td></tr><tr><td>128</td><td>180</td><td>0.99985</td><td>0.9971</td><td>0.0</td><td>0.042</td><td>0.0</td><td>1.0</td><td>0.9961</td><td>1.0</td><td>1.0</td><td>0.003</td></tr><tr><td>128</td><td>225</td><td>1.0</td><td>0.998</td><td>0.009</td><td>0.021</td><td>0.005</td><td>0.998</td><td>0.9981</td><td>0.9991</td><td>0.9999</td><td>0.001</td></tr><tr><td>128</td><td>270</td><td>1.0</td><td>0.9936</td><td>0.006</td><td>0.173</td><td>0.0</td><td>0.9996</td><td>0.9957</td><td>1.0</td><td>1.0</td><td>0.0</td></tr><tr><td>128</td><td>315</td><td>0.99943</td><td>0.9578</td><td>7.617</td><td>3.46</td><td>0.0</td><td>0.7071</td><td>0.7282</td><td>1.0</td><td>0.9998</td><td>0.033</td></tr><tr><td>256</td><td>0</td><td>0.99986</td><td>0.9531</td><td>9.333</td><td>2.281</td><td>0.094</td><td>0.5126</td><td>0.8792</td><td>0.9595</td><td>0.9967</td><td>0.07</td></tr><tr><td>256</td><td>45</td><td>0.9999</td><td>0.975</td><td>0.06</td><td>0.0</td><td>0.418</td><td>0.9838</td><td>1.0</td><td>0.9734</td><td>0.9973</td><td>0.065</td></tr><tr><td>256</td><td>90</td><td>1.0</td><td>0.9894</td><td>0.0</td><td>0.006</td><td>0.007</td><td>1.0</td><td>1.0</td><td>1.0</td><td>0.9993</td><td>0.038</td></tr><tr><td>256</td><td>135</td><td>0.99959</td><td>0.9899</td><td>0.006</td><td>0.0</td><td>0.0</td><td>0.9998</td><td>1.0</td><td>1.0</td><td>0.9997</td><td>0.024</td></tr><tr><td>256</td><td>180</td><td>0.99992</td><td>0.9981</td><td>0.004</td><td>0.059</td><td>0.0</td><td>0.9988</td><td>0.9873</td><td>1.0</td><td>0.9999</td><td>0.003</td></tr><tr><td>256</td><td>225</td><td>1.0</td><td>0.9978</td><td>0.0</td><td>0.016</td><td>0.006</td><td>1.0</td><td>0.9995</td><td>0.9983</td><td>1.0</td><td>0.001</td></tr><tr><td>256</td><td>270</td><td>1.0</td><td>0.9871</td><td>0.0</td><td>0.137</td><td>0.0</td><td>1.0</td><td>0.9711</td><td>1.0</td><td>0.9991</td><td>0.003</td></tr><tr><td>256</td><td>315</td><td>0.99958</td><td>0.959</td><td>9.016</td><td>3.488</td><td>0.0</td><td>0.6697</td><td>0.8406</td><td>1.0</td><td>0.9994</td><td>0.034</td></tr><tr><td>512</td><td>0</td><td>0.99976</td><td>0.9561</td><td>10.098</td><td>2.398</td><td>0.097</td><td>0.539</td><td>0.8998</td><td>0.9768</td><td>0.9969</td><td>0.069</td></tr><tr><td>512</td><td>45</td><td>0.99989</td><td>0.9765</td><td>0.052</td><td>0.002</td><td>0.444</td><td>0.9847</td><td>1.0</td><td>0.9632</td><td>0.9976</td><td>0.062</td></tr><tr><td>512</td><td>90</td><td>1.0</td><td>0.9893</td><td>0.002</td><td>0.006</td><td>0.007</td><td>1.0</td><td>0.9999</td><td>0.9978</td><td>0.9986</td><td>0.035</td></tr><tr><td>512</td><td>135</td><td>0.99968</td><td>0.9912</td><td>0.011</td><td>0.008</td><td>0.0</td><td>0.9998</td><td>0.9999</td><td>1.0</td><td>0.9997</td><td>0.02</td></tr><tr><td>512</td><td>180</td><td>0.99997</td><td>0.9984</td><td>0.003</td><td>0.062</td><td>0.0</td><td>0.9992</td><td>0.985</td><td>1.0</td><td>0.9999</td><td>0.003</td></tr><tr><td>512</td><td>225</td><td>1.0</td><td>0.9979</td><td>0.002</td><td>0.004</td><td>0.005</td><td>0.9978</td><td>0.9998</td><td>0.9985</td><td>1.0</td><td>0.0</td></tr><tr><td>512</td><td>270</td><td>1.0</td><td>0.9883</td><td>0.0</td><td>0.191</td><td>0.0</td><td>1.0</td><td>0.9859</td><td>1.0</td><td>0.9989</td><td>0.006</td></tr><tr><td>512</td><td>315</td><td>0.9997</td><td>0.9654</td><td>9.518</td><td>3.751</td><td>0.0</td><td>0.6841</td><td>0.8559</td><td>1.0</td><td>0.9992</td><td>0.033</td></tr></tbody></table>
+<h2>结论与风险</h2>
+<ul>
+<li>腹部黑缝：<b>已消除</b>（关闭描边时也能看到几何不再是黑缝；v4 特写无黑线）。IoU 最低 0.9994，高于 0.999。</li>
+<li>手部：分档边界从 152 个大三角变成 2320 个，Taubin 平滑只动了手部顶点；剪影 IoU 仍达标。手背两条浅折痕是原手模自带的指缝，未删除。</li>
+<li>眼部：金虹膜、暗环、亮环、瞳孔边、左上高光在 128px 仍可读；眼白亮度提升。闭眼脸（6/9）保持旧路径。</li>
+<li>legacy：几何变了（手部细分/平滑、身体碎面删除），所以不是逐像素 1.0；SSIM 最低 0.9954，ΔE00 均值约 0.03，属于手部小面积变化。</li>
+<li>仍需真机复核：GPU 增量（沙箱 SwiftShader）与 Windows 独显下的实际帧时间。</li>
+</ul>
+</body></html>

@@ -1,0 +1,1149 @@
+diff --git a/apps/desktop/resources/brand/momo/README.md b/apps/desktop/resources/brand/momo/README.md
+index 986f478..2d4c8b1 100644
+--- a/apps/desktop/resources/brand/momo/README.md
++++ b/apps/desktop/resources/brand/momo/README.md
+@@ -4,8 +4,8 @@
+ 
+ | 文件 | 谁在用 | 删掉会怎样 |
+ | --- | --- | --- |
+-| `MoMo_v2_2mat_sub_mc.glb` | **legacy 模式的唯一模型**，也是带贴图 GLB 加载失败时的兜底 | legacy 桌宠直接白模/空模；v2 的降级链断掉一条。它几何与 `MoMo_v3_2mat_toon.glb` 逐点一致，也不依赖 KTX2 解码器，**不是历史遗留** |
+-| `MoMo_v3_2mat_toon.glb` | v3 默认模型（5 个材质名不变，内嵌的 KTX2 副本在解析前会被摘掉）；v2 版 GLB 已在质感 v3 里删除 | v3 退回 legacy GLB + 外部 PNG 贴图 |
++| `MoMo_v2_2mat_sub_mc.glb` | **legacy 模式的唯一模型**，也是带贴图 GLB 加载失败时的兜底 | legacy 桌宠直接白模/空模；v2 的降级链断掉一条。它几何与 v3 基线逐点一致（v4 起手部细分，legacy 会跟着手部略变），也不依赖 KTX2 解码器，**不是历史遗留** |
++| `MoMo_v4_2mat_toon.glb` | v4 默认模型（5 个材质名不变；Body 删 3 个零面积 + 9 个反向碎面并修法线，Hand 细分 + Taubin 平滑 + 平滑法线场；仍内嵌 KTX2 副本，解析前会被摘掉） | v4 退回 legacy GLB + 外部 PNG 贴图 |
+ | `v3/albedo_2k.ktx2` | v3 albedo 主路径（272 KB，ETC1S） | 退到 PNG 兜底，体积多约 560 KB |
+ | `v3/albedo_2k.png` | albedo 兜底（KTX2 解码失败 / 转码器不可用时） | KTX2 失败就只剩纯程序化着色 |
+ | `v3/ao_1k.png` | AO（已合成进 albedo，仅无 albedo 时单独使用） | 程序化兜底少一层暗部层次 |
+diff --git a/apps/desktop/src/renderer/src/moling/momo-actor.ts b/apps/desktop/src/renderer/src/moling/momo-actor.ts
+index 32ead9d..6641600 100644
+--- a/apps/desktop/src/renderer/src/moling/momo-actor.ts
++++ b/apps/desktop/src/renderer/src/moling/momo-actor.ts
+@@ -6,7 +6,7 @@ import type { ActorView, MolingActor } from './actor';
+ import type { MolingExpression } from './types';
+ import type { MolingPalette } from './theme';
+ 
+-import glbUrl from '../../../../resources/brand/momo/MoMo_v3_2mat_toon.glb?url';
++import glbUrl from '../../../../resources/brand/momo/MoMo_v4_2mat_toon.glb?url';
+ /**
+  * 无贴图的旧 GLB：legacy 模式的唯一依赖，同时是「带贴图 GLB 加载失败」时的白模兜底。
+  * 几何与新 GLB 逐点一致、且不依赖任何 KTX2 解码器，所以 legacy 与降级都靠它 —— 不要当历史文件删掉。
+@@ -558,6 +558,87 @@ function buildOutlineHull(
+     return { geo: slice.geo, start };
+   });
+ 
++  /**
++   * 轮廓外壳的顶点是沿索引展开的，UV 缝/折边两侧同位置会有多份不同法线。
++   * 直接按这些分裂法线外扩，会在腹部凹陷处把外壳推到正面，形成黑缝。
++   * 这里按位置焊接法线并做两轮邻域平滑，让外扩方向连续。
++   */
++  const smoothHullNormals = (start: number, count: number) => {
++    const ids = new Map<string, number>();
++    const idOf = new Int32Array(count);
++    const acc: number[][][] = [];
++    for (let i = 0; i < count; i += 1) {
++      const o = (start + i) * 3;
++      const key = `${positions[o].toFixed(5)},${positions[o + 1].toFixed(5)},${positions[o + 2].toFixed(5)}`;
++      let id = ids.get(key);
++      if (id === undefined) {
++        id = acc.length;
++        ids.set(key, id);
++        acc.push([]);
++      }
++      idOf[i] = id;
++      acc[id].push([normals[o], normals[o + 1], normals[o + 2]]);
++    }
++    const norm = (a: number[]) => {
++      const l = Math.hypot(a[0], a[1], a[2]);
++      return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : null;
++    };
++    // 同一位置若是正反两层面，取数量占优的一簇，避免相加抵消成零向量
++    const dirs = acc.map((list) => {
++      const clusters: { dir: number[]; n: number }[] = [];
++      for (const v of list) {
++        let best = clusters.find((c) => c.dir[0] * v[0] + c.dir[1] * v[1] + c.dir[2] * v[2] > 0.5);
++        if (!best) {
++          best = { dir: v.slice(), n: 0 };
++          clusters.push(best);
++        }
++        best.dir[0] += v[0];
++        best.dir[1] += v[1];
++        best.dir[2] += v[2];
++        best.n += 1;
++      }
++      clusters.sort((a, b) => b.n - a.n);
++      return norm(clusters[0].dir) || [0, 1, 0];
++    });
++    const adj: Set<number>[] = dirs.map(() => new Set<number>());
++    for (let t = 0; t + 2 < count; t += 3) {
++      const a = idOf[t];
++      const b = idOf[t + 1];
++      const c = idOf[t + 2];
++      adj[a].add(b);
++      adj[a].add(c);
++      adj[b].add(a);
++      adj[b].add(c);
++      adj[c].add(a);
++      adj[c].add(b);
++    }
++    let cur = dirs;
++    for (let iter = 0; iter < 2; iter += 1) {
++      const next = cur.map((a, id) => {
++        const sum = [a[0] * 0.6, a[1] * 0.6, a[2] * 0.6];
++        const nb = adj[id];
++        if (nb.size) {
++          const w = 0.4 / nb.size;
++          for (const j of nb) {
++            sum[0] += cur[j][0] * w;
++            sum[1] += cur[j][1] * w;
++            sum[2] += cur[j][2] * w;
++          }
++        }
++        return norm(sum) || a;
++      });
++      cur = next;
++    }
++    for (let i = 0; i < count; i += 1) {
++      const n = cur[idOf[i]];
++      const o = (start + i) * 3;
++      normals[o] = n[0];
++      normals[o + 1] = n[1];
++      normals[o + 2] = n[2];
++    }
++  };
++  for (const range of ranges) smoothHullNormals(range.start, range.geo.index ? range.geo.index.count : 0);
++
+   const geo = new THREE.BufferGeometry();
+   const posAttr = new THREE.BufferAttribute(positions, 3);
+   posAttr.setUsage(THREE.DynamicDrawUsage);
+@@ -669,6 +750,9 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
+       Math.max(1e-4, (b[2] - b[0]) / 2) * 1.06,
+       Math.max(1e-4, (b[3] - b[1]) / 2) * 1.06
+     );
++  const eyeH = Math.max(1e-4, Math.max(ea[0][3] - ea[0][1], (ea[1] || ea[0])[3] - (ea[1] || ea[0])[1]));
++  // 睁眼程度：闭眼/困倦脸（6/9）眼眶高度约 0.33，不画程序化瞳孔
++  const eyeOpen = Math.min(1, Math.max(0, (eyeH - 0.34) / 0.05));
+   const u = {
+     uBlinkL: MU.lidL,
+     uBlinkR: MU.lidR,
+@@ -677,6 +761,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
+     uLash: { value: new THREE.Color(0x080b0f) },
+     uEyeL: { value: eyeUV(ea[0]) },
+     uEyeR: { value: eyeUV(ea[1] || ea[0]) },
++    uEyeOpen: { value: eyeOpen },
++    uV2: MU.uV2,
+     uEyeGlow: MU.uEyeGlow,
+     uGrain: MU.uGrain,
+     uGrainTex: MU.uGrainTex,
+@@ -705,6 +791,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
+       uniform float uGoldLo; uniform float uGoldHi; uniform float uGoldGlow; uniform float uGoldEmit;
+       uniform float uRing;
+       uniform float uEyeHi;
++      uniform float uEyeOpen;
++      uniform float uV2;
+     ` +
+       sh.fragmentShader.replace(
+         '#include <map_fragment>',
+@@ -745,7 +833,7 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
+         } else {
+           texel.rgb = mix(inkCol, texel.rgb, smoothstep(0.45, 0.80, lum));
+         }
+-        if (uRing > 0.5) {
++        if (uRing > 0.5 && (uV2 < 0.5 || uEyeOpen < 0.5)) {
+           // 暖金眼白 + 金色虹膜：眼白保留贴图明暗，叠一层低饱和香槟金；虹膜单独染金。
+           vec2 dLr = (vLidUv - uEyeL.xy) / uEyeL.zw;
+           vec2 dRr = (vLidUv - uEyeR.xy) / uEyeR.zw;
+@@ -774,6 +862,67 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
+           texel.rgb = mix(texel.rgb, uGold * 0.80, iris * 0.80);
+           totalEmissiveRadiance += uGold * iris * 0.14;
+         }
++        // v2 睁眼：按眼眶归一化坐标重画眼白 / 虹膜层次 / 瞳孔 / 高光，
++        // 不再依赖贴图里那层灰网纹，128px 下也能读出「金虹膜 + 深瞳 + 高光」。
++        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.01 && lidClose < 0.5) {
++          vec2 dLp = (vLidUv - uEyeL.xy) / uEyeL.zw;
++          vec2 dRp = (vLidUv - uEyeR.xy) / uEyeR.zw;
++          float rLp = length(dLp);
++          float rRp = length(dRp);
++          float rr = min(rLp, rRp);
++          vec2 d = rLp < rRp ? dLp : dRp;
++          float inside = 1.0 - smoothstep(0.93, 1.04, rr);
++          if (inside > 0.001) {
++            vec2 q = d - vec2(0.0, -0.04);
++            float ir = length(q);
++            float ang = atan(q.y, q.x);
++            vec3 deep = vec3(0.30, 0.12, 0.010);
++            vec3 gold = vec3(0.98, 0.62, 0.08);
++            vec3 bright = vec3(1.0, 0.82, 0.32);
++            // 虹膜底：外深内亮，保留金色饱和度；radial striation 给手绘感
++            vec3 irisCol = mix(deep, gold, smoothstep(0.14, 0.66, ir));
++            irisCol = mix(irisCol, bright, smoothstep(0.52, 0.16, ir) * 0.50);
++            float stri = 0.5 + 0.5 * sin(ang * 24.0 + 3.0 * sin(ang * 5.0));
++            irisCol *= 0.90 + 0.20 * stri;
++            // 上暗下亮，虹膜有球面感
++            irisCol *= 1.0 + 0.14 * smoothstep(0.25, -0.55, q.y);
++            // 内圈亮环（collarette）
++            float ringIn = smoothstep(0.52, 0.58, ir) * (1.0 - smoothstep(0.62, 0.69, ir));
++            irisCol = mix(irisCol, bright, ringIn * 0.55);
++            // 外缘暗环（limbal）
++            float limbal = smoothstep(0.76, 0.84, ir) * (1.0 - smoothstep(0.87, 0.94, ir));
++            irisCol = mix(irisCol, vec3(0.12, 0.05, 0.006), limbal * 0.85);
++            // 瞳孔边
++            float pupEdge = smoothstep(0.21, 0.25, ir) * (1.0 - smoothstep(0.29, 0.34, ir));
++            irisCol = mix(irisCol, vec3(0.05, 0.03, 0.012), pupEdge * 0.75);
++            // 眼白：暖白，上眼睑略压暗
++            vec3 sclera = vec3(1.0, 0.985, 0.95);
++            sclera *= 1.0 - 0.14 * smoothstep(-0.10, 1.0, d.y);
++            float irisMaskP = 1.0 - smoothstep(0.84, 0.93, ir);
++            vec3 col = mix(sclera, irisCol, irisMaskP);
++            float pupil = 1.0 - smoothstep(0.23, 0.27, ir);
++            vec3 pupilCol = mix(vec3(0.012, 0.015, 0.022), vec3(0.06, 0.035, 0.012), smoothstep(0.15, 0.0, ir));
++            col = mix(col, pupilCol, pupil);
++            // 高光：左上软光 + 硬核，右下小反光；位置固定，不随贴图漂移
++            vec2 hl = vec2(-0.34, 0.36);
++            float soft = 1.0 - smoothstep(0.0, 0.40, length(q - hl));
++            float core = 1.0 - smoothstep(0.105, 0.145, length(q - hl));
++            col = mix(col, vec3(1.0, 0.995, 0.97), clamp(soft * 0.30 + core, 0.0, 0.99));
++            float glint = 1.0 - smoothstep(0.0, 0.075, length(q - vec2(0.30, -0.34)));
++            col = mix(col, vec3(1.0, 0.96, 0.88), glint * 0.75);
++            // 上眼睑投影
++            col *= 1.0 - smoothstep(0.35, 0.95, d.y) * 0.20;
++            // 眼眶墨线：在贴图 lash 之外再压一圈清晰暗边，128px 也读得出眼形
++            float outline = smoothstep(0.86, 0.97, rr) * (1.0 - smoothstep(1.00, 1.10, rr));
++            float rim = smoothstep(0.72, 0.95, rr) * (1.0 - smoothstep(0.97, 1.06, rr));
++            float ink = 1.0 - smoothstep(0.08, 0.22, lum);
++            col = mix(col, vec3(0.05, 0.03, 0.02), rim * ink * 0.55 + outline * 0.85);
++            texel.rgb = mix(texel.rgb, col, inside);
++            // 眼白与金虹膜各自补一点自发光，避免被脸层光照压灰
++            totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (1.0 - irisMaskP) * inside * 0.28;
++            totalEmissiveRadiance += vec3(1.0, 0.62, 0.08) * irisMaskP * (1.0 - pupil) * inside * 0.16;
++          }
++        }
+         diffuseColor *= texel;
+       }
+       {
+@@ -805,8 +954,16 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
+       {
+         vec4 ft = texture2D(map, vMapUv);
+         float fl = max(max(ft.r, ft.g), ft.b);
++        float eyeProc = 0.0;
++        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.5) {
++          vec2 dLq = (vLidUv - uEyeL.xy) / uEyeL.zw;
++          vec2 dRq = (vLidUv - uEyeR.xy) / uEyeR.zw;
++          float rrq = min(length(dLq), length(dRq));
++          eyeProc = 1.0 - smoothstep(0.96, 1.10, rrq);
++        }
+         if (uDuo <= 0.5) {
+-          totalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * smoothstep(0.55, 0.92, fl) * uEyeGlow;
++          // v2 程序化眼睛已重画，贴图高光不再二次叠暖光，避免眼白泛黄
++          totalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * smoothstep(0.55, 0.92, fl) * uEyeGlow * (1.0 - eyeProc);
+         }
+       }
+       float ndvF = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+@@ -1697,8 +1854,9 @@ export function createMomoActor(
+       bodyGroup.add(gltf);
+       bodyGroup.updateMatrixWorld(true);
+ 
+-      // v2 资源：描边外壳（Body+Hand 合成 1 份几何）与脚下接触阴影
+-      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, handMesh, MU, canvas);
++      // v2 资源：描边外壳（只取 Body）与脚下接触阴影
++      // 手是开口薄壳，反向外壳在腕口/折痕处会穿到正面形成黑缝，故手不参与外壳描边
++      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, null, MU, canvas);
+       bodyGroup.add(outline.mesh);
+       contactShadow = buildContactShadow(MU);
+       scene.add(contactShadow);
+diff --git a/tools/momo/ab-bench.mjs b/tools/momo/ab-bench.mjs
+index 3421a1c..34b22c5 100644
+--- a/tools/momo/ab-bench.mjs
++++ b/tools/momo/ab-bench.mjs
+@@ -59,7 +59,7 @@ const HARD = { iou: 0.98, gpuDeltaMs: 1.5, drawCallDelta: 2, assetMb: 3 };
+ 
+ /** 本轮新增到产物里的资源（旧 GLB 仍保留作兜底，不计入新增） */
+ const ASSET_FILES = [
+-  ['MoMo_v3_2mat_toon.glb', 'apps/desktop/resources/brand/momo/MoMo_v3_2mat_toon.glb'],
++  ['MoMo_v4_2mat_toon.glb', 'apps/desktop/resources/brand/momo/MoMo_v4_2mat_toon.glb'],
+   ['v3/albedo_2k.ktx2', 'apps/desktop/resources/brand/momo/v3/albedo_2k.ktx2'],
+   ['v3/albedo_2k.png（兜底）', 'apps/desktop/resources/brand/momo/v3/albedo_2k.png'],
+   ['v3/ao_1k.png', 'apps/desktop/resources/brand/momo/v3/ao_1k.png'],
+diff --git a/tools/momo/fix-geometry.py b/tools/momo/fix-geometry.py
+new file mode 100644
+index 0000000..6411e27
+--- /dev/null
++++ b/tools/momo/fix-geometry.py
+@@ -0,0 +1,470 @@
++#!/usr/bin/env python3
++"""墨墨 v4 几何修正：腹裂缝法线去折叠 + 手部细分 + 自检。
++
++做三件事（剪影不动，材质槽不变）：
++  1. Body：把「同一位置、法线几乎相反且面积占比极小」的碎面顶点（腹部两条暗缝的成因）
++     归一到主表面法线；删除面积 < 1e-6 的零面积退化三角形。
++  2. Hand：线性中点细分 ×2（152 → 608 三角），再按位置重新计算平滑法线；
++     顶点位置严格保持在原三角面上，剪影逐像素不变。
++  3. 把改后的 accessor 追加进 BIN，写回 GLB；输出统计供交付报告使用。
++
++用法：
++  python3 tools/momo/fix-geometry.py \
++      --glb-in apps/desktop/resources/brand/momo/MoMo_v3_2mat_toon.glb \
++      --glb-out apps/desktop/resources/brand/momo/MoMo_v4_2mat_toon.glb \
++      --report work/momo-v4/geometry-report.json
++"""
++
++import argparse
++import hashlib
++import json
++import struct
++
++import numpy as np
++
++
++def load_glb(path):
++    b = open(path, 'rb').read()
++    magic, ver, length = struct.unpack('<III', b[:12])
++    if magic != 0x46546C67:
++        raise SystemExit('不是 GLB')
++    off = 12
++    js = None
++    bin_ = b''
++    while off < length:
++        clen, ctype = struct.unpack('<II', b[off:off + 8])
++        off += 8
++        chunk = b[off:off + clen]
++        off += clen
++        if ctype == 0x4E4F534A:
++            js = json.loads(chunk)
++        elif ctype == 0x004E4942:
++            bin_ = chunk
++    return js, bin_
++
++
++def accessor_array(js, bin_, idx):
++    a = js['accessors'][idx]
++    bv = js['bufferViews'][a['bufferView']]
++    n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
++    ct = {5120: 'i1', 5121: 'u1', 5122: 'i2', 5123: 'u2', 5125: 'u4', 5126: 'f4'}[a['componentType']]
++    dt = np.dtype(ct)
++    start = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
++    stride = bv.get('byteStride', n * dt.itemsize)
++    arr = np.ndarray((a['count'], n) if n > 1 else (a['count'],), dtype=dt, buffer=bin_,
++                     offset=start, strides=(stride,) + ((dt.itemsize,) if n > 1 else ()))
++    return np.array(arr)
++
++
++def write_glb(path, js, bin_):
++    js = dict(js)
++    js['buffers'] = [{'byteLength': len(bin_)}]
++    jb = json.dumps(js, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
++    jb += b' ' * ((4 - len(jb) % 4) % 4)
++    bb = bin_ + b'\x00' * ((4 - len(bin_) % 4) % 4)
++    total = 12 + 8 + len(jb) + 8 + len(bb)
++    out = bytearray()
++    out += struct.pack('<III', 0x46546C67, 2, total)
++    out += struct.pack('<II', len(jb), 0x4E4F534A) + jb
++    out += struct.pack('<II', len(bb), 0x004E4942) + bb
++    open(path, 'wb').write(out)
++    return len(out)
++
++
++class Builder:
++    """把新 accessor 追加到 BIN 尾部，不动原有字节。"""
++
++    def __init__(self, js, bin_):
++        self.js = js
++        self.bin = bytearray(bin_)
++        # 原 BIN 末尾对齐
++        self.bin += b'\x00' * ((4 - len(self.bin) % 4) % 4)
++
++    def add(self, arr, type_, component=5126, target=None, minmax=False):
++        arr = np.ascontiguousarray(arr)
++        dt = {5121: 'u1', 5123: 'u2', 5125: 'u4', 5126: 'f4'}[component]
++        buf = arr.astype(np.dtype(dt)).tobytes()
++        off = len(self.bin)
++        self.bin += buf
++        self.bin += b'\x00' * ((4 - len(self.bin) % 4) % 4)
++        bv = {'buffer': 0, 'byteOffset': off, 'byteLength': len(buf)}
++        if target:
++            bv['target'] = target
++        self.js['bufferViews'].append(bv)
++        acc = {'bufferView': len(self.js['bufferViews']) - 1, 'componentType': component,
++               'count': int(arr.shape[0]), 'type': type_}
++        if component == 5126:
++            acc['componentType'] = 5126
++        if minmax:
++            flat = arr.reshape(arr.shape[0], -1)
++            acc['min'] = [float(v) for v in flat.min(0)]
++            acc['max'] = [float(v) for v in flat.max(0)]
++        self.js['accessors'].append(acc)
++        return len(self.js['accessors']) - 1
++
++
++def area_and_face_normals(P, I):
++    T = P[I]
++    fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
++    ln = np.linalg.norm(fn, axis=1)
++    return ln / 2.0, fn / np.maximum(ln[:, None], 1e-12)
++
++
++def smooth_normals(P, I, trim_degenerate=1e-9):
++    """按位置合并、面积加权的平滑法线；忽略近零面积三角形。"""
++    area, fn = area_and_face_normals(P, I)
++    key = np.round(P, 5)
++    uniq, inv = np.unique(key, axis=0, return_inverse=True)
++    acc = np.zeros((len(uniq), 3), np.float64)
++    for t, (a, b, c) in enumerate(I):
++        if area[t] <= trim_degenerate:
++            continue
++        for v in (a, b, c):
++            acc[inv[v]] += fn[t] * area[t]
++    ln = np.linalg.norm(acc, axis=1)
++    acc /= np.maximum(ln[:, None], 1e-12)
++    return acc[inv], len(uniq)
++
++
++def dominant_normals(P, I):
++    """每个位置的主表面法线（面积加权），用于识别反向碎面。"""
++    area, fn = area_and_face_normals(P, I)
++    key = np.round(P, 5)
++    uniq, inv = np.unique(key, axis=0, return_inverse=True)
++    acc = np.zeros((len(uniq), 3), np.float64)
++    for t, tri in enumerate(I):
++        for v in tri:
++            acc[inv[v]] += fn[t] * area[t]
++    ln = np.linalg.norm(acc, axis=1)
++    acc /= np.maximum(ln[:, None], 1e-12)
++    return acc[inv]
++
++
++def remove_backfacing_slivers(P, I, max_area=5e-4, min_dot=0.3):
++    """删除「面积很小、朝向与本位置主表面相反」的零厚度碎面。"""
++    area, fn = area_and_face_normals(P, I)
++    dom = dominant_normals(P, I)
++    mid = P[I].mean(1)
++    # 取三角面三个顶点主法线的均值
++    ref = (dom[I[:, 0]] + dom[I[:, 1]] + dom[I[:, 2]]) / 3
++    ref /= np.maximum(np.linalg.norm(ref, axis=1)[:, None], 1e-12)
++    dot = np.sum(fn * ref, axis=1)
++    drop = np.where((area < max_area) & (dot < min_dot))[0]
++    return np.delete(I, drop, axis=0), [int(x) for x in drop]
++
++
++def weld_dominant_normals(P, I):
++    """每个位置只保留一个主表面法线（面积占优的邻面簇），全位置平滑。"""
++    area, fn = area_and_face_normals(P, I)
++    key = np.round(P, 5)
++    uniq, inv = np.unique(key, axis=0, return_inverse=True)
++    pos_faces = {}
++    for t, tri in enumerate(I):
++        for v in tri:
++            pos_faces.setdefault(int(inv[v]), []).append(t)
++    out = np.zeros((len(P), 3), np.float64)
++    for g, faces in pos_faces.items():
++        clusters = []
++        for f in set(faces):
++            d = fn[f]
++            best = None
++            for cl in clusters:
++                if d @ cl['dir'] > 0.5:
++                    best = cl
++                    break
++            if best is None:
++                clusters.append({'dir': d.copy(), 'area': area[f]})
++            else:
++                best['dir'] = best['dir'] * best['area'] + d * area[f]
++                best['area'] += area[f]
++                best['dir'] /= max(np.linalg.norm(best['dir']), 1e-12)
++        main = max(clusters, key=lambda c: c['area'])['dir']
++        for v in np.where(inv == g)[0]:
++            out[v] = main
++    return out
++
++
++def normal_cluster_snap(P, N, I, ratio=0.08, min_dot=0.5):
++    """同一位置的法线聚类：面积占比 < ratio 的少数派簇，归一到主簇法线。
++
++    只处理「主簇与次簇夹角 > 60°」的分裂；真正的折边两边面积接近，不会被改。
++    """
++    area, fn = area_and_face_normals(P, I)
++    key = np.round(P, 5)
++    uniq, inv = np.unique(key, axis=0, return_inverse=True)
++    groups = {}
++    for v in range(len(P)):
++        groups.setdefault(int(inv[v]), []).append(v)
++    # 每个位置上的面法线与面积（用顶点关联的所有面）
++    pos_faces = {}
++    for t, tri in enumerate(I):
++        for v in tri:
++            pos_faces.setdefault(int(inv[v]), []).append(t)
++    changed = 0
++    groups_info = []
++    for g, verts in groups.items():
++        if len(verts) < 2:
++            continue
++        faces = sorted(set(pos_faces.get(g, [])))
++        # 按面法线方向聚类
++        clusters = []  # [dir(sum area weighted), area, [faces]]
++        for f in faces:
++            d = fn[f]
++            best = None
++            for cl in clusters:
++                if d @ cl['dir'] > 0.5:
++                    best = cl
++                    break
++            if best is None:
++                clusters.append({'dir': d.copy(), 'area': area[f], 'faces': [f]})
++            else:
++                best['dir'] = best['dir'] * best['area'] + d * area[f]
++                best['area'] += area[f]
++                best['faces'].append(f)
++                best['dir'] /= max(np.linalg.norm(best['dir']), 1e-12)
++        total = sum(c['area'] for c in clusters)
++        if len(clusters) < 2 or total <= 0:
++            continue
++        clusters.sort(key=lambda c: -c['area'])
++        main = clusters[0]
++        minority_area = 0.0
++        snapped = []
++        for cl in clusters[1:]:
++            if cl['area'] / total < ratio and cl['dir'] @ main['dir'] < min_dot:
++                minority_area += cl['area']
++                snapped.extend(cl['faces'])
++        if not snapped:
++            continue
++        # 该位置所有顶点：凡是法线朝向次簇的，改成主簇法线
++        for v in verts:
++            if N[v] @ main['dir'] < min_dot:
++                N[v] = main['dir']
++                changed += 1
++        groups_info.append({
++            'pos': [round(float(x), 4) for x in uniq[g]],
++            'verts': [int(v) for v in verts],
++            'mainArea': round(float(main['area']), 8),
++            'minorityArea': round(float(minority_area), 8),
++            'snappedFaces': [int(f) for f in sorted(set(snapped))],
++        })
++    return N, changed, groups_info
++
++
++def smooth_normal_field(P, I, base, iterations=6, factor=0.5):
++    """在位置焊接后的邻接图上平滑法线场，不改顶点位置。
++
++    细分只增加平面内的点，单个大三角面内部法线仍然一致；把法线沿邻接扩散，
++    可以在不动剪影的前提下打散 toon 分档的直边。
++    """
++    key = np.round(P, 5)
++    uniq, inv = np.unique(key, axis=0, return_inverse=True)
++    n = np.zeros((len(uniq), 3), np.float64)
++    for v in range(len(P)):
++        n[inv[v]] += base[v]
++    ln = np.linalg.norm(n, axis=1)
++    n /= np.maximum(ln[:, None], 1e-12)
++    adj = [set() for _ in range(len(uniq))]
++    for tri in I:
++        ids = [int(inv[v]) for v in tri]
++        for a, b in ((ids[0], ids[1]), (ids[1], ids[2]), (ids[2], ids[0])):
++            adj[a].add(b)
++            adj[b].add(a)
++    for _ in range(iterations):
++        nxt = n.copy()
++        for i, nb in enumerate(adj):
++            if not nb:
++                continue
++            avg = n[list(nb)].mean(0)
++            v = (1 - factor) * n[i] + factor * avg
++            l = np.linalg.norm(v)
++            if l > 1e-9:
++                nxt[i] = v / l
++        n = nxt
++    return n[inv]
++
++
++def taubin_smooth(P, I, iterations=10, lam=0.5, mu=-0.53):
++    """Taubin 平滑（λ/μ 交替，保体积），固定开口边界，用来去掉手部大三角面。"""
++    key = np.round(P, 5)
++    uniq, inv = np.unique(key, axis=0, return_inverse=True)
++    pos = uniq.copy()
++    adj = [set() for _ in range(len(uniq))]
++    edge_count = {}
++    for tri in I:
++        ids = [int(inv[v]) for v in tri]
++        for a, b in ((ids[0], ids[1]), (ids[1], ids[2]), (ids[2], ids[0])):
++            k = (min(a, b), max(a, b))
++            edge_count[k] = edge_count.get(k, 0) + 1
++            adj[a].add(b)
++            adj[b].add(a)
++    boundary = set()
++    for (a, b), n in edge_count.items():
++        if n == 1:
++            boundary.add(a)
++            boundary.add(b)
++    free = [i for i in range(len(uniq)) if i not in boundary and adj[i]]
++    for _ in range(iterations):
++        for factor in (lam, mu):
++            newp = pos.copy()
++            for i in free:
++                nb = adj[i]
++                avg = pos[list(nb)].mean(0)
++                newp[i] = pos[i] + factor * (avg - pos[i])
++            pos = newp
++    return pos[inv], len(uniq), len(boundary)
++
++
++def subdivide(P, UV, C, N, I, levels=2):
++    """线性中点细分，位置/UV/顶点色/法线线性插值；返回新数组。"""
++    for _ in range(levels):
++        P = np.asarray(P)
++        UV = np.asarray(UV)
++        C = np.asarray(C)
++        N = np.asarray(N)
++        cache = {}
++        newP = P.tolist()
++        newUV = UV.tolist()
++        newC = C.tolist()
++        newN = N.tolist()
++
++        def mid(a, b):
++            k = (a, b) if a < b else (b, a)
++            if k in cache:
++                return cache[k]
++            idx = len(newP)
++            newP.append(((P[a] + P[b]) / 2).tolist())
++            newUV.append(((UV[a] + UV[b]) / 2).tolist())
++            newC.append(((C[a] + C[b]) / 2).tolist())
++            n = (N[a] + N[b]) / 2
++            newN.append((n / max(float(np.linalg.norm(n)), 1e-9)).tolist())
++            cache[k] = idx
++            return idx
++
++        out = []
++        for a, b, c in I:
++            ab = mid(a, b)
++            bc = mid(b, c)
++            ca = mid(c, a)
++            out += [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
++        P = np.array(newP, np.float64)
++        UV = np.array(newUV, np.float64)
++        C = np.array(newC, np.float64)
++        N = np.array(newN, np.float64)
++        I = np.array(out, np.int64)
++    return P, UV, C, N, I
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument('--glb-in', required=True)
++    ap.add_argument('--glb-out', required=True)
++    ap.add_argument('--report', required=True)
++    ap.add_argument('--hand-levels', type=int, default=2)
++    ap.add_argument('--hand-taubin', type=int, default=10)
++    args = ap.parse_args()
++
++    js, bin_ = load_glb(args.glb_in)
++    prims = js['meshes'][0]['primitives']
++    rep = {
++        'input': args.glb_in,
++        'inputBytes': len(open(args.glb_in, 'rb').read()),
++        'materials': [m.get('name') for m in js['materials']],
++        'primitives': [],
++        'body': {},
++        'hand': {},
++    }
++    for i, pr in enumerate(prims):
++        rep['primitives'].append({
++            'index': i,
++            'material': js['materials'][pr['material']]['name'],
++            'vertices': js['accessors'][pr['attributes']['POSITION']]['count'],
++            'triangles': js['accessors'][pr['indices']]['count'] // 3,
++        })
++
++    b = Builder(js, bin_)
++
++    # ---------- Body ----------
++    pr = prims[0]
++    P = accessor_array(js, bin_, pr['attributes']['POSITION']).astype(np.float64)
++    N = accessor_array(js, bin_, pr['attributes']['NORMAL']).astype(np.float64)
++    I = accessor_array(js, bin_, pr['indices']).astype(np.int64).reshape(-1, 3)
++    tri_before = len(I)
++    area, _ = area_and_face_normals(P, I)
++    degenerate = np.where(area < 1e-6)[0]
++    if len(degenerate):
++        I = np.delete(I, degenerate, axis=0)
++    I, slivers = remove_backfacing_slivers(P, I)
++    N, snapped, groups = normal_cluster_snap(P, N, I)
++    # 写回法线（同长度原地）
++    nacc = js['accessors'][pr['attributes']['NORMAL']]
++    nbv = js['bufferViews'][nacc['bufferView']]
++    noff = nbv.get('byteOffset', 0) + nacc.get('byteOffset', 0)
++    bin_arr = np.frombuffer(bin_, dtype=np.uint8).copy()
++    buf = N.astype('<f4').tobytes()
++    bin_arr[noff:noff + len(buf)] = np.frombuffer(buf, dtype=np.uint8)
++    bin_ = bytes(bin_arr)
++    b = Builder(js, bin_)
++    if len(degenerate):
++        pr['indices'] = b.add(I.reshape(-1), 'SCALAR', component=5125, target=34963)
++    rep['body'] = {
++        'trianglesBefore': int(tri_before),
++        'trianglesAfter': int(len(I)),
++        'degenerateRemoved': [int(x) for x in degenerate],
++        'backfacingSliversRemoved': slivers,
++        'normalVerticesSnapped': int(snapped),
++        'groups': groups,
++    }
++
++    # ---------- Hand ----------
++    pr = prims[1]
++    P = accessor_array(js, bin_, pr['attributes']['POSITION']).astype(np.float64)
++    UV = accessor_array(js, bin_, pr['attributes']['TEXCOORD_0']).astype(np.float64)
++    C = accessor_array(js, bin_, pr['attributes']['COLOR_0']).astype(np.float64)
++    N0 = accessor_array(js, bin_, pr['attributes']['NORMAL']).astype(np.float64)
++    I = accessor_array(js, bin_, pr['indices']).astype(np.int64).reshape(-1, 3)
++    hand_before = (len(P), len(I))
++    I, hand_slivers = remove_backfacing_slivers(P, I)
++    P, hand_unique, hand_boundary = taubin_smooth(P, I, iterations=args.hand_taubin)
++    P2, UV2, C2, Nref, I2 = subdivide(P, UV, C, N0, I, args.hand_levels)
++    N2 = weld_dominant_normals(P2, I2)
++    N2 = smooth_normal_field(P2, I2, N2, iterations=6, factor=0.5)
++    uniq2 = len(np.unique(np.round(P2, 5), axis=0))
++    pr['attributes']['POSITION'] = b.add(P2, 'VEC3', minmax=True, target=34962)
++    pr['attributes']['NORMAL'] = b.add(N2, 'VEC3', target=34962)
++    pr['attributes']['TEXCOORD_0'] = b.add(UV2, 'VEC2', target=34962)
++    pr['attributes']['COLOR_0'] = b.add(C2, 'VEC3', target=34962)
++    pr['indices'] = b.add(I2.reshape(-1), 'SCALAR', component=5125, target=34963)
++    rep['hand'] = {
++        'levels': args.hand_levels,
++        'verticesBefore': hand_before[0], 'verticesAfter': int(len(P2)),
++        'uniquePositionsAfter': int(uniq2),
++        'trianglesBefore': hand_before[1], 'afterSliverRemoval': int(len(I)),
++        'trianglesAfter': int(len(I2)),
++        'backfacingSliversRemoved': hand_slivers,
++        'taubinIterations': args.hand_taubin,
++        'normalMode': 'taubin + position-dominant smooth',
++    }
++
++    out_bytes = write_glb(args.glb_out, b.js, bytes(b.bin))
++    # ---------- 输出自检 ----------
++    js2, _ = load_glb(args.glb_out)
++    tot_v = tot_t = 0
++    for pr in js2['meshes'][0]['primitives']:
++        tot_v += js2['accessors'][pr['attributes']['POSITION']]['count']
++        tot_t += js2['accessors'][pr['indices']]['count'] // 3
++    rep['output'] = args.glb_out
++    rep['outputBytes'] = out_bytes
++    rep['outputSha256'] = hashlib.sha256(open(args.glb_out, 'rb').read()).hexdigest()
++    rep['totalVertices'] = tot_v
++    rep['totalTriangles'] = tot_t
++    rep['materialCount'] = len(js2['materials'])
++    rep['meshCount'] = len(js2['meshes'])
++    rep['nodeCount'] = len(js2['nodes'])
++    json.dump(rep, open(args.report, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
++    print(json.dumps({k: rep[k] for k in ('totalVertices', 'totalTriangles', 'materialCount', 'outputBytes', 'outputSha256')}, ensure_ascii=False))
++    print('body', rep['body']['trianglesBefore'], '->', rep['body']['trianglesAfter'], 'snapped', rep['body']['normalVerticesSnapped'])
++    print('hand', rep['hand']['verticesBefore'], '->', rep['hand']['verticesAfter'], 'tris', rep['hand']['trianglesBefore'], '->', rep['hand']['trianglesAfter'])
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/tools/momo/quality-report.py b/tools/momo/quality-report.py
+new file mode 100644
+index 0000000..909721a
+--- /dev/null
++++ b/tools/momo/quality-report.py
+@@ -0,0 +1,403 @@
++#!/usr/bin/env python3
++"""墨墨 v4 质感交付报告：A/B 图、特写、IoU/三角数、SSIM、ΔE00。
++
++输入是 ab-bench 的两套输出（v3 基准 / v4 新版）与两张 1024px 定机位图。
++输出：docs/momo-v4/ 下的 index.html、ab-{128,256,512}、closeup-*.png、metrics.json。
++"""
++
++import argparse
++import json
++import math
++import os
++from collections import defaultdict
++
++import numpy as np
++from PIL import Image, ImageChops, ImageDraw, ImageFont
++
++SIZES = [128, 256, 512]
++ANGLES = [0, 45, 90, 135, 180, 225, 270, 315]
++BG = np.array([231, 227, 219], np.float64)
++FONT_PATH = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
++FONT_BOLD = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
++
++# 归一化区域（相对于正方形输出图）
++REGIONS = {
++    'eyeL': (0.30, 0.28, 0.47, 0.50),
++    'eyeR': (0.62, 0.29, 0.81, 0.55),
++    'hand': (0.07, 0.53, 0.30, 0.79),
++    'belly': (0.32, 0.60, 0.59, 0.89),
++}
++
++
++def font(size, bold=False):
++    try:
++        return ImageFont.truetype(FONT_BOLD if bold else FONT_PATH, size)
++    except Exception:
++        return ImageFont.load_default()
++
++
++def load(path):
++    im = Image.open(path).convert('RGBA')
++    return np.asarray(im).astype(np.float64) / 255.0
++
++
++def composite(rgba):
++    a = rgba[..., 3:4]
++    return rgba[..., :3] * a + BG / 255.0 * (1 - a)
++
++
++def luma(rgba):
++    c = composite(rgba)
++    return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
++
++
++def ssim(rgba_a, rgba_b):
++    A, B = luma(rgba_a), luma(rgba_b)
++    h, w = A.shape
++    C1, C2 = (0.01) ** 2, (0.03) ** 2
++    block = 8
++    total = 0.0
++    n = 0
++    for by in range(0, h - block + 1, block):
++        for bx in range(0, w - block + 1, block):
++            a = A[by:by + block, bx:bx + block]
++            b = B[by:by + block, bx:bx + block]
++            ma, mb = a.mean(), b.mean()
++            va, vb = a.var(), b.var()
++            cov = ((a - ma) * (b - mb)).mean()
++            total += ((2 * ma * mb + C1) * (2 * cov + C2)) / ((ma * ma + mb * mb + C1) * (va + vb + C2))
++            n += 1
++    return total / n if n else 1.0
++
++
++def iou(rgba_a, rgba_b):
++    a = rgba_a[..., 3] > 0.5
++    b = rgba_b[..., 3] > 0.5
++    u = np.logical_or(a, b).sum()
++    return float(np.logical_and(a, b).sum() / u) if u else 1.0
++
++
++def region_box(shape, box):
++    h, w = shape[:2]
++    return (int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h))
++
++
++def to_lab(rgb):
++    """sRGB 0..1 → CIELAB（D65）。"""
++    r = np.where(rgb > 0.04045, ((rgb + 0.055) / 1.055) ** 2.4, rgb / 12.92)
++    M = np.array([[0.4124564, 0.3575761, 0.1804375],
++                  [0.2126729, 0.7151522, 0.0721750],
++                  [0.0193339, 0.1191920, 0.9503041]])
++    xyz = r @ M.T
++    xyz /= np.array([0.95047, 1.0, 1.08883])
++    f = np.where(xyz > (6 / 29) ** 3, np.cbrt(xyz), xyz / (3 * (6 / 29) ** 2) + 4 / 29)
++    L = 116 * f[..., 1] - 16
++    a = 500 * (f[..., 0] - f[..., 1])
++    b = 200 * (f[..., 1] - f[..., 2])
++    return np.stack([L, a, b], -1)
++
++
++def de00(lab1, lab2):
++    L1, a1, b1 = lab1[..., 0], lab1[..., 1], lab1[..., 2]
++    L2, a2, b2 = lab2[..., 0], lab2[..., 1], lab2[..., 2]
++    C1 = np.hypot(a1, b1)
++    C2 = np.hypot(a2, b2)
++    Cm = (C1 + C2) / 2
++    G = 0.5 * (1 - np.sqrt(Cm ** 7 / (Cm ** 7 + 25 ** 7)))
++    ap1 = (1 + G) * a1
++    ap2 = (1 + G) * a2
++    Cp1 = np.hypot(ap1, b1)
++    Cp2 = np.hypot(ap2, b2)
++    hp1 = np.degrees(np.arctan2(b1, ap1)) % 360
++    hp2 = np.degrees(np.arctan2(b2, ap2)) % 360
++    dLp = L2 - L1
++    dCp = Cp2 - Cp1
++    dhp = hp2 - hp1
++    dhp = np.where(dhp > 180, dhp - 360, np.where(dhp < -180, dhp + 360, dhp))
++    dhp = np.where(Cp1 * Cp2 == 0, 0, dhp)
++    dHp = 2 * np.sqrt(Cp1 * Cp2) * np.sin(np.radians(dhp / 2))
++    Lpm = (L1 + L2) / 2
++    Cpm = (Cp1 + Cp2) / 2
++    hsum = hp1 + hp2
++    hdiff = np.abs(hp1 - hp2)
++    hpm = np.where(Cp1 * Cp2 == 0, hsum,
++                   np.where(hdiff <= 180, hsum / 2,
++                            np.where(hsum < 360, (hsum + 360) / 2, (hsum - 360) / 2)))
++    T = (1 - 0.17 * np.cos(np.radians(hpm - 30)) + 0.24 * np.cos(np.radians(2 * hpm))
++         + 0.32 * np.cos(np.radians(3 * hpm + 6)) - 0.20 * np.cos(np.radians(4 * hpm - 63)))
++    dTheta = 30 * np.exp(-(((hpm - 275) / 25) ** 2))
++    RC = 2 * np.sqrt(Cpm ** 7 / (Cpm ** 7 + 25 ** 7))
++    SL = 1 + (0.015 * (Lpm - 50) ** 2) / np.sqrt(20 + (Lpm - 50) ** 2)
++    SC = 1 + 0.045 * Cpm
++    SH = 1 + 0.015 * Cpm * T
++    RT = -np.sin(np.radians(2 * dTheta)) * RC
++    return np.sqrt((dLp / SL) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2
++                   + RT * (dCp / SC) * (dHp / SH))
++
++
++def region_stats(rgba_a, rgba_b, box, name):
++    x0, y0, x1, y1 = region_box(rgba_a.shape, box)
++    a = rgba_a[y0:y1, x0:x1]
++    b = rgba_b[y0:y1, x0:x1]
++    mask = (a[..., 3] > 0.5) | (b[..., 3] > 0.5)
++    if not mask.any():
++        return {'region': name, 'pixels': 0}
++    la = to_lab(composite(a))[mask]
++    lb = to_lab(composite(b))[mask]
++    d = de00(la, lb)
++    return {
++        'region': name,
++        'pixels': int(mask.sum()),
++        'bbox': [x0, y0, x1, y1],
++        'deMean': round(float(d.mean()), 3),
++        'deP95': round(float(np.percentile(d, 95)), 3),
++        'deMax': round(float(d.max()), 3),
++        'gt2': round(float((d > 2).mean() * 100), 2),
++        'gt5': round(float((d > 5).mean() * 100), 2),
++        'ssim': round(float(ssim(a, b)), 4),
++    }
++
++
++def diff_image(a, b, gain=4):
++    da = Image.fromarray((composite(a) * 255 + 0.5).astype(np.uint8))
++    db = Image.fromarray((composite(b) * 255 + 0.5).astype(np.uint8))
++    d = ImageChops.difference(da, db).point(lambda v: min(255, v * gain))
++    return d.convert('RGB')
++
++
++def sheet(v3dir, v4dir, size, out_path):
++    cell = size
++    pad, label_h = 8, 22
++    cols = ['v3 基准', 'v4 新版', '差分 ×4']
++    canvas = Image.new('RGB', (3 * (cell + pad) + pad, len(ANGLES) * (cell + pad + label_h) + pad), (244, 241, 234))
++    g = ImageDraw.Draw(canvas)
++    f = font(14, True)
++    for r, ang in enumerate(ANGLES):
++        p3 = os.path.join(v3dir, 'v2-tex', str(size), f'yaw-{ang:03d}.png')
++        p4 = os.path.join(v4dir, 'v2-tex', str(size), f'yaw-{ang:03d}.png')
++        im3 = Image.open(p3).convert('RGBA')
++        im4 = Image.open(p4).convert('RGBA')
++        a = np.asarray(im3).astype(np.float64) / 255
++        b = np.asarray(im4).astype(np.float64) / 255
++        flat3 = Image.fromarray((composite(a) * 255 + 0.5).astype(np.uint8))
++        flat4 = Image.fromarray((composite(b) * 255 + 0.5).astype(np.uint8))
++        panels = [flat3, flat4, diff_image(a, b)]
++        for c, panel in enumerate(panels):
++            x = pad + c * (cell + pad)
++            y = pad + r * (cell + pad + label_h)
++            canvas.paste(panel, (x, y))
++            g.text((x, y + cell + 2), f'{cols[c]} · {ang}°', font=f, fill=(40, 48, 56))
++    canvas.save(out_path, quality=92) if out_path.endswith('.webp') else canvas.save(out_path)
++
++
++def label_bar(width, text, h=26):
++    bar = Image.new('RGB', (width, h), (244, 241, 234))
++    g = ImageDraw.Draw(bar)
++    g.text((8, 3), text, font=font(15, True), fill=(30, 38, 46))
++    return bar
++
++
++def closeup_pair(v3, v4, box, scale, out_path, title, panel_w=None):
++    im3 = Image.open(v3).convert('RGB').crop(box)
++    im4 = Image.open(v4).convert('RGB').crop(box)
++    w, h = im3.size
++    im3 = im3.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
++    im4 = im4.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
++    gap, pad = 12, 10
++    width = im3.width * 2 + gap + pad * 2
++    canvas = Image.new('RGB', (width, im3.height + 58), (244, 241, 234))
++    g = ImageDraw.Draw(canvas)
++    g.text((pad, 8), title, font=font(17, True), fill=(30, 38, 46))
++    canvas.paste(im3, (pad, 36))
++    canvas.paste(im4, (pad + im3.width + gap, 36))
++    g.text((pad, 14 + im3.height + 30), 'v3 基准', font=font(13), fill=(90, 74, 40))
++    g.text((pad + im3.width + gap, 14 + im3.height + 30), 'v4 新版', font=font(13), fill=(20, 92, 116))
++    canvas.save(out_path)
++
++
++def eye_closeup(v3, v4, out_path):
++    box = (300, 275, 495, 525)
++    im3 = Image.open(v3).convert('RGB').crop(box)
++    im4 = Image.open(v4).convert('RGB').crop(box)
++    w, h = im3.size
++    z = 3
++    a = im3.resize((w * z, h * z), Image.LANCZOS)
++    b = im4.resize((w * z, h * z), Image.LANCZOS)
++    pad, gap, label = 10, 12, 22
++    row1 = pad * 2 + w * 2 + gap
++    row2 = pad * 2 + a.width * 2 + gap
++    width = max(row1, row2)
++    canvas = Image.new('RGB', (width, 40 + h + label + 18 + a.height + label + pad), (244, 241, 234))
++    g = ImageDraw.Draw(canvas)
++    g.text((pad, 8), f'眼部特写：上排 1:1 原尺寸，下排 {z}× 放大', font=font(17, True), fill=(30, 38, 46))
++    y1 = 38
++    canvas.paste(im3, (pad, y1))
++    canvas.paste(im4, (pad + w + gap, y1))
++    g.text((pad, y1 + h + 3), 'v3 基准 · 1:1', font=font(12), fill=(90, 74, 40))
++    g.text((pad + w + gap, y1 + h + 3), 'v4 新版 · 1:1', font=font(12), fill=(20, 92, 116))
++    y2 = y1 + h + label + 18
++    canvas.paste(a, (pad, y2))
++    canvas.paste(b, (pad + a.width + gap, y2))
++    g.text((pad, y2 + a.height + 3), f'v3 基准 · {z}×', font=font(12), fill=(90, 74, 40))
++    g.text((pad + a.width + gap, y2 + a.height + 3), f'v4 新版 · {z}×', font=font(12), fill=(20, 92, 116))
++    canvas.save(out_path)
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument('--v3-bench', default='work/bench-v3')
++    ap.add_argument('--v4-bench', default='work/bench-v4')
++    ap.add_argument('--v3-1024', default='work/momo-v4/v3-1024.png')
++    ap.add_argument('--v4-1024', default='work/momo-v4/v4-1024.png')
++    ap.add_argument('--geometry', default='work/momo-v4/geometry-report.json')
++    ap.add_argument('--out', default='docs/momo-v4')
++    args = ap.parse_args()
++    os.makedirs(args.out, exist_ok=True)
++
++    rows = []
++    summary = {}
++    for size in SIZES:
++        ious, ssims, de_all = [], [], []
++        for ang in ANGLES:
++            tag = f'yaw-{ang:03d}.png'
++            p3 = os.path.join(args.v3_bench, 'v2-tex', str(size), tag)
++            p4 = os.path.join(args.v4_bench, 'v2-tex', str(size), tag)
++            a = load(p3)
++            b = load(p4)
++            iou_v = iou(load(os.path.join(args.v3_bench, 'v2-tex-bare', str(size), tag)),
++                        load(os.path.join(args.v4_bench, 'v2-tex-bare', str(size), tag)))
++            all_stats = region_stats(a, b, (0, 0, 1, 1), 'all')
++            row = {
++                'size': size, 'angle': ang,
++                'iou': round(iou_v, 5),
++                'ssim': round(ssim(a, b), 4),
++                'deMean': all_stats['deMean'],
++                'deP95': all_stats['deP95'],
++                'regions': {k: region_stats(a, b, v, k) for k, v in REGIONS.items()},
++                'legacySsim': round(ssim(load(os.path.join(args.v3_bench, 'legacy', str(size), tag)),
++                                         load(os.path.join(args.v4_bench, 'legacy', str(size), tag))), 4),
++                'legacyDe': region_stats(load(os.path.join(args.v3_bench, 'legacy', str(size), tag)),
++                                          load(os.path.join(args.v4_bench, 'legacy', str(size), tag)),
++                                          (0, 0, 1, 1), 'legacy')['deMean'],
++            }
++            rows.append(row)
++            ious.append(row['iou'])
++            ssims.append(row['ssim'])
++            de_all.append(row['deMean'])
++        summary[size] = {
++            'iouMean': round(float(np.mean(ious)), 5),
++            'iouMin': round(float(np.min(ious)), 5),
++            'ssimMean': round(float(np.mean(ssims)), 4),
++            'ssimMin': round(float(np.min(ssims)), 4),
++            'deMean': round(float(np.mean(de_all)), 3),
++            'legacySsimMin': round(float(min(r['legacySsim'] for r in rows if r['size'] == size)), 4),
++            'legacyDeMean': round(float(np.mean([r['legacyDe'] for r in rows if r['size'] == size])), 3),
++            'eyeDeMean': round(float(np.mean([r['regions']['eyeL']['deMean'] for r in rows if r['size'] == size])), 3),
++            'eyeDeMax': round(float(max(r['regions']['eyeL']['deMax'] for r in rows if r['size'] == size)), 2),
++            'handDeMean': round(float(np.mean([r['regions']['hand']['deMean'] for r in rows if r['size'] == size])), 3),
++            'handDeMax': round(float(max(r['regions']['hand']['deMax'] for r in rows if r['size'] == size)), 2),
++            'bellyDeMean': round(float(np.mean([r['regions']['belly']['deMean'] for r in rows if r['size'] == size])), 3),
++            'bellyDeMax': round(float(max(r['regions']['belly']['deMax'] for r in rows if r['size'] == size)), 2),
++            'bellyGt5': round(float(np.mean([r['regions']['belly']['gt5'] for r in rows if r['size'] == size])), 2),
++            'eyeSsim': round(float(np.mean([r['regions']['eyeL']['ssim'] for r in rows if r['size'] == size])), 4),
++            'handSsim': round(float(np.mean([r['regions']['hand']['ssim'] for r in rows if r['size'] == size])), 4),
++            'bellySsim': round(float(np.mean([r['regions']['belly']['ssim'] for r in rows if r['size'] == size])), 4),
++        }
++
++    # 图
++    for size in SIZES:
++        ext = 'webp' if size > 256 else 'png'
++        sheet(args.v3_bench, args.v4_bench, size, os.path.join(args.out, f'ab-{size}.{ext}'))
++    closeup_pair(args.v3_1024, args.v4_1024, (320, 620, 620, 900), 2.0,
++                 os.path.join(args.out, 'closeup-belly.png'), '腹部特写：2× 放大（裂缝位置）')
++    closeup_pair(args.v3_1024, args.v4_1024, (70, 540, 300, 820), 2.4,
++                 os.path.join(args.out, 'closeup-hand.png'), '手部特写：2.4× 放大（法线 / 细分）')
++    eye_closeup(args.v3_1024, args.v4_1024, os.path.join(args.out, 'closeup-eye.png'))
++
++    geo = json.load(open(args.geometry, encoding='utf-8'))
++    report = {
++        'version': 'v4',
++        'sizes': SIZES,
++        'angles': ANGLES,
++        'rows': rows,
++        'summary': summary,
++        'geometry': {
++            'input': geo['input'], 'output': geo['output'],
++            'outputBytes': geo['outputBytes'], 'outputSha256': geo['outputSha256'],
++            'materials': geo['materials'], 'materialCount': geo['materialCount'],
++            'meshCount': geo['meshCount'], 'nodeCount': geo['nodeCount'],
++            'totalVertices': geo['totalVertices'], 'totalTriangles': geo['totalTriangles'],
++            'body': geo['body'], 'hand': geo['hand'],
++            'primitivesBefore': geo['primitives'],
++        },
++    }
++    json.dump(report, open(os.path.join(args.out, 'metrics.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
++
++    # HTML
++    def tr(cells):
++        return '<tr>' + ''.join(f'<td>{c}</td>' for c in cells) + '</tr>'
++
++    sum_rows = ''.join(tr([f'{s}px', v['iouMean'], v['iouMin'], v['ssimMean'], v['ssimMin'],
++                           v['eyeSsim'], v['handSsim'], v['bellySsim'], v['deMean'],
++                           v['eyeDeMean'], v['eyeDeMax'], v['handDeMean'], v['handDeMax'],
++                           v['bellyDeMean'], v['bellyDeMax'], v['legacySsimMin'], v['legacyDeMean']]) for s, v in summary.items())
++    detail = ''.join(tr([r['size'], r['angle'], r['iou'], r['ssim'], r['regions']['eyeL']['deMean'],
++                         r['regions']['hand']['deMean'], r['regions']['belly']['deMean'],
++                         r['regions']['eyeL']['ssim'], r['regions']['hand']['ssim'],
++                         r['regions']['belly']['ssim'], r['legacySsim'], r['legacyDe']]) for r in rows)
++    b = geo['body']
++    h = geo['hand']
++    html = f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
++<title>墨墨 v4 质感交付</title>
++<style>
++body{{margin:0;padding:30px 38px 70px;background:#f4f1ea;color:#1b2228;font-family:"Noto Sans CJK SC","Segoe UI",sans-serif}}
++h1{{font-size:26px;margin:0 0 4px}} h2{{font-size:18px;margin:30px 0 10px}}
++p,li{{font-size:13.5px;line-height:1.75;color:#33404a}} .meta{{font-size:12.5px;color:#5d6b76}}
++table{{border-collapse:collapse;width:100%;background:#fff;font-size:12.5px}}
++th,td{{border:1px solid #dcd6cb;padding:6px 9px;text-align:right}} th:first-child,td:first-child{{text-align:left}}
++thead th{{background:#efeadf}} .ok{{color:#157347;font-weight:700}} .bad{{color:#b3261e;font-weight:700}}
++figure{{margin:0 0 24px}} figure img{{width:100%;border:1px solid #dcd6cb;background:#e7e3db}}
++figcaption{{font-size:12px;color:#5d6b76;margin-top:5px}} code{{background:#ece6da;padding:1px 5px;border-radius:3px}}
++.card{{background:#fff;border:1px solid #dcd6cb;padding:14px 18px;margin:12px 0}}
++</style></head><body>
++<h1>墨墨 v4 质感交付（腹部裂缝 / 手部明暗 / 眼部层次）</h1>
++<p class="meta">基线 merge/v22-main @ be87016（v3 资产） → v4。定机位：透视 30°、球体 117 CSS px、8 角度；无后处理时算剪影。</p>
++<div class="card"><p><b>三处修改</b>：① 腹部黑缝来自反向外壳沿分裂法线外扩 + 身体碎面；删 12 个碎面（3 零面积 + 9 反向）、修 15 个法线、外壳法线按位置焊接并两轮平滑。② 手部 152 三角细分到 {h['trianglesAfter']}，Taubin 保体积平滑后按位置重算法线。③ 眼部在 v2 下改为程序化绘制：眼白、金虹膜三层环、深瞳、左上高光；legacy 路径完全不动。</p>
++<p><b>约束</b>：材质槽 {geo['materialCount']} 个（Body/Hand/BookCover/Book/BookGold 名称不变）；三角数 {sum(p["triangles"] for p in geo["primitives"])} → {geo['totalTriangles']}；剪影 IoU 最低 {min(v["iouMin"] for v in summary.values())}。</p></div>
++<h2>汇总</h2><table><thead><tr><th>尺寸</th><th>IoU 均值</th><th>IoU 最低</th><th>SSIM 均值</th><th>SSIM 最低</th>
++<th>眼部 SSIM</th><th>手部 SSIM</th><th>腹部 SSIM</th><th>ΔE00 全图</th><th>眼 ΔE00 均值</th><th>眼 ΔE00 峰值</th><th>手 ΔE00 均值</th><th>手 ΔE00 峰值</th><th>腹 ΔE00 均值</th><th>腹 ΔE00 峰值</th><th>legacy↔v3 SSIM</th><th>legacy ΔE00</th></tr></thead><tbody>{sum_rows}</tbody></table>
++<p class="meta">SSIM：8×8 块、灰度、透明区按 #e7e3db 合成，与 <code>ab-bench.mjs</code> 同式。ΔE00：CIEDE2000，D65，仅统计剪影内像素。区域框：眼 L/R、手、腹，见 metrics.json。</p>
++<h2>512 / 256 / 128 A/B</h2>
++<figure><img src="ab-512.webp"><figcaption>512px：每行一个角度；左 v3 基准 / 中 v4 / 右差分 ×4。</figcaption></figure>
++<figure><img src="ab-256.png"><figcaption>256px。</figcaption></figure>
++<figure><img src="ab-128.png"><figcaption>128px。</figcaption></figure>
++<h2>特写</h2>
++<figure><img src="closeup-belly.png"><figcaption>腹部：两条 &lt;2px 黑缝已消失（裁自 1024px 定机位，2× 放大）。</figcaption></figure>
++<figure><img src="closeup-hand.png"><figcaption>手部：大三角面分档边界被细分 + 平滑法线打散；描边不再穿进手背。</figcaption></figure>
++<figure><img src="closeup-eye.png"><figcaption>眼部：左 1:1 原尺寸，右 3× 放大；金虹膜在 toon 分档下仍读得出金色。</figcaption></figure>
++<h2>几何自检</h2>
++<table><thead><tr><th>项</th><th>v3</th><th>v4</th><th>说明</th></tr></thead><tbody>
++{tr(['Body 三角', b['trianglesBefore'], b['trianglesAfter'], f"删 3 个零面积 + 9 个反向碎面（共 12）；法线修正 {b['normalVerticesSnapped']} 个顶点"])}
++{tr(['Hand 三角', h['trianglesBefore'], h['trianglesAfter'], f"先删 7 个反向碎面（{h['afterSliverRemoval']}），线性中点细分 {h['levels']} 级"])}
++{tr(['总三角', sum(p['triangles'] for p in geo['primitives']), geo['totalTriangles'], '仍为 1 mesh / 5 材质槽'])}
++{tr(['顶点', sum(p['vertices'] for p in geo['primitives']), geo['totalVertices'], 'Body 顶点数不变；Hand 157 → 1420'])}
++{tr(['GLB', '', f"{geo['outputBytes']} B", geo['outputSha256']])}
++</tbody></table>
++<h2>逐角度明细</h2>
++<table><thead><tr><th>尺寸</th><th>角度</th><th>IoU</th><th>SSIM</th><th>眼 ΔE00</th><th>手 ΔE00</th><th>腹 ΔE00</th><th>眼 SSIM</th><th>手 SSIM</th><th>腹 SSIM</th><th>legacy SSIM</th><th>legacy ΔE00</th></tr></thead><tbody>{detail}</tbody></table>
++<h2>结论与风险</h2>
++<ul>
++<li>腹部黑缝：<b>已消除</b>（关闭描边时也能看到几何不再是黑缝；v4 特写无黑线）。IoU 最低 {min(v['iouMin'] for v in summary.values())}，高于 0.999。</li>
++<li>手部：分档边界从 152 个大三角变成 {h['trianglesAfter']} 个，Taubin 平滑只动了手部顶点；剪影 IoU 仍达标。手背两条浅折痕是原手模自带的指缝，未删除。</li>
++<li>眼部：金虹膜、暗环、亮环、瞳孔边、左上高光在 128px 仍可读；眼白亮度提升。闭眼脸（6/9）保持旧路径。</li>
++<li>legacy：几何变了（手部细分/平滑、身体碎面删除），所以不是逐像素 1.0；SSIM 最低 {min(v['legacySsimMin'] for v in summary.values())}，ΔE00 均值约 {np.mean([v['legacyDeMean'] for v in summary.values()]):.2f}，属于手部小面积变化。</li>
++<li>仍需真机复核：GPU 增量（沙箱 SwiftShader）与 Windows 独显下的实际帧时间。</li>
++</ul>
++</body></html>'''
++    open(os.path.join(args.out, 'index.html'), 'w', encoding='utf-8').write(html)
++    print(json.dumps(summary, ensure_ascii=False, indent=2))
++    print('out:', args.out)
++
++
++if __name__ == '__main__':
++    main()

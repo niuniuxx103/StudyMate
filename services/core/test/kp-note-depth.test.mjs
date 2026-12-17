@@ -291,6 +291,17 @@ test('讲解批次：4 个一批、source_hash 命中 0 调用、证据造假走
   assert.ok(fallback.note.evidence.length > 0);
   assert.ok(fallback.note.evidence.every((item) => task.evidence.valid.has(item.ref)));
 
+  // 代码例子的围栏语言标记必须保留，供专项练习识别 Python/C/Java。
+  const fenced = validateNote(
+    {
+      explanation: LONG_EXPLANATION,
+      evidence: [task.evidence.items[0].id],
+      example: { kind: 'code', text: '```python\nprint(1)\n```' }
+    },
+    task
+  );
+  assert.equal(fenced.note.exampleText, '```python\nprint(1)\n```');
+
   // 关联只能来自相邻知识点
   const badLink = validateNote(
     {

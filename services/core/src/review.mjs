@@ -20,6 +20,7 @@ import {
   analyzeCodeMaterial,
   buildCodeCloze,
   buildStepOrder,
+  detectCourseLanguage,
   gradeCodeCloze,
   gradeStepOrder,
   stepCandidates
@@ -1328,18 +1329,25 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   // 不执行用户代码；没有素材就返回空态，不硬造。
   // ---------------------------------------------------------------------------
 
-  function codeMaterialOf(kp, note) {
-    if (note && note.state !== 'failed' && note.exampleKind === 'code' && String(note.exampleText || '').trim()) {
-      return {
-        codeText: note.exampleText,
-        source: note.template === 'detailed' ? 'kp_note_detailed' : 'kp_note_draft',
-        sourceLabel: '通用标准实现，非课上原话'
-      };
+  /** 一个知识点可能有笔记示例 + 抽取代码两份素材，每份还可能含多个围栏代码块。 */
+  function codeMaterialsOf(kp, note) {
+    const materials = [];
+    const seen = new Set();
+    const push = (codeText, source, sourceLabel) => {
+      const text = String(codeText || '').trim();
+      if (!text || seen.has(text)) return;
+      seen.add(text);
+      materials.push({ codeText: text, source, sourceLabel });
+    };
+    if (note && note.state !== 'failed' && note.exampleKind === 'code') {
+      push(
+        note.exampleText,
+        note.template === 'detailed' ? 'kp_note_detailed' : 'kp_note_draft',
+        '通用标准实现，非课上原话'
+      );
     }
-    if (String(kp?.codeText || '').trim()) {
-      return { codeText: kp.codeText, source: 'kp_code', sourceLabel: '知识点代码（已过健全性检查）' };
-    }
-    return null;
+    push(kp?.codeText, 'kp_code', '知识点代码（已过健全性检查）');
+    return materials;
   }
 
   function practiceInventory(course, roundNo) {
@@ -1347,8 +1355,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const notes = kpNoteMap(course.id);
     const stepSlots = [];
     const codeSlots = [];
-    let codeMaterialCount = 0;
-    const codeReasons = new Set();
+    const materialsByKp = new Map();
+    const allCodeTexts = [];
     for (const kp of kps) {
       const note = notes.get(kp.id) || null;
       const steps = stepCandidates({
@@ -1356,22 +1364,33 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
         explanations: note && note.state !== 'failed' ? [note.explanation] : []
       });
       if (steps.length >= 3) stepSlots.push({ kp, steps });
-      const material = codeMaterialOf(kp, note);
-      if (!material) continue;
+      const materials = codeMaterialsOf(kp, note);
+      if (!materials.length) continue;
+      materialsByKp.set(kp.id, materials);
+      for (const material of materials) allCodeTexts.push(material.codeText);
+    }
+    const courseLang = detectCourseLanguage({ title: course.title, codeTexts: allCodeTexts });
+    let codeMaterialCount = 0;
+    const codeReasons = new Set();
+    for (const kp of kps) {
+      const materials = materialsByKp.get(kp.id);
+      if (!materials?.length) continue;
       codeMaterialCount += 1;
       const built = buildCodeCloze({
         kpId: kp.id,
         kpTitle: kp.title,
-        codeText: material.codeText,
-        source: material.source,
-        sourceLabel: material.sourceLabel,
+        codeText: materials[0].codeText,
+        source: materials[0].source,
+        sourceLabel: materials[0].sourceLabel,
+        alternates: materials.slice(1),
+        courseLang,
         seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
         roundNo
       });
       if (built.question) codeSlots.push(built.question);
       else if (built.reason) codeReasons.add(built.reason);
     }
-    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons };
+    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons, courseLang };
   }
 
   function practiceAvailabilityOf(inventory) {

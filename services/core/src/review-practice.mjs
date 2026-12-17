@@ -27,13 +27,50 @@ const ORDINAL_PREFIX =
 const CODE_KEYWORD_LINE =
   /\b(function|def|class|for|while|if|else|elif|return|const|let|var|import|from|public|private|protected|static|void|int|float|double|char|string|new|try|catch|throw|switch|case|break|continue|SELECT|FROM|WHERE|JOIN|INSERT|UPDATE|DELETE)\b/i;
 
+const PY_KEYWORD_LINE =
+  /\b(def|class|import|from|for|while|if|elif|else|return|print|input|range|len|append|open|with|try|except)\b/;
+const C_KEYWORD_LINE =
+  /#\s*include|\b(int|void|char|float|double|struct|typedef|return|if|else|for|while|switch|case|printf|scanf|malloc|free|sizeof)\b/;
+const JAVA_KEYWORD_LINE =
+  /\b(public|private|protected|class|interface|static|void|int|String|boolean|return|if|else|for|while|new|System|out|println)\b/;
+
+/** 语言标记归一化：只认已知语言，未知标记返回 null，交给语法特征判断。 */
+const LANG_ALIASES = {
+  python: 'python',
+  py: 'python',
+  python3: 'python',
+  c: 'c',
+  java: 'java',
+  javascript: 'javascript',
+  js: 'javascript',
+  typescript: 'typescript',
+  ts: 'typescript',
+  cpp: 'cpp',
+  'c++': 'cpp',
+  sql: 'sql',
+  go: 'go',
+  rust: 'rust',
+  shell: 'shell',
+  sh: 'shell',
+  bash: 'shell'
+};
+
+export function normalizeLanguageTag(tag) {
+  const key = textOf(tag)
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)[0]
+    .replace(/^language[-_]?/, '');
+  return LANG_ALIASES[key] || null;
+}
+
 const CODE_LANG_RULES = [
   ['python', /(^|\n)\s*(def\s+\w+\s*\(|class\s+\w+\s*[:(]|import\s+\w+|from\s+\w+\s+import)|print\s*\(/],
-  ['java', /\b(public|private|protected)\s+(static\s+)?(void|int|boolean|String|class)\b|System\.out\./],
+  ['java', /\b(public|private|protected)\s+(static\s+)?(void|int|boolean|String|class)\b|System\.(out|err)\./],
   ['typescript', /\b(interface|type)\s+\w+\s*[={]|:\s*(string|number|boolean)\b/],
   ['javascript', /\b(function|const|let|var)\b|=>|console\.log\s*\(/],
-  ['cpp', /#include\s*<|\bstd::|printf\s*\(/],
-  ['c', /\b(int|void)\s+main\s*\(|\bprintf\s*\(/],
+  ['c', /#\s*include\s*<(stdio|stdlib|string|math|stdbool|ctype|time)\.h>|\b(printf|scanf)\s*\(|\bint\s+main\s*\(/],
+  ['cpp', /#\s*include\s*<(iostream|vector|string|algorithm|map|set)>|\bstd::|\bcout\s*<</],
   ['sql', /\b(SELECT|FROM|WHERE|GROUP\s+BY|ORDER\s+BY|JOIN)\b/i],
   ['go', /\bpackage\s+\w+|\bfunc\s+\w+\s*\(|fmt\./],
   ['rust', /\bfn\s+\w+\s*\(|\blet\s+mut\b|println!\s*\(/],
@@ -199,40 +236,161 @@ function balanced(code) {
 }
 
 export function inferCodeLang(code, title = '') {
-  const text = `${title}\n${code}`;
   for (const [lang, rule] of CODE_LANG_RULES) {
     if (rule.test(code)) return lang;
   }
+  const text = `${title}\n${code}`;
   if (/python/i.test(text)) return 'python';
   if (/java\b/i.test(text)) return 'java';
   if (/sql/i.test(text)) return 'sql';
   if (/javascript|typescript|\bjs\b/i.test(text)) return 'javascript';
-  return 'text';
+  return 'unknown';
+}
+
+function titleLanguageOf(title) {
+  const text = textOf(title);
+  if (/python|\bpy\b/i.test(text)) return 'python';
+  if (/java(?!script)/i.test(text)) return 'java';
+  if (/c\+\+|\bcpp\b/i.test(text)) return 'cpp';
+  if (/c\s*语言|\bc\s*(程序|代码|实现)\b/i.test(text)) return 'c';
+  return null;
+}
+
+/**
+ * 从笔记/知识点文本里提取代码块：有 ``` 标记时只取围栏内内容，
+ * 语言标记优先；没有标记时整段作为一个代码块，交给语法特征判断。
+ */
+export function extractCodeVariants(source) {
+  const text = textOf(source);
+  const out = [];
+  const fence = /```([^\n`]*)\n([\s\S]*?)```/g;
+  let match;
+  while ((match = fence.exec(text))) {
+    const tag = normalizeLanguageTag(match[1]);
+    const code = match[2].trim();
+    if (code) out.push({ code, tag, start: match.index, end: fence.lastIndex });
+  }
+  if (out.length) return out;
+  const code = text.trim();
+  return code ? [{ code, tag: null, start: 0, end: text.length }] : [];
+}
+
+/** 课程语言：标题里的语言名优先，其次统计代码素材里出现最多的已知语言。 */
+export function detectCourseLanguage({ title = '', codeTexts = [] } = {}) {
+  const titleLang = titleLanguageOf(title);
+  if (titleLang) return titleLang;
+  const counts = new Map();
+  for (const text of codeTexts) {
+    for (const variant of extractCodeVariants(text)) {
+      const lang = variant.tag || inferCodeLang(variant.code, title);
+      if (lang === 'unknown') continue;
+      counts.set(lang, (counts.get(lang) || 0) + 1);
+    }
+  }
+  let best = null;
+  let bestCount = 0;
+  for (const [lang, count] of counts) {
+    if (count > bestCount) {
+      best = lang;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function indentWidth(line) {
+  const lead = (line.match(/^[ \t]*/) || [''])[0];
+  let width = 0;
+  for (const ch of lead) width += ch === '\t' ? 4 : 1;
+  return width;
+}
+
+/** Python 缩进：不混用 tab/空格；if/for/def 等冒号块下一行必须更深。 */
+function pythonIndentIssue(text) {
+  const lines = text.split('\n');
+  let sawSpace = false;
+  let sawTab = false;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const lead = (line.match(/^[ \t]*/) || [''])[0];
+    if (lead.includes(' ')) sawSpace = true;
+    if (lead.includes('\t')) sawTab = true;
+  }
+  if (sawSpace && sawTab) return 'mixed_indentation';
+  const blockHead = /^\s*(if|elif|else|for|while|def|class|try|except|finally|with)\b.*:\s*(?:#.*)?$/;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!blockHead.test(lines[i])) continue;
+    let next = i + 1;
+    while (next < lines.length && !lines[next].trim()) next += 1;
+    if (next >= lines.length) continue;
+    if (indentWidth(lines[next]) <= indentWidth(lines[i])) return 'bad_indentation';
+  }
+  return null;
+}
+
+/** C/Java 语句结束：明显的返回/调用/赋值行必须以 ; 结尾。 */
+function missingStatementEnd(text) {
+  for (const raw of text.split('\n')) {
+    const line = raw
+      .replace(/\/\/.*$/, '')
+      .replace(/\/\*.*?\*\//g, '')
+      .trim();
+    if (!line) continue;
+    if (/^(#|\/\/|\/\*|\*|\}|{|else\b|if\b.*\{$|for\b.*\{$|while\b.*\{$|switch\b.*\{$|case\b.*:|default\s*:)/.test(line)) continue;
+    if (/[;{}:,]$/.test(line)) continue;
+    if (/[+*/%&|,(]$/.test(line)) continue;
+    const statementLike =
+      /\b(return|printf|scanf|puts|gets|System\.(out|err)|cout|printf)\b|^[^=;{}]+=[^=]|^[\w$.\[\]]+\s*\(/.test(line);
+    if (statementLike) return true;
+  }
+  return false;
 }
 
 /**
  * 代码健全性检查：4–30 行、括号配对、至少 2 行关键字、OCR 单字符噪声不过高。
+ * Python/C/Java 追加各自的语言规则；语言未知时只做通用检查，仍可出题。
  * 不通过就当作「没有可信代码」，不出代码补全。
  */
-export function analyzeCodeMaterial(code, title = '') {
+export function analyzeCodeMaterial(code, title = '', langHint = null) {
   const text = textOf(code).replace(/\r\n/g, '\n').trim();
   if (!text) return { ok: false, reason: 'no_code', lang: null, lines: [] };
   const lines = text.split('\n').filter((line) => line.trim());
   if (lines.length < CODE_MIN_LINES) return { ok: false, reason: 'code_too_short', lang: null, lines };
   if (lines.length > CODE_MAX_LINES) return { ok: false, reason: 'code_too_long', lang: null, lines };
   if (!balanced(text)) return { ok: false, reason: 'unbalanced_brackets', lang: null, lines };
-  const keywordLines = lines.filter((line) => CODE_KEYWORD_LINE.test(line)).length;
-  if (keywordLines < 2) return { ok: false, reason: 'not_code_like', lang: null, lines };
+  const lang = normalizeLanguageTag(langHint) || inferCodeLang(text, title);
+  const keywordRule =
+    lang === 'python' ? PY_KEYWORD_LINE : lang === 'c' ? C_KEYWORD_LINE : lang === 'java' ? JAVA_KEYWORD_LINE : CODE_KEYWORD_LINE;
+  const keywordLines = lines.filter((line) => keywordRule.test(line)).length;
+  if (keywordLines < 2) return { ok: false, reason: 'not_code_like', lang, lines };
   const tokens = text.split(/\s+/).filter(Boolean);
   const singles = tokens.filter((token) => /^[A-Za-z0-9]$/.test(token)).length;
   if (tokens.length >= 12 && singles / tokens.length > 0.35) {
-    return { ok: false, reason: 'ocr_noise', lang: null, lines };
+    return { ok: false, reason: 'ocr_noise', lang, lines };
   }
   const garbled = (text.match(/[�□]/g) || []).length;
   if (garbled / Math.max(1, text.length) > 0.01) {
-    return { ok: false, reason: 'garbled', lang: null, lines };
+    return { ok: false, reason: 'garbled', lang, lines };
   }
-  return { ok: true, reason: null, lang: inferCodeLang(text, title), lines };
+  if (lang === 'python') {
+    if (!/^\s*(def|class)\s+\w+/m.test(text) && !/\b(print|input|range|len)\s*\(/.test(text) && !/^\s*(import|from)\s+/m.test(text)) {
+      return { ok: false, reason: 'language_keyword_missing', lang, lines };
+    }
+    if (pythonIndentIssue(text)) return { ok: false, reason: 'bad_indentation', lang, lines };
+  }
+  if (lang === 'c') {
+    if (!/#\s*include|\b(int|void)\s+main\s*\(|\b(printf|scanf|malloc|free|sizeof)\b/.test(text)) {
+      return { ok: false, reason: 'language_keyword_missing', lang, lines };
+    }
+    if (missingStatementEnd(text)) return { ok: false, reason: 'missing_semicolon', lang, lines };
+  }
+  if (lang === 'java') {
+    if (!/\bclass\s+\w+|\bpublic\s+static\s+void\s+main\b|\bSystem\.(out|err)\b/.test(text)) {
+      return { ok: false, reason: 'language_keyword_missing', lang, lines };
+    }
+    if (missingStatementEnd(text)) return { ok: false, reason: 'missing_semicolon', lang, lines };
+  }
+  return { ok: true, reason: null, lang, lines };
 }
 
 /** 从 openIndex 的 '(' 开始找配对的 ')'，返回括号内区间（忽略字符串里的括号是 P0 可接受误差） */
@@ -248,13 +406,36 @@ function parenBodyAt(line, openIndex) {
   return null;
 }
 
-function lineCandidates(line, lineIndex) {
+function lineCandidates(line, lineIndex, lang = 'unknown') {
   const out = [];
   const add = (start, end, kind, hint) => {
     const answer = line.slice(start, end).trim();
     if (!answer || answer.length > 40) return;
     out.push({ lineIndex, start, end, answer, kind, hint });
   };
+
+  if (lang === 'python') {
+    const defMatch = /^\s*def\s+([A-Za-z_]\w*)\s*\(/.exec(line);
+    if (defMatch) {
+      const start = line.indexOf(defMatch[1], defMatch.index);
+      add(start, start + defMatch[1].length, 'function', '函数名');
+    }
+    const forIn = /^\s*for\s+(.+?)\s+in\s+(.+?)\s*:\s*(?:#.*)?$/.exec(line);
+    if (forIn) {
+      const start = line.indexOf(forIn[2], line.indexOf(' in '));
+      add(start, start + forIn[2].length, 'loop', '循环范围');
+    }
+    const cond = /^\s*(if|elif|while)\s+(.+?)\s*:\s*(?:#.*)?$/.exec(line);
+    if (cond) {
+      const start = line.indexOf(cond[2], cond.index + cond[1].length);
+      add(start, start + cond[2].length, 'condition', '判断条件');
+    }
+    const builtin = /^\s*(print|input|len|range|int|str|float|list|dict|set|sorted|sum|min|max)\s*\(/.exec(line);
+    if (builtin) {
+      const start = line.indexOf(builtin[1], builtin.index);
+      add(start, start + builtin[1].length, 'builtin', '内置函数');
+    }
+  }
 
   const forMatch = /\bfor\s*\(/.exec(line);
   if (forMatch) {
@@ -283,7 +464,7 @@ function lineCandidates(line, lineIndex) {
     const start = line.indexOf(returnMatch[2], returnMatch.index);
     add(start, start + returnMatch[2].length, 'return', '返回值');
   }
-  const assignMatch = /^(\s*)([\w.[\]'"]+)\s*=\s*(true|false|null|None|NULL|0|1|-1|\d+)\s*;?\s*$/.exec(line);
+  const assignMatch = /^(\s*)([\w.[\]'"]+)\s*=\s*(true|false|True|False|null|None|NULL|0|1|-1|\d+)\s*;?\s*$/.exec(line);
   if (assignMatch) {
     const start = line.indexOf(assignMatch[3], assignMatch.index + assignMatch[0].indexOf('='));
     add(start, start + assignMatch[3].length, 'assign', '赋值');
@@ -313,20 +494,17 @@ function occurrences(text, needle) {
   return count;
 }
 
-/**
- * 从代码生成 3–5 个空。挖在循环条件、判断条件、返回值、赋值、比较符等
- * 「决定行为」的位置，不挖变量名；同一行最多一个空。
- */
-export function buildCodeCloze({
+function buildClozeFromText({
   kpId,
-  kpTitle = '',
-  codeText = '',
-  source = 'kp_note_example',
-  sourceLabel = '通用标准实现，非课上原话',
-  seed = 1,
-  roundNo = 2
-} = {}) {
-  const analysis = analyzeCodeMaterial(codeText, kpTitle);
+  kpTitle,
+  codeText,
+  langHint,
+  source,
+  sourceLabel,
+  seed,
+  roundNo
+}) {
+  const analysis = analyzeCodeMaterial(codeText, kpTitle, langHint);
   if (!analysis.ok) return { question: null, reason: analysis.reason, lang: analysis.lang };
   const lines = textOf(codeText).replace(/\r\n/g, '\n').split('\n');
   const candidates = [];
@@ -335,7 +513,7 @@ export function buildCodeCloze({
     // 导入、包声明和整行注释不承载流程，挖空没有学习价值
     if (/^\s*(#include|import|from|package|using|require)\b/.test(line)) return;
     if (/^\s*(\/\/|#|\/\*|\*)/.test(line)) return;
-    for (const candidate of lineCandidates(line, index)) candidates.push(candidate);
+    for (const candidate of lineCandidates(line, index, analysis.lang)) candidates.push(candidate);
   });
   if (candidates.length < MIN_CLOZE_BLANKS) {
     return { question: null, reason: 'too_few_blanks', lang: analysis.lang, candidateCount: candidates.length };
@@ -380,7 +558,7 @@ export function buildCodeCloze({
       kpId: Number(kpId) || null,
       type: 'code',
       subtype: QUESTION_SUBTYPES.CODE_CLOZE,
-      stem: `补全下面这段${analysis.lang === 'text' ? '' : `${analysis.lang} `}代码中的关键位置，使「${cleanInline(kpTitle, 60)}」的流程成立。`,
+      stem: `补全下面这段代码中的关键位置，使「${cleanInline(kpTitle, 60)}」的流程成立。`,
       options: [],
       payload: {
         instruction: '逐空填写；只看空位附近的提示，不要改动空位以外的代码。',
@@ -401,6 +579,114 @@ export function buildCodeCloze({
     reason: null,
     lang: analysis.lang,
     blankCount: blanks.length
+  };
+}
+
+/**
+ * 从代码生成 3–5 个空。挖在循环条件、判断条件、返回值、赋值、比较符等
+ * 「决定行为」的位置，不挖变量名；同一行最多一个空。
+ * 多语言示例：优先课程语言，其余作为 payload.variants 的「换语言再练一次」。
+ */
+export function buildCodeCloze({
+  kpId,
+  kpTitle = '',
+  codeText = '',
+  source = 'kp_note_example',
+  sourceLabel = '通用标准实现，非课上原话',
+  alternates = [],
+  courseLang = null,
+  seed = 1,
+  roundNo = 2
+} = {}) {
+  const inputs = [{ codeText, source, sourceLabel }, ...(Array.isArray(alternates) ? alternates : [])]
+    .filter((item) => String(item?.codeText || '').trim());
+  const expanded = [];
+  for (const item of inputs) {
+    for (const variant of extractCodeVariants(item.codeText)) {
+      const lang = variant.tag || inferCodeLang(variant.code, kpTitle);
+      expanded.push({
+        codeText: variant.code,
+        langHint: variant.tag,
+        lang,
+        source: item.source || source,
+        sourceLabel: item.sourceLabel || sourceLabel,
+        order: expanded.length
+      });
+    }
+  }
+  const seenCode = new Set();
+  const unique = expanded.filter((item) => {
+    const key = normalizeCodeText(item.codeText);
+    if (!key || seenCode.has(key)) return false;
+    seenCode.add(key);
+    return true;
+  });
+  unique.sort((a, b) => {
+    const score = (item) =>
+      (courseLang && item.lang === courseLang ? -10 : 0) + (item.lang === 'unknown' ? 2 : 0);
+    return score(a) - score(b) || a.order - b.order;
+  });
+
+  const built = [];
+  let firstReason = null;
+  let firstLang = null;
+  for (const item of unique) {
+    const result = buildClozeFromText({
+      kpId,
+      kpTitle,
+      codeText: item.codeText,
+      langHint: item.langHint,
+      source: item.source,
+      sourceLabel: item.sourceLabel,
+      seed,
+      roundNo
+    });
+    if (!result.question) {
+      if (!firstReason) firstReason = result.reason;
+      if (!firstLang) firstLang = result.lang;
+      continue;
+    }
+    // 同一语言只保留一份；课程语言排在最前，其余是可选变体。
+    if (built.some((entry) => entry.question.codeLang === result.question.codeLang)) continue;
+    built.push({ ...result, source: item.source, sourceLabel: item.sourceLabel });
+    if (built.length >= 3) break;
+  }
+  if (!built.length) {
+    return { question: null, reason: firstReason || 'no_code', lang: firstLang };
+  }
+  const primary = built[0];
+  const variants = built.slice(1);
+  const question = primary.question;
+  question.payload = {
+    ...question.payload,
+    source: primary.source,
+    sourceLabel: primary.sourceLabel,
+    variants: variants.map((entry) => ({
+      lang: entry.question.codeLang,
+      template: entry.question.payload.template,
+      source: entry.source,
+      sourceLabel: entry.sourceLabel,
+      blanks: entry.question.payload.blanks,
+      blankCount: entry.question.payload.blankCount
+    }))
+  };
+  question.answer = {
+    blanks: primary.question.answer.blanks,
+    variants: variants.map((entry) => ({
+      lang: entry.question.codeLang,
+      blanks: entry.question.answer.blanks
+    }))
+  };
+  question.variantSeed = variantSeedOf(
+    seed,
+    `cloze:${kpId}:${roundNo}:${built.map((entry) => `${entry.question.codeLang}:${entry.question.payload.template.length}`).join('|')}`
+  );
+  return {
+    question,
+    reason: null,
+    lang: primary.question.codeLang,
+    blankCount: primary.question.answer.blanks.length,
+    variantCount: variants.length
   };
 }
 
@@ -434,7 +720,14 @@ function keyTokensOf(value) {
 /** 每空：完全一致 1；关键 token 顺序齐全 0.7；token 覆盖 ≥60% 0.4；否则 0 */
 export function gradeCodeCloze(answerJson, answer) {
   const truth = typeof answerJson === 'string' ? safeJson(answerJson, {}) : answerJson || {};
-  const expected = Array.isArray(truth.blanks) ? truth.blanks : [];
+  const variants = Array.isArray(truth.variants) ? truth.variants : [];
+  const variantIndex = Array.isArray(answer) ? 0 : Math.max(0, Math.min(variants.length, Number(answer?.variantIndex) || 0));
+  const expected =
+    variantIndex > 0 && Array.isArray(variants[variantIndex - 1]?.blanks)
+      ? variants[variantIndex - 1].blanks
+      : Array.isArray(truth.blanks)
+        ? truth.blanks
+        : [];
   const given = Array.isArray(answer) ? answer : Array.isArray(answer?.blanks) ? answer.blanks : [];
   const wrongBlanks = [];
   let total = 0;

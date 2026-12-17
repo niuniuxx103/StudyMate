@@ -5,6 +5,9 @@ export type SettingsSection = 'appearance' | 'pet' | 'startup' | 'service' | 'da
 
 export type SpeechMode = 'silent' | 'quiet' | 'talkative';
 
+/** 代码题主语言：auto=跟随课程语言 */
+export type PrimaryCodeLang = 'auto' | 'python' | 'c' | 'java';
+
 export interface SettingsModel {
   snapshot: Snapshot | null;
   activeSkin: PetSkinAssets;
@@ -21,6 +24,8 @@ export interface SettingsModel {
   splashEnabled: boolean;
   splashBacking: boolean;
   allowScreenCapture: boolean;
+  primaryLang: PrimaryCodeLang;
+  primaryLangMsg: string | null;
   reviewMsg: string | null;
   pickSpeechMode: (mode: SpeechMode) => void;
   changeBubbleTarget: (delta: number) => void;
@@ -30,5 +35,6 @@ export interface SettingsModel {
   pickSplashEnabled: (enabled: boolean) => void;
   pickSplashBacking: (enabled: boolean) => void;
   pickAllowScreenCapture: (enabled: boolean) => void;
+  pickPrimaryLang: (lang: PrimaryCodeLang) => void;
   clearReview: () => void;
 }

@@ -35,6 +35,24 @@ const JAVA_KEYWORD_LINE =
   /\b(public|private|protected|class|interface|static|void|int|String|boolean|return|if|else|for|while|new|System|out|println)\b/;
 
 /** 语言标记归一化：只认已知语言，未知标记返回 null，交给语法特征判断。 */
+const LANGUAGE_LABELS = {
+  python: 'Python',
+  c: 'C',
+  java: 'Java',
+  javascript: 'JavaScript',
+  typescript: 'TypeScript',
+  cpp: 'C++',
+  sql: 'SQL',
+  go: 'Go',
+  rust: 'Rust',
+  shell: 'Shell'
+};
+
+function languageLabelOf(lang) {
+  if (!lang || lang === 'unknown') return '通用代码';
+  return LANGUAGE_LABELS[lang] || lang;
+}
+
 const LANG_ALIASES = {
   python: 'python',
   py: 'python',
@@ -595,6 +613,7 @@ export function buildCodeCloze({
   sourceLabel = '通用标准实现，非课上原话',
   alternates = [],
   courseLang = null,
+  preferredLang = 'auto',
   seed = 1,
   roundNo = 2
 } = {}) {
@@ -621,9 +640,16 @@ export function buildCodeCloze({
     seenCode.add(key);
     return true;
   });
+  // 用户主语言优先；没有该语言素材时回退课程语言，再不行才用第一份可用素材。
+  const preferred = normalizeLanguageTag(preferredLang);
   unique.sort((a, b) => {
-    const score = (item) =>
-      (courseLang && item.lang === courseLang ? -10 : 0) + (item.lang === 'unknown' ? 2 : 0);
+    const score = (item) => {
+      let value = 0;
+      if (preferred && item.lang === preferred) value -= 30;
+      if (courseLang && item.lang === courseLang) value -= 20;
+      if (item.lang === 'unknown') value += 5;
+      return value;
+    };
     return score(a) - score(b) || a.order - b.order;
   });
 
@@ -657,10 +683,19 @@ export function buildCodeCloze({
   const primary = built[0];
   const variants = built.slice(1);
   const question = primary.question;
+  let languageNotice = null;
+  if (preferred && primary.question.codeLang !== preferred) {
+    languageNotice =
+      courseLang && primary.question.codeLang === courseLang
+        ? `本课示例为 ${languageLabelOf(primary.question.codeLang)}，已按课程语言出题。`
+        : `本知识点没有 ${languageLabelOf(preferred)} 示例，已改用 ${languageLabelOf(primary.question.codeLang)}。`;
+  }
   question.payload = {
     ...question.payload,
     source: primary.source,
     sourceLabel: primary.sourceLabel,
+    requestedLang: preferred || 'auto',
+    languageNotice,
     variants: variants.map((entry) => ({
       lang: entry.question.codeLang,
       template: entry.question.payload.template,

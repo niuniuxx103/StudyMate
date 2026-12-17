@@ -16,6 +16,8 @@ export type CodeClozeVariant = {
   sourceLabel?: string;
   blanks: CodeClozeBlank[];
   blankCount: number;
+  languageNotice?: string | null;
+  requestedLang?: string;
 };
 
 export type CodeClozePayload = CodeClozeVariant & {
@@ -173,22 +175,16 @@ function splitTemplate(template: string) {
 export function CodeClozeQuestion({
   payload,
   value,
-  variant = 0,
   disabled,
-  onChange,
-  onVariantChange
+  onChange
 }: {
   payload: CodeClozePayload;
   value: string[];
-  variant?: number;
   disabled: boolean;
   onChange: (next: string[]) => void;
-  onVariantChange?: (index: number) => void;
 }) {
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
-  const options: CodeClozeVariant[] = [payload, ...(payload.variants || [])];
-  const activeIndex = Math.max(0, Math.min(variant, options.length - 1));
-  const active = options[activeIndex] || payload;
+  const active = payload;
   const blanks = active.blanks || [];
   const lines = useMemo(() => splitTemplate(active.template || ''), [active.template]);
   const hintOf = useMemo(() => new Map(blanks.map((blank) => [blank.index, blank.hint || ''])), [blanks]);
@@ -216,23 +212,7 @@ export function CodeClozeQuestion({
 
   return (
     <div className="practice-code-wrap">
-      {options.length > 1 ? (
-        <div className="practice-lang-switch" role="group" aria-label="切换代码语言">
-          <span className="practice-lang-label">语言</span>
-          {options.map((option, index) => (
-            <button
-              key={`${option.lang || 'unknown'}-${index}`}
-              type="button"
-              className={`practice-lang-btn ${index === activeIndex ? 'is-active' : ''}`}
-              aria-pressed={index === activeIndex}
-              onClick={() => onVariantChange?.(index)}
-            >
-              {languageLabel(option.lang)}
-              {index > 0 ? <span className="practice-lang-extra"> · 换语言再练一次</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {active.languageNotice ? <div className="notice practice-lang-notice">{active.languageNotice}</div> : null}
       <p className="practice-hint">
         <span className="practice-lang-badge">{languageLabel(active.lang)}</span>
         {payload.instruction || '逐空填写；按 Tab 跳到下一个空。'}

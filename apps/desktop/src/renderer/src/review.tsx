@@ -1814,6 +1814,8 @@ function FeynmanStage({
   );
 }
 
+const CODE_LANG_HINT_KEY = 'cc.review.codeLangHintSeen';
+
 /** 素材缺失时说明降级原因；不能把代码补全悄悄换成简答。 */
 function practiceNoticeOf(data: TaskData | null) {
   if (!data?.practice) return null;
@@ -1867,14 +1869,14 @@ function Runner({
   const [seal, setSeal] = useState<CheckinSeal | null>(null);
   const [answers, setAnswers] = useState<Record<number, unknown>>({});
   const [feedback, setFeedback] = useState<Record<number, { correct: boolean; explanation?: string; message?: string }>>({});
-  const [codeVariants, setCodeVariants] = useState<Record<number, number>>({});
+  const [showCodeLangHint, setShowCodeLangHint] = useState(false);
 
   async function loadTask(id: number) {
     setBusy(true);
     setError(null);
     setFeedback({});
     setAnswers({});
-    setCodeVariants({});
+    setShowCodeLangHint(false);
     try {
       const res = (await window.cc.reviewTaskGet({ taskId: id })) as TaskData;
       if (!res?.ok) {
@@ -1884,7 +1886,6 @@ function Runner({
       // 重新进入时把已答题目、选择和判定恢复出来，不要求从头再做。
       const nextAnswers: Record<number, unknown> = {};
       const nextFeedback: Record<number, { correct: boolean; explanation?: string; message?: string }> = {};
-      const nextVariants: Record<number, number> = {};
       for (const question of res.questions || []) {
         if (question.subtype === 'step_order') {
           const ids = ((question.payload as StepOrderPayload | null)?.steps || []).map((step) => step.id);
@@ -1892,16 +1893,9 @@ function Runner({
           nextAnswers[question.id] = last.length === ids.length ? last : ids;
         } else if (question.subtype === 'code_cloze') {
           const payload = question.payload as CodeClozePayload | null;
-          const variants = payload?.variants || [];
-          const variantIndex = Math.max(
-            0,
-            Math.min(variants.length, Number(question.lastAnswer?.variantIndex) || 0)
-          );
-          const active = variantIndex > 0 ? variants[variantIndex - 1] : payload;
-          const count = active?.blankCount || 0;
+          const count = payload?.blankCount || 0;
           const last = Array.isArray(question.lastAnswer?.blanks) ? question.lastAnswer.blanks.map(String) : [];
           nextAnswers[question.id] = last.length === count ? last : Array.from({ length: count }, () => '');
-          nextVariants[question.id] = variantIndex;
         } else if (question.answered && question.lastAnswer) {
           if (question.type === 'single') nextAnswers[question.id] = Number(question.lastAnswer.index);
           else if (question.type === 'multi') {
@@ -1919,8 +1913,19 @@ function Runner({
       }
       setAnswers(nextAnswers);
       setFeedback(nextFeedback);
-      setCodeVariants(nextVariants);
       setData(res);
+      // 首次遇到代码题提示一次：偏好入口在设置页，不在题目里反复打扰。
+      const hasCodeQuestion = (res.questions || []).some((question) => question.subtype === 'code_cloze');
+      if (hasCodeQuestion) {
+        try {
+          if (window.localStorage.getItem(CODE_LANG_HINT_KEY) !== '1') {
+            window.localStorage.setItem(CODE_LANG_HINT_KEY, '1');
+            setShowCodeLangHint(true);
+          }
+        } catch {
+          setShowCodeLangHint(true);
+        }
+      }
     } catch (err) {
       setError(String(err));
     } finally {
@@ -1955,15 +1960,12 @@ function Runner({
     let answer: unknown;
     if (question.subtype === 'code_cloze') {
       const payload = question.payload as CodeClozePayload | null;
-      const variants = payload?.variants || [];
-      const variantIndex = Math.max(0, Math.min(variants.length, codeVariants[question.id] || 0));
-      const active = variantIndex > 0 ? variants[variantIndex - 1] : payload;
-      const count = active?.blankCount || 0;
+      const count = payload?.blankCount || 0;
       const blanks = Array.isArray(value) ? value.map((item) => String(item ?? '')) : [];
       if (!count || blanks.length !== count || blanks.some((item) => !item.trim())) {
         return setError('请先补全所有空');
       }
-      answer = { variantIndex, blanks };
+      answer = { blanks };
     } else if (question.subtype === 'step_order') {
       const ids = ((question.payload as StepOrderPayload | null)?.steps || []).map((step) => step.id);
       const picked = Array.isArray(value) ? value.map(String) : [];
@@ -2180,6 +2182,14 @@ function Runner({
                 </span>
                 {data.course.kpCount === 0 ? <span className="badge badge-idle">知识点不足</span> : null}
               </div>
+              {showCodeLangHint ? (
+                <div className="notice review-code-lang-hint">
+                  <span>代码题按你的主语言出，可在设置里改。</span>
+                  <button type="button" className="btn btn-ghost" onClick={() => setShowCodeLangHint(false)}>
+                    知道了
+                  </button>
+                </div>
+              ) : null}
               {practiceNotice ? <div className="notice review-practice-notice">{practiceNotice}</div> : null}
               {(data.questions || []).map((question) => (
                 <div key={question.id} className="review-q">
@@ -2190,19 +2200,8 @@ function Runner({
                     <CodeClozeQuestion
                       payload={question.payload as CodeClozePayload}
                       value={Array.isArray(answers[question.id]) ? (answers[question.id] as string[]) : []}
-                      variant={codeVariants[question.id] || 0}
                       disabled={Boolean(feedback[question.id])}
                       onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
-                      onVariantChange={(index) => {
-                        setCodeVariants((prev) => ({ ...prev, [question.id]: index }));
-                        setAnswers((prev) => ({ ...prev, [question.id]: [] }));
-                        // 换语言再练一次：清掉上一份语言的判定，允许重新作答。
-                        setFeedback((prev) => {
-                          const next = { ...prev };
-                          delete next[question.id];
-                          return next;
-                        });
-                      }}
                     />
                   ) : question.subtype === 'step_order' && question.payload ? (
                     <StepOrderQuestion

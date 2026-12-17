@@ -662,6 +662,8 @@ CREATE TABLE review_completion (
 
 INSERT OR IGNORE INTO setting (key, value, updated_at)
 VALUES ('review.enroll_after', CAST(strftime('%s','now') AS TEXT), CAST(strftime('%s','now') AS INTEGER));
+INSERT OR IGNORE INTO setting (key, value, updated_at)
+VALUES ('review.primary_lang', 'auto', CAST(strftime('%s','now') AS INTEGER));
 `;
 
 /**

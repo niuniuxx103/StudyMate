@@ -388,6 +388,38 @@ test('语言标记与多语言变体：课程语言优先，另一份作为换�
   assert.equal(graded.score, 1);
 });
 
+test('主语言命中：用户选 Java 时优先 Java 示例，不回退也不标注', () => {
+  const multi = `\`\`\`python\n${PY_CODE}\n\`\`\`\n\n\`\`\`java\n${JAVA_CODE}\n\`\`\``;
+  const built = buildCodeCloze({
+    kpId: 7,
+    kpTitle: '双向广搜',
+    codeText: multi,
+    courseLang: 'python',
+    preferredLang: 'java',
+    seed: 17,
+    roundNo: 2
+  });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.codeLang, 'java');
+  assert.equal(built.question.payload.languageNotice, null);
+  assert.ok(built.question.payload.variants.some((item) => item.lang === 'python'));
+});
+
+test('主语言缺失：回退课程语言并标注「本课示例为 C」', () => {
+  const built = buildCodeCloze({
+    kpId: 8,
+    kpTitle: 'C 语言求和',
+    codeText: `\`\`\`c\n${C_CODE}\n\`\`\``,
+    courseLang: 'c',
+    preferredLang: 'java',
+    seed: 18,
+    roundNo: 2
+  });
+  assert.ok(built.question, built.reason);
+  assert.equal(built.question.codeLang, 'c');
+  assert.equal(built.question.payload.languageNotice, '本课示例为 C，已按课程语言出题。');
+});
+
 test('C/Java 语言规则拒绝缺少分号与关键字不匹配的代码', () => {
   const badC = '#include <stdio.h>\nint main() {\n  int n = 3\n  printf("%d", n);\n  return 0;\n}';
   assert.equal(analyzeCodeMaterial(badC, 'C 语言', 'c').reason, 'missing_semicolon');
@@ -563,10 +595,43 @@ test('代码课多语言示例：课程语言优先，Java 作为换语言变体
   const code = data.questions.find((question) => question.subtype === 'code_cloze');
   assert.ok(code, '应生成代码补全题');
   assert.equal(code.codeLang, 'python', '课程标题是 Python，应优先 Python 示例');
-  assert.equal(code.payload.variants.length, 1);
-  assert.equal(code.payload.variants[0].lang, 'java');
-  assert.ok(code.payload.variants[0].blankCount >= 3);
+  // variants 留在库里供后端选，但下发给前端时只保留选中的一份。
+  assert.equal(code.payload.variants, undefined);
+  const stored = JSON.parse(
+    db.prepare('SELECT payload_json FROM review_question WHERE id = ?').get(code.id).payload_json
+  );
+  assert.equal(stored.variants.length, 1);
+  assert.equal(stored.variants[0].lang, 'java');
+  assert.ok(stored.variants[0].blankCount >= 3);
   assert.equal(Object.prototype.hasOwnProperty.call(code, 'answer_json'), false);
+  db.close();
+});
+
+test('切换主语言后旧代码题失效，按新偏好重出而不是复用 Python 题', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const review = createReview({ store, pack: null, llm: null });
+  seedPracticePlan(db, {
+    title: 'Python 算法讲解063【必备】双向广搜',
+    exampleText: `\`\`\`python\n${PY_CODE}\n\`\`\`\n\n\`\`\`java\n${JAVA_CODE}\n\`\`\``
+  });
+  const first = await review.taskGet({ taskId: 19 });
+  const firstCode = first.questions.find((question) => question.subtype === 'code_cloze');
+  assert.equal(firstCode.codeLang, 'python');
+
+  const changed = review.codeLangSet({ primaryLang: 'java' });
+  assert.equal(changed.ok, true);
+  assert.equal(changed.primaryLang, 'java');
+  assert.ok(changed.invalidated >= 1);
+
+  const second = await review.taskGet({ taskId: 19 });
+  const secondCode = second.questions.find((question) => question.subtype === 'code_cloze');
+  assert.ok(secondCode, '切换偏好后应重新生成代码题');
+  assert.equal(secondCode.codeLang, 'java');
+  // SQLite 会复用被删行的 id，用题目内容确认是重出而不是复用旧题。
+  assert.notEqual(secondCode.payload.template, firstCode.payload.template);
+  assert.equal(review.codeLangGet().primaryLang, 'java');
+  assert.equal(review.codeLangSet({ primaryLang: 'ruby' }).ok, false);
   db.close();
 });
 

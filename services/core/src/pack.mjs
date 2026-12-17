@@ -229,9 +229,30 @@ export function stripTags(text) {
   return String(text ?? '').replace(/\s*\[[tbs]:\d+\]/g, '').trim();
 }
 
-/** 去掉内部诊断信息：DB 主键、内部模板名、要素覆盖、墨迹比例、证据编号。 */
+/**
+ * 旧版 kp_note 可能把证据编号存成裸数字（41 而不是 t:41）：
+ * 这种编号既不会被 [tbs]:\d+ 正则删掉，也进不了锚点解析，最后会以 [41][42] 落进正文。
+ * 这里统一补回类型前缀；无法识别的编号返回 null，交给调用方丢弃。
+ */
+export function normalizeEvidenceRef(raw, kind) {
+  const value = String(raw ?? '').trim();
+  if (!value) return null;
+  if (/^[tbs]:\d+$/.test(value)) return value;
+  if (/^\d+$/.test(value)) return `${kind === 'b' || kind === 's' ? kind : 't'}:${value}`;
+  return null;
+}
+
+/**
+ * 去掉内部诊断信息：DB 主键、内部模板名、要素覆盖、墨迹比例、证据编号。
+ * 除 [t:]/[b:]/[s:] 外，还要兜住检索来源 [S1]、知识点 [kp:12] 与旧版裸编号 [41]，
+ * 任何进入正文的文本都不能带内部码。
+ */
 export function sanitizeForUser(text) {
   return stripTags(text)
+    .replace(/\[[Ss]\d+\]/g, '')
+    .replace(/\[kp:\d+\]/g, '')
+    .replace(/\[\d{1,6}\]/g, '')
+    .replace(/(?<![A-Za-z0-9])[tbs]:\d+\b/g, '')
     .replace(/知识点\s*#\d+\b/g, '')
     .replace(/模板\s*(算法题解|知识点|数学题解)/g, '')
     .replace(/要素覆盖\s*\d+\s*\/\s*\d+/g, '')
@@ -282,10 +303,13 @@ function anchorMapOf(evidence, ctx) {
   return map;
 }
 
-/** 把带 [t:] 的文本切成「文字 / 锚点组」；相邻编号合并成一组，避免一句话挂 3 个时间。 */
+/**
+ * 把带 [t:] 的文本切成「文字 / 锚点组」；相邻编号合并成一组，避免一句话挂 3 个时间。
+ * 同时兼容旧版裸编号 [41]：能对上 t:/s:/b: 任意锚点时按锚点渲染，对不上则当内部码丢弃。
+ */
 function runModelsOf(text, anchors) {
   const raw = String(text ?? '');
-  const re = /\[([tbs]):(\d+)\]/g;
+  const re = /\[([tbs]):(\d+)\]|\[(\d+)\]/g;
   const runs = [];
   let last = 0;
   let match;
@@ -298,8 +322,10 @@ function runModelsOf(text, anchors) {
   };
   while ((match = re.exec(raw))) {
     if (pushText(raw.slice(last, match.index))) previousWasAnchor = false;
-    const key = `${match[1]}:${match[2]}`;
-    const anchor = anchors.get(key);
+    const key = match[1] ? `${match[1]}:${match[2]}` : normalizeEvidenceRef(match[3], 't');
+    const anchor = key
+      ? anchors.get(key) || anchors.get(`s:${match[3] || ''}`) || anchors.get(`b:${match[3] || ''}`)
+      : null;
     if (anchor) {
       const tail = runs[runs.length - 1];
       if (previousWasAnchor && tail && tail.type === 'anchor-group') {
@@ -1517,17 +1543,22 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
     return map;
   }
 
-  /** 讲解证据 → 渲染锚点所需的证据项（带 t:/b: 编号与 start_ms） */
+  /** 讲解证据 → 渲染锚点所需的证据项（带 t:/b: 编号与 start_ms；旧版裸编号补前缀） */
   function noteEvidenceItems(note) {
-    return (note?.evidence || [])
-      .filter((row) => row && row.ref)
-      .map((row) => ({
-        id: row.ref,
-        kind: row.kind || 't',
+    const out = [];
+    for (const row of note?.evidence || []) {
+      if (!row) continue;
+      const id = normalizeEvidenceRef(row.ref, row.kind);
+      if (!id) continue;
+      out.push({
+        id,
+        kind: id.slice(0, 1),
         startMs: Number(row.startMs) || 0,
         endMs: Number(row.endMs ?? row.startMs) || Number(row.startMs) || 0,
         text: row.quote || ''
-      }));
+      });
+    }
+    return out;
   }
 
   /**
@@ -1545,7 +1576,10 @@ sections 必须覆盖输入的每一个知识点；没有证据的字段省略�
       explanationText: explanation,
       example: note?.exampleKind && note.exampleKind !== 'none' ? String(note.exampleText || '') : null,
       exampleKind: note?.exampleKind || 'none',
-      pitfalls: (note?.pitfalls || []).map((row) => (row.evidence ? `${row.text} [${row.evidence}]` : row.text)),
+      pitfalls: (note?.pitfalls || []).map((row) => {
+        const ref = normalizeEvidenceRef(row.evidence, row.kind);
+        return ref ? `${row.text} [${ref}]` : row.text;
+      }),
       links: (note?.links || []).map((row) => ({ ...row })),
       evidence: items,
       code: subject === 'algorithm' ? extractCode(evidence) : null,

@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import JSZip from 'jszip';
+import { openDatabase } from '../src/db.mjs';
+import { createStore } from '../src/store.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'study-pack-export-'));
 process.env.CC_LIBRARY_DIR = root;
@@ -155,4 +157,91 @@ test('旧版 PACK_VERSION 产物只标 stale，status 不会自动覆盖文件',
   assert.equal(status.items.notes.stale, true, '旧版 PACK_VERSION 产物应标记 stale');
   assert.equal(status.items.notes.legacy, false, '旧版 Word 产物不是 legacy Markdown');
   assert.deepEqual(fs.readFileSync(notes.path), before, 'status 只读，不得改写旧包');
+});
+
+/**
+ * 回归：旧版 kp_note 把证据编号存成裸数字（41 / 42 / 43 / 44），
+ * 渲染时既匹配不到 [tbs]:\d+，也进不了锚点解析，正文末尾会落下 "[41][42][43][44]"，
+ * 复制/提取后就是用户看到的 "41424344"。解压 docx 扫描正文，确保除 [t:]/[b:] 之外
+ * 的内部码形态（[s:]、[kp:]、[S1]、裸数字编号）都不会进正文。
+ */
+test('详细版：旧版裸证据编号与其它内部码不会落进 docx 正文', async () => {
+  const { db } = openDatabase({ file: ':memory:' });
+  const store = createStore({ db });
+  const ts = Math.floor(Date.now() / 1000);
+  db.prepare(
+    `INSERT INTO course (id, fingerprint, platform, title, url, total_duration_ms, created_at, last_seen_at)
+     VALUES (1, 'fp-docx-leak', 'bilibili', '前端入门', 'https://www.bilibili.com/video/BV1xx411c7mD', 60000, ?, ?)`
+  ).run(ts, ts);
+  db.prepare(
+    `INSERT INTO knowledge_point
+       (id, course_id, seq, title, summary, points_json, start_ms, end_ms, content_hash, created_at, updated_at)
+     VALUES (7, 1, 1, '静态资源', '重写静态资源或添加拦截器', '["重写静态资源"]', 0, 5000, 'kp-hash', ?, ?)`
+  ).run(ts, ts);
+  const insertSegment = db.prepare(
+    `INSERT INTO transcript_segment
+       (id, course_id, start_ms, end_ms, text, source, block_key, content_hash, created_at)
+     VALUES (?, 1, ?, ?, ?, 'official_sub', ?, ?, ?)`
+  );
+  const segments = [
+    [41, 0, 1000, '可以重写静态资源。'],
+    [42, 1000, 2000, '也可以添加拦截器。'],
+    [43, 2000, 3000, '这两种方法都要注册。'],
+    [44, 3000, 4000, '注册后才会生效。']
+  ];
+  for (const [id, startMs, endMs, text] of segments) {
+    insertSegment.run(id, startMs, endMs, text, `block-${id}`, `hash-${id}`, ts);
+  }
+
+  const llm = {
+    jsonChat: async () => ({
+      content: JSON.stringify({
+        items: [
+          {
+            kpId: 7,
+            explanation:
+              '这里讲 Web 自动配置的覆盖方式：既可以重写静态资源，也可以添加拦截器，两种方法都要在配置类里注册后才会生效。',
+            example: { kind: 'none', text: '' },
+            pitfalls: [],
+            links: [],
+            evidence: ['t:41', 't:42', 't:43', 't:44']
+          }
+        ]
+      }),
+      model: 'deepseek-chat',
+      usage: { promptTokens: 1, cachedTokens: 0, completionTokens: 1 },
+      costCny: 0,
+      requestId: 'leak',
+      estimated: 1
+    })
+  };
+  const pack = createPack({ store, llm, log: () => {} });
+  const first = await pack.build({ courseId: 1, kinds: ['notes'], force: true, template: 'detailed' });
+  assert.equal(first.ok, true, first.error);
+
+  // 还原成旧版落库形态：ref 只有数字，讲解正文也留着裸编号与其它来源码
+  db.prepare('UPDATE kp_note SET evidence_json = ?, explanation = ? WHERE kp_id = 7').run(
+    JSON.stringify(
+      segments.map(([id, startMs, endMs, text]) => ({
+        kind: 't',
+        ref: String(id),
+        startMs,
+        endMs,
+        quote: text
+      }))
+    ),
+    '重写静态资源或添加拦截器等方法。[41][42][43][44] [s:3] [kp:7] [S2]'
+  );
+
+  const second = await pack.build({ courseId: 1, kinds: ['notes'], force: true, template: 'detailed' });
+  assert.equal(second.ok, true, second.error);
+  const zip = await JSZip.loadAsync(fs.readFileSync(second.files.notes.path));
+  const document = await zip.file('word/document.xml').async('string');
+  const text = document.replace(/<[^>]+>/g, '');
+  for (const raw of ['[t:', '[b:', '[s:', '[kp:', '[S2]', '[41]', '[42]', '[43]', '[44]', '41424344']) {
+    assert.equal(text.includes(raw), false, `正文不应包含内部码 ${raw}`);
+  }
+  assert.match(text, /00:00:00/, '有效证据应渲染成时间锚点');
+  assert.match(text, /重写静态资源或添加拦截器等方法/, '正文不能因清洗而丢句');
+  db.close();
 });

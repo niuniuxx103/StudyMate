@@ -1,7 +1,8 @@
 {
   "character": "B · 夜航墨星",
-  "version": "2.8",
+  "version": "2.9",
   "change_log": [
+    "v2.9：删除 happy，六帧改五帧（calm/curious/think/confused/encourage）；「答得完整、一次通过」触发改挂 encourage；质感统一（发缘 1px 墨边+1px 抗锯齿、皮肤补面回填颗粒、发束暗线统一递减 3.6→0.8、嘴线归一到同一张线宽表）",
     "v2.8：头组按 C 组落地（宽 +6%、高 −6%，绕下颌 820,1239），7 个锚点、baseline.mouth 与 layout.guide_line 同步更新；颈口接缝重画；六帧重出",
     "v2.3：右侧发丛按整体头型重定外轮廓（凹点 2→0）；右额开窗补肤色并重画可见右眉；开心/六帧眼区去白；左颊破洞、左眉灰边修复；补丁外像素 0 改动",
     "v2.3：图层重出 hair / brow_r / eye_closed（1x + 0.5x），六帧与合成图同步",
@@ -185,14 +186,6 @@
         "hold": "直到触发下一状态"
       },
       {
-        "id": "happy",
-        "name": "开心",
-        "file": "expr/expr_happy.png",
-        "file_0_5x": "expr-0.5x/expr_happy.png",
-        "trigger": "答得完整、一次通过",
-        "hold": "直到触发下一状态"
-      },
-      {
         "id": "confused",
         "name": "疑惑",
         "file": "expr/expr_confused.png",
@@ -205,10 +198,17 @@
         "name": "鼓励",
         "file": "expr/expr_encourage.png",
         "file_0_5x": "expr-0.5x/expr_encourage.png",
-        "trigger": "连续两轮被追问后",
-        "hold": "直到触发下一状态"
+        "trigger": "答得完整、一次通过；连续两轮被追问后",
+        "hold": "直到触发下一状态",
+        "note": "v2.9 起承接原 happy 的「答得完整、一次通过」触发"
       }
-    ]
+    ],
+    "count": 5,
+    "removed": {
+      "id": "happy",
+      "since": "v2.9",
+      "note": "用户决定删除；原触发改挂 encourage，接页请勿再引用 expr_happy"
+    }
   },
   "layers": [
     {
@@ -726,5 +726,40 @@
       1239
     ],
     "note": "v2.8 C 组：下颌点不动，头组横向 +6%、纵向 −6%"
+  },
+  "quality": {
+    "edge": {
+      "aa_px": 1.0,
+      "ink_ring_px": 1.0,
+      "ink": "#0B2333 ×0.80 + 本材底色 ×0.20",
+      "halo_px": 0
+    },
+    "stroke_table": {
+      "hair_strand_dark": {
+        "w0": 3.6,
+        "w1": 0.8,
+        "feather_px": 1.0,
+        "ink": "#0B2333 ×0.92"
+      },
+      "brow_eye": {
+        "target_px": 5.0,
+        "feather_px": 1.0,
+        "ink": "#0B2333"
+      },
+      "mouth": {
+        "w0": 3.6,
+        "w1": 0.8,
+        "feather_px": 1.0,
+        "ink": "#4A2428"
+      },
+      "silhouette_ink": {
+        "w": 1.0,
+        "feather_px": 1.0
+      }
+    },
+    "skin": {
+      "grain": "补面后按外环真实皮肤高频回填（值噪声 1px 尺度）",
+      "patch_dE_max": 5.3
+    }
   }
 }

@@ -336,6 +336,56 @@ const frames = await page.evaluate(() => {
 
 // 9. 卡面对照图鉴已不在评审页使用，停止生成 13-cards / card-*，避免留下孤儿文件。
 
+// 9.5 生产场景：实木台面上 6 张扇形 + 单张抬起，并采样 6 卡同屏
+await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });
+await page.goto(`http://127.0.0.1:${PORT}/?desk=wood`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.cg-card');
+await idle();
+await page.mouse.move(20, 700);
+await sleep(320);
+await page.screenshot({ path: path.join(shots, '21-prod-fan.png') });
+const prodCards = await page.$$('.cg-card');
+const sixCount = prodCards.length;
+await page.evaluate(() => {
+  window.__frames = [];
+  window.__sampling = true;
+  let last = 0;
+  const loop = (time) => {
+    if (last) window.__frames.push(time - last);
+    last = time;
+    if (window.__sampling) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+});
+for (let pass = 0; pass < 2; pass += 1) {
+  for (const card of prodCards) {
+    const box = await card.boundingBox();
+    if (!box) continue;
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.34);
+    await sleep(90);
+  }
+}
+await sleep(400);
+const liftCard = prodCards[2];
+const liftBox = liftCard ? await liftCard.boundingBox() : null;
+if (liftBox) {
+  await page.mouse.move(liftBox.x + liftBox.width * 0.5, liftBox.y + liftBox.height * 0.4);
+  await sleep(320);
+}
+await page.screenshot({ path: path.join(shots, '21-prod-lift.png') });
+const sixFrames = await page.evaluate(() => {
+  window.__sampling = false;
+  const list = window.__frames.slice().sort((a, b) => a - b);
+  const pick = (p) => list[Math.min(list.length - 1, Math.max(0, Math.floor(list.length * p)))] || 0;
+  return {
+    count: list.length,
+    avg: list.reduce((sum, value) => sum + value, 0) / Math.max(1, list.length),
+    p95: pick(0.95),
+    p99: pick(0.99),
+    max: list[list.length - 1] || 0
+  };
+});
+
 // 10. 材质特写：同一张卡 300×420，1:1 与 3×（DPR 3）各一组
 await page.setViewport({ width: 1560, height: 1100, deviceScaleFactor: 1 });
 await page.goto(`http://127.0.0.1:${PORT}/?mat=1`, { waitUntil: 'networkidle0' });
@@ -374,6 +424,8 @@ console.log(
       rainbowTitle: rainbowTitle.trim(),
       idleRaf,
       frames,
+      sixCount,
+      sixFrames,
       rafPeak
     },
     null,

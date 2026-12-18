@@ -269,9 +269,9 @@
         <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第三轮·材质</span>
         <h1>卡牌工坊：<em>把纸与箔做出来</em></h1>
         <p class="lede">
-          台面默认锁定 A 实木合成台。卡面按「白纸感」「边框变化太小」「还要更华丽」三次反馈迭代：
-          整卡金属之上再加镜面锐利高光、玻璃厚度与边缘折射、宽幅走向光带，四档依次叠加光泽层次。
-          暖纸坡度、1–2px 边材、方向性投影与深墨蓝油墨字全部保留；本轮只出特写与扫光录屏，生产卡未动，core 判定零改动。
+          台面默认锁定 A 实木合成台。卡面按「白纸感」「边框变化太小」「还要更华丽」三次反馈迭代，
+          最终把 v26 的整卡金属 + 镜面 + 玻璃厚度 + 边缘折射铺进生产 <code>GameCard</code>，
+          并在实木台面上重拍六态；另附卡面设计评审与两档版式方向。core 判定零改动。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -283,7 +283,7 @@
         <div class="stats">
           <div class="stat"><b>2</b><span>不同构图台面</span></div>
           <div class="stat"><b>4</b><span>稀有度工艺</span></div>
-          <div class="stat"><b>16.8ms</b><span>帧间隔 p95</span></div>
+          <div class="stat"><b>16.7ms</b><span>帧间隔 p95</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
           <div class="stat"><b>11.5KB</b><span>材质贴图总量</span></div>
           <div class="stat"><b>600ms</b><span>成功 / 失败总时长</span></div>
@@ -327,7 +327,7 @@
       <section>
         <h2>卡面材质：四档工艺特写</h2>
         <p class="sub">
-          版式沿用 S1 骨架，<b>生产 <code>GameCard</code> 尚未替换</b>。同一张卡 300×420、同一机位、同一指针位置。
+          版式沿用 S1 骨架，<b>本轮已铺进生产 <code>GameCard</code></b>，本节仍是同一张卡 300×420、同一机位、同一指针位置的对照切片。
           v26 在 v25 上加四层：镜面聚光 + 镜面条、玻璃厚度内圈、5px 边缘色散、宽幅走向光带；
           四档的光带数 2 / 3 / 4 / 5、镜面强度与折射逐级推高。高光只跟指针走，不开常驻动画；
           3× 为 DPR 3 实拍（1044×1428，点开可看原图）。
@@ -379,8 +379,57 @@
         <p class="note">
           高光只有指针事件驱动，不跑 rAF、不挂常驻动画；四档的光带数量 2 / 3 / 4 / 5、镜面强度 0.5 / 0.68 / 0.84 / 1 逐级递进。
           新增贴图仍只有一张 <code>paper-fiber.webp</code>（512×512，11.5KB），在金属层下压到 0.26 / 0.18 保留纸纤维。
-          生产 <code>GameCard</code> 未接入本轮材质，性能数据仍是上一轮生产链路实测。
+          生产 <code>GameCard</code> 已接入同一套材质（类名改为 <code>cg-mat-*</code>），下一节是实木台面上的真实任务实拍。
         </p>
+      </section>
+
+      <section>
+        <h2>生产实拍：台面 A 的六个状态</h2>
+        <p class="sub">
+          真实复习任务（演示页同一套 mock 数据），1440×880、DPR 1，台面默认 A。重点核对：金属色在木纹暖光下是否偏色、玻璃反光与台面光向是否一致、投影是否落在木面上。
+        </p>
+        <div class="gallery">
+          <figure class="shot"><img src="./shots/21-prod-fan.webp" alt="扇形手牌 6 张" loading="lazy" /><figcaption><b>扇形手牌</b><span>6 张，中间完整两侧遮挡</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/21-prod-lift.webp" alt="单张抬起" loading="lazy" /><figcaption><b>单张抬起</b><span>上移 9px，投影右下加深</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/21-prod-slots.webp" alt="两张落位" loading="lazy" /><figcaption><b>两张落位</b><span>左右槽，等待合成</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/21-prod-success.webp" alt="合成成功" loading="lazy" /><figcaption><b>合成成功</b><span>压合 + 金线 + 短震动</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/21-prod-fail.webp" alt="合成失败" loading="lazy" /><figcaption><b>合成失败</b><span>墨迹渗开 + 卡面下沉</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/21-prod-return.webp" alt="结果回槽" loading="lazy" /><figcaption><b>结果回槽</b><span>新卡回手牌，继续发牌</span></figcaption></figure>
+        </div>
+        <p class="note">
+          实拍后改了三处：① 卡面下三分之一加 <code>rgba(78,52,24,0.16)</code> 暖色 scrim，银白金属不再在木台上发冷；
+          ② 投影从正下方改为右下 <code>5px / 12px</code>，抬起 <code>7px / 20px</code>，与左上斜射光一致；
+          ③ 金卡扫光带加 <code>sepia(.3)</code>，避免高光把金色洗成白色。
+        </p>
+      </section>
+
+      <section>
+        <h2>卡面设计评审：问题清单与两档方向</h2>
+        <p class="sub">
+          材质过关后看版式。以下只评卡面本身，不动数据结构；方向稿用同一张卡、同一材质层，只改字号、字距、留白与装饰，先做银 / 金各一张，不铺生产。
+        </p>
+        <div class="two">
+          <div class="panel">
+            <table>
+              <tr><th>维度</th><th>问题</th></tr>
+              <tr><td>信息层级</td><td>标题与正文只差 2–3px，数值（时间锚点）缩在左下角，读完不知道先看哪。</td></tr>
+              <tr><td>留白</td><td>从上到下均匀塞满，没有呼吸区；卡片上缘只剩 1 行就被标题占掉。</td></tr>
+              <tr><td>字距</td><td>中文标题 <code>0.05em</code> 偏松，正文 11–12px 在扇形遮挡下可读性下降。</td></tr>
+              <tr><td>装饰</td><td>水印大字与正文抢注意力；稀有度只有一个菱形点和「普/银」小字，识别度弱。</td></tr>
+              <tr><td>属性色</td><td>胶囊底、分隔线、水印三处都用属性色，面积过大，像给整张卡上了色。</td></tr>
+              <tr><td>与台面</td><td>冷银卡在暖木上略跳；卡面没有呼应木台暖光的第二层色。</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <ul>
+              <li><b>方向 A · 藏书票</b>：衬线标题、上方 45% 留白 + 盲压圆章、信息压到卡面下三分之一；属性只留圆标 + 小字，稀有度退到右上角。</li>
+              <li><b>方向 B · 仪器铭牌</b>：等宽小字、左侧属性柱、顶部细分隔线、虚线脚注；标题降一级，时间锚点升为第二视觉焦点。</li>
+              <li><b>共同点</b>：都去掉水印，属性色只保留一处小面积；材质、边框、投影完全不动。</li>
+              <li><b>未落地</b>：两张方向稿只存在于 <code>?design=1</code> 实验室，生产卡仍是当前版。</li>
+            </ul>
+          </div>
+        </div>
+        <figure class="shot span3"><img src="./shots/22-design-compare.webp" alt="当前卡与两档设计方向对比" loading="lazy" /><figcaption><b>当前版 / 方向 A / 方向 B</b><span>银卡与金卡各一组，同一张卡、同一材质层；只改版式与装饰</span></figcaption></figure>
       </section>
 
       <section>
@@ -459,11 +508,12 @@
           <div class="panel">
             <table>
               <tr><th>指标</th><th>实测</th><th>目标</th></tr>
-              <tr><td>采样帧数</td><td>1503</td><td>—</td></tr>
+              <tr><td>采样帧数</td><td>1502</td><td>—</td></tr>
               <tr><td>平均帧间隔</td><td>16.67ms</td><td>≈16.7ms</td></tr>
               <tr><td>p50</td><td>16.7ms</td><td>—</td></tr>
-              <tr><td>p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
-              <tr><td>p99 / max</td><td>16.8 / 16.8ms</td><td>无长帧</td></tr>
+              <tr><td>p95</td><td class="ok">16.7ms</td><td>≤18ms</td></tr>
+              <tr><td>p99 / max</td><td>16.8 / 33.3ms</td><td>p99 ≤18ms</td></tr>
+              <tr><td>6 卡同屏 p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
               <tr><td>空闲常驻 rAF</td><td class="ok">0</td><td>0</td></tr>
               <tr><td>峰值 rAF</td><td>2</td><td>采样器 + 粒子</td></tr>
               <tr><td>draw call 增幅</td><td class="ok">+2</td><td>≤2</td></tr>
@@ -473,7 +523,8 @@
             <ul>
               <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布；每帧一次清屏 + 纸 / 箔两个 batch fill，粒子清空后停 rAF 并清屏。</li>
               <li><b>无布局抖动</b>：所有卡牌坐标由容器尺寸算出，位移只改 <code>transform</code>；发牌 / 打出用 WAAPI 与 CSS 过渡。</li>
-              <li><b>去 glow</b>：删除彩色外发光、光环、射线与庆祝层后，合成阶段不再有额外合成层，p99 从 33.3ms 收到 16.8ms。</li>
+              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，154 帧 p95 16.8ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
+              <li><b>长帧</b>：整局采样里 p99 16.8ms，最大 33.3ms 为一次偶发长帧（单帧），未形成连续掉帧。</li>
               <li><b>降级</b>：<code>prefers-reduced-motion</code> 关闭金线 / 震动 / 墨迹 / 粒子后仍可完成全流程。</li>
               <li><b>体积</b>：台面 A 357KB + B 485KB webp（按需二选一渲染）；渲染层无新增运行时依赖。</li>
             </ul>
@@ -519,6 +570,8 @@
             <li><span class="tag warn">已知</span>知识点粒度五型是对同一套课程级规则的复用；标题信号弱的线索会落到「概念」，这是 classifier 的保守缺省。</li>
             <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；<b>默认 A 实木</b>，可在右上角切换。</li>
             <li><span class="tag">材质</span>四档的金属、玻璃、镜面、折射、扫光与全息都是 CSS 程序化层；只有纸纤维是一张 512×512 灰度贴图，压在金属之下，不参与布局。</li>
+            <li><span class="tag">版式</span>方向 A / B 只在 <code>?design=1</code> 实验室，生产卡仍是当前版；两张方向稿复用同一个 <code>GameCard</code>，差异全部由外层 class 驱动。</li>
+            <li><span class="tag warn">长帧</span>整局采样有一次 33.3ms 单帧，p99 仍为 16.8ms；未出现连续掉帧。</li>
             <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥（含 160ms RTT 以便看清压合帧）与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
           </ul>
         </div>

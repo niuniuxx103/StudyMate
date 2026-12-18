@@ -1,0 +1,306 @@
+/* 卡面设计评审：当前版与两档方向，同一张卡、同一材质层 */
+
+.dl-stage {
+  min-height: 100vh;
+  padding: 48px 40px 64px;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% -10%, rgba(255, 200, 120, 0.12), transparent 70%),
+    #0b0906;
+  color: #f2ead8;
+  font-family: var(--cc-font-display, "Noto Sans CJK SC", sans-serif);
+}
+
+.dl-head {
+  max-width: 980px;
+  margin: 0 auto 30px;
+}
+
+.dl-kicker {
+  font-family: var(--cc-font-mono, monospace);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: rgba(255, 226, 170, 0.5);
+}
+
+.dl-head h2 {
+  margin: 10px 0 6px;
+  font-family: var(--cg-font-serif, serif);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.dl-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: rgba(242, 234, 216, 0.6);
+}
+
+.dl-row {
+  max-width: 980px;
+  margin: 0 auto 34px;
+}
+
+.dl-row h3 {
+  margin: 0 0 12px;
+  font-family: var(--cc-font-mono, monospace);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  color: rgba(255, 226, 170, 0.62);
+}
+
+.dl-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 260px);
+  gap: 26px;
+}
+
+.dl-item {
+  margin: 0;
+}
+
+.dl-shot {
+  width: 260px;
+  height: 364px;
+  filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.55));
+}
+
+.dl-shot .cg-card {
+  cursor: default;
+}
+
+.dl-variant {
+  width: 260px;
+  height: 364px;
+}
+
+.dl-item figcaption {
+  margin-top: 10px;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: rgba(242, 234, 216, 0.5);
+}
+
+.dl-item figcaption b {
+  display: block;
+  margin-bottom: 2px;
+  font-family: var(--cg-font-serif, serif);
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffe6b4;
+}
+
+/* ---------- 方向 A：藏书票 ---------- */
+
+.dl-variant.is-a .cg-card {
+  padding: 13px 15px 13px;
+  background: #f6efe2;
+}
+
+.dl-variant.is-a .cg-mat-metal {
+  background:
+    radial-gradient(120% 80% at 22% 4%, #fffdf6 0%, rgba(255, 253, 246, 0.5) 32%, transparent 60%),
+    linear-gradient(152deg, #fbf6ea 0%, #f2e9d7 46%, #ded2ba 100%);
+}
+
+.dl-variant.is-a .cg-mat-window,
+.dl-variant.is-a .cg-mat-spec {
+  opacity: calc(var(--cg-band, 0.4) * 0.6);
+}
+
+.dl-variant.is-a .cg-card-mark {
+  display: none;
+}
+
+/* 盲压圆章：上方留白里的唯一装饰 */
+.dl-variant.is-a .cg-card::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 46%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgba(120, 96, 60, 0.46);
+  box-shadow:
+    inset 0 0 0 5px rgba(255, 255, 255, 0.36),
+    inset 0 0 0 6px rgba(120, 96, 60, 0.14),
+    inset 0 1px 2px rgba(60, 44, 22, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.6);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.dl-variant.is-a .cg-card-head {
+  align-items: flex-start;
+}
+
+.dl-variant.is-a .cg-attr {
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 6px;
+}
+
+.dl-variant.is-a .cg-attr b {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--cg-attr, #8fb3d6);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.dl-variant.is-a .cg-attr em {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: rgba(38, 52, 66, 0.7);
+}
+
+.dl-variant.is-a .cg-rarity {
+  position: absolute;
+  right: 14px;
+  top: 15px;
+}
+
+.dl-variant.is-a .cg-rarity em {
+  display: none;
+}
+
+.dl-variant.is-a .cg-card-title {
+  margin-top: auto;
+  font-family: var(--cg-font-serif, serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: 0.015em;
+}
+
+.dl-variant.is-a .cg-card-rule {
+  width: 34%;
+  height: 2px;
+  margin: 10px 0 8px;
+  background: var(--cg-attr, #8fb3d6);
+  opacity: 0.5;
+}
+
+.dl-variant.is-a .cg-card-text {
+  font-size: 10.8px;
+  line-height: 1.62;
+  color: rgba(28, 43, 57, 0.72);
+}
+
+.dl-variant.is-a .cg-card-foot {
+  padding-top: 8px;
+  font-size: 9.5px;
+}
+
+/* ---------- 方向 B：仪器铭牌 ---------- */
+
+.dl-variant.is-b .cg-card {
+  padding: 11px 12px 10px 14px;
+}
+
+.dl-variant.is-b .cg-card-mark {
+  display: none;
+}
+
+.dl-variant.is-b .cg-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 17%;
+  bottom: 17%;
+  width: 4px;
+  border-radius: 0 2px 2px 0;
+  background: var(--cg-attr, #8fb3d6);
+  opacity: 0.85;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.dl-variant.is-b .cg-card-head {
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(40, 55, 70, 0.16);
+}
+
+.dl-variant.is-b .cg-attr {
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 5px;
+}
+
+.dl-variant.is-b .cg-attr b {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cg-attr, #8fb3d6);
+  color: transparent;
+  font-size: 0;
+  line-height: 0;
+}
+
+.dl-variant.is-b .cg-attr em {
+  font-family: var(--cc-font-mono, monospace);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: rgba(38, 52, 66, 0.78);
+}
+
+.dl-variant.is-b .cg-rarity {
+  gap: 6px;
+}
+
+.dl-variant.is-b .cg-rarity em {
+  font-family: var(--cc-font-mono, monospace);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: rgba(38, 52, 66, 0.5);
+}
+
+.dl-variant.is-b .cg-pips i {
+  width: 4px;
+  height: 4px;
+  margin-left: 0;
+}
+
+.dl-variant.is-b .cg-card-title {
+  margin-top: 9px;
+  font-family: var(--cc-font-mono, monospace);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.34;
+  letter-spacing: 0.01em;
+}
+
+.dl-variant.is-b .cg-card-rule {
+  height: 1px;
+  margin: 8px 0;
+  opacity: 0.3;
+}
+
+.dl-variant.is-b .cg-card-text {
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: rgba(28, 43, 57, 0.76);
+}
+
+.dl-variant.is-b .cg-card-foot {
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(40, 55, 70, 0.2);
+  font-size: 9px;
+}
+
+.dl-variant.is-b .cg-anchor {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: #16232f;
+  letter-spacing: 0.06em;
+}

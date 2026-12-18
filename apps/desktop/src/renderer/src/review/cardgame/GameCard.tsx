@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
+import paperFiber from '../../assets/cardgame/paper-fiber.webp';
 import type { InferNode, InferRarity } from '../inference/types';
 import { FORM_META, RARITY_META, formatAnchor, formOf, nodeTitle } from './meta';
 
@@ -25,6 +26,18 @@ export function GameCard({
   const anchor = formatAnchor(node.at);
   const used = node.state === 'used';
   const derived = node.state === 'derived';
+  /** 左上光源：指针位置只写 CSS 变量，不跑 rAF、不触发重渲染。 */
+  const trackLight = (event: PointerEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    const style = event.currentTarget.style;
+    style.setProperty('--mx', `${Math.round(x * 100)}%`);
+    style.setProperty('--my', `${Math.round(y * 100)}%`);
+    style.setProperty('--sweep', `${Math.round(x * 100)}%`);
+    style.setProperty('--light-angle', `${Math.round(Math.atan2(y - 0.2, x - 0.2) * (180 / Math.PI))}deg`);
+  };
+
   const className = [
     'cg-card',
     `is-${rarity}`,
@@ -53,8 +66,21 @@ export function GameCard({
         title={node.text}
         onClick={() => onPlay(node.key)}
         onFocus={() => onFocus(node.key)}
+        onPointerMove={trackLight}
       >
         <span className="cg-card-wash" aria-hidden />
+        <span className="cg-mat" aria-hidden>
+          <i className="cg-mat-metal" />
+          <i className="cg-mat-fiber" style={{ backgroundImage: `url(${paperFiber})` }} />
+          <i className="cg-mat-deboss" />
+          <i className="cg-mat-glass" />
+          <i className="cg-mat-rim" />
+          <i className="cg-mat-refract" />
+          <i className="cg-mat-sheen" />
+          <i className="cg-mat-spec" />
+          <i className="cg-mat-window" />
+          <i className="cg-mat-scrim" />
+        </span>
         <span className="cg-card-mark" aria-hidden>
           {meta.glyph}
         </span>
@@ -127,7 +153,6 @@ export function GameCard({
             已参与
           </span>
         ) : null}
-        <span className="cg-card-glint" aria-hidden />
       </button>
     </div>
   );

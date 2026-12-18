@@ -12,6 +12,7 @@
 """
 import numpy as np
 from PIL import Image, ImageDraw
+import zlib
 import kit
 
 STATES = [
@@ -308,7 +309,7 @@ def skin_fix(im, regions, cheek=None, log=print):
             if cur >= ref * 1.00:
                 break
             amp += (ref * 1.0 - cur) * 0.55
-            patch[msub] += grain_noise(msub.shape, amp, seed=hash(name) % 1000)[msub][..., None]
+            patch[msub] += grain_noise(msub.shape, amp, seed=zlib.crc32(str(name).encode()) % 1000)[msub][..., None]
         patch = np.clip(patch, 0, 255)
         f = np.clip(kit.blur_f(msub.astype(np.float32) * 255, 0.7) / 255.0, 0, 1)[..., None]
         out[y0:y1, x0:x1, :3] = patch * f + sub * (1 - f)
@@ -351,17 +352,19 @@ def thin(mask, maxiter=60):
 
 
 def trace(skel):
-    pts = set(map(tuple, np.argwhere(skel)))
+    # 顺序定死（排序后遍历），避免 set 迭代受 PYTHONHASHSEED 影响导致重跑不逐字节一致
+    pts = sorted(map(tuple, np.argwhere(skel)))
+    ptset = set(pts)
     used = set()
     paths = []
 
     def nbrs(p):
         y, x = p
         return [(y + dy, x + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)
-                if (dy or dx) and (y + dy, x + dx) in pts]
+                if (dy or dx) and (y + dy, x + dx) in ptset]
 
     starts = [p for p in pts if len(nbrs(p)) == 1]
-    for s in starts + list(pts):
+    for s in starts + pts:
         if s in used:
             continue
         path = [s]; used.add(s); cur = s

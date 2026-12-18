@@ -7,7 +7,7 @@
 """
 import argparse, json, os, shutil
 import numpy as np
-import kit, steps, guide
+import kit, steps, guide, fix35
 
 DEF_PACK = '/trae/shared/agv2_32fdf4ea3f6ff9c0bdd0cd8c1cd6b76444924c89/B-layers-v23'
 DEF_OUT = '/trae/shared/agv2_32fdf4ea3f6ff9c0bdd0cd8c1cd6b76444924c89/B-layers-final'
@@ -228,6 +228,7 @@ def main():
 
     p('== 1 载入 0.5× 原生层')
     L = {n: kit.load(os.path.join(a.pack, 'layers-0.5x', n + '.png')) for n in steps.Z}
+    hair_orig = L['hair'].copy()      # 原层发（v3.5 左耳回填用，判断"新盖住"）
     p('   14 层，820×1024 原生')
 
     p('== 2 头发轮廓按引导线收敛')
@@ -261,6 +262,8 @@ def main():
     p('== 3 头型 C + 颈口 70px 羽化（0.5× 下 35px）')
     hm = steps.headc(L, HEAD_SCALE[0], HEAD_SCALE[1], PIVOT)
     L.update(hm)
+    hair0 = steps.headc({'hair': hair_orig}, HEAD_SCALE[0], HEAD_SCALE[1], PIVOT,
+                        names=['hair'], log=lambda *x: None)['hair']
     L['head_base'] = steps.neck_feather(L['head_base'], FEATHER, band=(310, 510))
     # 引导线随 C 一起变换，作为验收基准
     tl2 = {y: PIVOT[0] + (v - PIVOT[0]) * HEAD_SCALE[0] for y, v in tl.items()}
@@ -284,6 +287,13 @@ def main():
     p('   开口后 |dev| p50=%.2f p90=%.2f max=%.2f  ≤2px %.0f%%（外轮廓未动）'
       % (*np.percentile(d3, [50, 90, 100]), 100 * (d3 <= 2).mean()))
     np.save(os.path.join(W, 'dev_curve_c.npy'), d3)
+
+    p('== 3c 右眼上方补结构 + think 眼重画（v3.5）')
+    fix35.fill_forehead(L)
+    L['hair'] = fix35.open_forehead(L['hair'], L['eye_r_open'])
+    L['brow_r'] = kit.over(L['brow_r'], fix35.draw_brow(L['hair'].shape[1], L['hair'].shape[0]))
+    L['eye_closed'] = fix35.build_eye_closed(L)
+    think_L = fix35.think_brows(L)
 
     if not a.no_arc:
         p('== 4 眉眼弧线按 2.5px 统一（8× 超采样）')
@@ -316,12 +326,22 @@ def main():
     kit.save(fpre, os.path.join(W, 'expr', 'expr_calm_prelift.png'))
     kit.save(fpre, os.path.join(W, 'expr05', 'expr_calm_prelift.png'))
 
+    # v3.5：先出五帧（含耳回填/脸颊清理），再统一保存
+    pre = {}
+    cheek = {}
     for st in steps.STATES:
-        f, g = render(L, st)
+        f, g = render(think_L if st[0] == 'think' else L, st)
+        f = fix35.restore_ear(f, L, hair0)
+        f, nleft, _ = fix35.clean_cheek(f, L)
+        pre[st[0]] = (f, g)
+        cheek[st[0]] = nleft
+    for st in steps.STATES:
+        f, g = pre[st[0]]
+        f = np.round(np.clip(f, 0, 255))      # 出 8bit 前定死取整，保证逐字节可复现
         kit.save(f, os.path.join(W, 'expr', 'expr_%s.png' % st[0]))
         kit.save(kit.resize(f, (820, 1024)), os.path.join(W, 'expr05', 'expr_%s.png' % st[0]))
         info[st[0]] = g
-        p('   %-9s ok' % st[0])
+        p('   %-9s ok（脸颊剩余暗连通域 %d）' % (st[0], cheek[st[0]]))
     for n in steps.Z:
         kit.save(L[n], os.path.join(W, 'layers05', n + '.png'))
 
@@ -338,7 +358,8 @@ def main():
         for src, dst in ((os.path.join(W, 'layers05', n + '.png'), os.path.join(a.out, 'layers-0.5x')),
                          (os.path.join(W, 'layers05', n + '.png'), os.path.join(a.repo_assets, 'layers'))):
             os.makedirs(dst, exist_ok=True); shutil.copy(src, dst)
-    json.dump({'version': 'v3.4', 'scale': 0.5, 'grain': info,
+    json.dump({'version': 'v3.5', 'scale': 0.5, 'grain': info,
+               'cheek_dark_left': cheek,
                'dev_pre_lift': {'p50': float(np.percentile(d2, 50)), 'p90': float(np.percentile(d2, 90)),
                                 'max': float(d2.max()), 'le2': float((d2 <= 2).mean())},
                'dev': {'p50': float(np.percentile(d3, 50)), 'p90': float(np.percentile(d3, 90)),

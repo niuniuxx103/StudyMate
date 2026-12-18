@@ -1,133 +1,91 @@
 /**
- * 卡面重构实验室：只借参考卡的结构，不借图案与角色。
- * 两个方向各 6 张（同一批知识点），两个方向各 2 张 3× 特写。
- * 这里不接生产 GameCard；用户选定方向后再铺。
+ * 卡面修订实验室 v29：两个方向都改，三条硬约束。
+ * 1) 配色收敛：单卡 = 一个主题色 + 一种金属（方向一金 / 方向二银）+ 纸墨中性色。
+ * 2) 字号版面：文字区 ≥ 卡面四成，标题 27–28px、正文 11.5px、锚点 ≥13px。
+ * 3) 装饰让位：雕花只留在顶部主题区，线细、透明度低，信息区留白。
+ * 这里不接生产 GameCard；用户选定后再铺。无贴图动画、无 rAF、无灯光循环。
  */
 import type { CSSProperties } from 'react';
 import deskWood from '@renderer/assets/cardgame/desk-wood.webp';
 import './ref-lab.css';
 
 type Dir = 'r1' | 'r2';
-type Craft = 'common' | 'silver' | 'gold' | 'prism';
+/** 四档改成「箔面工艺 + 覆盖面积」，金属统一由方向决定，避免金卡上再压银。 */
+type Craft = 'l1' | 'l2' | 'l3' | 'l4';
 
-const CRAFT_LABEL: Record<Craft, string> = {
-  common: 'BASE · 普',
-  silver: 'SILVER · 银',
-  gold: 'GOLD · 金',
-  prism: 'PRISM · 炫彩'
-};
+/** 印章字：L1 普卡 / L2 哑箔 / L3 亮箔 / L4 小全息。 */
+const CRAFT_MARK: Record<Craft, string> = { l1: '普', l2: '哑', l3: '亮', l4: '炫' };
 
-/** 每张卡一个主题色：深色底、亮一档的中心光、金属线色、队色。 */
+/**
+ * 方向一：三套同色系深青（墨绿 / 深青 / 墨蓝）+ 金 + 米白纸。
+ * 方向二：三套同色系冷灰（钢蓝 / 石板 / 墨黑）+ 银 + 墨。
+ */
 const THEME: Record<string, Record<string, string>> = {
-  emerald: {
-    '--d0': '#03100c',
-    '--d1': '#082b20',
-    '--d2': '#196447',
-    '--acc': '#e9c87e',
-    '--team': '#2f9a74',
-    '--edge1': '#e8d0a0',
+  pine: {
+    '--d0': '#06110c',
+    '--d1': '#0d2a20',
+    '--d2': '#1d5a43',
+    '--team': '#3f8f72',
+    '--edge1': '#e3cd9d',
     '--edge2': '#a9843c',
-    '--edge3': '#6b501f'
-  },
-  wine: {
-    '--d0': '#0a0205',
-    '--d1': '#2c0910',
-    '--d2': '#66182a',
-    '--acc': '#f0cf8d',
-    '--team': '#c0392b',
-    '--edge1': '#ecd2a2',
-    '--edge2': '#a8823c',
-    '--edge3': '#684c1d'
-  },
-  indigo: {
-    '--d0': '#04060f',
-    '--d1': '#0d1738',
-    '--d2': '#27407c',
-    '--acc': '#dfe7f2',
-    '--team': '#4a74c8',
-    '--edge1': '#e2e9f0',
-    '--edge2': '#94a4b5',
-    '--edge3': '#5a6a7a'
+    '--edge3': '#6b501f',
+    '--paper': '#e9dfc8',
+    '--ink': '#241b10'
   },
   teal: {
-    '--d0': '#02100f',
-    '--d1': '#07302f',
-    '--d2': '#136a63',
-    '--acc': '#e4cb92',
-    '--team': '#1f8f86',
-    '--edge1': '#e6d0a4',
-    '--edge2': '#a2863f',
-    '--edge3': '#66501f'
+    '--d0': '#05100f',
+    '--d1': '#0c2a2c',
+    '--d2': '#17555a',
+    '--team': '#3d8f92',
+    '--edge1': '#e3cd9d',
+    '--edge2': '#a9843c',
+    '--edge3': '#6b501f',
+    '--paper': '#e8dfcb',
+    '--ink': '#241b10'
   },
-  plum: {
-    '--d0': '#0b030f',
-    '--d1': '#2a0d33',
-    '--d2': '#5c2470',
-    '--acc': '#e7d8ec',
-    '--team': '#8f56b5',
-    '--edge1': '#e8e0ee',
-    '--edge2': '#9d8caa',
-    '--edge3': '#655672'
-  },
-  umber: {
-    '--d0': '#0c0703',
-    '--d1': '#2c1a08',
-    '--d2': '#5c3a12',
-    '--acc': '#f0d29a',
-    '--team': '#a76b23',
-    '--edge1': '#eed6a8',
-    '--edge2': '#ad8842',
-    '--edge3': '#6d5220'
+  navy: {
+    '--d0': '#050a12',
+    '--d1': '#0e2032',
+    '--d2': '#1d3f5c',
+    '--team': '#4a7fa8',
+    '--edge1': '#e3cd9d',
+    '--edge2': '#a9843c',
+    '--edge3': '#6b501f',
+    '--paper': '#e7decd',
+    '--ink': '#241b10'
   },
   steel: {
-    '--d0': '#04070d',
-    '--d1': '#0c1726',
-    '--d2': '#1f4470',
-    '--acc': '#dfe9f3',
-    '--team': '#2f6fb8',
-    '--edge1': '#dfe7ee',
-    '--edge2': '#8e9daa',
-    '--edge3': '#55636f'
-  },
-  charcoal: {
-    '--d0': '#070808',
-    '--d1': '#171a1d',
-    '--d2': '#33383d',
-    '--acc': '#e6c580',
-    '--team': '#c8a24a',
-    '--edge1': '#d9c49a',
-    '--edge2': '#8e7a52',
-    '--edge3': '#54462c'
-  },
-  forest: {
-    '--d0': '#030b07',
-    '--d1': '#0a1f17',
-    '--d2': '#1c5138',
-    '--acc': '#dfe9d8',
-    '--team': '#1f8a5f',
-    '--edge1': '#dde6dc',
-    '--edge2': '#8b9a8b',
-    '--edge3': '#53614f'
-  },
-  copper: {
-    '--d0': '#0b0503',
-    '--d1': '#2a1208',
-    '--d2': '#6b3016',
-    '--acc': '#f3d3a6',
-    '--team': '#c2622c',
-    '--edge1': '#eed3ad',
-    '--edge2': '#a67a48',
-    '--edge3': '#66472a'
+    '--d0': '#070c12',
+    '--d1': '#122232',
+    '--d2': '#26455f',
+    '--team': '#4b86ad',
+    '--edge1': '#e2e9f0',
+    '--edge2': '#94a4b5',
+    '--edge3': '#5a6a7a',
+    '--paper': '#10161c',
+    '--ink': '#e8eef5'
   },
   slate: {
-    '--d0': '#05070a',
-    '--d1': '#121a22',
-    '--d2': '#2b3d50',
-    '--acc': '#dbe4ec',
-    '--team': '#4d7ea8',
-    '--edge1': '#dde5ec',
-    '--edge2': '#8b99a6',
-    '--edge3': '#525f6b'
+    '--d0': '#080a0c',
+    '--d1': '#1a2026',
+    '--d2': '#38424b',
+    '--team': '#7d8d99',
+    '--edge1': '#e2e9f0',
+    '--edge2': '#94a4b5',
+    '--edge3': '#5a6a7a',
+    '--paper': '#0f1316',
+    '--ink': '#e8eef5'
+  },
+  graphite: {
+    '--d0': '#050607',
+    '--d1': '#121517',
+    '--d2': '#262b2f',
+    '--team': '#9aa3aa',
+    '--edge1': '#e2e9f0',
+    '--edge2': '#94a4b5',
+    '--edge3': '#5a6a7a',
+    '--paper': '#0c0f11',
+    '--ink': '#e8eef5'
   }
 };
 
@@ -140,7 +98,6 @@ type Seed = {
   anchor: string;
   serial: string;
   conf: string;
-  en: string;
 };
 
 const POOL: Seed[] = [
@@ -152,8 +109,7 @@ const POOL: Seed[] = [
     text: '两端搜索在中间第一次相遇时，两条半程拼起来就是最短路径。',
     anchor: '03:38',
     serial: 'NO. 07',
-    conf: '0.82',
-    en: 'BIDIRECTIONAL BFS'
+    conf: '0.82'
   },
   {
     glyph: '表',
@@ -163,8 +119,7 @@ const POOL: Seed[] = [
     text: '装填因子超过 0.75 就扩容，桶内链表转红黑树，均摊 O(1)。',
     anchor: '12:05',
     serial: 'NO. 12',
-    conf: '0.74',
-    en: 'LOAD FACTOR'
+    conf: '0.74'
   },
   {
     glyph: '序',
@@ -174,8 +129,7 @@ const POOL: Seed[] = [
     text: '三数取中避免有序输入退化，小区间切回插入排序。',
     anchor: '21:14',
     serial: 'NO. 19',
-    conf: '0.68',
-    en: 'PARTITION'
+    conf: '0.68'
   },
   {
     glyph: '规',
@@ -185,8 +139,7 @@ const POOL: Seed[] = [
     text: '状态要满足无后效性：只依赖已决策的前缀，不回头改。',
     anchor: '05:52',
     serial: 'NO. 23',
-    conf: '0.79',
-    en: 'DP STATE'
+    conf: '0.79'
   },
   {
     glyph: '程',
@@ -196,8 +149,7 @@ const POOL: Seed[] = [
     text: '进程独占地址空间，线程共享堆，各自持有栈与寄存器。',
     anchor: '33:20',
     serial: 'NO. 31',
-    conf: '0.71',
-    en: 'PROCESS'
+    conf: '0.71'
   },
   {
     glyph: '缓',
@@ -207,8 +159,7 @@ const POOL: Seed[] = [
     text: 'LRU 用哈希表加双向链表，把最近未用挤到尾部淘汰。',
     anchor: '47:36',
     serial: 'NO. 42',
-    conf: '0.76',
-    en: 'LRU CACHE'
+    conf: '0.76'
   }
 ];
 
@@ -221,36 +172,34 @@ type Spec = Seed & {
 
 function spec(dir: Dir, index: number, theme: string, craft: Craft): Spec {
   const seed = POOL[index];
-  // 光位固定：聚光在左上（与台面斜射光同向），宽光带压在左侧偏上，不糊住文字。
+  // 光位固定左上，与台面斜射光同向；扫光只压在顶部主题区，不进入文字区。
   const style = {
     ...THEME[theme],
     '--mx': '32%',
-    '--my': '18%',
-    '--sweep': '58%'
+    '--my': '14%',
+    '--sweep': '52%'
   } as CSSProperties;
   return { ...seed, id: `${dir}-${theme}`, dir, craft, style };
 }
 
-/** 手牌：主题色与工艺都不同，验证「每卡一色 + 四档递进」在同屏是否立得住。 */
+/** 6 张手牌：3 套同色系 × 2，四档工艺都出现一次以上。 */
 const FAN_R1: Spec[] = [
-  spec('r1', 0, 'emerald', 'gold'),
-  spec('r1', 1, 'wine', 'prism'),
-  spec('r1', 2, 'indigo', 'silver'),
-  spec('r1', 3, 'teal', 'common'),
-  spec('r1', 4, 'plum', 'gold'),
-  spec('r1', 5, 'umber', 'prism')
+  spec('r1', 0, 'pine', 'l3'),
+  spec('r1', 1, 'teal', 'l2'),
+  spec('r1', 2, 'navy', 'l4'),
+  spec('r1', 3, 'teal', 'l1'),
+  spec('r1', 4, 'navy', 'l3'),
+  spec('r1', 5, 'pine', 'l2')
 ];
 
 const FAN_R2: Spec[] = [
-  spec('r2', 0, 'steel', 'silver'),
-  spec('r2', 1, 'charcoal', 'gold'),
-  spec('r2', 2, 'wine', 'common'),
-  spec('r2', 3, 'forest', 'prism'),
-  spec('r2', 4, 'copper', 'silver'),
-  spec('r2', 5, 'slate', 'gold')
+  spec('r2', 0, 'steel', 'l2'),
+  spec('r2', 1, 'slate', 'l3'),
+  spec('r2', 2, 'graphite', 'l1'),
+  spec('r2', 3, 'steel', 'l4'),
+  spec('r2', 4, 'slate', 'l2'),
+  spec('r2', 5, 'graphite', 'l3')
 ];
-
-const ZOOM: Spec[] = [FAN_R1[0], FAN_R1[1], FAN_R2[0], FAN_R2[1]];
 
 /** 指针位置驱动高光带；静止时用每张卡自带的默认光位，不跑常驻动画。 */
 function trackLight(event: React.PointerEvent<HTMLElement>) {
@@ -263,68 +212,43 @@ function trackLight(event: React.PointerEvent<HTMLElement>) {
   host.style.setProperty('--sweep', `${(0.2 + x * 0.66) * 100}%`);
 }
 
-/** 方向一：整卡 guilloche 雕花 + 角花 + 双细线框 + 竖排烫金书名。 */
+/** 方向一：只在顶部主题区留一层细线雕花，圆环 + 两角小枝。 */
 function Ornament({ uid }: { uid: string }) {
   const gold = `rl-gold-${uid}`;
-  const petals = Array.from({ length: 44 }, (_, i) => (
-    <ellipse
-      key={i}
-      cx="150"
-      cy="168"
-      rx={104 - (i % 9) * 2.6}
-      ry={58 + (i % 7) * 5.2}
-      transform={`rotate(${i * 4.1} 150 168)`}
-      opacity={(0.34 - (i % 9) * 0.028).toFixed(3)}
-    />
+  const arcs = Array.from({ length: 16 }, (_, i) => (
+    <circle key={i} cx="150" cy="104" r={40 + i * 4.6} opacity={(0.3 - i * 0.014).toFixed(3)} />
   ));
-  const corner = (
+  const sprig = (
     <>
-      <path d="M2 58 C2 30 13 11 38 4" />
-      <path d="M2 45 C2 26 10 11 27 2" />
-      <path d="M13 58 C13 39 21 25 37 18" />
-      <path d="M2 58 L16 58" />
-      <path d="M2 58 L2 44" />
+      <path d="M2 30 C2 16 9 7 22 3" />
+      <path d="M2 22 C2 12 6 6 14 2" />
+      <path d="M9 30 C9 21 13 14 21 10" />
     </>
   );
   return (
     <svg className="rl-orn" viewBox="0 0 300 420" aria-hidden>
       <defs>
         <linearGradient id={gold} x1="6%" y1="0%" x2="92%" y2="100%">
-          <stop offset="0%" stopColor="#fff5d8" stopOpacity=".95" />
-          <stop offset="34%" stopColor="#dcb26a" stopOpacity=".6" />
-          <stop offset="70%" stopColor="#8a6326" stopOpacity=".8" />
-          <stop offset="100%" stopColor="#f7e4ac" stopOpacity=".68" />
+          <stop offset="0%" stopColor="#fff5d8" stopOpacity=".9" />
+          <stop offset="38%" stopColor="#dcb26a" stopOpacity=".5" />
+          <stop offset="72%" stopColor="#8a6326" stopOpacity=".7" />
+          <stop offset="100%" stopColor="#f7e4ac" stopOpacity=".6" />
         </linearGradient>
       </defs>
-      {/* 满版底纹：一整片会随角度变的雕花纹样，不留空纸 */}
-      <g fill="none" stroke={`url(#${gold})`} strokeWidth=".55">
-        {petals}
+      <g fill="none" stroke={`url(#${gold})`} strokeWidth=".4">
+        {arcs}
       </g>
-      <g fill="none" stroke={`url(#${gold})`} strokeWidth="1">
-        <circle cx="150" cy="168" r="112" opacity=".4" />
-        <circle cx="150" cy="168" r="118" opacity=".2" strokeWidth=".5" />
-        <circle cx="150" cy="82" r="46" opacity=".5" strokeWidth=".6" />
-        <circle cx="150" cy="82" r="43" opacity=".9" />
-        <circle cx="150" cy="82" r="49" opacity=".34" strokeWidth=".5" />
-        <path d="M150 26 L150 40" opacity=".55" />
-        <path d="M150 124 L150 138" opacity=".55" />
-        <path d="M100 82 L114 82" opacity=".4" />
-        <path d="M186 82 L200 82" opacity=".4" />
-        <path d="M150 214 L150 226" opacity=".5" />
-        <path d="M30 236 L30 330" opacity=".26" strokeWidth=".55" />
-        <path d="M270 236 L270 330" opacity=".26" strokeWidth=".55" />
-      </g>
-      <g fill="none" stroke={`url(#${gold})`} strokeWidth=".8" opacity=".9">
-        <g transform="translate(6 6)">{corner}</g>
-        <g transform="translate(294 6) scale(-1 1)">{corner}</g>
-        <g transform="translate(6 354) scale(1 -1)">{corner}</g>
-        <g transform="translate(294 354) scale(-1 -1)">{corner}</g>
+      <g fill="none" stroke={`url(#${gold})`} strokeWidth=".7" opacity=".85">
+        <g transform="translate(3 3)">{sprig}</g>
+        <g transform="translate(297 3) scale(-1 1)">{sprig}</g>
+        <path d="M150 6 L150 16" opacity=".6" strokeWidth=".5" />
+        <path d="M150 100 L150 110" opacity=".45" strokeWidth=".5" />
       </g>
     </svg>
   );
 }
 
-/** 方向二：照片窗里的聚光与斜束、半调网点、大号描边编号。 */
+/** 方向二：照片窗里的聚光与斜束，全部降对比，只做材质不抢字。 */
 function Court() {
   return (
     <div className="rl-court" aria-hidden>
@@ -332,6 +256,79 @@ function Court() {
       <i className="rl-halftone" />
       <i className="rl-spot" />
       <i className="rl-grid" />
+    </div>
+  );
+}
+
+function R1Print({ card }: { card: Spec }) {
+  return (
+    <div className="rl-print rl-print-r1">
+      <span className="rl-brand">
+        STUDY<span>MATE</span>
+      </span>
+      <div className="rl-emblem">
+        <b>{card.glyph}</b>
+      </div>
+      <div className="rl-paper">
+        <h3 className="rl-title">{card.title}</h3>
+        <i className="rl-rule" aria-hidden />
+        <p className="rl-abstract">{card.text}</p>
+        <div className="rl-meta">
+          <span>
+            {card.form} · {card.formEn}
+          </span>
+          <span>置信 {card.conf}</span>
+        </div>
+        <span className="rl-round">
+          第 1 轮 · 四轮复习
+          <i aria-hidden />
+        </span>
+        <div className="rl-plate">
+          <span className="rl-anchor">▶ {card.anchor}</span>
+          <span className="rl-serial">{card.serial}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function R2Print({ card }: { card: Spec }) {
+  return (
+    <div className="rl-print rl-print-r2">
+      <span className="rl-brand">
+        STUDY<span>MATE</span>
+      </span>
+      <div className="rl-photo">
+        <Court />
+        <div className="rl-hero">
+          <b>{card.glyph}</b>
+          <i className="rl-hero-ring" aria-hidden />
+        </div>
+      </div>
+      <div className="rl-name">
+        <b>{card.title}</b>
+      </div>
+      <p className="rl-abstract">{card.text}</p>
+      <div className="rl-meta">
+        <span>
+          {card.form} · {card.formEn}
+        </span>
+        <span className="rl-round-mark">复习 1 / 4</span>
+      </div>
+      <div className="rl-stats">
+        <span>
+          <i>锚点</i>
+          <b>{card.anchor}</b>
+        </span>
+        <span>
+          <i>编号</i>
+          <b>{card.serial}</b>
+        </span>
+        <span>
+          <i>置信</i>
+          <b>{card.conf}</b>
+        </span>
+      </div>
     </div>
   );
 }
@@ -349,79 +346,15 @@ function Card({ card, className = '' }: { card: Spec; className?: string }) {
       <i className="rl-edge" aria-hidden />
       <div className="rl-face">
         <i className="rl-ground" aria-hidden />
-        {dir === 'r1' ? <Ornament uid={card.id} /> : null}
-        <i className="rl-foil" aria-hidden />
-        {craft === 'prism' ? <i className="rl-holo" aria-hidden /> : null}
+        {dir === 'r1' ? <Ornament uid={card.id} /> : <Court />}
         <i className="rl-glass" aria-hidden />
         <i className="rl-sheen" aria-hidden />
-        <i className="rl-scrim" aria-hidden />
         <i className="rl-rim" aria-hidden />
         <i className="rl-frame" aria-hidden />
-
-        {dir === 'r1' ? (
-          <div className="rl-print rl-print-r1">
-            <span className="rl-brand">
-              STUDY<span>MATE</span>
-            </span>
-            <span className="rl-craft">{CRAFT_LABEL[craft]}</span>
-            <div className="rl-emblem">
-              <b>{card.glyph}</b>
-            </div>
-            <span className="rl-formline">
-              {card.formEn} · {card.form}
-            </span>
-            <h3 className="rl-spine">{card.title}</h3>
-            <p className="rl-abstract">{card.text}</p>
-            <div className="rl-plate">
-              <span className="rl-anchor">▶ {card.anchor}</span>
-              <span className="rl-diamond" aria-hidden />
-              <span className="rl-serial">{card.serial}</span>
-            </div>
-          </div>
-        ) : (
-          <div className="rl-print rl-print-r2">
-            <span className="rl-brand">
-              STUDY<span>MATE</span>
-              <em>复习卡</em>
-            </span>
-            <span className="rl-craft-chip">{CRAFT_LABEL[craft]}</span>
-            <div className="rl-photo">
-              <Court />
-              <span className="rl-ghost" aria-hidden>
-                {card.serial.replace('NO. ', '')}
-              </span>
-              <div className="rl-hero">
-                <b>{card.glyph}</b>
-                <i className="rl-hero-ring" aria-hidden />
-              </div>
-              <span className="rl-stamp">{card.serial} / 24</span>
-              <span className="rl-sign" aria-hidden>
-                StudyMate
-              </span>
-            </div>
-            <span className="rl-pos">
-              {card.en} · {card.form}
-            </span>
-            <p className="rl-abstract">{card.text}</p>
-            <div className="rl-plate">
-              <b>{card.title}</b>
-            </div>
-            <div className="rl-stats">
-              <span>
-                <i>锚点</i>
-                <b>{card.anchor}</b>
-              </span>
-              <span>
-                <i>编号</i>
-                <b>{card.serial}</b>
-              </span>
-              <span>
-                <i>置信</i>
-                <b>{card.conf}</b>
-              </span>
-            </div>
-          </div>
-        )}
+        <span className="rl-seal" aria-hidden>
+          <b>{CRAFT_MARK[craft]}</b>
+        </span>
+        {dir === 'r1' ? <R1Print card={card} /> : <R2Print card={card} />}
       </div>
     </article>
   );
@@ -436,13 +369,13 @@ const FAN_GEOM = [
   { x: 466, y: 44, r: 13, z: 5 }
 ];
 
-function Scene({ dir, cards }: { dir: Dir; cards: Spec[] }) {
+function Scene({ dir, cards, scale = 1 }: { dir: Dir; cards: Spec[]; scale?: number }) {
   return (
     <div className={`rl-scene is-${dir}`}>
       <div className="rl-scene-desk" style={{ backgroundImage: `url(${deskWood})` }} />
       <div className="rl-scene-light" aria-hidden />
       <div className="rl-scene-grain" aria-hidden />
-      <div className="rl-fan">
+      <div className="rl-fan" style={{ transform: `scale(${scale})` }}>
         {cards.map((card, index) => {
           const g = FAN_GEOM[index];
           return (
@@ -461,63 +394,111 @@ function Scene({ dir, cards }: { dir: Dir; cards: Spec[] }) {
   );
 }
 
-function Zoom({ card }: { card: Spec }) {
+type Note = { y: number; name: string; px: string; note: string };
+
+/** y 为卡面坐标上的文字行中线，标注跟在旁边；数值与 CSS 保持一致。 */
+const NOTES: Record<Dir, Note[]> = {
+  r1: [
+    { y: 153, name: '标题', px: '28px', note: '宋体 900 / 行高 1.24 / 单行不折' },
+    { y: 203, name: '题干摘要', px: '11.5px', note: '行高 1.85 / 深墨 88% / 每行 20 字' },
+    { y: 271, name: '属性', px: '11px', note: '等宽 / 中文 + 英文全称' },
+    { y: 374, name: '时间锚点', px: '13.5px', note: '等宽粗体 / 米白纸对深墨 ≈ 9:1' }
+  ],
+  r2: [
+    { y: 220, name: '标题', px: '27px', note: '无衬线 900 / 行高 1.1 / 名牌内' },
+    { y: 261, name: '题干摘要', px: '11.5px', note: '行高 1.72 / 白字 88% / 每行 22 字' },
+    { y: 303, name: '属性', px: '11px', note: '等宽 / 中文 + 英文全称' },
+    { y: 384, name: '锚点 / 编号 / 置信', px: '15px', note: '等宽 600 / 三格等宽数据条' }
+  ]
+};
+
+const TYPE_SHARE: Record<Dir, string> = { r1: '文字区占卡面 65%', r2: '文字区占卡面 46%' };
+
+const CARD_X = 45;
+const CARD_Y = 55;
+const CARD_S = 1.5;
+
+function TypeSpec({ dir }: { dir: Dir }) {
+  const card = dir === 'r1' ? FAN_R1[0] : FAN_R2[0];
+  const notes = NOTES[dir];
   return (
-    <figure className="rl-zoom">
-      <div className="rl-zoom-desk" style={{ backgroundImage: `url(${deskWood})` }} />
-      <i className="rl-zoom-shade" aria-hidden />
-      <div className="rl-zoom-card">
-        <Card card={card} />
+    <div className="rl-typespec">
+      <div className="rl-typespec-stage">
+        <div className="rl-typespec-desk" style={{ backgroundImage: `url(${deskWood})` }} />
+        <i className="rl-typespec-shade" aria-hidden />
+        <div className="rl-typespec-card">
+          <Card card={card} />
+        </div>
+        <span className="rl-typespec-cap">A 实木合成台 · 卡面 300 × 420 · 图示 1.5×</span>
       </div>
-    </figure>
+      <div className="rl-typespec-panel" aria-hidden />
+      <header className="rl-typespec-head">
+        <span className="rl-kicker">TYPE SPEC · {dir === 'r1' ? 'DIRECTION 01' : 'DIRECTION 02'}</span>
+        <h4>字号与版面实测</h4>
+        <p>标注值为该文字在 300 × 420 卡面上的实际像素字号，非放大后数值。</p>
+      </header>
+      <ul className="rl-typespec-notes">
+        {notes.map((n) => (
+          <li key={n.name} style={{ top: CARD_Y + n.y * CARD_S - 27 }}>
+            <b>{n.name}</b>
+            <em>{n.px}</em>
+            <span>{n.note}</span>
+          </li>
+        ))}
+      </ul>
+      {notes.map((n) => (
+        <i
+          key={`g-${n.name}`}
+          className="rl-typespec-guide"
+          style={{ top: CARD_Y + n.y * CARD_S, left: CARD_X + 300 * CARD_S, width: 88 }}
+          aria-hidden
+        />
+      ))}
+      <span className="rl-typespec-share">{TYPE_SHARE[dir]}</span>
+    </div>
   );
 }
 
 const ROWS = [
-  ['满版', '底纹 / 插画铺满整卡，没有大片空纸', '整卡 guilloche 雕花 + 角花', '照片窗 + 斜束 + 半调网点'],
-  ['装饰框当身份', '角花 / 细线 / 雕花边 / 几何底纹', '双细线框 + 四角花 + 菱点', '照片窗内框 + 四角切角 + 队色横条'],
-  ['主题色', '每卡一色，整卡统一', '墨绿 / 酒红 / 靛蓝 / 松石 / 紫 / 棕', '钢蓝 / 炭黑 / 酒红 / 森林 / 铜 / 石板'],
-  ['展示字', '大、重、可竖排、可烫金', '竖排衬线书名，烫金压凹', '粗体无衬线名牌，横向占满'],
-  ['元数据条', '底部名牌或细字元数据条', '底线名牌：锚点 + 编号', '队色名牌 + 三格等宽数据'],
-  ['材质', '叠在画面上，不是单独白卡', '箔压底纹 / 角花，四档按面积递增', '箔压照片窗 / 名牌，签名箔区']
+  ['主题色', '每卡一色，整卡统一', '墨绿 / 深青 / 墨蓝，统一金线', '钢蓝 / 石板 / 墨黑，统一银线'],
+  ['金属', '只做点缀，不压文字', '金：只在线框、印章、锚点', '银：只在线框、印章、数据条'],
+  ['文字区', '≥ 四成，1:1 可读', '米白纸面 65%，标题 28px', '名牌 + 摘要 + 数据条 46%，标题 27px'],
+  ['装饰', '让位给字', '雕花只在顶部 112px，线宽 0.4–0.7', '照片窗压到 148px，网点与斜束降对比'],
+  ['结构差异', '—', '裱纸牌：竖分主题区 / 纸面 / 韵脚条', '收藏卡：照片窗 / 名牌 / 数据条']
 ];
 
 /**
  * 三种打开方式：
- * - ?ref=1          完整实验室页（人看，可滚动）
- * - ?ref=1&dir=r1   只渲染一个方向的 6 张扇形场景（截图用，1440×880）
- * - ?ref=1&zoom=1   只渲染 4 张 3× 特写（截图用，DPR 3）
+ * - ?ref=1                完整实验室页（人看，可滚动）
+ * - ?ref=1&dir=r1[&scale=.8]  一个方向的 6 张扇形场景（截图 1440×880）
+ * - ?ref=1&spec=r1        字号实测图（截图 1060×740，DPR 2）
  */
 export function RefLab() {
   const params = new URLSearchParams(location.search);
   const dir = params.get('dir');
-  const zoom = params.has('zoom');
+  const specDir = params.get('spec');
+  const scale = Number(params.get('scale') || '1') || 1;
 
   if (dir === 'r1' || dir === 'r2') {
-    return <Scene dir={dir} cards={dir === 'r1' ? FAN_R1 : FAN_R2} />;
+    return <Scene dir={dir} cards={dir === 'r1' ? FAN_R1 : FAN_R2} scale={scale} />;
   }
-  if (zoom) {
-    return (
-      <div className="rl-zoom-stage">
-        {ZOOM.map((card) => (
-          <Zoom key={card.id} card={card} />
-        ))}
-      </div>
-    );
+  if (specDir === 'r1' || specDir === 'r2') {
+    return <TypeSpec dir={specDir} />;
   }
 
   return (
     <div className="rl-page">
       <header className="rl-page-head">
-        <span className="rl-kicker">CARD FACE · STRUCTURE REFERENCE</span>
-        <h1>借结构，不借图案</h1>
+        <span className="rl-kicker">CARD FACE · REVISION 29</span>
+        <h1>收色、放字、让装饰退后</h1>
         <p>
-          两张参考的共同结构：满版底纹、装饰框当卡的身份、每卡一个主题色、展示字标题 + 底部名牌、材质叠在画面上。
-          下面两个方向各 6 张，全部直接放在 A 实木合成台上；尺寸仍是 300×420。
+          两个方向都改：三套同色系主题、单卡一色一金属、金属只压在框线和 26px 印章上。
+          文字区提到卡面四成以上，标题 27–28px、正文 11.5px、锚点 13.5px。
+          雕花只留在顶部主题区，线宽 0.4–0.7，信息区留白。
         </p>
       </header>
       <section>
-        <h2>方向一 · 华丽纹样牌</h2>
+        <h2>方向一 · 裱纸纹样牌</h2>
         <div className="rl-scene-wrap">
           <Scene dir="r1" cards={FAN_R1} />
         </div>
@@ -529,19 +510,18 @@ export function RefLab() {
         </div>
       </section>
       <section>
-        <h2>3× 特写</h2>
-        <div className="rl-zoom-row">
-          {ZOOM.map((card) => (
-            <Zoom key={card.id} card={card} />
-          ))}
+        <h2>字号实测</h2>
+        <div className="rl-spec-row">
+          <TypeSpec dir="r1" />
+          <TypeSpec dir="r2" />
         </div>
       </section>
       <section>
-        <h2>结构对照</h2>
+        <h2>修订对照</h2>
         <table className="rl-table">
           <tr>
-            <th>结构</th>
-            <th>参考里的做法</th>
+            <th>项</th>
+            <th>约束</th>
             <th>方向一</th>
             <th>方向二</th>
           </tr>

@@ -159,6 +159,13 @@
       figure.shot.span2 { grid-column: span 2; }
       figure.shot.span3 { grid-column: span 3; }
       figure.shot.narrow { max-width: 780px; margin: 18px auto 0; }
+      /* v29 卡面图按 1:1 展示：不缩到 1180 栅格，直接以 1440 原宽居中 */
+      figure.shot.full1x {
+        width: min(1440px, calc(100vw - 24px));
+        max-width: none;
+        margin: 14px 0 0 50%;
+        transform: translateX(-50%);
+      }
       figure.shot img { display: block; width: 100%; height: auto; }
       figure.shot.is-detail img { height: 320px; object-fit: contain; }
       figure.shot figcaption {
@@ -270,8 +277,8 @@
         <h1>卡牌工坊：<em>把卡面做成收藏卡</em></h1>
         <p class="lede">
           台面默认锁定 A 实木合成台。材质按「白纸感」「边框变化太小」「还要更华丽」三轮反馈做到 v26 并铺进生产
-          <code>GameCard</code>；本轮卡面被否（太素、和背景不搭），按参考卡结构重做两个方向，
-          直接合成到 A 台面出图，等选型后再铺全部卡面。core 判定零改动。
+          <code>GameCard</code>；v28 按参考卡结构重做两个方向；v29 按「颜色太多太花哨、字太小看不清」把两个方向
+          都收色、放字、让装饰退后。core 判定零改动。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -281,56 +288,77 @@
           <span>中文界面</span>
         </div>
         <div class="stats">
-          <div class="stat"><b>2</b><span>不同构图台面</span></div>
-          <div class="stat"><b>2</b><span>卡面方向待选</span></div>
+          <div class="stat"><b>2</b><span>卡面方向（均已修订）</span></div>
+          <div class="stat"><b>3</b><span>每方向主题色（原 6）</span></div>
+          <div class="stat"><b>28px</b><span>方向一标题字号</span></div>
+          <div class="stat"><b>11.5px</b><span>正文最小字号</span></div>
           <div class="stat"><b>16.7ms</b><span>帧间隔 p95</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
-          <div class="stat"><b>0</b><span>本轮新增贴图</span></div>
-          <div class="stat"><b>600ms</b><span>成功 / 失败总时长</span></div>
         </div>
       </div>
     </header>
 
     <main class="wrap">
       <section id="ref">
-        <h2>参考重构：两个方向（待选）</h2>
+        <h2>卡面修订 v29：收色、放字、让装饰退后</h2>
         <p class="sub">
-          卡面被否掉（「太素、和背景一点不搭、更像一张卡片」）后，按三张参考重做——只借结构、不借图案与角色：
-          <b>满版底纹</b>（没有大片空纸）、<b>装饰框当卡的身份</b>、<b>每卡一个主题色</b>、<b>展示字标题 + 底部名牌</b>、
-          <b>材质叠在画面上</b>。两个方向各 6 张，全部直接放在 A 实木合成台（1440×880）上，尺寸仍是 300×420；本轮不进生产 <code>GameCard</code>。
+          用户看完 v28 两个方向后反馈「颜色太多太花哨，而且卡牌内容字比例太少，导致字很小看不清楚」。
+          <b>两个方向都改，不是二选一</b>：单卡只留一个主题色 + 一种金属（方向一金 / 方向二银）+ 纸墨中性色；
+          主题色从各 6 套收成各 3 套同色系；金属箔只压在框线与 26px 印章上；文字区提到卡面的 46%–65%，
+          标题 27–28px、正文 11.5px、锚点 ≥13.5px；雕花缩到顶部 112px、线宽 0.4–0.7，照片窗压到 148px。
+          结构差异保留：方向一是「裱纸纹样牌」，方向二是「收藏体育卡」。尺寸仍是 300×420，仍直接合成在 A 实木合成台上。
         </p>
-        <figure class="shot span3"><img src="./shots/23-ref-fan-r1.webp" alt="方向一 华丽纹样牌 六张扇形手牌" loading="lazy" /><figcaption><b>方向一 · 华丽纹样牌</b><span>整卡 guilloche 雕花 + 四角花 + 双细线框；竖排烫金书名；底部细线名牌</span></figcaption></figure>
-        <figure class="shot span3"><img src="./shots/24-ref-fan-r2.webp" alt="方向二 收藏体育卡 六张扇形手牌" loading="lazy" /><figcaption><b>方向二 · 收藏体育卡</b><span>照片窗 + 斜束 + 半调网点；大号描边编号；队色名牌 + 三格数据条 + 签名箔</span></figcaption></figure>
-        <div class="atlas zoom">
-          <figure><a href="./shots/25-ref-3x-r1a.webp"><img src="./shots/25-ref-3x-r1a.webp" alt="方向一金卡 3×" /></a><figcaption><b>方向一 · 金卡 3×</b>墨绿主题色 + 金箔压在雕花与角花上；竖排标题烫金压凹，锚点在底线名牌。</figcaption></figure>
-          <figure><a href="./shots/25-ref-3x-r1b.webp"><img src="./shots/25-ref-3x-r1b.webp" alt="方向一炫彩 3×" /></a><figcaption><b>方向一 · 炫彩 3×</b>酒红主题色 + 整卡虹彩箔与虹彩边框；箔覆盖面积四档最大。</figcaption></figure>
-          <figure><a href="./shots/25-ref-3x-r2a.webp"><img src="./shots/25-ref-3x-r2a.webp" alt="方向二银卡 3×" /></a><figcaption><b>方向二 · 银卡 3×</b>钢蓝队色；照片窗内放大字主体与描边编号，银框 + 银箔环。</figcaption></figure>
-          <figure><a href="./shots/25-ref-3x-r2b.webp"><img src="./shots/25-ref-3x-r2b.webp" alt="方向二金卡 3×" /></a><figcaption><b>方向二 · 金卡 3×</b>炭黑底 + 暖金队色名牌；箔压照片窗上沿，数据条等宽三格。</figcaption></figure>
-        </div>
+        <figure class="shot full1x"><img src="./shots/26-ref-v29-r1-1x.webp" alt="方向一 v29 六张扇形手牌 1:1" loading="lazy" /><figcaption><b>方向一 · 1:1 实尺寸</b><span>1440×880 原图，卡面就是 300×420（点开按原尺寸看）；墨绿 / 深青 / 墨蓝三套同色系 + 金线 + 米白纸面</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/27-ref-v29-r1-80.webp" alt="方向一 v29 缩到 80%" loading="lazy" /><figcaption><b>方向一 · 缩到 80%</b><span>同一机位整体缩到 80%（卡面 240×336）：标题、属性、时间锚点仍能直接读，不靠放大</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/28-ref-v29-r1-spec.webp" alt="方向一 v29 字号实测" loading="lazy" /><figcaption><b>方向一 · 文字区特写（1.5× 图示）</b><span>标注值是卡面上的实际像素字号：标题 28px / 摘要 11.5px / 属性 11px / 锚点 13.5px；文字区占卡面 65%</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/29-ref-v29-r2-1x.webp" alt="方向二 v29 六张扇形手牌 1:1" loading="lazy" /><figcaption><b>方向二 · 1:1 实尺寸</b><span>1440×880 原图，卡面就是 300×420（点开按原尺寸看）；钢蓝 / 石板 / 墨黑三套冷灰同色系 + 银</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/30-ref-v29-r2-80.webp" alt="方向二 v29 缩到 80%" loading="lazy" /><figcaption><b>方向二 · 缩到 80%</b><span>卡面 240×336：名牌标题与三格数据条的数值仍可读，两行摘要仍能扫读</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/31-ref-v29-r2-spec.webp" alt="方向二 v29 字号实测" loading="lazy" /><figcaption><b>方向二 · 文字区特写（1.5× 图示）</b><span>标题 27px / 摘要 11.5px / 属性 11px / 锚点·编号·置信 15px；文字区占卡面 46%</span></figcaption></figure>
         <div class="two" style="margin-top:16px">
           <div class="panel">
             <table>
-              <tr><th>结构</th><th>方向一 · 华丽纹样牌</th><th>方向二 · 收藏体育卡</th></tr>
-              <tr><td>满版</td><td>整卡 guilloche 雕花 + 四角花，无空纸</td><td>照片窗内斜束 / 半调 / 聚光，窗占 229px</td></tr>
-              <tr><td>装饰框</td><td>双细线框 + 四角花 + 边框短切，框色随稀有度换金属</td><td>照片窗内框 + 外框短切，队色顶条压窗沿</td></tr>
-              <tr><td>主题色</td><td>墨绿 / 酒红 / 靛蓝 / 松石 / 紫 / 棕</td><td>钢蓝 / 炭黑 / 酒红 / 森林 / 铜 / 石板</td></tr>
-              <tr><td>展示字</td><td>竖排衬线书名 23px，烫金 + 压凹 + 竖线</td><td>队色名牌上的 20px 粗黑标题</td></tr>
-              <tr><td>元数据</td><td>底线名牌：锚点 11.5px + 编号</td><td>三格等宽数据条：锚点 / 编号 / 置信</td></tr>
-              <tr><td>材质</td><td>箔压底纹与角花，四档覆盖面积递增</td><td>箔压照片窗与名牌 + 签名箔 + 虹彩边框</td></tr>
+              <tr><th>反馈</th><th>v28 实测问题</th><th>v29 处理</th></tr>
+              <tr><td>配色花哨</td><td>方向一 6 套主题色（墨绿 / 酒红 / 靛蓝 / 松石 / 紫 / 棕）+ 整卡虹彩；方向二 6 套并混金、银、虹彩</td><td>各收成 3 套同色系；单卡只有一个金属；全息只留在 26px 印章里</td></tr>
+              <tr><td>字号偏小</td><td>正文 8.6–9.4px；方向一竖排标题 23px；方向二标题 20px</td><td>文字区 65% / 46%；标题 28 / 27px、正文 11.5px、锚点 13.5 / 15px</td></tr>
+              <tr><td>缩小看不清</td><td>金属箔与扫光铺满整卡，压在标题与数值上</td><td>反光只到顶部 112px / 照片窗 148px，切口正好被纸面与照片窗边盖住</td></tr>
+              <tr><td>装饰抢戏</td><td>满卡 guilloche、照片窗 229px、半调与网格满版</td><td>雕花只留顶部、线宽 0.4–0.7 且只 76% 不透明；照片窗 148px；网点 / 斜束降对比</td></tr>
             </table>
           </div>
           <div class="panel">
+            <table>
+              <tr><th>指标</th><th>方向一</th><th>方向二</th><th>约束</th></tr>
+              <tr><td>主题色</td><td>墨绿 / 深青 / 墨蓝 + 金</td><td>钢蓝 / 石板 / 墨黑 + 银</td><td>3–4 套同色系</td></tr>
+              <tr><td>单卡颜色数</td><td>3（主题 + 金 + 纸墨）</td><td>3（主题 + 银 + 纸墨）</td><td>≤3</td></tr>
+              <tr><td>文字区面积</td><td>65%</td><td>46%</td><td>≥40%</td></tr>
+              <tr><td>标题</td><td>28px / 行高 1.24</td><td>27px / 行高 1.1</td><td>24–30px</td></tr>
+              <tr><td>正文</td><td>11.5px / 行高 1.85</td><td>11.5px / 行高 1.72</td><td>≥11px</td></tr>
+              <tr><td>时间锚点</td><td>13.5px</td><td>15px</td><td>1:1 可读</td></tr>
+              <tr><td>装饰面积</td><td>顶部主题区 112px</td><td>照片窗 148px（35%）</td><td>降对比 / 缩面积</td></tr>
+              <tr><td>金属面积</td><td>框线 + 26px 印章</td><td>框线 + 24px 印章</td><td>只做点缀</td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="two" style="margin-top:16px">
+          <div class="panel">
             <ul>
-              <li><b>解决了什么</b>：卡面整幅有色、有纹样、有框，不再是一块留白纸片；标题从 22px 平铺升为竖排 / 名牌，扇形被邻牌压掉左边缘后标题仍在可见区。</li>
-              <li><b>和台面</b>：两个方向都把底压暗、把暖光留在左上，卡边给出 1.8px 边材与右下投影；金属框取黄铜 / 银，和木台的旧铜件同一族。</li>
-              <li><b>四档递进</b>：普卡无箔、银卡银箔环、金卡上半箔、炫彩整卡虹彩 + 虹彩边框；同屏能一眼分档，不用看小字。</li>
-              <li><b>仍未定</b>：纹样牌偏「静态收藏」，体育卡偏「信息密度」；选定后再决定扇形重叠量、焦点牌放大比例，以及四档是否保留框换金属。</li>
-              <li><b>未落地</b>：两个方向只在 <code>?ref=1</code> 实验室里，生产 <code>GameCard</code> 与 <code>services/core</code> 零改动。</li>
+              <li><b>四档语义改了</b>：原来「普 / 银 / 金 / 炫」是换金属，会出现银框配金印的撞色；v29 每个方向只有一种金属，四档改为箔面工艺——L1 普卡无箔、L2 哑箔印章、L3 亮箔印章、L4 印章小全息。同屏仍能一眼分档，但不再往卡上加第二种金属。</li>
+              <li><b>方向一换结构</b>：竖排书名去掉，改成「顶部主题区 + 米白纸面」的裱纸牌；纸面 297px 高，标题、摘要、属性、锚点全在纸上，雕花只留在顶部 112px。</li>
+              <li><b>方向二换比例</b>：照片窗从 229px 压到 148px，队色只用 4px 竖条；标题进 46px 名牌，锚点 / 编号 / 置信 进 56px 三格数据条。</li>
+              <li><b>仍未落地</b>：两个方向只在 <code>?ref=1</code> 实验室里，生产 <code>GameCard</code>、<code>services/</code>、<code>packages/shared</code> 零改动。</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <ul>
+              <li><b>配色收敛怎么验</b>：每张卡只有主题色、金属、纸墨三类；方向一 6 张只用墨绿 / 深青 / 墨蓝三种绿蓝，方向二只用钢蓝 / 石板 / 墨黑三种冷灰，同屏不再出现红蓝紫绿。</li>
+              <li><b>字号怎么验</b>：1:1 图里 300px 宽的卡面上，标题、属性、锚点、摘要都不需要放大；80% 图是在同一机位把扇形整体缩到 80%，用来模拟小屏或缩放后的观看条件。</li>
+              <li><b>装饰怎么验</b>：雕花线宽 0.4–0.7px、整体 76% 不透明，只出现在顶部 112px；照片窗内的斜束 / 网点 / 网格都降到 0.035–0.2 的不透明度。</li>
+              <li><b>性能</b>：本轮只改 <code>tools/cardgame-demo</code> 的实验室，生产链路复测仍是 p95 16.7ms、6 卡同屏 16.8ms、空闲 rAF 0、粒子每帧 2 次 fill（+2）。</li>
             </ul>
           </div>
         </div>
         <p class="note">
-          3× 为 DPR 3 实拍（1020×1380，点开看原图）。全部材质仍是程序化渐变 + 内联 SVG，新增 0 张贴图；高光只跟指针，不开常驻 rAF，性能沿用生产链路实测。
+          全部材质仍是程序化渐变 + 内联 SVG，新增 0 张贴图；高光只跟指针，不开常驻 rAF。
+          1:1 图按 1440×880 导出（卡面即 300×420），80% 图是同机位整体缩到 80%，特写为 DPR 2 的 1.5× 图示，标注值是卡面真实像素字号。
         </p>
       </section>
 
@@ -550,11 +578,11 @@
           <div class="panel">
             <table>
               <tr><th>指标</th><th>实测</th><th>目标</th></tr>
-              <tr><td>采样帧数</td><td>1502</td><td>—</td></tr>
+              <tr><td>采样帧数</td><td>1503</td><td>—</td></tr>
               <tr><td>平均帧间隔</td><td>16.67ms</td><td>≈16.7ms</td></tr>
               <tr><td>p50</td><td>16.7ms</td><td>—</td></tr>
               <tr><td>p95</td><td class="ok">16.7ms</td><td>≤18ms</td></tr>
-              <tr><td>p99 / max</td><td>16.8 / 33.3ms</td><td>p99 ≤18ms</td></tr>
+              <tr><td>p99 / max</td><td>16.8 / 33.4ms</td><td>p99 ≤18ms</td></tr>
               <tr><td>6 卡同屏 p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
               <tr><td>空闲常驻 rAF</td><td class="ok">0</td><td>0</td></tr>
               <tr><td>峰值 rAF</td><td>2</td><td>采样器 + 粒子</td></tr>
@@ -563,10 +591,10 @@
           </div>
           <div class="panel">
             <ul>
-              <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布；每帧一次清屏 + 纸 / 箔两个 batch fill，粒子清空后停 rAF 并清屏。</li>
+              <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布；每帧一次清屏 + 纸 / 箔两个 batch fill（实测每帧 2 次 fill），粒子清空后停 rAF 并清屏。</li>
               <li><b>无布局抖动</b>：所有卡牌坐标由容器尺寸算出，位移只改 <code>transform</code>；发牌 / 打出用 WAAPI 与 CSS 过渡。</li>
-              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，158 帧 p95 16.8ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
-              <li><b>长帧</b>：整局采样里 p99 16.8ms，最大 33.3ms 为一次偶发长帧（单帧），未形成连续掉帧。</li>
+              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，96 帧 p95 16.8ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
+              <li><b>长帧</b>：整局采样里 p99 16.8ms，最大 33.4ms 为一次偶发长帧（单帧），未形成连续掉帧。</li>
               <li><b>参考实验室</b>：<code>?ref=1</code> 的 6 张扇形是纯静态层，没有 rAF、没有常驻动画，指针只改 <code>--mx / --my / --sweep</code>；因此不改变上面的生产采样。</li>
               <li><b>降级</b>：<code>prefers-reduced-motion</code> 关闭金线 / 震动 / 墨迹 / 粒子后仍可完成全流程。</li>
               <li><b>体积</b>：台面 A 357KB + B 485KB webp（按需二选一渲染）；渲染层无新增运行时依赖。</li>

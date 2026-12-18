@@ -285,28 +285,34 @@ for (let index = 0; index < styleCards.length; index += 1) {
   await styleCards[index].screenshot({ path: path.join(shots, `style-s${index + 1}.png`) });
 }
 
-// 10. 参考重构：两个方向各 6 张扇形 + 4 张 3× 特写（DPR 3）
-await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });
+// 10. 参考重构 v29：两个方向各 1:1、缩到 80%、字号实测
+// DPR 2 截图后缩一档导出 1440×880（卡面即 300×420），避免 1:1 图上出现缩放锯齿。
+await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 2 });
 const refFan = [
-  ['r1', '23-ref-fan-r1.png'],
-  ['r2', '24-ref-fan-r2.png']
+  ['r1', 1, '26-ref-v29-r1-1x.png'],
+  ['r1', 0.8, '27-ref-v29-r1-80.png'],
+  ['r2', 1, '29-ref-v29-r2-1x.png'],
+  ['r2', 0.8, '30-ref-v29-r2-80.png']
 ];
-for (const [dir, file] of refFan) {
-  await page.goto(`http://127.0.0.1:${PORT}/?ref=1&dir=${dir}`, { waitUntil: 'networkidle0' });
+for (const [dir, scale, file] of refFan) {
+  await page.goto(`http://127.0.0.1:${PORT}/?ref=1&dir=${dir}&scale=${scale}`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.rl-card');
   await sleep(420);
   await page.screenshot({ path: path.join(shots, file) });
-  console.log('参考方向', dir, 'phase=ref');
+  console.log('参考方向', dir, 'scale=', scale);
 }
-await page.setViewport({ width: 360, height: 1900, deviceScaleFactor: 3 });
-await page.goto(`http://127.0.0.1:${PORT}/?ref=1&zoom=1`, { waitUntil: 'networkidle0' });
-await page.waitForSelector('.rl-zoom');
-await sleep(420);
-const refTiles = await page.$$('.rl-zoom');
-const refKeys = ['r1a', 'r1b', 'r2a', 'r2b'];
-for (let index = 0; index < Math.min(refKeys.length, refTiles.length); index += 1) {
-  await refTiles[index].screenshot({ path: path.join(shots, `25-ref-3x-${refKeys[index]}.png`) });
-  console.log('参考特写', refKeys[index]);
+await page.setViewport({ width: 1060, height: 740, deviceScaleFactor: 2 });
+const refSpecs = [
+  ['r1', '28-ref-v29-r1-spec.png'],
+  ['r2', '31-ref-v29-r2-spec.png']
+];
+for (const [spec, file] of refSpecs) {
+  await page.goto(`http://127.0.0.1:${PORT}/?ref=1&spec=${spec}`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.rl-typespec');
+  await sleep(420);
+  const tile = await page.$('.rl-typespec');
+  await tile.screenshot({ path: path.join(shots, file) });
+  console.log('参考字号图', spec);
 }
 // 复位视口，后面的性能采样仍按 1440×880 / DPR 1 来
 await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });

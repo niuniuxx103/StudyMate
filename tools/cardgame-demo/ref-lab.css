@@ -1,6 +1,6 @@
 /**
- * 卡面重构：两个方向的场景与 3× 特写。
- * 所有材质层都是程序化渐变 / 内联 SVG，无贴图、无 rAF、无动画。
+ * 卡面修订 v29：收色 / 放字 / 装饰让位。
+ * 全部材质层为程序化渐变 + 内联 SVG；无贴图动画、无常驻 rAF。
  */
 
 .rl-card {
@@ -10,9 +10,9 @@
   border-radius: 11px;
   background: linear-gradient(156deg, var(--edge1) 0%, var(--edge2) 46%, var(--edge3) 100%);
   box-shadow:
-    6px 10px 18px -3px rgba(26, 13, 3, 0.62),
-    -6px 8px 15px -7px rgba(26, 13, 3, 0.5),
-    2px 3px 6px rgba(26, 13, 3, 0.4),
+    6px 10px 18px -3px rgba(26, 13, 3, 0.6),
+    -6px 8px 15px -7px rgba(26, 13, 3, 0.45),
+    2px 3px 6px rgba(26, 13, 3, 0.38),
     0 0 0 1px rgba(58, 37, 14, 0.5);
   transition: box-shadow 220ms ease;
 }
@@ -23,7 +23,7 @@
   inset: 0;
   border-radius: inherit;
   box-shadow:
-    inset 1px 1px 0 rgba(255, 244, 214, 0.45),
+    inset 1px 1px 0 rgba(255, 244, 214, 0.42),
     inset -1px -1px 0 rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
@@ -37,33 +37,27 @@
 }
 
 .rl-ground,
-.rl-foil,
-.rl-holo,
 .rl-glass,
 .rl-sheen,
-.rl-scrim,
 .rl-rim {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-/* ---------- 底：满版主题色 ---------- */
+/* ---------- 底：一个主题色，顶亮下沉 ---------- */
 
 .rl-r1 .rl-ground {
-  background:
-    radial-gradient(84% 54% at 50% 13%, var(--d2) 0%, var(--d1) 48%, var(--d0) 100%),
-    linear-gradient(180deg, transparent 58%, rgba(22, 9, 2, 0.45));
+  background: radial-gradient(88% 40% at 50% 6%, var(--d2) 0%, var(--d1) 54%, var(--d0) 100%);
 }
 
 .rl-r2 .rl-ground {
   background:
-    linear-gradient(158deg, var(--d1) 0%, var(--d0) 74%),
-    radial-gradient(80% 50% at 50% 10%, var(--d2) 0%, transparent 74%),
-    linear-gradient(180deg, transparent 62%, rgba(6, 8, 10, 0.5));
+    linear-gradient(158deg, var(--d1) 0%, var(--d0) 78%),
+    radial-gradient(78% 34% at 50% 8%, var(--d2) 0%, transparent 72%);
 }
 
-/* ---------- 方向一：整卡雕花 ---------- */
+/* ---------- 方向一：只剩顶部 112px 的细线雕花 ---------- */
 
 .rl-orn {
   position: absolute;
@@ -71,9 +65,10 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+  opacity: 0.76;
 }
 
-/* ---------- 方向二：满版聚光 / 斜束 / 半调 ---------- */
+/* ---------- 方向二：照片窗内的聚光 / 斜束 / 半调，全部降对比 ---------- */
 
 .rl-court {
   position: absolute;
@@ -88,270 +83,265 @@
 
 .rl-beams {
   background:
-    repeating-linear-gradient(
-      101deg,
-      rgba(255, 255, 255, 0.055) 0 1px,
-      transparent 1px 17px
-    ),
-    linear-gradient(101deg, transparent 6%, rgba(255, 255, 255, 0.1) 34%, transparent 54%);
-  opacity: 0.75;
-  -webkit-mask-image: linear-gradient(180deg, #000 0 66%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0 66%, transparent 100%);
+    repeating-linear-gradient(101deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 19px),
+    linear-gradient(101deg, transparent 8%, rgba(255, 255, 255, 0.07) 36%, transparent 56%);
+  opacity: 0.7;
 }
 
 .rl-halftone {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.3) 0.8px, transparent 0.9px);
-  background-size: 5px 5px;
-  opacity: 0.5;
-  -webkit-mask-image: radial-gradient(62% 46% at 24% 84%, #000, transparent 72%);
-  mask-image: radial-gradient(62% 46% at 24% 84%, #000, transparent 72%);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.2) 0.7px, transparent 0.8px);
+  background-size: 6px 6px;
+  opacity: 0.38;
+  -webkit-mask-image: radial-gradient(64% 50% at 26% 86%, #000, transparent 74%);
+  mask-image: radial-gradient(64% 50% at 26% 86%, #000, transparent 74%);
 }
 
 .rl-spot {
-  background: radial-gradient(56% 38% at 50% 30%, rgba(255, 255, 255, 0.16), transparent 68%);
+  background: radial-gradient(56% 42% at 50% 32%, rgba(255, 255, 255, 0.1), transparent 70%);
 }
 
 .rl-grid {
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 30px 30px;
-  opacity: 0.7;
-  -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 46%, transparent 96%);
-  mask-image: linear-gradient(180deg, transparent 4%, #000 46%, transparent 96%);
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 34px 34px;
+  opacity: 0.55;
+  -webkit-mask-image: linear-gradient(180deg, transparent 6%, #000 52%, transparent 98%);
+  mask-image: linear-gradient(180deg, transparent 6%, #000 52%, transparent 98%);
 }
 
-/* ---------- 材质：箔 / 全息 / 玻璃 / 扫光 / 压边 ---------- */
+/* ---------- 材质：玻璃 + 扫光，只压在顶部主题区 ---------- */
 
-.rl-foil {
-  background:
-    repeating-linear-gradient(
-      112deg,
-      rgba(255, 250, 226, 0.22) 0 1px,
-      transparent 1px 4px
-    ),
-    linear-gradient(
-      112deg,
-      rgba(255, 248, 222, 0.7) 0%,
-      rgba(214, 166, 86, 0.3) 26%,
-      rgba(255, 242, 200, 0.62) 48%,
-      rgba(176, 128, 52, 0.34) 70%,
-      rgba(255, 240, 198, 0.58) 100%
-    );
-  mix-blend-mode: screen;
-  opacity: var(--foil, 0);
-  -webkit-mask-image: var(--foil-mask, linear-gradient(#000, #000));
-  mask-image: var(--foil-mask, linear-gradient(#000, #000));
-}
-
-/* 全息：用 color 混合只改色相不改明度，保住主题色的深度 */
-.rl-holo {
-  background:
-    repeating-linear-gradient(
-      112deg,
-      rgba(255, 152, 214, 0.9) 0 1.6%,
-      rgba(255, 240, 160, 0.9) 1.6% 3.2%,
-      rgba(152, 255, 216, 0.9) 3.2% 4.8%,
-      rgba(152, 205, 255, 0.9) 4.8% 6.4%,
-      rgba(206, 168, 255, 0.9) 6.4% 8%
-    );
-  opacity: 0.36;
-  filter: saturate(1.9);
-  mix-blend-mode: color;
-  -webkit-mask-image: linear-gradient(
-    112deg,
-    transparent 0 5%,
-    #000 13% 20%,
-    transparent 27% 39%,
-    #000 46% 53%,
-    transparent 60% 73%,
-    #000 80% 87%,
-    transparent 94%
-  );
-  mask-image: linear-gradient(
-    112deg,
-    transparent 0 5%,
-    #000 13% 20%,
-    transparent 27% 39%,
-    #000 46% 53%,
-    transparent 60% 73%,
-    #000 80% 87%,
-    transparent 94%
-  );
-}
-
-.rl-holo::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: conic-gradient(
-    from 210deg at var(--mx, 34%) var(--my, 20%),
-    rgba(255, 140, 210, 0.5),
-    rgba(255, 240, 150, 0.5),
-    rgba(140, 255, 220, 0.5),
-    rgba(140, 200, 255, 0.5),
-    rgba(210, 160, 255, 0.5),
-    rgba(255, 140, 210, 0.5)
-  );
-  opacity: 0.24;
-  mix-blend-mode: screen;
-  -webkit-mask-image: radial-gradient(72% 58% at var(--mx, 34%) var(--my, 20%), #000, transparent 74%);
-  mask-image: radial-gradient(72% 58% at var(--mx, 34%) var(--my, 20%), #000, transparent 74%);
-}
-
-/* 玻璃：斜向反射条纹 + 上缘内发光 + 下缘内阴影 */
 .rl-glass {
   background:
     linear-gradient(
       112deg,
-      rgba(255, 255, 255, 0.34) 0 3%,
+      rgba(255, 255, 255, 0.24) 0 3%,
       rgba(255, 255, 255, 0) 8% 20%,
-      rgba(255, 255, 255, 0.16) 29%,
+      rgba(255, 255, 255, 0.1) 29%,
       rgba(255, 255, 255, 0) 38% 62%,
-      rgba(255, 255, 255, 0.14) 72%,
+      rgba(255, 255, 255, 0.09) 72%,
       rgba(255, 255, 255, 0) 82%
     ),
-    radial-gradient(120% 62% at 18% -6%, rgba(255, 255, 255, 0.3), transparent 60%);
+    radial-gradient(120% 58% at 18% -6%, rgba(255, 255, 255, 0.22), transparent 62%);
   mix-blend-mode: screen;
-  opacity: 0.3;
+  opacity: 0.26;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
     inset 0 -2px 3px rgba(0, 0, 0, 0.4);
 }
 
-/* 扫光：宽光带随 --sweep 横移，聚光跟 --mx / --my */
+/* 反光只停在主题区 / 照片窗里，切口正好被纸面与照片窗边框盖住 */
+.rl-r1 .rl-glass,
+.rl-r1 .rl-sheen {
+  clip-path: inset(0 0 73.3% 0);
+}
+
+.rl-r2 .rl-glass,
+.rl-r2 .rl-sheen {
+  clip-path: inset(0 0 55.2% 0);
+}
+
 .rl-sheen {
   background:
     radial-gradient(
-      180px circle at var(--mx, 34%) var(--my, 20%),
-      rgba(255, 255, 255, 0.22),
-      rgba(255, 255, 255, 0.04) 46%,
+      170px circle at var(--mx, 32%) var(--my, 14%),
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.03) 46%,
       transparent 70%
     ),
     linear-gradient(
       104deg,
       transparent 0 34%,
-      rgba(255, 255, 255, 0.1) 40%,
-      rgba(255, 255, 255, 0.3) 46%,
-      rgba(255, 255, 255, 0.52) 48.4%,
-      rgba(255, 255, 255, 0.14) 51%,
+      rgba(255, 255, 255, 0.07) 40%,
+      rgba(255, 255, 255, 0.2) 46%,
+      rgba(255, 255, 255, 0.36) 48.4%,
+      rgba(255, 255, 255, 0.09) 51%,
       transparent 58%
     );
   background-size: 100% 100%, 250% 100%;
   background-position: 0 0, var(--sweep, 42%) 0;
-  opacity: var(--sheen, 0.5);
-}
-
-/* 下三分之一压一层极淡暖墨：扫光经过时标题与数值仍清楚 */
-.rl-scrim {
-  background: linear-gradient(0deg, rgba(16, 12, 8, 0.5) 0%, rgba(16, 12, 8, 0.16) 26%, transparent 48%);
-  opacity: 0.9;
+  opacity: 0.4;
 }
 
 .rl-rim {
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
     inset 0 -1.5px 2px rgba(0, 0, 0, 0.5);
 }
 
-/* 装饰框：双细线 + 四角短切，卡的身份靠它而不是色带 */
+/* 装饰框：0.5–1px 双线 + 四角短切，卡的身份 */
 .rl-frame {
   position: absolute;
   inset: 7px;
-  border: 1px solid var(--frame, rgba(233, 200, 126, 0.42));
+  border: 1px solid var(--frame, rgba(233, 200, 126, 0.3));
   border-radius: 5px;
-  box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
   pointer-events: none;
 }
 
 .rl-frame::after {
   content: "";
   position: absolute;
-  inset: 2.5px;
-  border: 0.5px solid var(--frame2, rgba(255, 238, 198, 0.2));
+  inset: 3px;
+  border: 0.5px solid var(--frame2, rgba(255, 238, 198, 0.14));
   border-radius: 3px;
 }
 
-/* 框的金属随稀有度换：一眼能分出四档 */
-.rl-card.is-common {
-  --frame: rgba(206, 196, 172, 0.26);
-  --frame2: rgba(255, 246, 224, 0.12);
-}
-
-.rl-card.is-silver {
-  --frame: rgba(224, 236, 248, 0.56);
-  --frame2: rgba(255, 255, 255, 0.26);
-}
-
-.rl-card.is-gold {
-  --frame: rgba(240, 208, 138, 0.66);
-  --frame2: rgba(255, 240, 200, 0.3);
-}
-
-/* 四角切角：把「几何底纹」放到框上 */
 .rl-frame::before {
   content: "";
   position: absolute;
   inset: -0.5px;
   background:
-    linear-gradient(90deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 0 0 / 100% 1px no-repeat,
-    linear-gradient(180deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 0 0 / 1px 100% no-repeat,
-    linear-gradient(270deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 100% 0 / 100% 1px no-repeat,
-    linear-gradient(180deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 100% 0 / 1px 100% no-repeat,
-    linear-gradient(90deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 0 100% / 100% 1px no-repeat,
-    linear-gradient(0deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 0 100% / 1px 100% no-repeat,
-    linear-gradient(270deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 100% 100% / 100% 1px no-repeat,
-    linear-gradient(0deg, var(--frame, rgba(255, 238, 198, 0.55)) 0 9px, transparent 9px) 100% 100% / 1px 100% no-repeat;
+    linear-gradient(90deg, var(--frame) 0 8px, transparent 8px) 0 0 / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--frame) 0 8px, transparent 8px) 0 0 / 1px 100% no-repeat,
+    linear-gradient(270deg, var(--frame) 0 8px, transparent 8px) 100% 0 / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--frame) 0 8px, transparent 8px) 100% 0 / 1px 100% no-repeat,
+    linear-gradient(90deg, var(--frame) 0 8px, transparent 8px) 0 100% / 100% 1px no-repeat,
+    linear-gradient(0deg, var(--frame) 0 8px, transparent 8px) 0 100% / 1px 100% no-repeat,
+    linear-gradient(270deg, var(--frame) 0 8px, transparent 8px) 100% 100% / 100% 1px no-repeat,
+    linear-gradient(0deg, var(--frame) 0 8px, transparent 8px) 100% 100% / 1px 100% no-repeat;
 }
 
-/* ---------- 四档：箔覆盖面积递增 ---------- */
+/* ---------- 四档：只换框线与 26px 印章的箔面 ---------- */
 
-.rl-card.is-common {
-  --foil: 0;
-  --sheen: 0.3;
+.rl-r1 {
+  --frame: rgba(232, 203, 144, 0.24);
+  --frame2: rgba(252, 238, 204, 0.1);
 }
 
-.rl-card.is-silver {
-  --foil: 0.32;
-  --sheen: 0.42;
-  --foil-mask: radial-gradient(ellipse 78% 68% at 50% 44%, transparent 58%, #000 76%);
+.rl-r1.is-l2 {
+  --frame: rgba(236, 210, 158, 0.38);
 }
 
-.rl-card.is-gold {
-  --foil: 0.5;
-  --sheen: 0.5;
-  --foil-mask: linear-gradient(180deg, #000 0 58%, rgba(0, 0, 0, 0.36) 78%, transparent 94%);
+.rl-r1.is-l3 {
+  --frame: rgba(244, 214, 148, 0.56);
+  --frame2: rgba(255, 244, 214, 0.18);
 }
 
-.rl-card.is-prism {
-  --foil: 0.2;
-  --sheen: 0.5;
-  --foil-mask: linear-gradient(#000, #000);
-  --frame: transparent;
-  --frame2: transparent;
+.rl-r1.is-l4 {
+  --frame: rgba(246, 226, 178, 0.5);
+  --frame2: rgba(255, 246, 222, 0.2);
 }
 
-/* 炫彩的框直接换成虹彩环，箔覆盖面积最大 */
-.rl-card.is-prism .rl-frame {
-  background: conic-gradient(
-    from 18deg,
-    #ffb7d5,
-    #ffe9a8,
-    #b6f0cf,
-    #a9dcff,
-    #d9c4ff,
-    #ffb7d5
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) padding-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) padding-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: 0.92;
+.rl-r2 {
+  --frame: rgba(214, 228, 240, 0.22);
+  --frame2: rgba(255, 255, 255, 0.1);
+}
+
+.rl-r2.is-l2 {
+  --frame: rgba(224, 238, 250, 0.36);
+}
+
+.rl-r2.is-l3 {
+  --frame: rgba(240, 248, 255, 0.58);
+  --frame2: rgba(255, 255, 255, 0.2);
+}
+
+.rl-r2.is-l4 {
+  --frame: rgba(236, 244, 252, 0.54);
+  --frame2: rgba(255, 255, 255, 0.22);
+}
+
+/* 印章：全卡唯一的金属箔，26px，只做点缀 */
+.rl-seal {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  z-index: 8;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.rl-seal b {
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.rl-r2 .rl-seal {
+  width: 24px;
+  height: 24px;
+  top: 8px;
+}
+
+.rl-r2 .rl-seal b {
+  font-size: 9px;
+}
+
+.is-l1 .rl-seal {
+  border: 1px solid rgba(236, 214, 168, 0.26);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.is-l1 .rl-seal b {
+  color: rgba(240, 222, 186, 0.46);
+}
+
+.rl-r2.is-l1 .rl-seal {
+  border-color: rgba(220, 234, 246, 0.22);
+}
+
+.rl-r2.is-l1 .rl-seal b {
+  color: rgba(226, 238, 248, 0.42);
+}
+
+.is-l2 .rl-seal {
+  background: linear-gradient(150deg, #cdb287 0%, #a6895a 52%, #8a6f42 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 220, 0.36),
+    0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.is-l2 .rl-seal b {
+  color: #241a0c;
+  opacity: 0.8;
+}
+
+.rl-r2.is-l2 .rl-seal {
+  background: linear-gradient(150deg, #cfd9e2 0%, #98a6b2 52%, #7c8b97 100%);
+}
+
+.rl-r2.is-l2 .rl-seal b {
+  color: #10161c;
+}
+
+.is-l3 .rl-seal {
+  background: linear-gradient(118deg, #fff3cf 0%, #e3c07a 30%, #8d6526 52%, #fff2c8 68%, #c9a258 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 251, 232, 0.8),
+    inset 0 -1px 1px rgba(70, 48, 12, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.36);
+}
+
+.is-l3 .rl-seal b {
+  color: #241a0c;
+  text-shadow: 0 1px 0 rgba(255, 248, 220, 0.45);
+}
+
+.rl-r2.is-l3 .rl-seal {
+  background: linear-gradient(118deg, #ffffff 0%, #cfdbe6 30%, #6f8496 52%, #f6fbff 68%, #a9b8c6 100%);
+}
+
+.rl-r2.is-l3 .rl-seal b {
+  color: #0b1016;
+}
+
+.is-l4 .rl-seal {
+  background: conic-gradient(from 210deg, #ffb7d5, #ffe9a8, #b6f0cf, #a9dcff, #d9c4ff, #ffb7d5);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 0 6px rgba(255, 220, 180, 0.28);
+}
+
+.is-l4 .rl-seal b {
+  color: #1b2026;
 }
 
 /* ---------- 印刷层 ---------- */
@@ -371,230 +361,215 @@
   font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
 }
 
-/* ---------- 方向一版式 ---------- */
+/* ---------- 方向一：裱纸牌 ---------- */
 
 .rl-r1 .rl-brand {
   position: absolute;
   left: 0;
   right: 0;
-  top: 14px;
-  color: rgba(255, 240, 208, 0.52);
+  top: 9px;
+  color: rgba(255, 240, 208, 0.46);
   font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 5.6px;
+  font-size: 5.8px;
   letter-spacing: 0.44em;
   text-align: center;
   text-indent: 0.44em;
 }
 
 .rl-r1 .rl-brand span {
-  color: var(--acc);
-  opacity: 0.9;
+  color: rgba(240, 207, 141, 0.9);
 }
 
 .rl-r1 .rl-emblem {
   position: absolute;
-  left: 108px;
-  top: 40px;
+  left: 122px;
+  top: 22px;
   display: grid;
-  width: 84px;
-  height: 84px;
+  width: 56px;
+  height: 56px;
   place-items: center;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 32%, rgba(255, 255, 255, 0.12), transparent 62%);
+  background: radial-gradient(circle at 40% 32%, rgba(255, 255, 255, 0.1), transparent 64%);
   box-shadow:
-    0 0 0 1px rgba(233, 200, 126, 0.5),
-    inset 0 0 0 4px rgba(0, 0, 0, 0.2),
-    inset 0 0 0 5px rgba(233, 200, 126, 0.24);
+    0 0 0 1px rgba(233, 200, 126, 0.4),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 4px rgba(233, 200, 126, 0.2);
 }
 
 .rl-r1 .rl-emblem b {
   color: #f6e5b6;
-  font-size: 40px;
+  font-size: 26px;
   font-weight: 900;
   line-height: 1;
   text-shadow:
-    0 1.5px 0 rgba(42, 24, 4, 0.7),
-    0 -1px 0 rgba(255, 250, 226, 0.5);
+    0 1px 0 rgba(42, 24, 4, 0.7),
+    0 -1px 0 rgba(255, 250, 226, 0.45);
 }
 
-.rl-r1 .rl-formline {
+/* 米白纸面：文字区 65% */
+.rl-r1 .rl-paper {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 133px;
-  color: rgba(255, 238, 204, 0.6);
-  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 6px;
-  letter-spacing: 0.26em;
-  text-align: center;
-  text-indent: 0.26em;
+  left: 11px;
+  right: 11px;
+  top: 112px;
+  bottom: 11px;
+  overflow: hidden;
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(94deg, rgba(120, 96, 56, 0.035) 0 1px, transparent 1px 4px),
+    linear-gradient(168deg, #f0e7d4 0%, var(--paper) 46%, #e2d6ba 100%);
+  box-shadow:
+    0 2px 7px rgba(30, 14, 2, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.46),
+    inset 0 0 0 1.4px rgba(150, 118, 60, 0.2);
+  color: var(--ink);
 }
 
-.rl-r1 .rl-spine {
+.rl-r1 .rl-title {
   position: absolute;
-  left: 19px;
-  top: 158px;
+  left: 18px;
+  right: 18px;
+  top: 20px;
   margin: 0;
-  padding-right: 3px;
-  border-right: 1px solid rgba(233, 200, 126, 0.28);
-  color: #f4e0ac;
-  font-size: 23px;
+  color: #1e160c;
+  font-size: 28px;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  line-height: 1.16;
-  writing-mode: vertical-rl;
-  text-shadow:
-    0 1px 0 rgba(38, 20, 2, 0.75),
-    0 -1px 0 rgba(255, 250, 228, 0.4),
-    0 0 6px rgba(255, 224, 160, 0.2);
+  letter-spacing: 0.02em;
+  line-height: 1.24;
+}
+
+.rl-r1 .rl-rule {
+  position: absolute;
+  left: 18px;
+  top: 66px;
+  width: 26px;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(150, 108, 40, 0.9), rgba(196, 158, 84, 0.35));
 }
 
 .rl-r1 .rl-abstract {
   position: absolute;
-  left: 62px;
-  right: 22px;
-  top: 164px;
+  left: 18px;
+  right: 18px;
+  top: 80px;
   margin: 0;
-  color: rgba(255, 246, 228, 0.86);
-  font-size: 9.4px;
-  line-height: 1.72;
-  letter-spacing: 0.02em;
-  text-shadow: 0 1px 2px rgba(10, 6, 2, 0.6);
+  color: rgba(32, 24, 14, 0.9);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  line-height: 1.85;
 }
 
-.rl-r1 .rl-craft {
+.rl-r1 .rl-meta {
   position: absolute;
+  left: 18px;
   right: 18px;
-  top: 21px;
-  color: rgba(255, 236, 196, 0.74);
+  top: 148px;
+  display: flex;
+  justify-content: space-between;
+  color: rgba(48, 36, 20, 0.74);
   font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 5.8px;
-  letter-spacing: 0.2em;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+/* 轮次行：把摘要与韵脚条之间的空档收成一条信息，而不是拿花纹填 */
+.rl-r1 .rl-round {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 198px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(48, 36, 20, 0.52);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+}
+
+.rl-r1 .rl-round i {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(140, 108, 52, 0.28), rgba(140, 108, 52, 0.06));
 }
 
 .rl-r1 .rl-plate {
   position: absolute;
-  left: 15px;
-  right: 15px;
+  left: 18px;
+  right: 18px;
   bottom: 14px;
   display: flex;
-  height: 30px;
+  height: 42px;
   align-items: center;
   justify-content: space-between;
   padding: 0 10px;
-  border-top: 1px solid rgba(233, 200, 126, 0.5);
-  border-bottom: 1px solid rgba(233, 200, 126, 0.26);
-  background: linear-gradient(180deg, rgba(10, 12, 10, 0.32), rgba(10, 12, 10, 0.58));
+  border-top: 1px solid rgba(140, 108, 52, 0.4);
+  border-bottom: 1px solid rgba(140, 108, 52, 0.18);
+  background: linear-gradient(180deg, rgba(120, 92, 44, 0.1), rgba(120, 92, 44, 0.16));
 }
 
 .rl-r1 .rl-anchor {
-  color: #ffeab8;
+  color: #2a1d0b;
   font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-}
-
-.rl-r1 .rl-diamond {
-  width: 4px;
-  height: 4px;
-  background: rgba(240, 208, 140, 0.85);
-  transform: rotate(45deg);
 }
 
 .rl-r1 .rl-serial {
-  color: rgba(255, 238, 202, 0.62);
+  color: rgba(60, 44, 22, 0.75);
   font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 7.4px;
-  letter-spacing: 0.2em;
+  font-size: 10px;
+  letter-spacing: 0.16em;
 }
 
-/* ---------- 方向二版式 ---------- */
+/* ---------- 方向二：收藏体育卡 ---------- */
 
 .rl-r2 .rl-brand {
   position: absolute;
-  left: 13px;
-  top: 12px;
-  color: rgba(255, 255, 255, 0.84);
+  left: 14px;
+  top: 10px;
+  color: rgba(255, 255, 255, 0.8);
   font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
   font-size: 6px;
   letter-spacing: 0.3em;
 }
 
 .rl-r2 .rl-brand span {
-  color: var(--acc);
+  color: rgba(221, 233, 244, 0.92);
 }
 
-.rl-r2 .rl-brand em {
-  margin-left: 5px;
-  color: rgba(255, 255, 255, 0.56);
-  font-style: normal;
-  letter-spacing: 0.16em;
-}
-
-.rl-r2 .rl-craft-chip {
-  position: absolute;
-  right: 11px;
-  top: 9px;
-  padding: 2px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(0, 0, 0, 0.26);
-  color: rgba(255, 255, 255, 0.82);
-  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 5.6px;
-  letter-spacing: 0.14em;
-}
-
-/* 照片窗：卡中卡，主体压在里面，四周留窄边 */
+/* 照片窗：压到 148px，占卡面 35%，退成背景 */
 .rl-r2 .rl-photo {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  top: 29px;
-  height: 229px;
+  left: 14px;
+  right: 14px;
+  top: 40px;
+  height: 148px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 3px;
-  background: radial-gradient(92% 72% at 48% 22%, var(--d2) 0%, var(--d1) 54%, var(--d0) 100%);
+  background: radial-gradient(92% 76% at 48% 26%, var(--d2) 0%, var(--d1) 56%, var(--d0) 100%);
   box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.36),
-    inset 0 16px 28px -16px rgba(255, 255, 255, 0.2),
-    0 4px 10px rgba(0, 0, 0, 0.32);
+    inset 0 0 0 1px rgba(0, 0, 0, 0.32),
+    0 3px 8px rgba(0, 0, 0, 0.28);
 }
 
-/* 队色顶条：整卡统一的那一色从照片窗上沿开始 */
 .rl-r2 .rl-photo::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--team), rgba(255, 255, 255, 0.55));
-}
-
-.rl-r2 .rl-ghost {
-  position: absolute;
-  right: 1px;
-  top: 6px;
-  color: transparent;
-  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
-  font-size: 120px;
-  font-weight: 900;
-  letter-spacing: -0.06em;
-  line-height: 0.8;
-  opacity: 0.85;
-  transform: rotate(-5deg);
-  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.2);
+  height: 2px;
+  background: linear-gradient(90deg, var(--team), rgba(255, 255, 255, 0.4));
 }
 
 .rl-r2 .rl-hero {
   position: absolute;
   left: 0;
   right: 0;
-  top: 40px;
-  z-index: 1;
+  top: 36px;
   display: grid;
   place-items: center;
 }
@@ -602,135 +577,106 @@
 .rl-r2 .rl-hero b {
   position: relative;
   z-index: 1;
-  background: linear-gradient(166deg, #ffffff 0%, #dfe8f1 32%, #8f9eab 64%, #f2f7fc 100%);
+  background: linear-gradient(166deg, #ffffff 0%, #dfe8f1 32%, #93a2af 64%, #f2f7fc 100%);
   background-clip: text;
   color: transparent;
-  font-size: 108px;
+  font-size: 64px;
   font-weight: 900;
   letter-spacing: -0.02em;
   line-height: 0.9;
-  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.5));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .rl-r2 .rl-hero-ring {
   position: absolute;
-  width: 118px;
-  height: 118px;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 0 26px rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 22px rgba(255, 255, 255, 0.05);
 }
 
-.rl-r2 .rl-stamp {
-  position: absolute;
-  left: 10px;
-  bottom: 8px;
-  color: rgba(255, 255, 255, 0.56);
-  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 5.8px;
-  letter-spacing: 0.18em;
-}
-
-.rl-r2 .rl-pos {
+/* 名牌：27px 粗标题压在深底上，队色只留 4px 竖条 */
+.rl-r2 .rl-name {
   position: absolute;
   left: 14px;
-  top: 264px;
-  z-index: 2;
-  color: rgba(255, 255, 255, 0.55);
-  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 6.2px;
-  letter-spacing: 0.18em;
+  right: 14px;
+  top: 196px;
+  display: flex;
+  height: 46px;
+  align-items: center;
+  padding-left: 12px;
+  border-left: 4px solid var(--team);
+  background: linear-gradient(96deg, rgba(6, 8, 10, 0.94) 0%, rgba(6, 8, 10, 0.56) 58%, rgba(6, 8, 10, 0.9) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.rl-r2 .rl-name b {
+  color: #ffffff;
+  font-size: 27px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
 .rl-r2 .rl-abstract {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  top: 277px;
-  z-index: 2;
+  left: 16px;
+  right: 16px;
+  top: 250px;
   margin: 0;
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 8.6px;
-  line-height: 1.55;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.62);
+  color: rgba(238, 244, 250, 0.88);
+  font-size: 11.5px;
+  line-height: 1.72;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
-/* 签名箔：贴在照片窗右下，斜一点，像真的签在箔片上 */
-.rl-r2 .rl-sign {
+.rl-r2 .rl-meta {
   position: absolute;
-  right: 10px;
-  bottom: 9px;
-  z-index: 2;
-  width: 66px;
-  padding: 2px 0 3px;
-  background: linear-gradient(
-    100deg,
-    rgba(255, 255, 255, 0.3),
-    rgba(190, 224, 255, 0.55) 26%,
-    rgba(255, 206, 240, 0.48) 52%,
-    rgba(255, 244, 190, 0.54) 76%,
-    rgba(255, 255, 255, 0.28)
-  );
-  color: rgba(16, 20, 26, 0.74);
-  font-family: "Noto Serif CJK SC", "Noto Serif SC", serif;
-  font-size: 8.4px;
-  font-style: italic;
-  letter-spacing: 0.04em;
-  text-align: center;
-  transform: rotate(-7deg);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
-}
-
-/* 名牌：队色横条 + 大号粗体标题 */
-.rl-r2 .rl-plate {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 44px;
-  z-index: 3;
+  left: 16px;
+  right: 16px;
+  top: 298px;
   display: flex;
-  height: 46px;
-  align-items: center;
-  padding: 0 14px;
-  background: linear-gradient(94deg, rgba(4, 6, 8, 0.92) 0%, var(--team) 52%, rgba(4, 6, 8, 0.9) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+  justify-content: space-between;
+  color: rgba(226, 236, 246, 0.76);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
 }
 
-.rl-r2 .rl-plate b {
-  position: relative;
-  z-index: 1;
-  color: #ffffff;
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: 0.01em;
-  line-height: 1.1;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.62);
+.rl-r2 .rl-round-mark {
+  color: rgba(226, 236, 246, 0.46);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
 }
 
-/* 数据条：三格等宽，标签 + 数值 */
+/* 数据条：锚点 / 编号 / 置信，值 15px */
 .rl-stats {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
   display: grid;
-  height: 44px;
+  height: 56px;
   grid-template-columns: repeat(3, 1fr);
-  background: linear-gradient(180deg, rgba(6, 9, 12, 0.96), rgba(3, 5, 7, 0.98));
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(6, 9, 12, 0.94), rgba(3, 5, 7, 0.97));
   border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .rl-stats span {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
-  padding-left: 13px;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 3px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .rl-stats span:first-child {
@@ -738,19 +684,19 @@
 }
 
 .rl-stats i {
-  color: rgba(255, 255, 255, 0.38);
+  color: rgba(255, 255, 255, 0.4);
   font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
-  font-size: 5.4px;
+  font-size: 8.5px;
   font-style: normal;
-  letter-spacing: 0.26em;
+  letter-spacing: 0.22em;
 }
 
 .rl-stats b {
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.94);
   font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
-  font-size: 8.4px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -793,6 +739,7 @@
   top: 396px;
   width: 0;
   height: 0;
+  transform-origin: 0 210px;
 }
 
 .rl-fan-pos {
@@ -802,59 +749,194 @@
   transition: transform 260ms cubic-bezier(0.22, 0.9, 0.24, 1);
 }
 
-.rl-fan-pos .rl-card {
-  transition: box-shadow 220ms ease;
-}
-
 .rl-fan-pos:hover .rl-card {
   box-shadow:
-    10px 18px 30px -6px rgba(24, 11, 2, 0.68),
-    -8px 10px 18px -8px rgba(24, 11, 2, 0.5),
-    0 0 0 1px rgba(255, 236, 200, 0.22);
+    10px 18px 30px -6px rgba(24, 11, 2, 0.66),
+    -8px 10px 18px -8px rgba(24, 11, 2, 0.48),
+    0 0 0 1px rgba(255, 236, 200, 0.2);
 }
 
 .rl-scene-grade {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(70% 54% at 40% 30%, rgba(255, 196, 120, 0.1), transparent 70%),
-    radial-gradient(120% 100% at 50% 46%, transparent 46%, rgba(16, 6, 2, 0.46) 100%);
+    radial-gradient(70% 54% at 40% 30%, rgba(255, 196, 120, 0.09), transparent 70%),
+    radial-gradient(120% 100% at 50% 46%, transparent 46%, rgba(16, 6, 2, 0.44) 100%);
   pointer-events: none;
 }
 
-/* ---------- 3× 特写：340 × 460（DPR 3 输出 1020 × 1380） ---------- */
+/* ---------- 字号实测图：1060 × 740 ---------- */
 
-.rl-zoom {
+.rl-typespec {
   position: relative;
-  width: 340px;
-  height: 460px;
-  margin: 0;
+  width: 1060px;
+  height: 740px;
   overflow: hidden;
-  border-radius: 5px;
-  background: #1a0f06;
+  background: #080b0a;
+  color: #f2e8d4;
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
 }
 
-.rl-zoom-desk {
+.rl-typespec-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 540px;
+  height: 740px;
+  overflow: hidden;
+  background: #160d05;
+}
+
+.rl-typespec-desk {
   position: absolute;
   inset: 0;
-  background-position: 34% 40%;
+  background-position: 34% 36%;
   background-size: cover;
-  filter: saturate(0.92) brightness(0.84);
+  filter: saturate(0.9) brightness(0.78);
 }
 
-.rl-zoom-shade {
+.rl-typespec-shade {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(66% 56% at 38% 28%, rgba(255, 190, 120, 0.12), transparent 70%),
-    radial-gradient(120% 100% at 50% 50%, transparent 40%, rgba(12, 5, 1, 0.5) 100%);
+    radial-gradient(70% 54% at 38% 24%, rgba(255, 190, 120, 0.1), transparent 70%),
+    radial-gradient(120% 100% at 46% 50%, transparent 40%, rgba(12, 5, 1, 0.48) 100%);
 }
 
-.rl-zoom-card {
+.rl-typespec-card {
   position: absolute;
-  left: 20px;
-  top: 20px;
-  transform: rotate(-1.1deg);
+  left: 45px;
+  top: 55px;
+  transform: scale(1.5);
+  transform-origin: top left;
+}
+
+.rl-typespec-cap {
+  position: absolute;
+  left: 45px;
+  top: 700px;
+  color: rgba(255, 238, 205, 0.5);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.rl-typespec-panel {
+  position: absolute;
+  left: 540px;
+  top: 0;
+  width: 520px;
+  height: 100%;
+  border-left: 1px solid rgba(255, 232, 186, 0.12);
+  background:
+    radial-gradient(ellipse 80% 40% at 0% 10%, rgba(255, 206, 138, 0.06), transparent 70%),
+    #080b0a;
+}
+
+.rl-typespec-head {
+  position: absolute;
+  left: 574px;
+  top: 28px;
+  width: 452px;
+}
+
+.rl-typespec-head .rl-kicker {
+  display: inline-block;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 226, 170, 0.22);
+  border-radius: 999px;
+  color: rgba(255, 238, 199, 0.62);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+}
+
+.rl-typespec-head h4 {
+  margin: 12px 0 6px;
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.rl-typespec-head p {
+  margin: 0;
+  color: rgba(242, 232, 216, 0.52);
+  font-size: 11.5px;
+  line-height: 1.8;
+}
+
+.rl-typespec-notes {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rl-typespec-notes li {
+  position: absolute;
+  left: 586px;
+  display: grid;
+  width: 430px;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 10px;
+}
+
+.rl-typespec-notes b {
+  color: #f2e8d4;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.rl-typespec-notes em {
+  color: #f0c878;
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.rl-typespec-notes span {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: rgba(242, 232, 216, 0.46);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+/* 引导线只落在卡外到标注之间，不压卡面文字 */
+.rl-typespec-guide {
+  position: absolute;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(240, 200, 120, 0.7), rgba(240, 200, 120, 0.2));
+}
+
+.rl-typespec-guide::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(240, 200, 120, 0.85);
+}
+
+.rl-typespec-share {
+  position: absolute;
+  left: 586px;
+  bottom: 34px;
+  padding: 4px 10px;
+  border: 1px solid rgba(240, 200, 120, 0.24);
+  border-radius: 999px;
+  color: rgba(240, 200, 120, 0.8);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
 }
 
 /* ---------- 实验室整页 ---------- */
@@ -873,7 +955,7 @@
   max-width: 1100px;
 }
 
-.rl-kicker {
+.rl-page-head .rl-kicker {
   display: inline-block;
   padding: 3px 10px;
   border: 1px solid rgba(255, 226, 170, 0.24);
@@ -893,7 +975,7 @@
 }
 
 .rl-page-head p {
-  max-width: 860px;
+  max-width: 880px;
   margin: 0;
   color: rgba(243, 232, 212, 0.6);
   font-size: 12.5px;
@@ -926,10 +1008,18 @@
   transform-origin: top left;
 }
 
-.rl-zoom-row {
+.rl-spec-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
+  gap: 18px;
+}
+
+.rl-spec-row .rl-typespec {
+  transform: scale(0.5);
+  transform-origin: top left;
+  margin-right: -530px;
+  margin-bottom: -370px;
+  border: 1px solid rgba(255, 232, 186, 0.14);
+  border-radius: 6px;
 }
 
 .rl-table {
@@ -956,12 +1046,4 @@
 
 .rl-table td {
   color: rgba(243, 232, 212, 0.78);
-}
-
-.rl-zoom-stage {
-  display: flex;
-  width: 340px;
-  flex-direction: column;
-  gap: 12px;
-  background: #080b0a;
 }

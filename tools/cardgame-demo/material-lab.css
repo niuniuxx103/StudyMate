@@ -1,0 +1,453 @@
+/**
+ * 卡面材质特写（评审用，不接生产 GameCard）。
+ * 纸张底 / 纤维 / 压凹 / 箔边 / 烫印 / 全息角 / 印刷字全部独立成层，便于逐层替换。
+ */
+
+.mat-stage {
+  --mc-serif: "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --mc-ink: #1b2a3a;
+  min-height: 100vh;
+  padding: 46px 48px 54px;
+  color: #f2e8d8;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% -6%, rgba(255, 206, 138, 0.12), transparent 70%),
+    #0b0d0c;
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+}
+
+.mat-head {
+  max-width: 1120px;
+  margin: 0 auto 34px;
+}
+
+.mat-kicker {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 226, 170, 0.24);
+  border-radius: 999px;
+  color: rgba(255, 238, 199, 0.66);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+
+.mat-head h1 {
+  margin: 14px 0 8px;
+  font-family: var(--mc-serif);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #fff2d6;
+}
+
+.mat-head p {
+  max-width: 940px;
+  margin: 0;
+  color: rgba(242, 232, 216, 0.6);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.mat-row {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 22px;
+  justify-content: center;
+  align-items: start;
+}
+
+.mat-row.is-pair {
+  grid-template-columns: repeat(2, auto);
+}
+
+.mat-item {
+  margin: 0;
+}
+
+.mat-shot {
+  padding: 26px 24px 30px;
+  border-radius: 6px;
+  background:
+    radial-gradient(ellipse 90% 70% at 40% 24%, #3f3021 0%, #2c2117 58%, #1d1610 100%);
+}
+
+.mat-shot.is-lifted {
+  padding-top: 34px;
+}
+
+.mat-item figcaption {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.mat-item figcaption b {
+  display: block;
+  color: #ffe6b4;
+  font-family: var(--mc-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.mat-item figcaption span {
+  display: block;
+  margin-top: 2px;
+  color: rgba(242, 232, 216, 0.45);
+  font-size: 10.5px;
+}
+
+.mat-shadow {
+  margin: 40px auto 0;
+  max-width: 760px;
+}
+
+.mat-shadow h2 {
+  margin: 0 0 16px;
+  text-align: center;
+  color: rgba(255, 238, 205, 0.8);
+  font-family: var(--mc-serif);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.mat-note {
+  max-width: 900px;
+  margin: 34px auto 0;
+  color: rgba(242, 232, 216, 0.4);
+  font-size: 10.5px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.mat-note code {
+  color: #ffe3a9;
+}
+
+/* ---------- 卡牌：300 × 420 ---------- */
+
+.mc-card {
+  position: relative;
+  width: 300px;
+  height: 420px;
+  border-radius: 14px;
+  /* 边材：纸张侧面的颜色，露出在右 / 下 1.5–2px */
+  background: linear-gradient(160deg, #e2d6c1 0%, #cdbd9f 52%, #b8a685 100%);
+  box-shadow:
+    7px 10px 18px -5px rgba(26, 16, 5, 0.58),
+    2px 3px 5px rgba(26, 16, 5, 0.3),
+    0 0 0 1px rgba(120, 96, 62, 0.22);
+  transition: box-shadow 240ms ease, transform 240ms ease;
+}
+
+.mat-shot.is-lifted .mc-card {
+  transform: translateY(-9px) rotate(-0.5deg);
+  box-shadow:
+    15px 25px 38px -14px rgba(22, 13, 4, 0.66),
+    4px 6px 10px rgba(22, 13, 4, 0.28),
+    0 0 0 1px rgba(120, 96, 62, 0.18);
+}
+
+/* 边材层：右 / 下多露 1.5–2px，像一张有厚度的纸 */
+.mc-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.mc-face {
+  position: absolute;
+  inset: 0 1.5px 2px 0;
+  overflow: hidden;
+  border-radius: 12.5px;
+  background: #f3ede3;
+}
+
+/* 1. 纸底：中心偏亮、边缘略暗的坡度 */
+.mc-base {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 96% at 33% 23%, #fdf8ee 0%, #f7f0e5 30%, #f0e6d7 58%, #e7dac6 84%, #dbccb2 100%),
+    linear-gradient(158deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 46%);
+}
+
+/* 2. 纤维：同一张纸纹贴图，两种尺度叠不同参数 */
+.mc-fiber {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+  background-size: 256px 256px;
+  mix-blend-mode: multiply;
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.mc-fiber.is-coarse {
+  background-size: 412px 412px;
+  opacity: 0.38;
+}
+
+/* 3. 压凹：浅台阶，边缘有内阴影 */
+.mc-deboss {
+  position: absolute;
+  inset: 8px;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 1.5px rgba(92, 72, 48, 0.16),
+    0 0 0 1px rgba(122, 100, 68, 0.2);
+}
+
+.mc-card.is-common .mc-deboss {
+  inset: 9px;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    0 0 0 1px rgba(122, 100, 68, 0.14);
+}
+
+/* 4. 箔边：只做 1.4px 的框，不做整卡染色 */
+.mc-foil {
+  position: absolute;
+  inset: 5px;
+  border-radius: 10px;
+  padding: 1.4px;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.mc-card.is-silver .mc-foil {
+  background: linear-gradient(
+    135deg,
+    #a9b2b8 0%,
+    #f6f8f9 20%,
+    #8b959b 42%,
+    #eef1f2 60%,
+    #9fa8ae 80%,
+    #d6dde1 100%
+  );
+}
+
+.mc-card.is-gold .mc-foil {
+  background: linear-gradient(
+    135deg,
+    #7c5314 0%,
+    #d9a94e 22%,
+    #fff0bf 42%,
+    #b8822c 60%,
+    #f0d089 80%,
+    #8a5d18 100%
+  );
+}
+
+/* 5. 局部压印（银）：纸面盲压，不加颜色 */
+.mc-emboss {
+  position: absolute;
+  left: 50%;
+  top: 86px;
+  width: 98px;
+  height: 98px;
+  margin-left: -49px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -1.5px 2px rgba(86, 68, 44, 0.32),
+    0 0 0 1px rgba(150, 122, 82, 0.1);
+}
+
+.mc-emboss::after {
+  content: "算";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--mc-serif);
+  font-size: 40px;
+  color: transparent;
+  text-shadow:
+    0 1.5px 1px rgba(255, 255, 255, 0.75),
+    0 -1.5px 1.5px rgba(86, 68, 44, 0.22);
+}
+
+/* 6. 烫印高光（金）：角度由 --light-angle 驱动 */
+.mc-hot {
+  position: absolute;
+  inset: 5px;
+  border-radius: 10px;
+  padding: 1.4px;
+  pointer-events: none;
+  opacity: 0.7;
+  background: linear-gradient(
+    var(--light-angle, 24deg),
+    rgba(255, 255, 255, 0) 22%,
+    rgba(255, 250, 220, 0.8) 43%,
+    rgba(255, 255, 255, 0.42) 51%,
+    rgba(255, 255, 255, 0) 68%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* 7. 全息（炫彩）：只在四角的小面积 */
+.mc-holo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    112deg,
+    #ffb7d5 0 5%,
+    #ffe9a8 5% 10%,
+    #b6f0cf 10% 15%,
+    #a9dcff 15% 20%,
+    #d9c4ff 20% 25%
+  );
+  opacity: 0.72;
+  mix-blend-mode: normal;
+  filter: saturate(1.35) contrast(1.04);
+  -webkit-mask:
+    radial-gradient(circle at 0 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 0 100%, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 100%, #000 0 30px, transparent 31px);
+  mask:
+    radial-gradient(circle at 0 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 0 100%, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 100%, #000 0 30px, transparent 31px);
+  mask-composite: add;
+}
+
+/* 8. 印刷字：深墨蓝、油墨微扩散、数值轻微套色偏移 */
+.mc-serial {
+  position: absolute;
+  right: 24px;
+  top: 22px;
+  color: rgba(92, 78, 58, 0.52);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.22em;
+  text-shadow:
+    0 0.5px 0 rgba(255, 255, 255, 0.65),
+    0 -0.5px 0 rgba(92, 72, 45, 0.16);
+}
+
+.mc-print {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 22px;
+  color: var(--mc-ink);
+}
+
+.mc-attr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #33506a;
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-shadow: 0 0 0.4px rgba(51, 80, 106, 0.3);
+}
+
+.mc-attr b {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(47, 127, 118, 0.46);
+  border-radius: 3px;
+  background: rgba(47, 127, 118, 0.08);
+  color: #2f7f76;
+  font-family: var(--mc-serif);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.mc-attr em {
+  font-style: normal;
+  color: rgba(51, 80, 106, 0.82);
+}
+
+.mc-title {
+  margin: 9px 0 5px;
+  color: var(--mc-ink);
+  font-family: var(--mc-serif);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  text-shadow:
+    0 0.4px 0 rgba(27, 42, 58, 0.16),
+    0 0 0.55px rgba(27, 42, 58, 0.4);
+}
+
+.mc-text {
+  margin: 0;
+  color: rgba(35, 48, 62, 0.76);
+  font-size: 10.5px;
+  line-height: 1.62;
+  text-shadow: 0 0 0.4px rgba(35, 48, 62, 0.26);
+}
+
+.mc-rule {
+  display: block;
+  width: 34px;
+  height: 1.5px;
+  margin: 10px 0 8px;
+  background: linear-gradient(90deg, rgba(47, 127, 118, 0.9), rgba(47, 127, 118, 0));
+}
+
+.mc-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: #2b3a4a;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+
+.mc-anchor,
+.mc-no {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 11.5px;
+  text-shadow: 0 0 0.4px rgba(43, 58, 74, 0.3);
+}
+
+/* 套色偏移 0.3px：只给数值，颜色极淡 */
+.mc-anchor::after,
+.mc-no::after {
+  content: attr(data-reg);
+  position: absolute;
+  left: 0.35px;
+  top: 0.25px;
+  white-space: nowrap;
+  line-height: inherit;
+  color: rgba(190, 64, 58, 0.34);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+@media (max-width: 1400px) {
+  .mat-stage {
+    padding: 40px 24px 48px;
+  }
+  .mat-row {
+    gap: 14px;
+  }
+}

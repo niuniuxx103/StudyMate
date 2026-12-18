@@ -158,6 +158,7 @@
       }
       figure.shot.span2 { grid-column: span 2; }
       figure.shot.span3 { grid-column: span 3; }
+      figure.shot.narrow { max-width: 780px; margin: 18px auto 0; }
       figure.shot img { display: block; width: 100%; height: auto; }
       figure.shot.is-detail img { height: 320px; object-fit: contain; }
       figure.shot figcaption {
@@ -185,6 +186,8 @@
         background: linear-gradient(165deg, rgba(255, 255, 255, 0.03), rgba(7, 11, 12, 0.7));
       }
       .atlas img { display: block; width: 100%; border-radius: 8px; }
+      .atlas a { display: block; }
+      .atlas.zoom { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .atlas figcaption { margin-top: 9px; color: var(--faint); font-size: 10.5px; line-height: 1.55; }
       .atlas figcaption b { display: block; color: #ffe6b4; font-family: var(--serif); font-size: 12px; font-weight: 600; }
       .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -249,6 +252,7 @@
       @media (max-width: 980px) {
         .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .flow, .gallery, .atlas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .atlas.zoom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         figure.shot.span2, figure.shot.span3 { grid-column: span 1; }
         .two, .compare { grid-template-columns: 1fr; }
       }
@@ -262,26 +266,26 @@
   <body>
     <header class="hero">
       <div class="wrap">
-        <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第二轮修订</span>
-        <h1>卡牌工坊：<em>两套台面 · 三版卡面 · 克制动效</em></h1>
+        <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第三轮·材质</span>
+        <h1>卡牌工坊：<em>把纸与箔做出来</em></h1>
         <p class="lede">
-          针对上一轮的三条反馈重做表现层：台面 A/B 换成两张不同构图的写实生成背景；卡面按「双层外框 + 两套材质 + 三级字级」重排，
-          先出三版方向待选；特效删掉全部纯 glow，粒子降到 12 颗纸屑 / 金箔，成功 600ms 内走完压合 → 金线扫边 → 短促震动。
-          配方 DAG、六种判定、体力与卡位仍是 core 内核，渲染层只经 <code>window.cc.*</code> 取数，判定逻辑一行未改。
+          台面默认锁定 A 实木合成台。卡面按「像一张白纸」的反馈重做材质：暖米纸底 + 明暗坡度 + 极细纤维，
+          1–2px 边材与方向性投影，深墨蓝印刷字；四档稀有度只换工艺（无箔 / 银箔压印 / 金箔烫印 / 四角全息），不靠提亮。
+          本轮只出 300×420 的 1:1 与 3× 材质特写，确认后再铺到全部卡面；core 判定仍未改动。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
           <span>基线 merge/v22-main @ be87016</span>
-          <span>core 判定未改动</span>
+          <span>台面默认 A</span>
           <span>2026-12-18</span>
           <span>中文界面</span>
         </div>
         <div class="stats">
           <div class="stat"><b>2</b><span>不同构图台面</span></div>
-          <div class="stat"><b>3</b><span>卡面方向待选</span></div>
+          <div class="stat"><b>4</b><span>稀有度工艺</span></div>
           <div class="stat"><b>16.7ms</b><span>帧间隔 p95</span></div>
-          <div class="stat"><b>12</b><span>颗粒子上限</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
+          <div class="stat"><b>11.5KB</b><span>材质贴图总量</span></div>
           <div class="stat"><b>600ms</b><span>成功 / 失败总时长</span></div>
         </div>
       </div>
@@ -321,20 +325,49 @@
       </section>
 
       <section>
-        <h2>卡面：三版方向待选</h2>
+        <h2>卡面材质：四档工艺特写</h2>
         <p class="sub">
-          按反馈先做风格探索，<b>尚未落地生产卡</b>。三版同一机位、同一张 300×420、同一金卡稀有度、同一组文案，
-          只拉开边框 / 材质 / 排布方向。共同遵守：外细线 + 内浮雕台阶的双层边框、四角轻微圆角收口；
-          纸卡与金属卡两套材质；标题 / 属性 / 数值三级字级；信息集中在下三分之一、上方留白；
-          属性色只出现在角标与底纹一线，不整卡染色。
+          版式沿用上一轮 S1 的骨架，<b>本轮只做材质</b>，生产 <code>GameCard</code> 尚未替换。同一张卡 300×420、同一机位，
+          四档稀有度只换工艺：普卡无箔、银卡银箔边 + 局部压印、金卡金箔 + 烫印高光、炫彩只在四角做局部全息。
+          1:1 与 3× 各一组，3× 为 DPR 3 实拍（1044×1428，点开可看原图）。
         </p>
-        <figure class="shot span3"><img src="./shots/15-style-lab.webp" alt="三版卡面风格探索" loading="lazy" /><figcaption><b>三版并排</b><span>S1 纸本档案 / S2 金属铭牌 / S3 朱砂索引 · 同机位同内容</span></figcaption></figure>
-        <div class="atlas" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-          <figure><img src="./shots/style-s1.webp" alt="S1 纸本档案" loading="lazy" /><figcaption><b>S1 · 纸本档案</b>米纸纹理 + 纤维噪点，外层细线、内层浅浮雕；左上金角、底部盲压圆章；衬线标题居中压在信息区上方，信息收在底部三分之一。</figcaption></figure>
-          <figure><img src="./shots/style-s2.webp" alt="S2 金属铭牌" loading="lazy" /><figcaption><b>S2 · 金属铭牌</b>深灰拉丝钢 + 金色外框与内倒角，四角铜栓；左对齐数据栏，sans 标题，右上淡刻编号；金属卡走拉丝与边缘高光，不靠提亮。</figcaption></figure>
-          <figure><img src="./shots/style-s3.webp" alt="S3 朱砂索引" loading="lazy" /><figcaption><b>S3 · 朱砂索引</b>米纸 + 朱砂细框与内压线，右侧竖向属性标、朱砂小印、右下金角；信息底部左对齐，留白最多，索引感最强。</figcaption></figure>
+        <figure class="shot span3"><img src="./shots/16-material-row.webp" alt="四档材质并排 1:1" /><figcaption><b>1:1 四档对比</b><span>普 / 银 / 金 / 炫彩 · 同一张卡、同一光源（左上）</span></figcaption></figure>
+        <div class="atlas zoom">
+          <figure><a href="./shots/17-mat-3x-common.webp"><img src="./shots/17-mat-3x-common.webp" alt="普卡 3× 材质特写" /></a><figcaption><b>普卡 · 3×</b>无箔，纤维清晰，压凹浅；纸底中心亮、边缘略暗。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-silver.webp"><img src="./shots/17-mat-3x-silver.webp" alt="银卡 3× 材质特写" /></a><figcaption><b>银卡 · 3×</b>银色箔边 + 局部压印圆章，不加色、不提亮。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-gold.webp"><img src="./shots/17-mat-3x-gold.webp" alt="金卡 3× 材质特写" /></a><figcaption><b>金卡 · 3×</b>金箔边 + 烫印高光，角度由 <code>--light-angle</code> 随指针变化。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-rainbow.webp"><img src="./shots/17-mat-3x-rainbow.webp" alt="炫彩卡 3× 材质特写" /></a><figcaption><b>炫彩 · 3×</b>全息箔只在四角 30px 内，不做满版。</figcaption></figure>
         </div>
-        <p class="note">三版都还没有替换 <code>GameCard</code>。选定方向后再按该版的边框、材质、字级与信息密度落到生产卡，并补普 / 银 / 金 / 炫彩四档的材质差异（只换材质与角花）。</p>
+        <figure class="shot span3 narrow"><img src="./shots/18-mat-shadow.webp" alt="落地与抬起阴影" /><figcaption><b>落地 / 抬起</b><span>光来自左上，投影固定偏右下；抬起时扩散更大、接触阴影收窄</span></figcaption></figure>
+        <div class="two">
+          <div class="panel">
+            <ul>
+              <li><b>底色不是纯白</b>：暖米纸 <code>#F3EDE3</code> 起底，中心偏亮、边缘略暗的径向坡度，再叠两层同图不同尺度的纤维。</li>
+              <li><b>卡边有厚度</b>：右 / 下露 1.5–2px 边材，压 1px 内阴影；投影固定偏右下，落地 7px / 10px、抬起 15px / 25px。</li>
+              <li><b>文字是印刷</b>：深墨蓝 <code>#1B2A3A</code>，标题 0.4px 油墨扩散，数值 0.35px 套色偏移，不用纯黑。</li>
+              <li><b>稀有度靠工艺</b>：普卡无箔、压凹浅；银卡箔边 + 压印；金卡箔边 + 烫印高光；炫彩只做四角全息。</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <table>
+              <tr><th>层</th><th>做法</th><th>类型</th></tr>
+              <tr><td>边材</td><td>纸色渐变 + 1px 轮廓，右 / 下露 1.5–2px</td><td>程序化</td></tr>
+              <tr><td>纸底坡度</td><td>径向 + 线性渐变，中心亮边缘暗</td><td>程序化</td></tr>
+              <tr><td>纤维细 / 粗</td><td>同一张纸纹，256px / 412px 两种尺度，multiply 0.62 / 0.38</td><td>贴图</td></tr>
+              <tr><td>压凹</td><td>内阴影台阶，普卡更浅</td><td>程序化</td></tr>
+              <tr><td>银箔边</td><td>银灰渐变 + mask 描边 1.4px</td><td>程序化</td></tr>
+              <tr><td>局部压印</td><td>圆形内阴影盲压，不加色</td><td>程序化</td></tr>
+              <tr><td>金箔 / 烫印</td><td>金渐变 + 随光角度的高光带</td><td>程序化</td></tr>
+              <tr><td>全息角</td><td>虹彩线性渐变 + 四角径向 mask</td><td>程序化</td></tr>
+              <tr><td>印刷字</td><td>深墨蓝 + 0.4px 扩散 + 0.35px 套色</td><td>程序化</td></tr>
+              <tr><td>投影</td><td>方向性 box-shadow，落地 / 抬起两态</td><td>程序化</td></tr>
+            </table>
+          </div>
+        </div>
+        <p class="note">
+          新增贴图只有一张 <code>paper-fiber.webp</code>（512×512，11.5KB），三层复用同一张、只改 scale / opacity / blend；
+          贴图总量 11.5KB ≤ 200KB。上一轮 S1 / S2 / S3 方向图仍留档在 <code>shots/style-*.webp</code>，未接入本轮材质。
+        </p>
       </section>
 
       <section>
@@ -413,7 +446,7 @@
           <div class="panel">
             <table>
               <tr><th>指标</th><th>实测</th><th>目标</th></tr>
-              <tr><td>采样帧数</td><td>1502</td><td>—</td></tr>
+              <tr><td>采样帧数</td><td>1503</td><td>—</td></tr>
               <tr><td>平均帧间隔</td><td>16.67ms</td><td>≈16.7ms</td></tr>
               <tr><td>p50</td><td>16.7ms</td><td>—</td></tr>
               <tr><td>p95</td><td class="ok">16.7ms</td><td>≤18ms</td></tr>
@@ -455,7 +488,7 @@
           <div>
             <b>卡牌工坊 · 演示页</b>
             <p>生产组件 + 模拟桥，含发牌、滚轮、成功 / 失败、炫彩完整链路；支持键盘、台面 A/B 切换与三版卡面风格实验室。</p>
-            <p class="note">模块脚本不能从 file:// 加载，请在仓库根目录起一个静态服务器再打开。演示参数：<code>?desk=wood|stone</code> 固定台面，<code>?lab=1</code> 打开风格实验室，<code>?slow=3</code> 慢放。</p>
+            <p class="note">模块脚本不能从 file:// 加载，请在仓库根目录起一个静态服务器再打开。演示参数：<code>?mat=1</code> 材质特写，<code>?desk=wood|stone</code> 固定台面，<code>?lab=1</code> 旧三版方向，<code>?slow=3</code> 慢放。</p>
           </div>
           <a href="./demo/index.html">打开演示 →</a>
         </div>
@@ -469,9 +502,10 @@
         <div class="panel">
           <ul>
             <li><span class="tag">有意保留</span>台面契约不下发配方，所以「无可用配方」由 UI 侧「手牌组合是否都试过 + 连续判断落空」推断；若后续希望完全精确，可让 core 下发一个不泄露配对的可用布尔，但当前选择保持答案不落到前端。</li>
-            <li><span class="tag warn">待定</span>卡面只做到三版方向探索，<b>生产卡还没有替换</b>，等选定 S1 / S2 / S3 后再落地四档稀有度的材质与角花差异。</li>
+            <li><span class="tag warn">待定</span>卡面只做到材质特写，<b>生产 <code>GameCard</code> 还没有替换</b>；确认四档工艺后再铺到全部卡面，并补发牌 / 落位 / 合成三处的阴影状态。</li>
             <li><span class="tag warn">已知</span>知识点粒度五型是对同一套课程级规则的复用；标题信号弱的线索会落到「概念」，这是 classifier 的保守缺省。</li>
-            <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；默认 A，可在右上角切换。</li>
+            <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；<b>默认 A 实木</b>，可在右上角切换。</li>
+            <li><span class="tag">材质</span>纸纤维是一张 512×512 程序化生成的灰度贴图，只做 multiply / overlay 叠加，不参与布局；四档稀有度全部程序化上色。</li>
             <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥（含 160ms RTT 以便看清压合帧）与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
           </ul>
         </div>
@@ -488,13 +522,13 @@
             <li><code>node tools/cardgame-demo/build.mjs</code>（演示页）</li>
             <li><code>node tools/cardgame-demo/shoot.mjs</code>（截图 + 性能采样，需 Chrome）</li>
           </ul>
-          <p class="note">桌面端验收：进入复习第 1 轮 → 出现「线索合成 · 卡牌工坊」→ 滚轮切牌 → 左键两张 → 观察压合、金线扫边与短促震动 → 失败时检查墨迹渗开与卡面下沉 → 右上角切台面 A/B，确认两张背景构图明显不同。</p>
+          <p class="note">桌面端验收：进入复习第 1 轮 → 默认台面 A 实木 → 滚轮切牌 → 左键两张 → 观察压合、金线扫边与短促震动 → 失败时检查墨迹渗开与卡面下沉。材质特写见演示 <code>?mat=1</code>。</p>
         </div>
       </section>
     </main>
 
     <footer class="wrap">
-      <span>StudyMate · 渲染层 · 卡牌工坊评审页 · 第二轮</span>
+      <span>StudyMate · 渲染层 · 卡牌工坊评审页 · 第三轮材质</span>
       <span>基线 be87016 · 分支 feat/review-card-game · 2026-12-18</span>
     </footer>
   </body>

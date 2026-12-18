@@ -336,6 +336,28 @@ const frames = await page.evaluate(() => {
 
 // 9. 卡面对照图鉴已不在评审页使用，停止生成 13-cards / card-*，避免留下孤儿文件。
 
+// 10. 材质特写：同一张卡 300×420，1:1 与 3×（DPR 3）各一组
+await page.setViewport({ width: 1560, height: 1100, deviceScaleFactor: 1 });
+await page.goto(`http://127.0.0.1:${PORT}/?mat=1`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.mc-card');
+await new Promise((resolve) => setTimeout(resolve, 400));
+const matRow = await page.$('.mat-row');
+await matRow.screenshot({ path: path.join(shots, '16-material-row.png') });
+const matKeys = ['common', 'silver', 'gold', 'rainbow'];
+const matShots = await page.$$('.mat-row .mat-shot');
+for (let index = 0; index < Math.min(matKeys.length, matShots.length); index += 1) {
+  await matShots[index].screenshot({ path: path.join(shots, `16-mat-${matKeys[index]}.png`) });
+}
+const matShadow = await page.$('.mat-shadow');
+if (matShadow) await matShadow.screenshot({ path: path.join(shots, '18-mat-shadow.png') });
+
+await page.setViewport({ width: 1560, height: 1100, deviceScaleFactor: 3 });
+await new Promise((resolve) => setTimeout(resolve, 400));
+const matShots3x = await page.$$('.mat-row .mat-shot');
+for (let index = 0; index < Math.min(matKeys.length, matShots3x.length); index += 1) {
+  await matShots3x[index].screenshot({ path: path.join(shots, `17-mat-3x-${matKeys[index]}.png`) });
+}
+
 console.log(
   JSON.stringify(
     {

@@ -6,6 +6,7 @@ import { CardGameStage } from '@renderer/review/cardgame/CardGameStage';
 import { createDemoBridge } from './mock';
 import { Gallery } from './gallery';
 import { StyleLab } from './style-lab';
+import { MaterialLab } from './material-lab';
 import './demo.css';
 
 declare global {
@@ -74,10 +75,13 @@ if (deskParam === 'wood' || deskParam === 'stone') {
 }
 const gallery = params.has('gallery');
 const lab = params.has('lab');
+const mat = params.has('mat');
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {lab ? (
+    {mat ? (
+      <MaterialLab />
+    ) : lab ? (
       <StyleLab />
     ) : gallery ? (
       <Gallery />

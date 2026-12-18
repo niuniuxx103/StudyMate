@@ -35,6 +35,22 @@ const NODES = FAN.map((item, index) => ({
   slot: index
 }));
 
+/** 常驻光效静帧：四档各一张。 */
+const GLOW4 = [0, 1, 2, 3].map((depth) => ({
+  ...NODE_BASE,
+  key: `glow-${depth}`,
+  depth,
+  slot: depth
+}));
+
+/** 性能采样：6 张高稀有度卡（2 银 / 2 金 / 2 炫彩）。 */
+const GLOW6 = [1, 2, 3, 1, 2, 3].map((depth, index) => ({
+  ...NODE_BASE,
+  key: `glow6-${index}`,
+  depth,
+  slot: index
+}));
+
 /** 生产手牌几何：1440×880、卡 300×420、手牌 0.908、间距 125、焦点在第 2 张。 */
 const HAND_SCALE = 0.908;
 const FAN_TOP = 880 - 420 * HAND_SCALE - 24;
@@ -108,34 +124,91 @@ function Row() {
   );
 }
 
+/** 四档常驻光效并排：留出卡外空间，静帧里能看清光晕与微粒。 */
+function GlowRow() {
+  return (
+    <div className="craft-glow-row">
+      {GLOW4.map((node) => {
+        const rarity = rarityOf(node);
+        return (
+          <div className="craft-glow-cell" key={node.key}>
+            <LabCard node={node} rarity={rarity} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 6 张高稀有度卡同屏：2 银 / 2 金 / 2 炫彩，用于性能与全景。 */
+function GlowFan() {
+  return (
+    <div className="craft-fan is-glow6">
+      {GLOW6.map((node, index) => {
+        const rarity = rarityOf(node);
+        const offset = index - 2;
+        return (
+          <div key={node.key} className="craft-card" style={poseStyle(fanPose(offset))}>
+            <LabCard node={node} rarity={rarity} />
+          </div>
+        );
+      })}
+      <span className="craft-fan-order">2 银 · 2 金 · 2 炫彩 · 相位按卡槽错开 1.7s</span>
+    </div>
+  );
+}
+
 /**
  * 四档工艺对照：扇形同机位 1:1、同一扇形缩到 0.7、以及四张单卡并排。
  * 卡面就是生产 GameCard，不加任何实验室专用卡面样式。
  */
 export function CraftLab() {
   const view = new URLSearchParams(location.search).get('view');
-  const mode = view === 'fan70' || view === 'row' ? view : 'fan';
+  const mode =
+    view === 'fan70' || view === 'row' || view === 'glow' || view === 'glow6' ? view : 'fan';
+  const isGlow = mode === 'glow' || mode === 'glow6';
   return (
     <div className="craft-shell">
       <div className={`cg-stage cg-craft-stage is-${mode}`}>
         <Workbench variant="wood" />
         <header className="craft-head">
-          <span className="craft-kicker">RARITY DIAGNOSIS · CONTROLLED BOARD</span>
-          <h1>四档工艺同屏：先确认它到底出不出现</h1>
-          <p>
-            生产稀有度只由<b>合成深度</b>决定：depth 0 普卡、1 银卡、2 金卡、≥3 或终局炫彩。
-            初始手牌 depth 全是 0，正常一局只会临时产出 1 银、1 金、1 炫彩，且很快被消耗或回槽，
-            所以扇形里几乎永远只有普卡——不是箔面太弱，是分布看不到。
-          </p>
-          <p className="craft-rule">
-            受控数据：同一张卡分别给 depth 0 / 1 / 2 / 3，卡面、字号、扇形 pose 全部走生产代码。
-          </p>
+          <span className="craft-kicker">
+            {isGlow ? 'AMBIENT CRAFT LIGHT · 1 / 2 / 3 LAYERS' : 'RARITY DIAGNOSIS · CONTROLLED BOARD'}
+          </span>
+          <h1>{isGlow ? '高稀有度常驻光效：逐档更绚烂，但不抢文字' : '四档工艺同屏：先确认它到底出不出现'}</h1>
+          {isGlow ? (
+            <>
+              <p>
+                银：冷银呼吸光晕 + 边缘细光（1 层）；金：暖金呼吸 + 框线流光 + 金尘上浮（2 层）；
+                炫彩：虹彩环 + 彩色微粒环绕 + 边缘衍射光（3 层）。周期 5.2–7.6s，按卡槽错开 1.7s，不做频闪。
+              </p>
+              <p className="craft-rule">
+                光层全部在卡体边材之外或顶部主题区，标题与时间锚点始终留在纸面上，不参与发光。
+                动画只动 CSS box-shadow / background-position，不启 JS rAF。
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                生产稀有度只由<b>合成深度</b>决定：depth 0 普卡、1 银卡、2 金卡、≥3 或终局炫彩。
+                初始手牌 depth 全是 0，正常一局只会临时产出 1 银、1 金、1 炫彩，且很快被消耗或回槽，
+                所以扇形里几乎永远只有普卡——不是箔面太弱，是分布看不到。
+              </p>
+              <p className="craft-rule">
+                受控数据：同一张卡分别给 depth 0 / 1 / 2 / 3，卡面、字号、扇形 pose 全部走生产代码。
+              </p>
+            </>
+          )}
         </header>
-        {mode === 'row' ? <Row /> : <Fan view={mode} />}
+        {isGlow ? mode === 'glow' ? <GlowRow /> : <GlowFan /> : mode === 'row' ? <Row /> : <Fan view={mode} />}
         <p className="craft-note">
-          {mode === 'fan70'
-            ? '同一机位、同一扇形，整体缩到 0.7：不看小字，靠边材冷暖、框线层次与顶部主题区纹理分档。'
-            : '同机位扇形：每张卡 300×420，按生产手牌 pose（0.908 / 间距 125 / 焦点第 2 张）叠放。'}
+          {isGlow
+            ? mode === 'glow'
+              ? '四档常驻光效静帧：左→右 L1 普 · L2 银 · L3 金 · L4 炫彩；光晕在静帧上保持可见。'
+              : '6 张高稀有度同屏：2 银 / 2 金 / 2 炫彩，用于空闲帧时间与合成峰值复测。'
+            : mode === 'fan70'
+              ? '同一机位、同一扇形，整体缩到 0.7：不看小字，靠边材冷暖、框线层次与顶部主题区纹理分档。'
+              : '同机位扇形：每张卡 300×420，按生产手牌 pose（0.908 / 间距 125 / 焦点第 2 张）叠放。'}
         </p>
       </div>
     </div>

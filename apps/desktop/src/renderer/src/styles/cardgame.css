@@ -1109,6 +1109,228 @@
   }
 }
 
+/* ---- 常驻光效：全部画在 .cg-card 的伪元素上，不新增 DOM；
+        只动画 box-shadow / background-position 这类「绘制属性」，
+        不产生额外合成层；--cg-phase 按卡槽错相，周期 5–8s，不频闪。
+        转场期间暂停动画（见文件末尾），把帧预算让给发牌与压合。 ---- */
+.cg-card:not(.is-common)::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: 2;
+  border-radius: 13px;
+  pointer-events: none;
+  animation-delay: calc(var(--cg-phase, 0s) * -1);
+}
+
+/* L2 银：冷银呼吸光晕 + 边缘细光，一层，低调 */
+.cg-card.is-silver::before {
+  box-shadow:
+    0 0 0 1px rgba(236, 247, 255, 0.46),
+    0 0 12px rgba(198, 226, 248, 0.34),
+    0 0 28px rgba(160, 200, 230, 0.18);
+  animation: cg-breathe-silver 5.2s steps(56, end) infinite;
+}
+
+/* L3 金：暖金呼吸 + 金尘上浮 + 框线流光，两层 */
+.cg-card.is-gold::before {
+  background-image:
+    radial-gradient(circle at 6px 84px, rgba(255, 226, 158, 1) 0 1.9px, transparent 3px),
+    radial-gradient(circle at 296px 128px, rgba(255, 240, 196, 0.95) 0 1.7px, transparent 2.9px),
+    radial-gradient(circle at 7px 336px, rgba(255, 214, 138, 1) 0 1.9px, transparent 3px),
+    radial-gradient(circle at 294px 372px, rgba(255, 236, 188, 0.95) 0 1.7px, transparent 2.9px),
+    linear-gradient(90deg, transparent, rgba(255, 244, 210, 1) 50%, transparent);
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    34% 1.8px;
+  background-position:
+    0 0,
+    0 0,
+    0 0,
+    0 0,
+    -120% 5px;
+  background-repeat: no-repeat;
+  box-shadow:
+    0 0 0 1px rgba(255, 232, 174, 0.48),
+    0 0 18px rgba(255, 196, 96, 0.38),
+    0 0 42px rgba(230, 160, 60, 0.2);
+  animation:
+    cg-breathe-gold 6.4s steps(56, end) infinite,
+    cg-gold-flow 6.8s steps(60, end) infinite;
+  animation-delay:
+    calc(var(--cg-phase, 0s) * -1),
+    calc(var(--cg-phase, 0s) * -1);
+}
+
+/* L4 炫彩：虹彩环（静态衍射边）+ 彩色微粒环绕 + 呼吸，三层 */
+.cg-card.is-rainbow::before {
+  border: 9px solid transparent;
+  border-image: conic-gradient(
+      from 210deg,
+      rgba(255, 160, 206, 0.95),
+      rgba(255, 226, 150, 0.9),
+      rgba(130, 230, 190, 0.9),
+      rgba(140, 214, 255, 0.95),
+      rgba(196, 160, 255, 0.92),
+      rgba(255, 160, 206, 0.95)
+    )
+    1;
+  box-shadow:
+    0 0 0 1px rgba(255, 250, 240, 0.4),
+    -3px 0 18px -3px rgba(255, 150, 205, 0.46),
+    3px 0 18px -3px rgba(140, 220, 255, 0.46),
+    0 -3px 16px -3px rgba(255, 232, 150, 0.4),
+    0 3px 18px -3px rgba(172, 150, 255, 0.42),
+    0 0 34px rgba(160, 200, 255, 0.22);
+  animation: cg-breathe-rainbow 7.2s steps(56, end) infinite;
+}
+
+/* 呼吸只改 box-shadow：不新增合成层，静帧也看得出光晕 */
+@keyframes cg-breathe-silver {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(236, 247, 255, 0.4),
+      0 0 10px rgba(198, 226, 248, 0.28),
+      0 0 24px rgba(160, 200, 230, 0.14);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(236, 247, 255, 0.62),
+      0 0 18px rgba(198, 226, 248, 0.52),
+      0 0 40px rgba(160, 200, 230, 0.3);
+  }
+}
+
+@keyframes cg-breathe-gold {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(255, 232, 174, 0.44),
+      0 0 16px rgba(255, 196, 96, 0.34),
+      0 0 38px rgba(230, 160, 60, 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px rgba(255, 232, 174, 0.66),
+      0 0 26px rgba(255, 196, 96, 0.58),
+      0 0 56px rgba(230, 160, 60, 0.32);
+  }
+}
+
+@keyframes cg-breathe-rainbow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(255, 250, 240, 0.34),
+      -3px 0 16px -3px rgba(255, 150, 205, 0.4),
+      3px 0 16px -3px rgba(140, 220, 255, 0.4),
+      0 -3px 14px -3px rgba(255, 232, 150, 0.34),
+      0 3px 16px -3px rgba(172, 150, 255, 0.36),
+      0 0 30px rgba(160, 200, 255, 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(255, 250, 240, 0.6),
+      -4px 0 26px -3px rgba(255, 150, 205, 0.66),
+      4px 0 26px -3px rgba(140, 220, 255, 0.66),
+      0 -4px 24px -3px rgba(255, 232, 150, 0.58),
+      0 4px 26px -3px rgba(172, 150, 255, 0.6),
+      0 0 52px rgba(160, 200, 255, 0.36);
+  }
+}
+
+/* 金尘上浮 + 框线流光：只挪背景层，不产生合成层 */
+@keyframes cg-gold-flow {
+  0% {
+    background-position:
+      0 6px,
+      0 6px,
+      0 6px,
+      0 6px,
+      -120% 5px;
+  }
+  50% {
+    background-position:
+      0 -6px,
+      0 -6px,
+      0 -6px,
+      0 -6px,
+      50% 5px;
+  }
+  100% {
+    background-position:
+      0 6px,
+      0 6px,
+      0 6px,
+      0 6px,
+      220% 5px;
+  }
+}
+
+/* 炫彩微粒：4 颗彩色硬光点，靠 box-shadow 位移走 90° 一格的方轨 */
+.cg-orbit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  z-index: 3;
+  border-radius: 50%;
+  pointer-events: none;
+  background: rgba(255, 236, 170, 0.95);
+  box-shadow:
+    218px 0 0 rgba(150, 220, 255, 0.95),
+    0 218px 0 rgba(255, 180, 215, 0.92),
+    -218px 0 0 rgba(195, 165, 255, 0.92);
+  animation: cg-orbit-shift 7.6s steps(48, end) infinite;
+  animation-delay: calc(var(--cg-phase, 0s) * -1);
+}
+
+@keyframes cg-orbit-shift {
+  0% {
+    box-shadow:
+      218px 0 0 rgba(150, 220, 255, 0.95),
+      0 218px 0 rgba(255, 180, 215, 0.92),
+      -218px 0 0 rgba(195, 165, 255, 0.92);
+  }
+  25% {
+    box-shadow:
+      0 218px 0 rgba(150, 220, 255, 0.95),
+      -218px 0 0 rgba(255, 180, 215, 0.92),
+      0 -218px 0 rgba(195, 165, 255, 0.92);
+  }
+  50% {
+    box-shadow:
+      -218px 0 0 rgba(150, 220, 255, 0.95),
+      0 -218px 0 rgba(255, 180, 215, 0.92),
+      218px 0 0 rgba(195, 165, 255, 0.92);
+  }
+  75% {
+    box-shadow:
+      0 -218px 0 rgba(150, 220, 255, 0.95),
+      218px 0 0 rgba(255, 180, 215, 0.92),
+      0 218px 0 rgba(195, 165, 255, 0.92);
+  }
+  100% {
+    box-shadow:
+      218px 0 0 rgba(150, 220, 255, 0.95),
+      0 218px 0 rgba(255, 180, 215, 0.92),
+      -218px 0 0 rgba(195, 165, 255, 0.92);
+  }
+}
+
+/* 转场（发牌/落位/压合/回槽/失败）期间暂停常驻光效：
+   把帧预算让给合成动效，避免 14 卡同屏时叠加绘制；回到 idle 立刻恢复。 */
+.cg-stage[data-phase]:not([data-phase='idle']) .cg-card::before,
+.cg-stage[data-phase]:not([data-phase='idle']) .cg-orbit {
+  animation: none !important;
+}
+
 /* 失败：墨迹从纸面内部渗开——核心墨团 + 慢半拍的扩散晕 */
 .cg-ink {
   position: absolute;
@@ -2039,6 +2261,9 @@
   .cg-card-pos.is-returning .cg-card,
   .cg-card-pos.is-returning .cg-mat-sheen,
   .cg-gold-trace rect,
+  .cg-card::before,
+  .cg-orbit,
+  .cg-orbit i,
   .cg-result-banner,
   .cg-reason,
   .cg-flash,

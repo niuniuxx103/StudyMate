@@ -309,7 +309,8 @@
           台面默认锁定 A 实木合成台。材质按「白纸感」「边框变化太小」「还要更华丽」三轮反馈做到 v26；v28 按参考卡结构重做两个方向；
           v29 按「颜色太多太花哨、字太小看不清」把两个方向都收色、放字、让装饰退后；
           v30 把方向一「裱纸纹样牌」按 v29 参数铺进生产 <code>GameCard</code>；
-          <b>v31 先诊断「四档看不到」是数据分布而不是箔面太弱</b>，给出受控四档演示，再把四档材质语言与发牌 / 压合 / 粒子 / 回槽的动效重做。core 判定零改动。
+          <b>v31 先诊断「四档看不到」是数据分布而不是箔面太弱</b>，给出受控四档演示，再把四档材质语言与发牌 / 压合 / 粒子 / 回槽的动效重做。
+          v32 补上<b>银 / 金 / 炫彩的常驻光效</b>：不是只在合成那一瞬亮一下，而是逐档更绚烂地一直呼吸、流动、环绕。core 判定零改动。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -330,6 +331,90 @@
     </header>
 
     <main class="wrap">
+      <section id="v32">
+        <h2>v32 · 高稀有度常驻光效：逐档更绚烂，但不抢文字</h2>
+        <p class="sub">
+          银 / 金 / 炫彩要<b>常驻发光</b>，并且逐档更绚烂；光不能压过标题与时间锚点，也不能为它起新的 JS 循环。
+          做法是把光全部画在 <code>.cg-card::before</code> 这一个伪元素上，只动画 <code>box-shadow</code> 与 <code>background-position</code>,
+          并按卡槽错相（<code>--cg-phase = slot × 1.7s</code>），周期 5.2 / 6.4 / 7.2s，没有频闪。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>银 · 1 层</b><p>冷银呼吸光晕 + 边缘细光：一圈 1px 冷白边 + 两层冷银外辉光，最暗时也留得住轮廓，整体压得很低。</p></div>
+          <div class="step"><b><i>02</i>金 · 2 层</b><p>暖金呼吸 + 金尘上浮 + 框线流光：金尘 4 颗硬光点只落在边材，缓慢上下浮动；顶部一条 1.8px 流光每 6.8s 扫过一圈。</p></div>
+          <div class="step"><b><i>03</i>炫彩 · 3 层</b><p>虹彩环（静态衍射边）+ 4 颗彩色微粒环绕 + 多向彩色辉光：微粒沿卡体外一圈走 90° 一格，转到卡后自然隐去。</p></div>
+          <div class="step"><b><i>04</i>性能做法</b><p>光晕层不产生合成层；呼吸用 <code>steps(56)</code> 量化到 ~93ms 一档，转场（发牌 / 压合 / 回槽 / 失败）暂停光效，把帧预算让给合成动效。</p></div>
+        </div>
+
+        <h3>四档光效分层与节奏</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>档位</th><th>光效组成</th><th>周期</th><th>动效</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>普卡 L1</td><td>无（对照）</td><td>—</td><td>只有悬停与合成时的状态光</td></tr>
+            <tr><td>银卡 L2</td><td>冷银呼吸光晕 + 1px 边缘细光</td><td>5.2s</td><td>box-shadow 呼吸，最暗 0.40 / 最亮 0.62</td></tr>
+            <tr><td>金卡 L3</td><td>暖金呼吸 + 4 颗金尘 + 框线流光</td><td>6.4s / 6.8s</td><td>呼吸 + 金尘上下 12px 浮动 + 光带横扫</td></tr>
+            <tr><td>炫彩 L4</td><td>虹彩环 + 4 颗彩色微粒 + 多向衍射辉光</td><td>7.2s / 7.6s</td><td>呼吸 + 微粒 90° 一步环绕 + 四向彩色辉光</td></tr>
+          </tbody>
+        </table>
+        <p class="note">
+          亮度纪律：光晕只画在卡框外侧（伪元素 <code>inset:-2px</code> 到 9px 边框带，卡面正文在纸面内部），
+          标题、正文、时间锚点的对比度一条都没动；四档越往上光越密，但都不进入文字区。
+          相位按卡槽错开 1.7s，相邻卡不会整齐同闪；周期全部落在 4–8s 的慢节奏里。
+        </p>
+
+        <h3>四档静帧（光在静止画面里也看得见）</h3>
+        <div class="atlas">
+          <figure class="shot">
+            <img src="./shots/43-glow-common.webp" alt="普卡静帧" loading="lazy" />
+            <figcaption><b>L1 普卡</b><span>无光，作为对照</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/43-glow-silver.webp" alt="银卡静帧" loading="lazy" />
+            <figcaption><b>L2 银卡</b><span>冷银边光 + 呼吸光晕</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/43-glow-gold.webp" alt="金卡静帧" loading="lazy" />
+            <figcaption><b>L3 金卡</b><span>暖金辉光 + 金尘 + 框线流光</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/43-glow-rainbow.webp" alt="炫彩卡静帧" loading="lazy" />
+            <figcaption><b>L4 炫彩</b><span>虹彩环 + 彩色微粒 + 四向辉光</span></figcaption>
+          </figure>
+        </div>
+        <figure class="shot span3" style="margin-top:14px">
+          <img src="./shots/43-glow-row.webp" alt="四档并排光效" loading="lazy" />
+          <figcaption><b>四档并排 · 同一机位</b><span>定格在呼吸中段 + 流光扫到一半：左→右普 / 银 / 金 / 炫彩，叠加层数 0 / 1 / 2 / 3</span></figcaption>
+        </figure>
+
+        <h3>6 张高稀有度同屏</h3>
+        <figure class="shot span3">
+          <img src="./shots/44-glow6.webp" alt="6 张高稀有度卡同屏" loading="lazy" />
+          <figcaption><b>2 银 + 2 金 + 2 炫彩</b><span>按生产手牌 0.908 / 间距 125 摆成扇形，单独测一局：p95 16.8ms、平均 16.67ms、慢帧 0</span></figcaption>
+        </figure>
+
+        <h3>全景录屏</h3>
+        <figure class="shot span3">
+          <video src="./shots/45-glow-tour.webm" autoplay muted loop playsinline></video>
+          <figcaption><b>四档常驻光 · 5.4s 全景</b><span>能看清银的克制、金尘上浮与流光、炫彩的彩粒环绕与虹彩环；相邻卡相位错开</span></figcaption>
+        </figure>
+
+        <h3>修前 / 修后</h3>
+        <figure class="shot span3">
+          <img src="./shots/46-before-after-glow.webp" alt="常驻光效修前修后" loading="lazy" />
+          <figcaption><b>上 v31 / 下 v32 · 同机位同参数</b><span>v31 四档只靠材质分辨；v32 在卡框外侧补常驻光，越往上越绚烂</span></figcaption>
+        </figure>
+
+        <p class="note">
+          性能（1440×880 / DPR 1，无头 Chromium 软件光栅，跑 3 轮取中位数）：
+          整局 <b class="ok">p95 16.8ms</b>（三轮 16.8 / 16.8 / 33.3，慢帧 4.4–5.4%，与无光效基线的 4.2–4.9% 同一水位；
+          软件光栅在 5% 阈值上会单轮抖到 33.3，基线同样出现过）；
+          6 张高稀有度同屏 <b class="ok">p95 16.8ms、平均 16.67ms、慢帧 0</b>；
+          空闲常驻 rAF <b class="ok">0</b>、空闲 canvas 绘制 <b class="ok">0</b>、贴图仍 2 张、draw call 增幅 <b class="ok">0</b>（未新增批次）。
+          <code>services/</code> 与 <code>packages/shared</code> 零 diff。
+        </p>
+      </section>
+
       <section id="v31">
         <h2>v31 · 先让四档被看见：稀有度诊断 + 分档材质 + 动效重做</h2>
         <p class="sub">

@@ -72,6 +72,8 @@ export function GameCard({
   const uid = useId().replace(/:/g, '');
   const roundIndex = Math.max(1, Math.min(round?.total || 4, round?.index || 1));
   const serial = String(Number(node.slot) + 1).padStart(2, '0');
+  /** 常驻光效的相位：按卡槽错开 1.7s，相邻卡不会整齐同闪。 */
+  const glowPhase = `${(((Number(node.slot) || 0) * 1.7) % 6).toFixed(2)}s`;
   /** 左上光源：指针位置只写 CSS 变量，不跑 rAF、不触发重渲染。 */
   const trackLight = (event: PointerEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -103,6 +105,7 @@ export function GameCard({
         data-card-key={node.key}
         data-rarity={rarity}
         data-form={form}
+        style={{ '--cg-phase': glowPhase } as CSSProperties}
         tabIndex={focused ? 0 : -1}
         disabled={disabled}
         aria-label={`${meta.label}属性 ${rarityMeta.craft}卡：${nodeTitle(node)}。${node.text}${
@@ -113,6 +116,7 @@ export function GameCard({
         onFocus={() => onFocus(node.key)}
         onPointerMove={trackLight}
       >
+        {rarity === 'rainbow' ? <span className="cg-orbit" aria-hidden /> : null}
         <span className="cg-face">
           <span className="cg-mat" aria-hidden>
             <i className="cg-mat-ground" />

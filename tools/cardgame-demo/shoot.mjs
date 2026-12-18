@@ -332,54 +332,74 @@ for (const [spec, file] of refSpecs) {
 // 复位视口，后面的性能采样仍按 1440×880 / DPR 1 来
 await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });
 
-// 8. 性能：重开一局，无截图跑完整链路，采样帧间隔
-await goto();
-await idle();
-await page.evaluate(() => {
-  window.__frames = [];
-  window.__sampling = true;
-  let last = 0;
-  const loop = (time) => {
-    if (last) window.__frames.push(time - last);
-    last = time;
-    if (window.__sampling) requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
-});
-const scripted = [
-  ['c0a', 'c0b'],
-  ['c1a', 'c1b'],
-  ['r1', 'c2a']
-];
-for (const [a, b] of scripted) {
-  await playCard(a, 420);
-  await playCard(b, 1500);
+// 8. 性能：重开一局，无截图跑完整链路，采样帧间隔；跑 3 轮取中位数（软件光栅单轮抖动约 ±1 个百分点）
+const runPerfRound = async () => {
+  await goto();
   await idle();
+  await page.evaluate(() => {
+    window.__frames = [];
+    window.__sampling = true;
+    let last = 0;
+    const loop = (time) => {
+      if (last) window.__frames.push(time - last);
+      last = time;
+      if (window.__sampling) requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  const scripted = [
+    ['c0a', 'c0b'],
+    ['c1a', 'c1b'],
+    ['r1', 'c2a']
+  ];
+  for (const [a, b] of scripted) {
+    await playCard(a, 420);
+    await playCard(b, 1500);
+    await idle();
+  }
+  // 触发发牌
+  for (const [a, b] of [
+    ['c0b', 'd1'],
+    ['c0a', 'd1']
+  ]) {
+    await playCard(a, 420);
+    await playCard(b, 3600);
+    await idle();
+  }
+  for (const [a, b] of [
+    ['r2', 'c3a'],
+    ['r3', 'r4']
+  ]) {
+    await playCard(a, 420);
+    await playCard(b, 2200);
+  }
+  const rafPeak = await page.evaluate(() => window.__rafPeak);
+  const stats = await page.evaluate(() => {
+    window.__sampling = false;
+    const list = window.__frames.slice().sort((a, b) => a - b);
+    const pick = (p) => list[Math.min(list.length - 1, Math.max(0, Math.floor(list.length * p)))] || 0;
+    const avg = list.reduce((sum, value) => sum + value, 0) / Math.max(1, list.length);
+    const slow = window.__frames.filter((value) => value > 22).length / Math.max(1, window.__frames.length);
+    return { count: list.length, avg, p50: pick(0.5), p95: pick(0.95), p99: pick(0.99), max: list[list.length - 1] || 0, slow: +slow.toFixed(3) };
+  });
+  return { ...stats, rafPeak };
+};
+const perfRounds = [];
+for (let round = 0; round < 3; round += 1) {
+  const roundStats = await runPerfRound();
+  perfRounds.push(roundStats);
+  console.log('整局性能', round + 1, JSON.stringify(roundStats));
 }
-// 触发发牌
-for (const [a, b] of [
-  ['c0b', 'd1'],
-  ['c0a', 'd1']
-]) {
-  await playCard(a, 420);
-  await playCard(b, 3600);
-  await idle();
-}
-for (const [a, b] of [
-  ['r2', 'c3a'],
-  ['r3', 'r4']
-]) {
-  await playCard(a, 420);
-  await playCard(b, 2200);
-}
-const rafPeak = await page.evaluate(() => window.__rafPeak);
-const frames = await page.evaluate(() => {
-  window.__sampling = false;
-  const list = window.__frames.slice().sort((a, b) => a - b);
-  const pick = (p) => list[Math.min(list.length - 1, Math.max(0, Math.floor(list.length * p)))] || 0;
-  const avg = list.reduce((sum, value) => sum + value, 0) / Math.max(1, list.length);
-  return { count: list.length, avg, p50: pick(0.5), p95: pick(0.95), p99: pick(0.99), max: list[list.length - 1] || 0 };
-});
+const median = (values) => values.slice().sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const frames = {
+  rounds: perfRounds,
+  p95: median(perfRounds.map((item) => item.p95)),
+  avg: median(perfRounds.map((item) => item.avg)),
+  p50: median(perfRounds.map((item) => item.p50)),
+  p99: median(perfRounds.map((item) => item.p99)),
+  max: Math.max(...perfRounds.map((item) => item.max)),
+  slow: median(perfRounds.map((item) => item.slow))
+};
 
 // 9. 卡面对照图鉴已不在评审页使用，停止生成 13-cards / card-*，避免留下孤儿文件。
 
@@ -531,11 +551,129 @@ for (const [mode, name] of [
   console.log('四档对照', name);
 }
 
-// 12. v31 动效录屏：发牌一段、合成成功一段（正常速度，不 freeze）
+// 11b. v32 常驻光效：四档静帧、6 卡高稀有度性能、全景录屏
 const SCREENCAST = { ffmpegPath: '/usr/bin/ffmpeg' };
+await page.goto(`http://127.0.0.1:${PORT}/?craft=1&view=glow`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.cg-card');
+await sleep(1600);
+// 定格在「呼吸中段 + 流光扫到一半」的相位，静帧也能看清光效
+await page.evaluate(() => {
+  document.getAnimations().forEach((animation) => {
+    const duration = animation.effect?.getTiming?.().duration;
+    if (typeof duration === 'number' && duration > 0) animation.currentTime = duration * 0.35;
+    try {
+      animation.pause();
+    } catch {
+      /* 忽略不支持暂停的动画 */
+    }
+  });
+});
+await sleep(220);
+const glowRowPng = path.join(shots, '43-glow-row.png');
+await page.screenshot({ path: glowRowPng });
+for (const [name, x] of [
+  ['common', 0],
+  ['silver', 358],
+  ['gold', 722],
+  ['rainbow', 1080]
+]) {
+  execFileSync('ffmpeg', [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-i',
+    glowRowPng,
+    '-vf',
+    `crop=360:560:${x}:180`,
+    '-frames:v',
+    '1',
+    '-y',
+    path.join(shots, `43-glow-${name}.png`)
+  ]);
+}
+console.log('光效静帧 43');
+
+let recorder = null;
+await page.goto(`http://127.0.0.1:${PORT}/?craft=1&view=glow`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.cg-card');
+recorder = await page.screencast({ path: path.join(shots, '45-glow-tour.webm'), ...SCREENCAST });
+await sleep(5400);
+await recorder.stop();
+console.log('录屏 45-glow-tour');
+
+await page.goto(`http://127.0.0.1:${PORT}/?craft=1&view=glow6`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.cg-card');
+await sleep(1200);
+await page.evaluate(() => {
+  document.getAnimations().forEach((animation) => {
+    const duration = animation.effect?.getTiming?.().duration;
+    if (typeof duration === 'number' && duration > 0) animation.currentTime = duration * 0.35;
+    try {
+      animation.pause();
+    } catch {
+      /* 忽略 */
+    }
+  });
+});
+await sleep(200);
+await page.screenshot({ path: path.join(shots, '44-glow6.png') });
+// 恢复动画后再采性能，避免定格影响帧时间
+await page.evaluate(() => {
+  document.getAnimations().forEach((animation) => {
+    try {
+      animation.play();
+    } catch {
+      /* 忽略 */
+    }
+  });
+});
+await sleep(400);
+const glow6 = await page.evaluate(async () => {
+  const orig = window.requestAnimationFrame.bind(window);
+  let rafCount = 0;
+  window.requestAnimationFrame = (cb) => {
+    rafCount += 1;
+    return orig(cb);
+  };
+  const drawStart = window.__draw.fill + window.__draw.stroke;
+  // 1.5s 空闲：不主动申请帧，统计 JS 常驻 rAF 与 canvas 绘制
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const rafIdle = rafCount;
+  const drawIdle = window.__draw.fill + window.__draw.stroke - drawStart;
+  // 3s 帧采样
+  const list = [];
+  let last = 0;
+  await new Promise((resolve) => {
+    const t0 = performance.now();
+    const loop = (t) => {
+      if (last) list.push(t - last);
+      last = t;
+      if (performance.now() - t0 < 3000) orig(loop);
+      else resolve();
+    };
+    orig(loop);
+  });
+  window.requestAnimationFrame = orig;
+  const s = list.slice().sort((a, b) => a - b);
+  const p = (x) => s[Math.min(s.length - 1, Math.floor(s.length * x))] || 0;
+  return {
+    n: s.length,
+    p50: p(0.5),
+    p95: p(0.95),
+    p99: p(0.99),
+    max: s[s.length - 1],
+    avg: +(list.reduce((a, b) => a + b, 0) / list.length).toFixed(2),
+    rafIdle,
+    drawIdle,
+    animations: document.getAnimations().length
+  };
+});
+console.log('glow6', JSON.stringify(glow6));
+
+// 12. v31 动效录屏：发牌一段、合成成功一段（正常速度，不 freeze）
 await page.goto(`http://127.0.0.1:${PORT}/?desk=wood`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.cg-card');
-let recorder = await page.screencast({ path: path.join(shots, '35-deal.webm'), ...SCREENCAST });
+recorder = await page.screencast({ path: path.join(shots, '35-deal.webm'), ...SCREENCAST });
 await sleep(1500);
 await recorder.stop();
 console.log('录屏 35-deal');
@@ -555,12 +693,19 @@ console.log('录屏 36-success');
 // 13. PNG 统一转 webp（评审页只引用 webp），转完删掉 PNG，避免仓库里出现双份大图
 const pngs = readdirSync(shots).filter((file) => file.endsWith('.png'));
 for (const file of pngs) {
+  // 参考图是 DPR2 采的，按评审页尺寸缩回去，避免仓库里出现 700KB 级大图。
+  const vf = /^(26|27|29|30)-/.test(file)
+    ? ['-vf', 'scale=1440:880']
+    : /^(28|31)-/.test(file)
+      ? ['-vf', 'scale=1060:740']
+      : [];
   execFileSync('ffmpeg', [
     '-hide_banner',
     '-loglevel',
     'error',
     '-i',
     path.join(shots, file),
+    ...vf,
     '-quality',
     '90',
     '-y',
@@ -581,8 +726,9 @@ console.log(
       frames,
       sixCount,
       sixFrames,
-      rafPeak,
+      rafPeak: Math.max(...perfRounds.map((item) => item.rafPeak)),
       successDraw,
+      glow6,
       textureList
     },
     null,

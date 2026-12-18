@@ -266,12 +266,12 @@
   <body>
     <header class="hero">
       <div class="wrap">
-        <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第三轮·材质</span>
-        <h1>卡牌工坊：<em>把纸与箔做出来</em></h1>
+        <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第四轮·卡面重构</span>
+        <h1>卡牌工坊：<em>把卡面做成收藏卡</em></h1>
         <p class="lede">
-          台面默认锁定 A 实木合成台。卡面按「白纸感」「边框变化太小」「还要更华丽」三次反馈迭代，
-          最终把 v26 的整卡金属 + 镜面 + 玻璃厚度 + 边缘折射铺进生产 <code>GameCard</code>，
-          并在实木台面上重拍六态；另附卡面设计评审与两档版式方向。core 判定零改动。
+          台面默认锁定 A 实木合成台。材质按「白纸感」「边框变化太小」「还要更华丽」三轮反馈做到 v26 并铺进生产
+          <code>GameCard</code>；本轮卡面被否（太素、和背景不搭），按参考卡结构重做两个方向，
+          直接合成到 A 台面出图，等选型后再铺全部卡面。core 判定零改动。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -282,16 +282,58 @@
         </div>
         <div class="stats">
           <div class="stat"><b>2</b><span>不同构图台面</span></div>
-          <div class="stat"><b>4</b><span>稀有度工艺</span></div>
+          <div class="stat"><b>2</b><span>卡面方向待选</span></div>
           <div class="stat"><b>16.7ms</b><span>帧间隔 p95</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
-          <div class="stat"><b>11.5KB</b><span>材质贴图总量</span></div>
+          <div class="stat"><b>0</b><span>本轮新增贴图</span></div>
           <div class="stat"><b>600ms</b><span>成功 / 失败总时长</span></div>
         </div>
       </div>
     </header>
 
     <main class="wrap">
+      <section id="ref">
+        <h2>参考重构：两个方向（待选）</h2>
+        <p class="sub">
+          卡面被否掉（「太素、和背景一点不搭、更像一张卡片」）后，按三张参考重做——只借结构、不借图案与角色：
+          <b>满版底纹</b>（没有大片空纸）、<b>装饰框当卡的身份</b>、<b>每卡一个主题色</b>、<b>展示字标题 + 底部名牌</b>、
+          <b>材质叠在画面上</b>。两个方向各 6 张，全部直接放在 A 实木合成台（1440×880）上，尺寸仍是 300×420；本轮不进生产 <code>GameCard</code>。
+        </p>
+        <figure class="shot span3"><img src="./shots/23-ref-fan-r1.webp" alt="方向一 华丽纹样牌 六张扇形手牌" loading="lazy" /><figcaption><b>方向一 · 华丽纹样牌</b><span>整卡 guilloche 雕花 + 四角花 + 双细线框；竖排烫金书名；底部细线名牌</span></figcaption></figure>
+        <figure class="shot span3"><img src="./shots/24-ref-fan-r2.webp" alt="方向二 收藏体育卡 六张扇形手牌" loading="lazy" /><figcaption><b>方向二 · 收藏体育卡</b><span>照片窗 + 斜束 + 半调网点；大号描边编号；队色名牌 + 三格数据条 + 签名箔</span></figcaption></figure>
+        <div class="atlas zoom">
+          <figure><a href="./shots/25-ref-3x-r1a.webp"><img src="./shots/25-ref-3x-r1a.webp" alt="方向一金卡 3×" /></a><figcaption><b>方向一 · 金卡 3×</b>墨绿主题色 + 金箔压在雕花与角花上；竖排标题烫金压凹，锚点在底线名牌。</figcaption></figure>
+          <figure><a href="./shots/25-ref-3x-r1b.webp"><img src="./shots/25-ref-3x-r1b.webp" alt="方向一炫彩 3×" /></a><figcaption><b>方向一 · 炫彩 3×</b>酒红主题色 + 整卡虹彩箔与虹彩边框；箔覆盖面积四档最大。</figcaption></figure>
+          <figure><a href="./shots/25-ref-3x-r2a.webp"><img src="./shots/25-ref-3x-r2a.webp" alt="方向二银卡 3×" /></a><figcaption><b>方向二 · 银卡 3×</b>钢蓝队色；照片窗内放大字主体与描边编号，银框 + 银箔环。</figcaption></figure>
+          <figure><a href="./shots/25-ref-3x-r2b.webp"><img src="./shots/25-ref-3x-r2b.webp" alt="方向二金卡 3×" /></a><figcaption><b>方向二 · 金卡 3×</b>炭黑底 + 暖金队色名牌；箔压照片窗上沿，数据条等宽三格。</figcaption></figure>
+        </div>
+        <div class="two" style="margin-top:16px">
+          <div class="panel">
+            <table>
+              <tr><th>结构</th><th>方向一 · 华丽纹样牌</th><th>方向二 · 收藏体育卡</th></tr>
+              <tr><td>满版</td><td>整卡 guilloche 雕花 + 四角花，无空纸</td><td>照片窗内斜束 / 半调 / 聚光，窗占 229px</td></tr>
+              <tr><td>装饰框</td><td>双细线框 + 四角花 + 边框短切，框色随稀有度换金属</td><td>照片窗内框 + 外框短切，队色顶条压窗沿</td></tr>
+              <tr><td>主题色</td><td>墨绿 / 酒红 / 靛蓝 / 松石 / 紫 / 棕</td><td>钢蓝 / 炭黑 / 酒红 / 森林 / 铜 / 石板</td></tr>
+              <tr><td>展示字</td><td>竖排衬线书名 23px，烫金 + 压凹 + 竖线</td><td>队色名牌上的 20px 粗黑标题</td></tr>
+              <tr><td>元数据</td><td>底线名牌：锚点 11.5px + 编号</td><td>三格等宽数据条：锚点 / 编号 / 置信</td></tr>
+              <tr><td>材质</td><td>箔压底纹与角花，四档覆盖面积递增</td><td>箔压照片窗与名牌 + 签名箔 + 虹彩边框</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <ul>
+              <li><b>解决了什么</b>：卡面整幅有色、有纹样、有框，不再是一块留白纸片；标题从 22px 平铺升为竖排 / 名牌，扇形被邻牌压掉左边缘后标题仍在可见区。</li>
+              <li><b>和台面</b>：两个方向都把底压暗、把暖光留在左上，卡边给出 1.8px 边材与右下投影；金属框取黄铜 / 银，和木台的旧铜件同一族。</li>
+              <li><b>四档递进</b>：普卡无箔、银卡银箔环、金卡上半箔、炫彩整卡虹彩 + 虹彩边框；同屏能一眼分档，不用看小字。</li>
+              <li><b>仍未定</b>：纹样牌偏「静态收藏」，体育卡偏「信息密度」；选定后再决定扇形重叠量、焦点牌放大比例，以及四档是否保留框换金属。</li>
+              <li><b>未落地</b>：两个方向只在 <code>?ref=1</code> 实验室里，生产 <code>GameCard</code> 与 <code>services/core</code> 零改动。</li>
+            </ul>
+          </div>
+        </div>
+        <p class="note">
+          3× 为 DPR 3 实拍（1020×1380，点开看原图）。全部材质仍是程序化渐变 + 内联 SVG，新增 0 张贴图；高光只跟指针，不开常驻 rAF，性能沿用生产链路实测。
+        </p>
+      </section>
+
       <section>
         <h2>怎么玩</h2>
         <div class="flow">
@@ -523,8 +565,9 @@
             <ul>
               <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布；每帧一次清屏 + 纸 / 箔两个 batch fill，粒子清空后停 rAF 并清屏。</li>
               <li><b>无布局抖动</b>：所有卡牌坐标由容器尺寸算出，位移只改 <code>transform</code>；发牌 / 打出用 WAAPI 与 CSS 过渡。</li>
-              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，154 帧 p95 16.8ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
+              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，158 帧 p95 16.8ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
               <li><b>长帧</b>：整局采样里 p99 16.8ms，最大 33.3ms 为一次偶发长帧（单帧），未形成连续掉帧。</li>
+              <li><b>参考实验室</b>：<code>?ref=1</code> 的 6 张扇形是纯静态层，没有 rAF、没有常驻动画，指针只改 <code>--mx / --my / --sweep</code>；因此不改变上面的生产采样。</li>
               <li><b>降级</b>：<code>prefers-reduced-motion</code> 关闭金线 / 震动 / 墨迹 / 粒子后仍可完成全流程。</li>
               <li><b>体积</b>：台面 A 357KB + B 485KB webp（按需二选一渲染）；渲染层无新增运行时依赖。</li>
             </ul>
@@ -551,8 +594,8 @@
         <div class="demo">
           <div>
             <b>卡牌工坊 · 演示页</b>
-            <p>生产组件 + 模拟桥，含发牌、滚轮、成功 / 失败、炫彩完整链路；支持键盘、台面 A/B 切换与三版卡面风格实验室。</p>
-            <p class="note">模块脚本不能从 file:// 加载，请在仓库根目录起一个静态服务器再打开。演示参数：<code>?mat=1</code> 材质特写，<code>?desk=wood|stone</code> 固定台面，<code>?lab=1</code> 旧三版方向，<code>?slow=3</code> 慢放。</p>
+            <p>生产组件 + 模拟桥，含发牌、滚轮、成功 / 失败、炫彩完整链路；支持键盘、台面 A/B 切换、四档材质特写与卡面重构实验室（两个方向 × 6 张）。</p>
+            <p class="note">模块脚本不能从 file:// 加载，请在仓库根目录起一个静态服务器再打开。演示参数：<code>?ref=1</code> 卡面重构（两方向 + 3× 特写），<code>?mat=1</code> 材质特写，<code>?desk=wood|stone</code> 固定台面，<code>?lab=1</code> 旧三版方向，<code>?slow=3</code> 慢放。</p>
           </div>
           <a href="./demo/index.html">打开演示 →</a>
         </div>
@@ -566,11 +609,11 @@
         <div class="panel">
           <ul>
             <li><span class="tag">有意保留</span>台面契约不下发配方，所以「无可用配方」由 UI 侧「手牌组合是否都试过 + 连续判断落空」推断；若后续希望完全精确，可让 core 下发一个不泄露配对的可用布尔，但当前选择保持答案不落到前端。</li>
-            <li><span class="tag warn">待定</span>卡面只做到材质特写，<b>生产 <code>GameCard</code> 还没有替换</b>；确认四档工艺后再铺到全部卡面，并补发牌 / 落位 / 合成三处的阴影状态。</li>
+            <li><span class="tag warn">待定</span>本轮两个卡面方向都只在 <code>?ref=1</code> 实验室，<b>生产 <code>GameCard</code> 仍是 v27 的当前版</b>；选定方向后再铺全部卡面，并重拍发牌 / 落位 / 合成 / 回槽。</li>
             <li><span class="tag warn">已知</span>知识点粒度五型是对同一套课程级规则的复用；标题信号弱的线索会落到「概念」，这是 classifier 的保守缺省。</li>
             <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；<b>默认 A 实木</b>，可在右上角切换。</li>
             <li><span class="tag">材质</span>四档的金属、玻璃、镜面、折射、扫光与全息都是 CSS 程序化层；只有纸纤维是一张 512×512 灰度贴图，压在金属之下，不参与布局。</li>
-            <li><span class="tag">版式</span>方向 A / B 只在 <code>?design=1</code> 实验室，生产卡仍是当前版；两张方向稿复用同一个 <code>GameCard</code>，差异全部由外层 class 驱动。</li>
+            <li><span class="tag">版式</span>方向 A / B 在 <code>?design=1</code>，纹样牌 / 体育卡在 <code>?ref=1</code>；四套方向稿都不进生产，差异全部由外层 class 与主题变量驱动。</li>
             <li><span class="tag warn">长帧</span>整局采样有一次 33.3ms 单帧，p99 仍为 16.8ms；未出现连续掉帧。</li>
             <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥（含 160ms RTT 以便看清压合帧）与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
           </ul>

@@ -285,6 +285,32 @@ for (let index = 0; index < styleCards.length; index += 1) {
   await styleCards[index].screenshot({ path: path.join(shots, `style-s${index + 1}.png`) });
 }
 
+// 10. 参考重构：两个方向各 6 张扇形 + 4 张 3× 特写（DPR 3）
+await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });
+const refFan = [
+  ['r1', '23-ref-fan-r1.png'],
+  ['r2', '24-ref-fan-r2.png']
+];
+for (const [dir, file] of refFan) {
+  await page.goto(`http://127.0.0.1:${PORT}/?ref=1&dir=${dir}`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.rl-card');
+  await sleep(420);
+  await page.screenshot({ path: path.join(shots, file) });
+  console.log('参考方向', dir, 'phase=ref');
+}
+await page.setViewport({ width: 360, height: 1900, deviceScaleFactor: 3 });
+await page.goto(`http://127.0.0.1:${PORT}/?ref=1&zoom=1`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.rl-zoom');
+await sleep(420);
+const refTiles = await page.$$('.rl-zoom');
+const refKeys = ['r1a', 'r1b', 'r2a', 'r2b'];
+for (let index = 0; index < Math.min(refKeys.length, refTiles.length); index += 1) {
+  await refTiles[index].screenshot({ path: path.join(shots, `25-ref-3x-${refKeys[index]}.png`) });
+  console.log('参考特写', refKeys[index]);
+}
+// 复位视口，后面的性能采样仍按 1440×880 / DPR 1 来
+await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });
+
 // 8. 性能：重开一局，无截图跑完整链路，采样帧间隔
 await goto();
 await idle();

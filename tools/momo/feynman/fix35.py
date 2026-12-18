@@ -333,8 +333,18 @@ def _closed_patch(base, bbox, eye, outer='left', log=print):
     m = _soft(ell.astype(np.float32), 2.0)
     ring = steps.dil2(ell, 4) & ~ell & (A > 250) & (steps.luma(base) > 150)
     ref = np.median(base[..., :3][ring], 0) if ring.any() else np.array([248, 222, 208], np.float32)
-    grad = 1.0 - 0.035 * np.clip((yy - y0) / max(1.0, y1 - y0), 0, 1)
-    col = ref[None, None, :] * grad[..., None] + steps.grain_noise((H, W), 1.5, seed=352)[..., None]
+    # 用环带皮肤拟合一个一阶明暗面（保留左右受光方向），避免整块平色像贴片
+    ys, xs = np.nonzero(ring)
+    col = np.empty((H, W, 3), np.float32)
+    col[:] = ref
+    if len(ys) > 200:
+        M = np.stack([np.ones(len(ys)), xs, ys], 1).astype(np.float32)
+        coef, *_ = np.linalg.lstsq(M, base[ys, xs, :3], rcond=None)
+        yy2, xx2 = np.mgrid[0:H, 0:W]
+        for c in range(3):
+            col[..., c] = coef[0, c] + coef[1, c] * xx2 + coef[2, c] * yy2
+        col = np.clip(col, 0, 255) * 0.55 + ref[None, None, :] * 0.45
+    col = col + steps.grain_noise((H, W), 1.5, seed=352)[..., None]
     out = np.zeros_like(base)
     out[..., :3] = np.clip(col, 0, 255)
     out[..., 3] = 255 * m

@@ -143,36 +143,39 @@ def main():
     met['eye_think_r'] = eye_struct(new['think'], L, 'R')
     json.dump(met, open(os.path.join(W, 'metrics35.json'), 'w'), indent=1, ensure_ascii=False)
 
-    # ---------- 四联 234px（1:1 + 3×）
-    boxes = {'right_up': (104, 84, 142, 112), 'ear': (44, 88, 66, 122),
-             'cheek': (64, 100, 108, 130), 'think': (64, 85, 142, 118)}
-    Wd, Hd = 1520, 900
-    o = Image.new('RGB', (Wd, Hd), BG); d = ImageDraw.Draw(o)
-    d.text((40, 24), 'v3.5 四处缺陷 · 234px 实际尺寸（左=1:1，右=3× 佐证）', font=f(28, True), fill=FG)
-    d.text((40, 64), '口径：整幅 820×1024 → 187×234（角色 234px 高）→ 按缺陷框裁切；'
-                     '右列为同一 234px 裁切最近邻 3×。', font=f(15), fill=DIM)
-    items = [('① 右眼上方：发 %.1f%% / 眉 %.1f%% / 皮肤 %.1f%%' %
-              (met['above_r']['hair'], met['above_r']['brow'], met['above_r']['skin']),
+    # ---------- 四联 234px（左=1:1 实际像素，右=同一份 6× 最近邻佐证）
+    boxes = {'right_up': (105, 84, 139, 110), 'ear': (45, 88, 67, 122),
+             'cheek': (69, 100, 106, 129), 'think': (66, 86, 143, 118)}
+    o = Image.new('RGB', (1520, 1000), BG); d = ImageDraw.Draw(o)
+    d.text((40, 22), 'v3.5 四处缺陷 · 234px 实际尺寸', font=f(28, True), fill=FG)
+    d.text((40, 62), '口径：820×1024 → 187×234（角色 234px 高）；左小图为 234px 下的 1:1 实际像素，'
+                     '右侧为同一份裁切 4× 最近邻（仅作佐证，不参与判定）。', font=f(14), fill=DIM)
+    items = [('① 右眼上方：发 %.1f%% / 眉 %.1f%% / 皮肤 %.1f%%（对称左区 %.1f / %.1f / %.1f）'
+              % (met['above_r']['hair'], met['above_r']['brow'], met['above_r']['skin'],
+                 met['above_l']['hair'], met['above_l']['brow'], met['above_l']['skin']),
               new['calm'], boxes['right_up']),
-             ('② 左耳：HF 中位 %.1f（原层 %.1f），梯度 p90 %.1f' %
-              (met['ear_new']['hf'], met['ear_old']['hf'], met['ear_new']['grad90']),
+             ('② 左耳：HF 中位 %.1f（原层 %.1f）/ 梯度 p90 %.1f（原层 %.1f）'
+              % (met['ear_new']['hf'], met['ear_old']['hf'], met['ear_new']['grad90'], met['ear_old']['grad90']),
               new['calm'], boxes['ear']),
-             ('③ 左颊：暗连通域 %d（改前 %d）' % (met['cheek_new']['n'], met['cheek_old']['n']),
+             ('③ 左颊：暗连通域 %d（改前 %d），面积 %dpx（改前 %d）'
+              % (met['cheek_new']['n'], met['cheek_old']['n'], met['cheek_new']['area'], met['cheek_old']['area']),
               new['calm'], boxes['cheek']),
-             ('④ think：眼裂 %dpx / 每列深色中位 %d（calm %d）' %
-              (met['eye_think']['hgt'], met['eye_think']['lid_med'], met['eye_calm']['lid_med']),
+             ('④ think：眼裂 %dpx（calm %d）/ 瞳孔可见 %dpx（calm %d）'
+              % (met['eye_think']['hgt'], met['eye_calm']['hgt'],
+                 met['eye_think']['gold_px'], met['eye_calm']['gold_px']),
               new['think'], boxes['think'])]
     for i, (title, im, box) in enumerate(items):
         r, c = divmod(i, 2)
-        x = 40 + c * 740; y = 108 + r * 386
-        d.text((x, y), title, font=f(18, True), fill=GOLD)
+        x = 40 + c * 740; y = 100 + r * 440
+        d.text((x, y), title, font=f(16, True), fill=GOLD)
         s = at234(im, box)
         o.paste(zoom(s, 1), (x, y + 30))
-        d.rectangle([x - 1, y + 29, x + s.shape[1], y + 30 + s.shape[0]], outline=(58, 70, 82))
+        d.rectangle([x - 1, y + 29, x + s.shape[1], y + 30 + s.shape[0]], outline=(70, 84, 96))
         d.text((x, y + 36 + s.shape[0]), '1:1  %d×%d px' % (s.shape[1], s.shape[0]), font=f(12), fill=DIM)
-        z = zoom(s, 3)
+        z = zoom(s, 4)
+        z = z.crop((0, 0, min(z.width, 560), min(z.height, 300)))
         o.paste(z, (x + 130, y + 26))
-        d.text((x + 130, y + 32 + z.height), '3×', font=f(12), fill=DIM)
+        d.text((x + 130, y + 32 + z.height), '4×（佐证）', font=f(12), fill=DIM)
     o.save(os.path.join(a.deliver, 'B_v35-fourfix-234.webp'), 'WEBP', quality=90, method=6)
 
     # ---------- 五帧

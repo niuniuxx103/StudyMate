@@ -1617,6 +1617,7 @@ function FeynmanStage({
               onScroll={(event) => {
                 const box = event.currentTarget;
                 stickRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 96;
+                box.classList.toggle('is-scrolled', box.scrollTop > 4);
               }}
             >
               <div className="feyn-stream-inner">

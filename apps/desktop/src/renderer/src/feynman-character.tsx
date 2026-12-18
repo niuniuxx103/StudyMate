@@ -15,6 +15,16 @@ const TRANSITION_MS = 100;
 const CANVAS_W = 1640;
 const CANVAS_H = 2048;
 
+/**
+ * 资产目录只有一个入口：替换正式包时整包覆盖这个目录，并把 temp 改 false 即可。
+ * 下面两个 import.meta.glob 的字面量必须与 dir 一致（Vite 要求静态路径）。
+ */
+export const FEYNMAN_ASSET = {
+  dir: 'resources/brand/night-ink-star',
+  temp: true,
+  label: '临时资产，不发布'
+} as const;
+
 type UrlMap = Record<string, string>;
 
 const PACK_0_5X = import.meta.glob('../../../resources/brand/night-ink-star/expr-0.5x/*.png', {
@@ -154,10 +164,16 @@ export function FeynmanCharacter({ expression, label = '夜航墨星' }: { expre
     <div
       className="feyn-person-character"
       data-assets={frames.ready ? 'ready' : 'missing'}
+      data-asset-dir={FEYNMAN_ASSET.dir}
       data-scale={frames.scale}
       role="img"
       aria-label={label}
     >
+      {FEYNMAN_ASSET.temp ? (
+        <span className="feyn-asset-flag" aria-hidden>
+          {FEYNMAN_ASSET.label}
+        </span>
+      ) : null}
       <div className="feyn-person-breathe">
         {FEYNMAN_EXPRESSIONS.map((name) => {
           const src = frames.sources[name];

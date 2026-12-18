@@ -311,6 +311,7 @@
           v30 把方向一「裱纸纹样牌」按 v29 参数铺进生产 <code>GameCard</code>；
           <b>v31 先诊断「四档看不到」是数据分布而不是箔面太弱</b>，给出受控四档演示，再把四档材质语言与发牌 / 压合 / 粒子 / 回槽的动效重做。
           v32 补上<b>银 / 金 / 炫彩的常驻光效</b>：不是只在合成那一瞬亮一下，而是逐档更绚烂地一直呼吸、流动、环绕。core 判定零改动。
+          v33 让<b>高稀有度常驻手牌</b>（6 张 1 银、金 15%、炫彩只留终局），并对玩法做 7 条逐项审计：补文本与链深闸口、修补牌持久化。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -331,6 +332,66 @@
     </header>
 
     <main class="wrap">
+      <section id="v33">
+        <h2>v33 · 高稀有度常驻手牌 + 玩法逻辑审计</h2>
+        <p class="sub">
+          前两版解决「看不到」和「不够绚烂」，这一版让银 / 金真正待在手里，同时把玩法逐条审计一遍。
+          稀有度是<b>纯展示层</b>：core 按确定性分布下发 <code>rarity</code> 字段，判定、难度、复习调度、知识点语义一律不读它。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>分布</b><p>首批 6 张固定 1 银；金卡每张 15%、单轮封顶 1 张；炫彩不进手牌，只留给终局产出。种子 = taskId + 轮次，刷新不换批。</p></div>
+          <div class="step"><b><i>02</i>可调</b><p>四个参数集中在 <code>INFER_RARITY_TUNING</code>，可用 <code>setting</code> 表的 <code>review.rarity.tuning</code> 覆盖，不动代码、不加迁移。</p></div>
+          <div class="step"><b><i>03</i>闸口</b><p>合成文本不拼接、只取配方原文；下发侧 120 字截断 + 省略号；链深上限 5 层，超深配方判废退回本地兜底。</p></div>
+          <div class="step"><b><i>04</i>审计</b><p>7 条逐条给结论：3 条本来正确（重复合成 / 能量终局 / 异常路径），3 条加闸口，1 条修持久化（补牌重进不丢）。</p></div>
+        </div>
+
+        <h3>稀有度参数与默认值</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>参数</th><th>默认值</th><th>作用</th><th>默认值理由</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>silverPerHand</code></td><td>1</td><td>每轮给定卡里的银卡名额</td><td>6 张手牌稳定 1 银，一眼看到又不整排发亮；少于 4 张给定卡时不出银</td></tr>
+            <tr><td><code>goldRate</code></td><td>0.15</td><td>其余每张给定卡出金的概率</td><td>约 7 张出 1 金，6 张手牌命中率约 62%，比银再稀一档</td></tr>
+            <tr><td><code>goldPerRoundMax</code></td><td>1</td><td>单轮金卡上限</td><td>AI 生成 10 张卡时也不会满屏亮箔</td></tr>
+            <tr><td><code>rainbowPerGame</code></td><td>0</td><td>手牌是否出炫彩</td><td>0 = 只留给终局产出，保住最稀；改 1 时按 20% 概率补 1 张</td></tr>
+          </tbody>
+        </table>
+
+        <h3>审计结论（每条给结论，不只写「已检查」）</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>#</th><th>问题</th><th>结论</th><th>修复</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>合成后内容膨胀</td><td>不是拼接，取配方 <code>out_text</code>；生成 80/110 字、下发 120 字截断 + <code>…</code>、卡面 2/4 行裁切；5 级链 110 字实测正文 4 行、页脚完整</td><td>是</td></tr>
+            <tr><td>2</td><td>深度上限</td><td>配方 2–6 条、<code>require</code> 无环；depth 3 以上可继续合，链深上限 5 层，超深判废回退</td><td>是</td></tr>
+            <tr><td>3</td><td>重复合成 / 刷分</td><td><code>dup</code> 免费且不产出；失败可重试但每次 −1 体力，归零回血 + 记提示；稀有度不可刷</td><td>否（本就正确）</td></tr>
+            <tr><td>4</td><td>手牌与补给</td><td>给定卡 5–11 张；首批 6、补 3；落空 2 次或全试过才补；库空不再补</td><td>是（补牌不丢）</td></tr>
+            <tr><td>5</td><td>能量与终局</td><td>上限 5、错误 −1；归零当次回血到 2 并记提示，无 0 体力死局；主干必达结论</td><td>否（本就正确）</td></tr>
+            <tr><td>6</td><td>状态与持久化</td><td>全部落 SQLite 并从库重算；已打过的补牌用 <code>attemptedKeys</code> 回传；未打过的补牌回牌堆不丢</td><td>是</td></tr>
+            <tr><td>7</td><td>异常路径</td><td>模型超时/失败 → 本地兜底；缺字段/重复 key/超长/不落地 → 判废兜底；服务不可用 → <code>softfail</code> 不扣体力</td><td>否（已有）</td></tr>
+          </tbody>
+        </table>
+
+        <h3>实现后的卡面</h3>
+        <figure class="shot span3">
+          <img src="./shots/47-hand.webp" alt="6 张生产手牌" loading="lazy" />
+          <figcaption><b>首批 6 张 · 1 银 1 金 4 普</b><span>第 2 张银、第 5 张金；稀有度来自 core 下发字段，判分与锚点不受影响</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/47-chain5.webp" alt="五级合成链" loading="lazy" />
+          <figcaption><b>五级合成链 · depth 1→5</b><span>每张 110 字：正文 4 行裁切带省略号，页脚与 04:28 锚点完整；首帧挂载 113ms</span></figcaption>
+        </figure>
+
+        <p class="note">
+          性能不变（1440×880 / DPR 1，软件光栅）：整局 3 轮 p95 <b class="ok">16.8 / 16.8 / 16.8</b>（慢帧 4.7–4.9%，平均 17.5ms）、
+          6 张高稀有度同屏 p95 <b class="ok">16.7ms</b>、慢帧 <b class="ok">0</b>、空闲 rAF <b class="ok">0</b>；
+          五级链 5 张同屏 p95 <b class="ok">16.8ms</b>、慢帧 <b class="ok">0</b>。
+          <code>test:core</code> <b class="ok">116 项全过</b>（新增 4 条：分布 / 可调参数 / 文本上限 / 补牌回传），未新增数据库迁移。
+        </p>
+      </section>
+
       <section id="v32">
         <h2>v32 · 高稀有度常驻光效：逐档更绚烂，但不抢文字</h2>
         <p class="sub">

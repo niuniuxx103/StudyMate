@@ -116,6 +116,68 @@
   height: 420px;
 }
 
+/* 五级合成链：5 张按 0.78 缩放并排，留出卡外光晕 */
+.craft-chain-row {
+  position: absolute;
+  left: 50%;
+  top: 232px;
+  z-index: 320;
+  display: flex;
+  gap: 12px;
+  transform: translateX(-50%);
+}
+
+.craft-chain-cell {
+  margin: 0;
+  width: 234px;
+}
+
+.craft-chain-card {
+  width: 300px;
+  height: 420px;
+  transform: scale(0.78);
+  transform-origin: top left;
+}
+
+/* 手牌 6 张：0.72 缩放进一行，稀有度差异一眼可辨 */
+.craft-hand-row {
+  position: absolute;
+  left: 50%;
+  top: 250px;
+  z-index: 320;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+
+.craft-hand-cell {
+  margin: 0;
+  width: 216px;
+}
+
+.craft-hand-card {
+  width: 300px;
+  height: 420px;
+  transform: scale(0.72);
+  transform-origin: top left;
+}
+
+.craft-hand-cell figcaption {
+  margin-top: 4px;
+  color: rgba(244, 234, 214, 0.6);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+.craft-chain-cell figcaption {
+  margin-top: 6px;
+  color: rgba(244, 234, 214, 0.56);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
 .craft-cell {
   margin: 0;
   width: 300px;

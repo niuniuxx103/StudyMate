@@ -23,7 +23,8 @@ const GIVEN: InferNode[] = [
     formAlt: 'concept',
     at: 0,
     depth: 0,
-    final: false
+    final: false,
+    rarity: 'silver'
   },
   {
     key: 'c0b',
@@ -36,7 +37,8 @@ const GIVEN: InferNode[] = [
     formAlt: 'memory',
     at: 46,
     depth: 0,
-    final: false
+    final: false,
+    rarity: 'gold'
   },
   {
     key: 'c1a',

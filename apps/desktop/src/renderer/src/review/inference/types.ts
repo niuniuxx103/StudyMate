@@ -24,6 +24,8 @@ export type InferNode = {
   depth?: number;
   /** 是否为终局配方产出。 */
   final?: boolean;
+  /** 展示用稀有度：给定卡由 core 按分布下发，合成卡为空时按 depth 推导。 */
+  rarity?: InferRarity | null;
 };
 
 export type InferEdgeRelation = 'combine' | 'support' | 'refute' | 'precede';
@@ -50,6 +52,8 @@ export type InferBoard = {
   requiredTotal: number;
   requiredDone: number;
   roundDone: boolean;
+  /** 已打过（参与过判定）的给定卡；重进页面时并入首批手牌，补牌不会丢。 */
+  attemptedKeys?: string[];
   chain: { key: string; text: string; roundIndex: number }[];
 };
 

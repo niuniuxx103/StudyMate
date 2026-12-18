@@ -51,6 +51,34 @@ const GLOW6 = [1, 2, 3, 1, 2, 3].map((depth, index) => ({
   slot: index
 }));
 
+/** 生产手牌：6 张里 1 银（core 下发 rarity）、1 金（15% 命中样例）、其余普卡。 */
+const HAND6: InferNode[] = [0, 1, 2, 3, 4, 5].map((index) => ({
+  ...NODE_BASE,
+  key: `hand-${index}`,
+  depth: 0,
+  slot: index,
+  rarity: index === 1 ? 'silver' : index === 4 ? 'gold' : null
+}));
+
+/** 五级合成链：depth 1→5，文本取 120 字上限，验证卡面不撑破。 */
+const CHAIN_TEXT = (level: number) => {
+  const head = `${['两条依据', '中间结论', '跨节主干', '整节结论', '本节主张'][level - 1]}：`;
+  const body =
+    '两端搜索在中间第一次相遇时，两条半程拼起来就是最短路径；这一步还要把队列按层展开、用哈希表记录访问过的节点，才能保证第一次相遇就是最优解。要讲清这一步，得先说明按层展开为什么能保证最短，再把两条半程的边界条件补齐。';
+  return `${head}${body}`.slice(0, 110);
+};
+
+const CHAIN5: InferNode[] = [1, 2, 3, 4, 5].map((depth) => ({
+  ...NODE_BASE,
+  key: `chain-${depth}`,
+  depth,
+  slot: depth,
+  state: 'derived',
+  kind: 'derived',
+  text: CHAIN_TEXT(depth),
+  title: `${depth} 级推断结论`
+}));
+
 /** 生产手牌几何：1440×880、卡 300×420、手牌 0.908、间距 125、焦点在第 2 张。 */
 const HAND_SCALE = 0.908;
 const FAN_TOP = 880 - 420 * HAND_SCALE - 24;
@@ -158,6 +186,44 @@ function GlowFan() {
   );
 }
 
+/** 生产手牌 6 张：1 银 + 1 金（15% 命中样例）+ 4 普，稀有度全部来自 core 下发字段。 */
+function HandFan() {
+  return (
+    <div className="craft-hand-row">
+      {HAND6.map((node) => {
+        const rarity = rarityOf(node);
+        return (
+          <figure className="craft-hand-cell" key={node.key}>
+            <div className="craft-hand-card">
+              <LabCard node={node} rarity={rarity} />
+            </div>
+            <figcaption>{rarity === 'silver' ? '银' : rarity === 'gold' ? '金' : '普'}</figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 五级合成链：depth 1→5 并排，文本全部取 120 字上限。 */
+function ChainRow() {
+  return (
+    <div className="craft-chain-row">
+      {CHAIN5.map((node) => {
+        const rarity = rarityOf(node);
+        return (
+          <figure className="craft-chain-cell" key={node.key}>
+            <div className="craft-chain-card">
+              <LabCard node={node} rarity={rarity} />
+            </div>
+            <figcaption>depth {node.depth} · {node.text.length} 字</figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * 四档工艺对照：扇形同机位 1:1、同一扇形缩到 0.7、以及四张单卡并排。
  * 卡面就是生产 GameCard，不加任何实验室专用卡面样式。
@@ -165,17 +231,35 @@ function GlowFan() {
 export function CraftLab() {
   const view = new URLSearchParams(location.search).get('view');
   const mode =
-    view === 'fan70' || view === 'row' || view === 'glow' || view === 'glow6' ? view : 'fan';
+    view === 'fan70' || view === 'row' || view === 'glow' || view === 'glow6' || view === 'hand' || view === 'chain5'
+      ? view
+      : 'fan';
   const isGlow = mode === 'glow' || mode === 'glow6';
+  const isHand = mode === 'hand';
+  const isChain = mode === 'chain5';
   return (
     <div className="craft-shell">
       <div className={`cg-stage cg-craft-stage is-${mode}`}>
         <Workbench variant="wood" />
         <header className="craft-head">
           <span className="craft-kicker">
-            {isGlow ? 'AMBIENT CRAFT LIGHT · 1 / 2 / 3 LAYERS' : 'RARITY DIAGNOSIS · CONTROLLED BOARD'}
+            {isGlow
+              ? 'AMBIENT CRAFT LIGHT · 1 / 2 / 3 LAYERS'
+              : isHand
+                ? 'DEALT HAND · RARITY IS DISPLAY ONLY'
+                : isChain
+                  ? 'FUSION CHAIN · DEPTH 1 → 5'
+                  : 'RARITY DIAGNOSIS · CONTROLLED BOARD'}
           </span>
-          <h1>{isGlow ? '高稀有度常驻光效：逐档更绚烂，但不抢文字' : '四档工艺同屏：先确认它到底出不出现'}</h1>
+          <h1>
+            {isGlow
+              ? '高稀有度常驻光效：逐档更绚烂，但不抢文字'
+              : isHand
+                ? '高稀有度常驻手牌：6 张里 1 银，金卡按概率'
+                : isChain
+                  ? '五级合成链：文本到 110 字就截断，不撑破卡面'
+                  : '四档工艺同屏：先确认它到底出不出现'}
+          </h1>
           {isGlow ? (
             <>
               <p>
@@ -186,6 +270,24 @@ export function CraftLab() {
                 光层全部在卡体边材之外或顶部主题区，标题与时间锚点始终留在纸面上，不参与发光。
                 动画只动 CSS box-shadow / background-position，不启 JS rAF。
               </p>
+            </>
+          ) : isHand ? (
+            <>
+              <p>
+                首批 6 张手牌按 depth 分布放 1 张银卡（固定名额），金卡每张 15% 概率、单轮封顶 1 张，
+                炫彩不进手牌、只留给终局产出。比例在 <code>review.rarity.tuning</code> 可调。
+              </p>
+              <p className="craft-rule">
+                稀有度只是展示层：判分、难度、复习调度、知识点语义都不读这个字段；同一局刷新后分布不变。
+              </p>
+            </>
+          ) : isChain ? (
+            <>
+              <p>
+                合成卡文本来自配方 <code>out_text</code>，不是两张输入拼接；生成侧限 80–110 字，
+                下发时再统一压到 120 字并加省略号。depth 1→5 逐级并排，验证不撑破卡面。
+              </p>
+              <p className="craft-rule">链深上限 5 层，超过的配方在 schema 校验阶段直接被拒、退回本地兜底。</p>
             </>
           ) : (
             <>
@@ -200,15 +302,29 @@ export function CraftLab() {
             </>
           )}
         </header>
-        {isGlow ? mode === 'glow' ? <GlowRow /> : <GlowFan /> : mode === 'row' ? <Row /> : <Fan view={mode} />}
+        {isGlow ? (
+          mode === 'glow' ? <GlowRow /> : <GlowFan />
+        ) : isHand ? (
+          <HandFan />
+        ) : isChain ? (
+          <ChainRow />
+        ) : mode === 'row' ? (
+          <Row />
+        ) : (
+          <Fan view={mode} />
+        )}
         <p className="craft-note">
           {isGlow
             ? mode === 'glow'
               ? '四档常驻光效静帧：左→右 L1 普 · L2 银 · L3 金 · L4 炫彩；光晕在静帧上保持可见。'
               : '6 张高稀有度同屏：2 银 / 2 金 / 2 炫彩，用于空闲帧时间与合成峰值复测。'
-            : mode === 'fan70'
-              ? '同一机位、同一扇形，整体缩到 0.7：不看小字，靠边材冷暖、框线层次与顶部主题区纹理分档。'
-              : '同机位扇形：每张卡 300×420，按生产手牌 pose（0.908 / 间距 125 / 焦点第 2 张）叠放。'}
+            : isHand
+              ? '6 张生产手牌：左侧第 2 张银、右侧第 2 张金，其余普卡；稀有度来自 core 下发字段。'
+              : isChain
+                ? '五级合成链：depth 1–5，文本 120 字上限，卡面按 2 行标题 / 4 行正文裁切。'
+                : mode === 'fan70'
+                  ? '同一机位、同一扇形，整体缩到 0.7：不看小字，靠边材冷暖、框线层次与顶部主题区纹理分档。'
+                  : '同机位扇形：每张卡 300×420，按生产手牌 pose（0.908 / 间距 125 / 焦点第 2 张）叠放。'}
         </p>
       </div>
     </div>

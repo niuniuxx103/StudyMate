@@ -35,9 +35,10 @@ export function nodeTitle(node: InferNode): string {
   return node.title?.trim() || KIND_FALLBACK[node.kind] || '线索卡';
 }
 
-/** 稀有度：1 合银、2 合金、3 合及以上或终局炫彩；初始全普。 */
+/** 稀有度：合成卡按 1 合银、2 合金、3 合及以上或终局炫彩；给定卡的展示稀有度由 core 下发。 */
 export function rarityOf(node: InferNode | null | undefined): InferRarity {
   if (!node) return 'common';
+  if (node.rarity && node.rarity in RARITY_META) return node.rarity;
   if (node.final) return 'rainbow';
   const depth = Math.max(0, Number(node.depth) || 0);
   if (depth >= 3) return 'rainbow';

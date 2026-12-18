@@ -356,3 +356,70 @@ test('已完成任务再提交合成直接返回 alreadyDone，不重复扣分',
   assert.equal(res.alreadyDone, true);
   db.close();
 });
+
+test('手牌稀有度：给定卡 1 银、金封顶 1 张、手牌不出炫彩，深度与判分不受影响', async () => {
+  const { db, review } = fresh();
+  const { task, data } = await startInference(review, db);
+  const board = data.infer;
+  const given = board.nodes.filter((node) => node.state !== 'derived');
+  assert.ok(given.length >= 6, '首批手牌至少 6 张');
+  assert.equal(given.filter((node) => node.rarity === 'silver').length, 1, '默认固定 1 张银');
+  assert.ok(given.filter((node) => node.rarity === 'gold').length <= 1, '单轮金卡封顶 1 张');
+  assert.equal(given.filter((node) => node.rarity === 'rainbow').length, 0, '炫彩只留给终局产出');
+  for (const node of given) assert.equal(node.depth, 0, '展示稀有度不能改深度');
+
+  const r0 = recipeNamed(recipesOf(db, task.id, 0), 'r0');
+  const res = review.inferCombine({ taskId: task.id, a: r0.in_a, b: r0.in_b });
+  assert.equal(res.result, 'ok');
+  const derived = res.nodes.find((node) => node.key === r0.recipe_key);
+  assert.equal(derived.rarity, null, '合成卡不下发展示稀有度，仍按深度推导');
+  assert.equal(derived.depth, 1);
+  assert.equal(res.score, 25, '分数只按已产出配方比例计算，与稀有度无关');
+
+  // 同一局重复读取，分布必须完全一致（不能刷新一次换一批）
+  const again = await review.taskGet({ taskId: task.id });
+  const rarityMap = (list) =>
+    Object.fromEntries(list.filter((node) => node.state !== 'derived').map((node) => [node.key, node.rarity || '-']));
+  assert.deepEqual(rarityMap(again.infer.nodes), rarityMap(board.nodes), '稀有度按 task + 轮次确定性下发');
+  db.close();
+});
+
+test('稀有度比例可调：setting 覆盖后银/金分布随之变化', async () => {
+  const { db, review } = fresh();
+  db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.rarity.tuning', ?, 1)").run(
+    JSON.stringify({ silverPerHand: 0, goldRate: 1, goldPerRoundMax: 2, rainbowPerGame: 0 })
+  );
+  const { data } = await startInference(review, db);
+  const given = data.infer.nodes.filter((node) => node.state !== 'derived');
+  assert.equal(given.filter((node) => node.rarity === 'silver').length, 0, '银卡名额可关掉');
+  assert.ok(given.filter((node) => node.rarity === 'gold').length >= 1, '金卡概率拉满后至少 1 张');
+  assert.ok(given.filter((node) => node.rarity === 'gold').length <= 2, '金卡仍受单轮上限约束');
+  db.close();
+});
+
+test('卡面文本硬上限：超长节点截断并带省略号，不撑破卡面', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const long = '双向广搜'.repeat(60);
+  db.prepare('UPDATE review_infer_node SET text = ? WHERE task_id = ? AND node_key = ?').run(long, task.id, 'c0a');
+  const again = await review.taskGet({ taskId: task.id });
+  const node = again.infer.nodes.find((item) => item.key === 'c0a');
+  assert.ok(node.text.length <= 120, `文本要压到 120 字内：${node.text.length}`);
+  assert.ok(node.text.endsWith('…'), '截断要留标记');
+  db.close();
+});
+
+test('补到手并打过的卡重进仍在手牌：attemptedKeys 回传', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  const given = db
+    .prepare("SELECT node_key, slot FROM review_infer_node WHERE task_id = ? AND round_index = 0 AND origin = 'given' ORDER BY slot")
+    .all(taskId);
+  const late = given.slice(6, 8).map((row) => String(row.node_key));
+  assert.equal(late.length, 2, '需要至少 8 张给定卡才能测补牌');
+  review.inferCombine({ taskId, a: late[0], b: late[1] });
+  const again = await review.taskGet({ taskId });
+  for (const key of late) assert.ok(again.infer.attemptedKeys.includes(key), `${key} 应标记为已打过`);
+  db.close();
+});

@@ -38,9 +38,14 @@ function givenOf(board: InferBoard) {
 }
 
 function splitInitial(board: InferBoard) {
-  return givenOf(board)
-    .slice(0, DEAL_SIZE)
+  const given = givenOf(board);
+  const rest = new Set(board.attemptedKeys || []);
+  const first = given.slice(0, DEAL_SIZE).map((node) => node.key);
+  // 重进页面时，之前补到手并打过牌的卡要留在手牌里，不能等下一次补牌才回来。
+  const kept = given
+    .filter((node) => rest.has(node.key) && !first.includes(node.key))
     .map((node) => node.key);
+  return [...first, ...kept];
 }
 
 function handOf(board: InferBoard, dealt: string[]) {

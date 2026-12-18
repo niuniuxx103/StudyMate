@@ -48,6 +48,8 @@ type EffectDefinition = {
   targets: readonly FocusTarget[];
   focusCss?: string;
   patch?: (source: string, knobs: BakeKnobs) => string;
+  /** 背景层不接收指针事件，由宿主窗口转发指针坐标进 iframe（供 WebGL 鼠标交互使用）。 */
+  pointerBridge?: boolean;
 };
 
 export type NeuformBatchEffectProps = {
@@ -435,12 +437,30 @@ const EFFECTS = {
     source: matrixFieldSource,
     background: "#191B1F",
     targets: [{ selector: "#glcanvas", role: "background" }],
+    pointerBridge: true,
     patch(source, { size, length }) {
       // 作为全屏背景使用时示例页的 UI 已被隔离，外部 CDN（Tailwind/GSAP/字体/图标）不再需要；
       // 去掉后离线也能立刻起画，不产生无关网络请求。
       return source
         .replace(/<script[^>]+src="https?:\/\/[^"]+"[^>]*><\/script>/gi, "")
         .replace(/<link[^>]+href="https?:\/\/[^"]+"[^>]*>/gi, "")
+        // 背景 iframe 是 pointer-events:none，自身收不到 mousemove；由宿主窗口转发指针位置，
+        // 保留原页面的鼠标激活衰减与三条光束上的电弧（吸附光）交互。
+        .replace(
+          "window.addEventListener('mousemove', (e) => {\n            mouseX = e.clientX;\n            mouseY = canvas.clientHeight - e.clientY;\n            lastMouseMove = Date.now();\n        });",
+          `window.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = canvas.clientHeight - e.clientY;
+            lastMouseMove = Date.now();
+        });
+        window.addEventListener('message', (event) => {
+            const data = event.data;
+            if (!data || data.type !== 'threeui-pointer') return;
+            mouseX = data.x;
+            mouseY = canvas.clientHeight - data.y;
+            lastMouseMove = Date.now();
+        });`,
+        )
         // 桌面端左侧有固定导航，默认交汇点会藏在导航下面；挪到窗口中心再向外发三束光
         .replace("vec2 center = vec2(-0.8, -0.2);", "vec2 center = vec2(0.0, -0.05);")
         .replace(
@@ -868,6 +888,22 @@ function NeuformBatchEffect({
       }),
     [definition, resolvedMode, safeDensity, safeGap, safeLength, safeSize, safeStrokeWidth, variant],
   );
+
+  useEffect(() => {
+    if (!definition.pointerBridge || typeof window === "undefined") return undefined;
+    const handlePointerMove = (event: PointerEvent) => {
+      const iframe = iframeRef.current;
+      const frame = iframe?.contentWindow;
+      if (!iframe || !frame) return;
+      const rect = iframe.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const x = ((event.clientX - rect.left) * iframe.clientWidth) / rect.width;
+      const y = ((event.clientY - rect.top) * iframe.clientHeight) / rect.height;
+      frame.postMessage({ type: "threeui-pointer", x, y }, "*");
+    };
+    window.addEventListener("pointermove", handlePointerMove, { capture: true, passive: true });
+    return () => window.removeEventListener("pointermove", handlePointerMove, { capture: true });
+  }, [definition]);
 
   useEffect(() => {
     const frame = iframeRef.current?.contentWindow;

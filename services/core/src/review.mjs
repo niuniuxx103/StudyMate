@@ -18,10 +18,17 @@ import {
 } from './course-form.mjs';
 import {
   analyzeCodeMaterial,
+  buildBugHunt,
+  buildCaseApply,
   buildCodeCloze,
+  buildFormulaCloze,
   buildStepOrder,
+  gradeBugHunt,
+  gradeCaseApply,
   gradeCodeCloze,
+  gradeFormulaCloze,
   gradeStepOrder,
+  normalizeLanguageTag,
   stepCandidates
 } from './review-practice.mjs';
 import {
@@ -197,6 +204,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
 
   // v2 起玩法开关废弃：启动时清掉老版本留下的配置行，避免库里躺着一个永远不生效的死键。
   db.prepare("DELETE FROM setting WHERE key = 'review.inference.mode'").run();
+  // 主语言偏好已废弃：语言改挂在代码框上，启动时清掉旧 setting 行。
+  db.prepare("DELETE FROM setting WHERE key = 'review.primary_lang'").run();
 
   function tx(fn) {
     db.exec('BEGIN');
@@ -1074,6 +1083,9 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   }
 
   function sanitizeQuestion(row) {
+    const payload = row.payload_json ? parseJson(row.payload_json, null) : null;
+    // variants 只留在库里供后端选语言；一次只向前端下发已选中的那一份。
+    if (payload && typeof payload === 'object') delete payload.variants;
     return {
       id: Number(row.id),
       seq: Number(row.seq),
@@ -1082,7 +1094,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       stem: row.stem,
       options: parseJson(row.options_json, []),
       // payload 只含渲染安全数据（模板、乱序步骤、语言、空位提示），绝不含答案。
-      payload: row.payload_json ? parseJson(row.payload_json, null) : null,
+      payload,
       codeLang: row.code_lang || null,
       difficulty: row.difficulty || null
     };
@@ -1125,6 +1137,15 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     }
     if (row.subtype === QUESTION_SUBTYPES.STEP_ORDER) {
       return { ...gradeStepOrder(row.answer_json, answer), source: 'local' };
+    }
+    if (row.subtype === QUESTION_SUBTYPES.FORMULA_CLOZE) {
+      return { ...gradeFormulaCloze(row.answer_json, answer), source: 'local' };
+    }
+    if (row.subtype === QUESTION_SUBTYPES.BUG_HUNT) {
+      return { ...gradeBugHunt(row.answer_json, answer), source: 'local' };
+    }
+    if (row.subtype === QUESTION_SUBTYPES.CASE_APPLY) {
+      return { ...gradeCaseApply(row.answer_json, answer), source: 'local' };
     }
     const local = localGrade(row, answer);
     if (row.type === 'single' || row.type === 'multi') return { ...local, source: 'local' };
@@ -1328,76 +1349,241 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   // 不执行用户代码；没有素材就返回空态，不硬造。
   // ---------------------------------------------------------------------------
 
-  function codeMaterialOf(kp, note) {
-    if (note && note.state !== 'failed' && note.exampleKind === 'code' && String(note.exampleText || '').trim()) {
-      return {
-        codeText: note.exampleText,
-        source: note.template === 'detailed' ? 'kp_note_detailed' : 'kp_note_draft',
-        sourceLabel: '通用标准实现，非课上原话'
-      };
+  /** 一个知识点可能有笔记示例 + 抽取代码两份素材，每份还可能含多个围栏代码块。 */
+  function codeMaterialsOf(kp, note) {
+    const materials = [];
+    const seen = new Set();
+    const push = (codeText, source, sourceLabel) => {
+      const text = String(codeText || '').trim();
+      if (!text || seen.has(text)) return;
+      seen.add(text);
+      materials.push({ codeText: text, source, sourceLabel });
+    };
+    if (note && note.state !== 'failed' && note.exampleKind === 'code') {
+      push(
+        note.exampleText,
+        note.template === 'detailed' ? 'kp_note_detailed' : 'kp_note_draft',
+        '通用标准实现，非课上原话'
+      );
     }
-    if (String(kp?.codeText || '').trim()) {
-      return { codeText: kp.codeText, source: 'kp_code', sourceLabel: '知识点代码（已过健全性检查）' };
-    }
-    return null;
+    push(kp?.codeText, 'kp_code', '知识点代码（已过健全性检查）');
+    return materials;
   }
 
-  function practiceInventory(course, roundNo) {
+  function practiceInventory(course, roundNo, form = null) {
     const kps = activeKps(course.id);
     const notes = kpNoteMap(course.id);
+    const primary = form || guessKind(course);
     const stepSlots = [];
     const codeSlots = [];
-    let codeMaterialCount = 0;
+    const formulaSlots = [];
+    const bugSlots = [];
+    const caseSlots = [];
     const codeReasons = new Set();
+    const formulaReasons = new Set();
+    const bugReasons = new Set();
+    const caseReasons = new Set();
+    const materialsByKp = new Map();
+    const wantCode = primary === FORM_TYPES.CODE || primary === FORM_TYPES.PRACTICE;
+    const wantFormula = primary === FORM_TYPES.DERIVATION;
+    const wantBug = primary === FORM_TYPES.PRACTICE;
+    const wantCase = primary === FORM_TYPES.CONCEPT;
     for (const kp of kps) {
       const note = notes.get(kp.id) || null;
-      const steps = stepCandidates({
-        points: kp.points,
-        explanations: note && note.state !== 'failed' ? [note.explanation] : []
-      });
+      const noteOk = Boolean(note && note.state !== 'failed');
+      const explanations = noteOk ? [note.explanation] : [];
+      const steps = stepCandidates({ points: kp.points, explanations });
       if (steps.length >= 3) stepSlots.push({ kp, steps });
-      const material = codeMaterialOf(kp, note);
-      if (!material) continue;
+      const materials = codeMaterialsOf(kp, note);
+      if (materials.length) materialsByKp.set(kp.id, materials);
+
+      if (wantFormula) {
+        const built = buildFormulaCloze({
+          kpId: kp.id,
+          kpTitle: kp.title,
+          exampleText: noteOk ? note.exampleText : '',
+          exampleKind: noteOk ? note.exampleKind : 'none',
+          explanations,
+          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
+          roundNo
+        });
+        if (built.question) formulaSlots.push(built.question);
+        else if (built.reason) formulaReasons.add(built.reason);
+      }
+
+      if (wantBug) {
+        const built = buildBugHunt({
+          kpId: kp.id,
+          kpTitle: kp.title,
+          steps,
+          pitfalls: noteOk ? note.pitfalls : [],
+          codeText: materials[0]?.codeText || '',
+          langHint: materials[0]?.langHint || null,
+          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
+          roundNo
+        });
+        if (built.question) bugSlots.push(built.question);
+        else if (built.reason) bugReasons.add(built.reason);
+      }
+
+      if (wantCase) {
+        const distractors = kps
+          .filter((other) => other.id !== kp.id)
+          .map((other) => {
+            const otherNote = notes.get(other.id) || null;
+            return {
+              title: other.title,
+              explanation: otherNote && otherNote.state !== 'failed' ? otherNote.explanation : ''
+            };
+          });
+        const built = buildCaseApply({
+          kpId: kp.id,
+          kpTitle: kp.title,
+          explanation: noteOk ? note.explanation : '',
+          pitfalls: noteOk ? note.pitfalls : [],
+          exampleText: noteOk ? note.exampleText : '',
+          exampleKind: noteOk ? note.exampleKind : 'none',
+          points: kp.points,
+          distractors,
+          seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
+          roundNo
+        });
+        if (built.question) caseSlots.push(built.question);
+        else if (built.reason) caseReasons.add(built.reason);
+      }
+    }
+    let codeMaterialCount = 0;
+    for (const kp of kps) {
+      const materials = materialsByKp.get(kp.id);
+      if (!materials?.length) continue;
       codeMaterialCount += 1;
+      if (!wantCode) continue;
       const built = buildCodeCloze({
         kpId: kp.id,
         kpTitle: kp.title,
-        codeText: material.codeText,
-        source: material.source,
-        sourceLabel: material.sourceLabel,
+        codeText: materials[0].codeText,
+        source: materials[0].source,
+        sourceLabel: materials[0].sourceLabel,
+        alternates: materials.slice(1),
         seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
         roundNo
       });
       if (built.question) codeSlots.push(built.question);
       else if (built.reason) codeReasons.add(built.reason);
     }
-    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons };
+    return {
+      kps,
+      notes,
+      primary,
+      stepSlots,
+      codeSlots,
+      formulaSlots,
+      bugSlots,
+      caseSlots,
+      codeMaterialCount,
+      codeReasons,
+      formulaReasons,
+      bugReasons,
+      caseReasons
+    };
+  }
+
+  function firstReason(set, fallback) {
+    for (const reason of set) return reason;
+    return fallback;
   }
 
   function practiceAvailabilityOf(inventory) {
+    const primary = inventory.primary;
     const stepAvailable = inventory.stepSlots.length > 0;
     const codeAvailable = inventory.codeSlots.length > 0;
+    const formulaAvailable = inventory.formulaSlots.length > 0;
+    const bugAvailable = inventory.bugSlots.length > 0;
+    const caseAvailable = inventory.caseSlots.length > 0;
     return {
       stepOrder: {
         available: stepAvailable,
         candidates: inventory.stepSlots.length,
-        reason: stepAvailable ? null : 'too_few_steps'
+        reason: stepAvailable ? null : 'too_few_steps',
+        applicable: true
       },
       codeCloze: {
         available: codeAvailable,
         candidates: inventory.codeSlots.length,
-        reason: codeAvailable ? null : inventory.codeMaterialCount ? 'code_not_reliable' : 'no_code_material'
+        reason: codeAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.CODE || inventory.primary === FORM_TYPES.PRACTICE
+            ? inventory.codeMaterialCount
+              ? 'code_not_reliable'
+              : 'no_code_material'
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.CODE || primary === FORM_TYPES.PRACTICE
+      },
+      formulaCloze: {
+        available: formulaAvailable,
+        candidates: inventory.formulaSlots.length,
+        reason: formulaAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.DERIVATION
+            ? firstReason(inventory.formulaReasons, 'no_formula_material')
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.DERIVATION
+      },
+      bugHunt: {
+        available: bugAvailable,
+        candidates: inventory.bugSlots.length,
+        reason: bugAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.PRACTICE
+            ? firstReason(inventory.bugReasons, 'no_error_material')
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.PRACTICE
+      },
+      caseApply: {
+        available: caseAvailable,
+        candidates: inventory.caseSlots.length,
+        reason: caseAvailable
+          ? null
+          : inventory.primary === FORM_TYPES.CONCEPT
+            ? firstReason(inventory.caseReasons, 'no_case_material')
+            : 'not_applicable',
+        applicable: primary === FORM_TYPES.CONCEPT
       }
     };
   }
 
-  /** 第 2 轮 步骤 2–3 + 代码 1；第 3 轮 代码 2 + 步骤 1；第 4 轮 各 1。 */
-  function buildPracticeQuestions(course, roundNo) {
-    const inventory = practiceInventory(course, roundNo);
-    const stepLimit = roundNo === 2 ? 3 : 1;
-    const codeLimit = roundNo === 2 ? 1 : roundNo === 3 ? 2 : 1;
+  /**
+   * 题型路由（沿用五型，不新增分类器）：
+   * - 概念理解型 → 案例判断；素材不足才回到通用出题；
+   * - 计算推导型 → 公式填空 + 步骤排序；
+   * - 实践操作型 → 错误定位 + 步骤排序 + 代码补全；
+   * - 代码实现型 → 步骤排序 + 代码补全（批次 1 行为不变）。
+   */
+  function practiceQuota(form, roundNo) {
+    if (form === FORM_TYPES.CONCEPT) {
+      return { caseApply: roundNo >= 3 ? 2 : 3, formulaCloze: 0, bugHunt: 0, stepOrder: 0, codeCloze: 0 };
+    }
+    if (form === FORM_TYPES.DERIVATION) {
+      return { caseApply: 0, formulaCloze: roundNo === 2 ? 2 : 1, bugHunt: 0, stepOrder: roundNo === 2 ? 2 : 1, codeCloze: 0 };
+    }
+    if (form === FORM_TYPES.PRACTICE) {
+      return { caseApply: 0, formulaCloze: 0, bugHunt: roundNo === 2 ? 2 : 1, stepOrder: roundNo === 2 ? 2 : 1, codeCloze: 1 };
+    }
+    return {
+      caseApply: 0,
+      formulaCloze: 0,
+      bugHunt: 0,
+      stepOrder: roundNo === 2 ? 3 : 1,
+      codeCloze: roundNo === 2 ? 1 : roundNo === 3 ? 2 : 1
+    };
+  }
+
+  function buildPracticeQuestions(course, roundNo, form = null) {
+    const primary = form || guessKind(course);
+    const inventory = practiceInventory(course, roundNo, primary);
+    const quota = practiceQuota(primary, roundNo);
     const stepQuestions = [];
-    for (const slot of inventory.stepSlots.slice(0, stepLimit)) {
+    for (const slot of inventory.stepSlots.slice(0, quota.stepOrder)) {
       const built = buildStepOrder({
         kpId: slot.kp.id,
         kpTitle: slot.kp.title,
@@ -1407,28 +1593,338 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       });
       if (built.question) stepQuestions.push(built.question);
     }
-    const codeQuestions = inventory.codeSlots.slice(0, codeLimit);
-    const questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
+    const codeQuestions = inventory.codeSlots.slice(0, quota.codeCloze);
+    const formulaQuestions = inventory.formulaSlots.slice(0, quota.formulaCloze);
+    const bugQuestions = inventory.bugSlots.slice(0, quota.bugHunt);
+    const caseQuestions = inventory.caseSlots.slice(0, quota.caseApply);
+    let questions;
+    if (primary === FORM_TYPES.CONCEPT) {
+      questions = caseQuestions;
+    } else if (primary === FORM_TYPES.DERIVATION) {
+      questions = [...formulaQuestions, ...stepQuestions];
+    } else if (primary === FORM_TYPES.PRACTICE) {
+      questions = [...bugQuestions, ...stepQuestions, ...codeQuestions];
+    } else {
+      questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
+    }
     return { questions: questions.slice(0, 5), availability: practiceAvailabilityOf(inventory), inventory };
   }
 
-  function emptyPracticeState(course, roundNo) {
-    const inventory = practiceInventory(course, roundNo);
+  // ---------------------------------------------------------------------------
+  // 代码补全按用户选中的语言走模型重出；缓存键是「知识点 + 语言」。
+  // 只做静态解析与校验，绝不执行模型或用户代码。
+  // ---------------------------------------------------------------------------
+  const CODE_LANG_LABELS = { python: 'Python', c: 'C', java: 'Java' };
+
+  function normalizeCodeLang(value) {
+    const lang = normalizeLanguageTag(value);
+    return lang && CODE_LANG_LABELS[lang] ? lang : null;
+  }
+
+  function codeLangLabel(lang) {
+    return CODE_LANG_LABELS[lang] || '代码';
+  }
+
+  function codeLangCacheGet(courseId, kpId, lang) {
+    const row = db
+      .prepare('SELECT payload_json, answer_json FROM review_code_lang_cache WHERE course_id = ? AND kp_id = ? AND lang = ?')
+      .get(Number(courseId), Number(kpId), lang);
+    if (!row) return null;
+    const question = parseJson(row.payload_json, null);
+    const answer = parseJson(row.answer_json, null);
+    if (!question?.payload?.template || !Array.isArray(answer?.blanks)) return null;
+    return { ...question, answer };
+  }
+
+  function codeLangCacheSave(courseId, kpId, lang, question) {
+    db.prepare(
+      `INSERT INTO review_code_lang_cache (course_id, kp_id, lang, payload_json, answer_json, model, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(course_id, kp_id, lang) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         answer_json = excluded.answer_json,
+         model = excluded.model,
+         created_at = excluded.created_at`
+    ).run(
+      Number(courseId),
+      Number(kpId),
+      lang,
+      JSON.stringify(question),
+      JSON.stringify(question.answer),
+      llmModel(),
+      nowSec()
+    );
+  }
+
+  function stripCodeFence(code) {
+    return String(code || '')
+      .replace(/\r\n/g, '\n')
+      .trim()
+      .replace(/^```[a-zA-Z0-9+#-]*\s*\n?/, '')
+      .replace(/\n?```\s*$/, '')
+      .trim();
+  }
+
+  function generatedCodeQuestion(parsed, { kpId, kpTitle, lang, difficulty }) {
+    const code = stripCodeFence(parsed?.code);
+    if (!code || code.includes('```') || code.length > 4000) return null;
+    const rawAnswers = Array.isArray(parsed?.answers) ? parsed.answers : [];
+    if (rawAnswers.length < 3 || rawAnswers.length > 5) return null;
+    const placeholders = [...code.matchAll(/\[\[(\d+)\]\]/g)];
+    if (placeholders.length !== rawAnswers.length) return null;
+    if (placeholders.some((match, index) => Number(match[1]) !== index + 1)) return null;
+    if (code.replace(/\[\[\d+\]\]/g, '').includes('[[')) return null;
+    const blanks = rawAnswers.map((entry, index) => {
+      const item = typeof entry === 'string' ? { answer: entry } : entry || {};
+      const answer = clean(item.answer, 120);
+      if (!answer) return null;
+      return {
+        index: index + 1,
+        answer,
+        hint: clean(item.hint, 30) || `第 ${index + 1} 空`
+      };
+    });
+    if (blanks.some((blank) => !blank)) return null;
+    const filled = code.replace(/\[\[(\d+)\]\]/g, (match, num) => blanks[Number(num) - 1]?.answer || match);
+    const analysis = analyzeCodeMaterial(filled, kpTitle, lang);
+    if (!analysis.ok) return null;
+    return {
+      kpId: Number(kpId) || null,
+      type: 'code',
+      subtype: QUESTION_SUBTYPES.CODE_CLOZE,
+      stem:
+        clean(parsed?.stem, 300) ||
+        `补全下面这段 ${codeLangLabel(lang)} 代码中的关键位置，使「${clean(kpTitle, 60)}」的流程成立。`,
+      options: [],
+      payload: {
+        instruction: '逐空填写；只看空位附近的提示，不要改动空位以外的代码。',
+        template: code,
+        lang,
+        source: 'code_lang_model',
+        sourceLabel: `模型生成 · ${codeLangLabel(lang)}`,
+        blanks: blanks.map((blank) => ({ index: blank.index, hint: blank.hint })),
+        blankCount: blanks.length,
+        fallbackNotice: null
+      },
+      answer: { blanks: blanks.map((blank) => blank.answer) },
+      rubric: { perBlank: 1, pass: 0.75 },
+      codeLang: lang,
+      explanation: `完整参考代码：\n${filled}`,
+      difficulty: difficulty || '基础'
+    };
+  }
+
+  async function generateCodeForKp(course, kp, lang, { difficulty = '基础' } = {}) {
+    const cached = codeLangCacheGet(course.id, kp.id, lang);
+    if (cached) return { question: cached, cacheHit: true };
+    if (!llm?.keyInfo?.().ready) return { question: null, cacheHit: false, reason: 'llm_not_ready' };
+    const note = kpNoteMap(course.id).get(kp.id) || null;
+    const sourceCode =
+      note && note.state !== 'failed' && note.exampleKind === 'code' ? note.exampleText : kp.codeText || '';
+    const material = [
+      `知识点：${kp.title}`,
+      kp.summary ? `摘要：${kp.summary}` : '',
+      (kp.points || []).slice(0, 4).join('\n'),
+      sourceCode ? `已有示例（可参考，不必照抄）：\n${String(sourceCode).slice(0, 1800)}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const system =
+      '你是代码补全出题器。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '规则：\n' +
+      `1. 只出 ${codeLangLabel(lang)} 代码；代码必须语法完整、可读，但不要执行。\n` +
+      '2. 用 [[1]]、[[2]]… 在原位标记 3–5 个空，序号必须连续；空要落在循环/判断/返回值/赋值等关键位置。\n' +
+      '3. answers 与占位序号一一对应，每项是 {"hint":"短提示","answer":"精确答案"}；答案必须在代码中唯一。\n' +
+      '4. 题目只考给定知识点，不引入新材料；stem 用中文，可包含知识点名。\n' +
+      'JSON 形状：{"stem":"...","code":"... [[1]] ...","answers":[{"hint":"...","answer":"..."}],"explanation":"..."}';
+    const user = `${material}\n\n只输出 JSON，语言 ${codeLangLabel(lang)}。`;
+    try {
+      const used = await llm.jsonChat({
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user }
+        ],
+        maxTokens: 1800,
+        temperature: 0.3
+      });
+      recordUsage(course.id, 'pack_gen', used);
+      const parsed = parseJson(used?.content, null);
+      const question = generatedCodeQuestion(parsed, {
+        kpId: kp.id,
+        kpTitle: kp.title,
+        lang,
+        difficulty
+      });
+      if (!question) return { question: null, cacheHit: false, reason: 'invalid_model_output' };
+      codeLangCacheSave(course.id, kp.id, lang, question);
+      return { question, cacheHit: false };
+    } catch (err) {
+      log('review', '代码题按语言生成失败', { courseId: course.id, kpId: kp.id, lang, message: clean(err.message, 120) });
+      return { question: null, cacheHit: false, reason: 'llm_failed' };
+    }
+  }
+
+  function fallbackCodeForKp(course, kp) {
+    const note = kpNoteMap(course.id).get(kp.id) || null;
+    const materials = codeMaterialsOf(kp, note);
+    if (!materials.length) return null;
+    return buildCodeCloze({
+      kpId: kp.id,
+      kpTitle: kp.title,
+      codeText: materials[0].codeText,
+      source: materials[0].source,
+      sourceLabel: materials[0].sourceLabel,
+      alternates: materials.slice(1),
+      seed: Number(course.id) * 1009 + Number(kp.id),
+      roundNo: 2
+    });
+  }
+
+  function saveQuestionContent(row, question, sourceModel) {
+    db.prepare(
+      `UPDATE review_question
+       SET stem = ?, payload_json = ?, answer_json = ?, code_lang = ?, difficulty = ?, source_model = ?
+       WHERE id = ?`
+    ).run(
+      question.stem,
+      JSON.stringify(question.payload || {}),
+      JSON.stringify(question.answer || {}),
+      question.codeLang || null,
+      question.difficulty || row.difficulty || null,
+      sourceModel,
+      row.id
+    );
+    return db.prepare('SELECT * FROM review_question WHERE id = ?').get(row.id);
+  }
+
+  /** 默认代码题按 Java 出；本地素材已是 Java 就缓存复用，否则调模型生成。 */
+  async function upgradeDefaultCodeQuestion(course, built) {
+    const index = built.questions.findIndex((question) => question.subtype === QUESTION_SUBTYPES.CODE_CLOZE);
+    if (index < 0) return built;
+    const current = built.questions[index];
+    const kp = db.prepare('SELECT * FROM knowledge_point WHERE id = ?').get(Number(current.kpId));
+    if (!kp) return built;
+    if (current.codeLang === 'java') {
+      if (!codeLangCacheGet(course.id, kp.id, 'java')) codeLangCacheSave(course.id, kp.id, 'java', current);
+      return built;
+    }
+    const generated = await generateCodeForKp(course, kp, 'java', { difficulty: current.difficulty });
+    if (generated.question) {
+      built.questions[index] = generated.question;
+    } else {
+      current.payload = {
+        ...current.payload,
+        requestedLang: 'java',
+        fallbackNotice: '已回退，模型未生成该语言题目'
+      };
+    }
+    return built;
+  }
+
+  async function codeLangGenerate({ questionId, lang } = {}) {
+    const row = db.prepare('SELECT * FROM review_question WHERE id = ?').get(Number(questionId));
+    if (!row || row.subtype !== QUESTION_SUBTYPES.CODE_CLOZE) {
+      return { ok: false, message: '题目不存在或不是代码补全' };
+    }
+    const target = normalizeCodeLang(lang);
+    if (!target) return { ok: false, message: '语言只能是 Python / C / Java' };
+    const course = courseRow(row.course_id);
+    const kp = db.prepare('SELECT * FROM knowledge_point WHERE id = ?').get(Number(row.kp_id));
+    if (!course || !kp) return { ok: false, message: '知识点不存在' };
+    const generated = await generateCodeForKp(course, kp, target, {
+      difficulty: row.difficulty || '基础'
+    });
+    if (generated.question) {
+      const updated = saveQuestionContent(row, generated.question, 'ai-code-lang');
+      return {
+        ok: true,
+        question: sanitizeQuestion(updated),
+        cacheHit: Boolean(generated.cacheHit),
+        fallback: false,
+        lang: target
+      };
+    }
+    // 模型失败：回退到该知识点已有素材，题面明确标注，不静默换语言。
+    const fallback = fallbackCodeForKp(course, kp);
+    let question;
+    if (fallback?.question) {
+      question = fallback.question;
+      question.difficulty = row.difficulty || question.difficulty;
+    } else {
+      question = {
+        kpId: row.kp_id,
+        type: 'code',
+        subtype: QUESTION_SUBTYPES.CODE_CLOZE,
+        stem: row.stem,
+        payload: parseJson(row.payload_json, {}) || {},
+        answer: parseJson(row.answer_json, {}) || {},
+        codeLang: row.code_lang || 'unknown',
+        difficulty: row.difficulty || '基础'
+      };
+    }
+    question.payload = {
+      ...question.payload,
+      requestedLang: target,
+      fallbackNotice: '已回退，模型未生成该语言题目'
+    };
+    const updated = saveQuestionContent(row, question, 'local-code-fallback');
+    return {
+      ok: true,
+      question: sanitizeQuestion(updated),
+      cacheHit: false,
+      fallback: true,
+      lang: target,
+      message: '模型未生成该语言题目，已回退到已有素材'
+    };
+  }
+
+  /** 未出题时必须说清缺哪族素材，不静默退回简答。 */
+  function emptyPracticeState(course, roundNo, form = null) {
+    const primary = form || guessKind(course);
+    const inventory = practiceInventory(course, roundNo, primary);
     const availability = practiceAvailabilityOf(inventory);
     const reasons = [];
-    if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
-    if (!availability.codeCloze.available) {
-      reasons.push(
-        availability.codeCloze.reason === 'no_code_material'
-          ? '没有可信代码行'
-          : '代码素材未通过健全性检查'
-      );
+    const label = FORM_TYPE_LABELS[primary] || '当前';
+    if (primary === FORM_TYPES.CONCEPT) {
+      if (!availability.caseApply.available) {
+        if (availability.caseApply.reason === 'no_case_material') reasons.push('缺少可用的案例场景（案例例子/易错句/条件句）');
+        else if (availability.caseApply.reason === 'no_rule_material') reasons.push('缺少可用的讲解或规则句');
+        else reasons.push('同课程其他知识点不足，凑不出 3 个选项');
+      }
+    } else if (primary === FORM_TYPES.DERIVATION) {
+      if (!availability.formulaCloze.available) {
+        reasons.push(
+          availability.formulaCloze.reason === 'no_formula_material'
+            ? '没有可信公式素材（笔记公式或讲解中的公式句）'
+            : '公式素材未通过可信度检查'
+        );
+      }
+      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+    } else if (primary === FORM_TYPES.PRACTICE) {
+      if (!availability.bugHunt.available) {
+        if (availability.bugHunt.reason === 'no_pitfall_material') reasons.push('没有可用易错素材');
+        else if (availability.bugHunt.reason === 'too_few_steps') reasons.push('步骤不足 3 条');
+        else reasons.push('没有可改写的可信代码行');
+      }
+      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+      if (!availability.codeCloze.available) {
+        reasons.push(
+          availability.codeCloze.reason === 'no_code_material' ? '没有可信代码行' : '代码素材未通过健全性检查'
+        );
+      }
+    } else {
+      if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+      if (!availability.codeCloze.available) {
+        reasons.push(
+          availability.codeCloze.reason === 'no_code_material' ? '没有可信代码行' : '代码素材未通过健全性检查'
+        );
+      }
     }
     return {
       availability,
       emptyState: {
         code: 'NO_PRACTICE_MATERIAL',
-        message: `本课暂未生成实践题：${reasons.join('；') || '缺少可用素材'}。补充笔记或深度讲解后再试。`
+        message: `本课暂未生成${label}专项题：${[...new Set(reasons)].join('；') || '缺少可用素材'}。补充笔记或深度讲解后再试。`
       }
     };
   }
@@ -1730,15 +2226,20 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     // ensureCourseForm 可能刚写入缓存；让后面的 fallback / AI 分支看到最新形态
     if (form?.primary) course.form_type = form.primary;
     const roundNo = Number(round.round_no);
-    // 实践类课程（计算推导 / 实践操作 / 代码实现）的专项练习由本地确定性生成，
+    // 概念型 / 计算推导型 / 实践操作型 / 代码实现型的专项练习由本地确定性生成，
     // 不再回落到「请写出关键代码步骤」这类无法验证的作文题。
-    if (task.kind === 'exercise' && [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)) {
-      const built = buildPracticeQuestions(course, roundNo);
+    if (
+      task.kind === 'exercise' &&
+      [FORM_TYPES.CONCEPT, FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)
+    ) {
+      let built = buildPracticeQuestions(course, roundNo, form?.primary);
+      // 代码补全默认 Java：本地素材不是 Java 时按 Java 让模型重出，失败则保留本地素材并标注回退。
+      built = await upgradeDefaultCodeQuestion(course, built);
       if (built.questions.length) {
         insertQuestionList(task, course, built.questions, 'local-practice', nowSec());
         return db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
       }
-      // 没有足够步骤 / 可信代码时，代码补全与步骤排序都不硬造；退回概念型简答（弱题型），
+      // 概念型没有案例素材、计算/实践型没有公式/易错素材时都不硬造，退回通用出题；
       // taskGet 仍会返回 practice 空态说明哪一族素材缺失。
     }
     const sig = signatureOf(course.id, roundNo, task.kind);
@@ -3825,7 +4326,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const rows = await ensureQuestions(task);
     const latestRows = db
       .prepare(
-        `SELECT a.question_id, a.answer_json, a.is_correct
+        `SELECT a.question_id, a.answer_json, a.is_correct, a.feedback
          FROM review_answer a
          JOIN (
            SELECT question_id, MAX(attempt) AS max_attempt
@@ -3837,8 +4338,9 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       .all(task.id);
     const latest = new Map(latestRows.map((row) => [Number(row.question_id), row]));
     const form = ensureCourseForm(course);
-    const practiceForm = [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary);
-    const practiceInfo = task.kind === 'exercise' && practiceForm ? emptyPracticeState(course, round.round_no) : null;
+    const practiceForm = [FORM_TYPES.CONCEPT, FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary);
+    const practiceInfo =
+      task.kind === 'exercise' && practiceForm ? emptyPracticeState(course, round.round_no, form?.primary) : null;
     return {
       ...base,
       questions: rows.map((row) => {
@@ -3848,6 +4350,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
           answered: Boolean(hit),
           lastCorrect: hit ? Boolean(Number(hit.is_correct)) : null,
           lastAnswer: hit ? parseJson(hit.answer_json, null) : null,
+          lastFeedback: hit ? hit.feedback || null : null,
           explanation: hit ? row.explanation || null : null
         };
       }),
@@ -4100,6 +4603,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     },
     clearAll,
     setKind,
-    syncEnrollment
+    syncEnrollment,
+    codeLangGenerate
   };
 }

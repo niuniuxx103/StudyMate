@@ -138,11 +138,17 @@ const api = {
   }) => ipcRenderer.invoke('cc:products.open', payload),
   revealArtifacts: (courseId: number) => ipcRenderer.invoke('cc:products.reveal', { courseId }),
   reviewBootstrap: (payload?: Record<string, unknown>) => ipcRenderer.invoke('cc:review.bootstrap', payload || {}),
+  reviewCodeLangGenerate: (payload: { questionId: number; lang: 'python' | 'c' | 'java' }) =>
+    ipcRenderer.invoke('cc:review.codeLang.generate', payload),
   reviewStartRound: (payload: { courseId?: number; roundId?: number }) =>
     ipcRenderer.invoke('cc:review.startRound', payload),
   reviewTaskGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.task.get', payload),
-  reviewAnswerSubmit: (payload: { questionId: number; answer: unknown }) =>
-    ipcRenderer.invoke('cc:review.answer.submit', payload),
+  reviewAnswerSubmit: (payload: {
+    questionId: number;
+    answer: unknown;
+    durationMs?: number | null;
+    pasted?: boolean;
+  }) => ipcRenderer.invoke('cc:review.answer.submit', payload),
   reviewClueSubmit: (payload: { clueId: number }) => ipcRenderer.invoke('cc:review.clue.submit', payload),
   reviewInferGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.get', payload),
   reviewInferCombine: (payload: { taskId: number; a: string; b: string }) =>
@@ -165,7 +171,7 @@ const api = {
     ipcRenderer.invoke('cc:review.feynman.message', payload),
   reviewFeynmanFinish: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.feynman.finish', payload),
   reviewClear: () => ipcRenderer.invoke('cc:review.clear'),
-  reviewSetKind: (payload: { courseId: number; kind: 'memory' | 'skill' }) =>
+  reviewSetKind: (payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }) =>
     ipcRenderer.invoke('cc:review.settings.setKind', payload),
   libraryIndex: () => ipcRenderer.invoke('cc:library.index'),
   libraryRegister: (dirName: string) => ipcRenderer.invoke('cc:library.register', { dirName }),

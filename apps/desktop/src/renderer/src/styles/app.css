@@ -2849,6 +2849,440 @@ button.review-day:focus-visible {
   background: var(--cc-danger-soft);
 }
 
+/* 专项练习：代码补全（行号 + 空位内联输入）与步骤排序（可拖拽 + 键盘上下移动） */
+.review-practice-notice {
+  margin: 0;
+}
+
+.practice-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cc-text-2);
+}
+
+.practice-code-wrap,
+.practice-step-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-code {
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface-2, var(--cc-surface));
+  padding: 8px 0;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+
+.practice-code-line {
+  display: flex;
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.practice-code-no {
+  flex: 0 0 2.5em;
+  text-align: right;
+  color: var(--cc-text-3);
+  user-select: none;
+}
+
+.practice-code-body {
+  white-space: pre;
+  font: inherit;
+}
+
+.practice-blank {
+  width: 6ch;
+  min-width: 4ch;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px solid var(--cc-primary-line);
+  border-radius: 3px 3px 0 0;
+  background: var(--cc-primary-soft);
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.practice-blank:focus {
+  outline: 2px solid var(--cc-primary-line);
+  outline-offset: 1px;
+}
+
+.practice-blank:disabled {
+  opacity: 0.85;
+}
+
+.practice-blank-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--cc-text-2);
+}
+
+.practice-lang-notice {
+  margin: 0;
+}
+
+.practice-code-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.practice-code-toolbar .practice-hint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.practice-lang-menu {
+  position: relative;
+  flex: none;
+}
+
+.practice-lang-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid var(--cc-line);
+  border-radius: 999px;
+  background: var(--cc-surface);
+  color: var(--cc-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.practice-lang-trigger:hover:not(:disabled) {
+  border-color: var(--cc-primary-line);
+  color: var(--cc-primary-strong);
+}
+
+.practice-lang-trigger:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.practice-lang-caret {
+  font-size: 9px;
+  color: var(--cc-text-3);
+}
+
+.practice-lang-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 104px;
+  padding: 4px;
+  border: 1px solid var(--cc-line);
+  border-radius: 9px;
+  background: var(--cc-surface);
+  box-shadow: 0 8px 22px rgba(20, 35, 28, 0.14);
+}
+
+.practice-lang-option {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cc-text-2);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.practice-lang-option:hover,
+.practice-lang-option.is-active {
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-strong);
+}
+
+.practice-lang-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-strong);
+  font-size: 11px;
+}
+
+.tok-keyword {
+  color: #9b3d8f;
+}
+
+.tok-builtin {
+  color: #2f6fb0;
+}
+
+.tok-string {
+  color: #2f7d4e;
+}
+
+.tok-number {
+  color: #a05a1f;
+}
+
+.tok-comment {
+  color: var(--cc-text-3);
+  font-style: italic;
+}
+
+.shell.moon-skin .tok-keyword {
+  color: #d9a2d0;
+}
+
+.shell.moon-skin .tok-builtin {
+  color: #9cc7f2;
+}
+
+.shell.moon-skin .tok-string {
+  color: #9bd6ad;
+}
+
+.shell.moon-skin .tok-number {
+  color: #e4bd8d;
+}
+
+.practice-source {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cc-text-3);
+}
+
+.practice-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface);
+  cursor: grab;
+}
+
+.practice-step:focus-visible {
+  outline: 2px solid var(--cc-primary-line);
+  outline-offset: 1px;
+}
+
+.practice-step.is-dragging {
+  opacity: 0.5;
+}
+
+.practice-step.is-over {
+  border-color: var(--cc-primary-line);
+  background: var(--cc-primary-soft);
+}
+
+.practice-step-handle {
+  color: var(--cc-text-3);
+  user-select: none;
+}
+
+.practice-step-no {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--cc-surface-2, var(--cc-surface));
+  font-size: 11px;
+}
+
+.practice-step-text {
+  flex: 1;
+}
+
+.practice-step-move {
+  display: flex;
+  gap: 2px;
+}
+
+.practice-step-move .btn {
+  padding: 0 6px;
+  line-height: 1.4;
+}
+
+/* 批次 1.5：公式填空（模板内联空位）、错误定位（两段式）、案例判断（场景 + 选项） */
+.practice-formula-wrap,
+.practice-bug-wrap,
+.practice-case-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-formula {
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface-2, var(--cc-surface));
+  padding: 10px 0;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 13.5px;
+  line-height: 1.9;
+}
+
+.practice-formula-line {
+  display: flex;
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.practice-formula-body {
+  white-space: pre;
+}
+
+.practice-formula-blank {
+  min-width: 5ch;
+}
+
+.practice-formula-blank.is-unit {
+  border-bottom-style: dashed;
+  font-size: 12.5px;
+}
+
+.practice-bug-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-bug-line {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.practice-bug-line:hover:not(:disabled) {
+  border-color: var(--cc-primary-line);
+}
+
+.practice-bug-line.is-picked {
+  border-color: var(--cc-primary-line);
+  background: var(--cc-primary-soft);
+}
+
+.practice-bug-line:disabled {
+  cursor: default;
+  opacity: 0.82;
+}
+
+.practice-bug-lines.is-code .practice-bug-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+.practice-bug-no {
+  flex: 0 0 auto;
+  min-width: 3.2em;
+  color: var(--cc-text-3);
+  font-size: 12px;
+}
+
+.practice-bug-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.practice-bug-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.practice-bug-step.is-column {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.practice-bug-chosen {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface-2, var(--cc-surface));
+  font-size: 12.5px;
+  color: var(--cc-text-2);
+}
+
+.practice-scene {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--cc-primary-line);
+  border-radius: 0 var(--cc-radius-control) var(--cc-radius-control) 0;
+  background: var(--cc-primary-soft);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.practice-case-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.practice-case-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-control);
+  background: var(--cc-surface);
+  cursor: pointer;
+}
+
+.practice-case-option.is-picked {
+  border-color: var(--cc-primary-line);
+  background: var(--cc-primary-soft);
+}
+
+.practice-case-option input {
+  margin-top: 3px;
+}
+
+.practice-case-id {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--cc-text-2);
+}
+
 .review-chat {
   display: flex;
   flex-direction: column;

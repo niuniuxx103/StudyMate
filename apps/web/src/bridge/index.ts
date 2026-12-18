@@ -1134,7 +1134,12 @@ const api = {
     await ready();
     return taskGet(payload);
   },
-  async reviewAnswerSubmit(payload: { questionId: number; answer: unknown }) {
+  async reviewAnswerSubmit(payload: {
+    questionId: number;
+    answer: unknown;
+    durationMs?: number | null;
+    pasted?: boolean;
+  }) {
     await ready();
     return answerSubmit(payload);
   },
@@ -1192,7 +1197,7 @@ const api = {
     await ready();
     return clearReview();
   },
-  async reviewSetKind(payload: { courseId: number; kind: 'memory' | 'skill' }) {
+  async reviewSetKind(payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }) {
     await ready();
     return setKind(payload);
   },

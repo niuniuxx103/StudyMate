@@ -1880,6 +1880,11 @@ function registerIpc() {
   }
 
   ipcMain.handle('cc:review.bootstrap', () => reviewCall('review.bootstrap', {}, 30000));
+  ipcMain.handle(
+    'cc:review.codeLang.generate',
+    (_event, payload: { questionId: number; lang?: 'python' | 'c' | 'java' } = { questionId: 0 }) =>
+      reviewCall('review.codeLang.generate', payload, 60000)
+  );
   ipcMain.handle('cc:review.startRound', (_event, payload: { courseId?: number; roundId?: number } = {}) =>
     reviewCall('review.startRound', {
       courseId: payload?.courseId == null ? null : Number(payload.courseId),
@@ -1889,11 +1894,15 @@ function registerIpc() {
   ipcMain.handle('cc:review.task.get', (_event, payload: { taskId: number }) =>
     reviewCall('review.task.get', { taskId: Number(payload?.taskId) }, 120000)
   );
-  ipcMain.handle('cc:review.answer.submit', (_event, payload: { questionId: number; answer: unknown }) =>
-    reviewCall('review.answer.submit', {
-      questionId: Number(payload?.questionId),
-      answer: payload?.answer
-    })
+  ipcMain.handle(
+    'cc:review.answer.submit',
+    (_event, payload: { questionId: number; answer: unknown; durationMs?: number | null; pasted?: boolean }) =>
+      reviewCall('review.answer.submit', {
+        questionId: Number(payload?.questionId),
+        answer: payload?.answer,
+        durationMs: payload?.durationMs == null ? null : Number(payload.durationMs),
+        pasted: Boolean(payload?.pasted)
+      })
   );
   ipcMain.handle('cc:review.clue.submit', (_event, payload: { clueId: number }) =>
     reviewCall('review.clue.submit', { clueId: Number(payload?.clueId) })
@@ -1995,8 +2004,14 @@ function registerIpc() {
     reviewCall('review.feynman.finish', { taskId: Number(payload?.taskId) }, 180000)
   );
   ipcMain.handle('cc:review.clear', () => reviewCall('review.clear'));
-  ipcMain.handle('cc:review.settings.setKind', (_event, payload: { courseId: number; kind: 'memory' | 'skill' }) =>
-    reviewCall('review.settings.setKind', { courseId: Number(payload?.courseId), kind: payload?.kind })
+  ipcMain.handle(
+    'cc:review.settings.setKind',
+    (_event, payload: { courseId: number; kind?: 'memory' | 'skill'; formType?: string }) =>
+      reviewCall('review.settings.setKind', {
+        courseId: Number(payload?.courseId),
+        kind: payload?.kind,
+        formType: payload?.formType
+      })
   );
 
   /** ---------- 课程库：只读索引 / 登记 / 切换当前课程 ---------- */

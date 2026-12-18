@@ -86,8 +86,8 @@ export function mountMoling(
     renderMode?: 'legacy' | 'v2';
     /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
     useTextures?: boolean;
-    /** 眼睛增强档：A 原版眼层 / B 轻度（默认）/ C 重度 */
-    eyeLevel?: 'A' | 'B' | 'C';
+    /** 眼睛档：A 原版眼层 / B、C 原图增量增强 / D 虹膜重绘（默认）/ E 更浓一档 */
+    eyeLevel?: 'A' | 'B' | 'C' | 'D' | 'E';
     /** 可选程序化重绘眼睛，默认关闭（只用于对比） */
     eyeProcedural?: boolean;
     /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */
@@ -137,7 +137,7 @@ export function mountMoling(
             options.faceOverride,
             resolveRenderMode(options.renderMode),
             options.useTextures ?? true,
-            options.eyeLevel ?? 'B'
+            options.eyeLevel ?? 'D'
           );
     if (options.fit) {
       const scale = options.fit.scale ?? 1;
@@ -794,7 +794,7 @@ export function mountMoling(
       actor.setEyeLevel?.(level);
     },
     eyeLevel() {
-      return actor.eyeLevel?.() ?? 'B';
+      return actor.eyeLevel?.() ?? 'D';
     },
     setEyeProcedural(on) {
       actor.setEyeProcedural?.(on);

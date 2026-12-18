@@ -5,7 +5,7 @@
  * 只切「眼睛增强档」，其余输入完全一致；A 档走的是 v3 的那条着色路径（程序化重绘默认关闭）。
  *
  * 输出（默认 work/momo-eye/）：
- *   render/{A,B,C}-{size}.png   整球定机位图
+ *   render/{A,D,E}-{size}.png   整球定机位图（--levels 指定）
  *   render/proc-{size}.png      可选程序化重绘（对照用，不是默认渲染）
  *   eye-levels.json             每档的渲染耗时 / draw call / 三角形
  *
@@ -35,6 +35,8 @@ const VIEWPORT = Number(flag('viewport', '360'));
 const OUT = path.resolve(ROOT, flag('out', 'work/momo-eye'));
 /** 输出图 = 球体直径 × CROP（留边），与 ab-bench 同口径 */
 const CROP = 1.0;
+/** 要渲染的眼睛档；--levels A,D,E 可只跑需要的档 */
+const LEVELS = flag('levels', 'A,D,E').split(',').map((v) => v.trim().toUpperCase()).filter(Boolean);
 
 if (!existsSync(path.join(RENDERER_OUT, 'molab.html'))) {
   console.error('缺少 apps/desktop/out/renderer/molab.html，请先 npm run build -w @cc/desktop');
@@ -136,7 +138,7 @@ try {
       `  ${level} 档  gpu ${stat.gpuMs.toFixed(1)}ms  call ${stat.calls}  tri ${stat.triangles}  ${stat.drawSize.width}px`
     );
   };
-  for (const level of ['A', 'B', 'C']) await renderLevel(level);
+  for (const level of LEVELS) await renderLevel(level);
   // 可选程序化路径（默认关闭，这里只证明它还在）
   await page.evaluate(() => {
     window.__moling.setEyeLevel('B');

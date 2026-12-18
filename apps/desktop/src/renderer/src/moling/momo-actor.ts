@@ -28,34 +28,6 @@ import face9Url from '../../../../resources/brand/momo/face9_nomouth.png';
  * B/C 由 tools/momo/eye-enhance.py 在原图 RGB 上增量增强生成，alpha 与原图逐字节相同，
  * 所以轮廓、睫毛、瞳孔形状、笔触边缘一律不动；这里只换脸层贴图，不改几何与坐标基准。
  */
-import eye3b from '../../../../resources/brand/momo/faces/v4/b/face3_nomouth.png';
-import eye4b from '../../../../resources/brand/momo/faces/v4/b/face4_nomouth.png';
-import eye5b from '../../../../resources/brand/momo/faces/v4/b/face5_nomouth.png';
-import eye6b from '../../../../resources/brand/momo/faces/v4/b/face6_nomouth.png';
-import eye7b from '../../../../resources/brand/momo/faces/v4/b/face7_nomouth.png';
-import eye8b from '../../../../resources/brand/momo/faces/v4/b/face8_nomouth.png';
-import eye9b from '../../../../resources/brand/momo/faces/v4/b/face9_nomouth.png';
-import eye3c from '../../../../resources/brand/momo/faces/v4/c/face3_nomouth.png';
-import eye4c from '../../../../resources/brand/momo/faces/v4/c/face4_nomouth.png';
-import eye5c from '../../../../resources/brand/momo/faces/v4/c/face5_nomouth.png';
-import eye6c from '../../../../resources/brand/momo/faces/v4/c/face6_nomouth.png';
-import eye7c from '../../../../resources/brand/momo/faces/v4/c/face7_nomouth.png';
-import eye8c from '../../../../resources/brand/momo/faces/v4/c/face8_nomouth.png';
-import eye9c from '../../../../resources/brand/momo/faces/v4/c/face9_nomouth.png';
-import eye3d from '../../../../resources/brand/momo/faces/v5/d/face3_nomouth.png';
-import eye4d from '../../../../resources/brand/momo/faces/v5/d/face4_nomouth.png';
-import eye5d from '../../../../resources/brand/momo/faces/v5/d/face5_nomouth.png';
-import eye6d from '../../../../resources/brand/momo/faces/v5/d/face6_nomouth.png';
-import eye7d from '../../../../resources/brand/momo/faces/v5/d/face7_nomouth.png';
-import eye8d from '../../../../resources/brand/momo/faces/v5/d/face8_nomouth.png';
-import eye9d from '../../../../resources/brand/momo/faces/v5/d/face9_nomouth.png';
-import eye3e from '../../../../resources/brand/momo/faces/v5/e/face3_nomouth.png';
-import eye4e from '../../../../resources/brand/momo/faces/v5/e/face4_nomouth.png';
-import eye5e from '../../../../resources/brand/momo/faces/v5/e/face5_nomouth.png';
-import eye6e from '../../../../resources/brand/momo/faces/v5/e/face6_nomouth.png';
-import eye7e from '../../../../resources/brand/momo/faces/v5/e/face7_nomouth.png';
-import eye8e from '../../../../resources/brand/momo/faces/v5/e/face8_nomouth.png';
-import eye9e from '../../../../resources/brand/momo/faces/v5/e/face9_nomouth.png';
 import mouthAtlasUrl from '../../../../resources/brand/momo/mouth_atlas.png';
 import faceSpecJson from '../../../../resources/brand/momo/face_v2.json';
 import mouthInfoJson from '../../../../resources/brand/momo/mouth.json';
@@ -105,36 +77,28 @@ const FACE_URL: Record<string, string> = {
  * F、G、H = 可爱档：贴图仍用 A 原图，只在着色器里按眼框坐标补「外缘暖边 + 瞳孔下半透光 +
  * 上眼睑投影 + 睫毛根加深 + 卧蚕微光 + 小高光」，深色大瞳与瞳孔比例一律不动。
  */
-export type MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
+export type MomoEyeLevel = 'A' | 'F' | 'G' | 'H';
 const FACE_URL_BY_LEVEL: Record<MomoEyeLevel, Record<string, string>> = {
+  // A 是默认发行路径；F/G/H 是可选的可爱档实验开关，共用同一份原图贴图（零新增资产）
   A: FACE_URL,
-  B: { '3': eye3b, '4': eye4b, '5': eye5b, '6': eye6b, '7': eye7b, '8': eye8b, '9': eye9b },
-  C: { '3': eye3c, '4': eye4c, '5': eye5c, '6': eye6c, '7': eye7c, '8': eye8c, '9': eye9c },
-  D: { '3': eye3d, '4': eye4d, '5': eye5d, '6': eye6d, '7': eye7d, '8': eye8d, '9': eye9d },
-  E: { '3': eye3e, '4': eye4e, '5': eye5e, '6': eye6e, '7': eye7e, '8': eye8e, '9': eye9e },
-  // 可爱档共用 A 的原图：瞳孔轮廓、排线、睫毛笔触天然一致
   F: FACE_URL,
   G: FACE_URL,
   H: FACE_URL
 };
-const EYE_LEVELS: MomoEyeLevel[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const EYE_LEVELS: MomoEyeLevel[] = ['A', 'F', 'G', 'H'];
 /**
- * D/E 的眼睛材质已经画在贴图里（虹膜分层、瞳孔渐变、高光、眼白），着色器那层
- * 「恒定金虹膜 + 香槟眼白 + 固定 catchlight」会把贴图细节洗平，所以按档退火：
- * 1 = A/B/C（原逻辑不变），0 = D/E（只留一点点提亮，避免 toon 暗部把眼睛压暗）。
- * F/G/H 走 A 的原逻辑（保留用户认可的香槟眼白与深色大瞳），只额外叠可爱档笔触。
+ * 着色器眼睛材质系数。A 是线上 v3 路径（uEyeMat=1：恒定金虹膜 + 香槟眼白 + catchlight），
+ * F/G/H 沿用同一路径，只额外叠可爱档笔触（uEyeCute>0）。
+ * 曾经的 D/E 退火系数（uEyeMat=0 + uEyeLift>0）已随实验档位一起下线，分支保留但不可达。
  */
-const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, B: 1, C: 1, D: 0, E: 0, F: 1, G: 1, H: 1 };
+const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, F: 1, G: 1, H: 1 };
+const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, F: 0, G: 0, H: 0 };
 /**
- * D/E 的金色自发光：贴图里的金虹膜在 toon 暗部会被压成褐色，只对「暖色像素」补光
- * （r-b 越大越补），眼白/灰阶像素不受影响，所以不会把眼白冲成死白。
- */
-const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0.85, E: 1.05, F: 0, G: 0, H: 0 };
-/**
- * 可爱档强度：0 = A~E 原逻辑完全不变；F 只做暖边 + 瞳孔透光，G 补齐眼睑/睫毛/卧蚕/小高光，
+ * 可爱档强度：0 = A 原版路径完全不变；F 只做暖边 + 瞳孔透光，G 补齐眼睑/睫毛/卧蚕/小高光，
  * H 再浓一档。所有笔触都按眼框归一化坐标叠加，不改贴图与坐标基准。
+ * 实验开关，默认 A（=0），不参与发行打包的默认渲染路径。
  */
-const EYE_CUTE: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0.6, G: 1.0, H: 1.4 };
+const EYE_CUTE: Record<MomoEyeLevel, number> = { A: 0, F: 0.6, G: 1.0, H: 1.4 };
 /** 脸层可选键（3/4/5 为原始三张，6 弯眼笑 / 7 困倦半闭 / 8 星星眼 / 9 弯眼笑+腮红） */
 const FACE_KEYS = ['3', '4', '5', '6', '7', '8', '9'];
 
@@ -1437,12 +1401,22 @@ function loadMomoBase(url: string = glbUrl): Promise<MomoBase> {
   const pending = (async () => {
     const scene = await loadBodyScene(url);
     const faceTex = {} as Record<MomoEyeLevel, Record<string, THREE.Texture>>;
+    // A/F/G/H 共用同一份原图贴图：按 URL 去重，4 个档位只解码 7 张，不重复发请求
+    const texByUrl = new Map<string, Promise<THREE.Texture>>();
+    const faceTexOnce = (u: string) => {
+      let p = texByUrl.get(u);
+      if (!p) {
+        p = loadTex(u);
+        texByUrl.set(u, p);
+      }
+      return p;
+    };
     await Promise.all(
       EYE_LEVELS.map(async (level) => {
         const map: Record<string, THREE.Texture> = {};
         await Promise.all(
           FACE_KEYS.map(async (key) => {
-            if (FACE_SPEC[key]) map[key] = await loadTex(FACE_URL_BY_LEVEL[level][key]);
+            if (FACE_SPEC[key]) map[key] = await faceTexOnce(FACE_URL_BY_LEVEL[level][key]);
           })
         );
         faceTex[level] = map;
@@ -1535,7 +1509,7 @@ export function createMomoActor(
   /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
   useTextures = true,
   /** 眼睛增强档：默认 B（轻度），A = 原版眼层，C = 重度 */
-  eyeLevel: MomoEyeLevel = 'G'
+  eyeLevel: MomoEyeLevel = 'A'
 ): MolingActor {
   const MU = makeUniforms();
   // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜

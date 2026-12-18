@@ -10,13 +10,11 @@
 | `v3/albedo_2k.png` | albedo 兜底（KTX2 解码失败 / 转码器不可用时） | KTX2 失败就只剩纯程序化着色 |
 | `v3/ao_1k.png` | AO（已合成进 albedo，仅无 albedo 时单独使用） | 程序化兜底少一层暗部层次 |
 | `face*_nomouth.png` / `mouth_atlas.png` / `face_v2.json` / `mouth.json` | 运行时叠加的眼睛与嘴型 | 五官消失或错位 |
-| `faces/v4/b/`、`faces/v4/c/` | 眼睛增强贴图 B/C 两档（各 7 张，与同名 `face*_nomouth.png` 同尺寸同命名；由 `tools/momo/eye-enhance.py` 在原图 RGB 上增量生成，**alpha 与原图逐字节相同**）。默认渲染用 B，A 档直接用根目录原图 | 眼睛退回原版（等于 A 档），且 `setEyeLevel('B'/'C')` 会拿不到贴图 |
-| `faces/v5/d/`、`faces/v5/e/` | 眼睛材质重绘 D/E 两档（各 7 张，同名同尺寸；由 `tools/momo/eye-remat.py` 生成：保留 alpha / 剪影 / 睫毛笔触 / 瞳孔位置，只在眼内腔重画虹膜、瞳孔、高光、眼睑投影与睫毛根 AO。**alpha 与原图逐字节相同**）。**已否决**：写实虹膜让墨墨掉进恐怖谷，资产留作对照，不再默认 | 只影响 `?eye=d|e` 对照，主路径不受影响 |
-| `faces/` | 表情层源文件 | 表情相关的核对脚本失效 |
+| `faces/` | 表情层源文件（`v2/` 为带嘴原图归档；B/C/D/E 实验贴图已移出仓库，见 `docs/momo-v6/交付说明.md`） | 表情相关的核对脚本失效 |
 
-- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'`，默认 `G`。A~E 只换脸层贴图；**F/G/H 是可爱档，共用 A 的原图贴图**，贴图零改动（alpha 逐字节相同、剪影 IoU=1、睫毛与瞳孔不动），只在着色器里按眼框归一化坐标叠加：瞳孔下半透光、旁边一颗小高光、上眼睑投影、睫毛根加深、卧蚕微光、湿润光晕，并把金色提饱满一档。弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），与 A 逐像素一致。
-- D/E 的材质画在贴图里，着色器按 `uEyeMat=0` 退火（不再叠固定金虹膜），只用 `uEyeLift` 给暖色像素补一点自发光——这条路径保留但不默认。
-- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|b|c|d|e|f|g|h`（默认 g）。
+- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'F' | 'G' | 'H'`，**默认 `A`（发行路径）**。A 用根目录原图贴图 + v3 着色器路径；F/G/H 是可选的可爱档实验开关（`?eye=f|g|h`），共用 A 的同一份原图贴图，贴图零改动，只在着色器里按眼框归一化坐标叠加笔触（瞳孔下半透光、小高光、上眼睑投影、睫毛根加深、卧蚕微光、湿润光晕），`uEyeCute` 默认 0，不进默认渲染路径。弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），与 A 逐像素一致。
+- 已下线的实验：B/C 原图增量增强、D/E 虹膜材质重绘（写实虹膜掉进恐怖谷，用户已否决）。对应贴图与对比图归档在共享盘 `momo-eye-v6/experimental-textures/`，不参与发行；`tools/momo/eye-enhance.py`、`eye-remat.py` 保留为实验工具，产物不入库。
+- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|f|g|h`（默认 `a`）。
 - 降级模型 `MoMo_v4_lite_hand1.glb`（手部只细分 1 级，580 三角）不入库，按需从 v3 源 GLB（Release `assets-v1`）用 `tools/momo/fix-geometry.py --hand-levels 1` 生成，SHA256 见 `docs/momo-v4/SHA256SUMS`。
 
 - 基线与回滚：`tag momo-baseline-20261216` + `tools/momo/verify-baseline.py`（对照 zip 与清单校验 SHA256）。

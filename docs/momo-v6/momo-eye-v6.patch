@@ -1,1422 +1,687 @@
 diff --git a/apps/desktop/resources/brand/momo/README.md b/apps/desktop/resources/brand/momo/README.md
-index c6cc200..684a72f 100644
+index 684a72f..ee48e3c 100644
 --- a/apps/desktop/resources/brand/momo/README.md
 +++ b/apps/desktop/resources/brand/momo/README.md
-@@ -11,11 +11,12 @@
+@@ -10,13 +10,11 @@
+ | `v3/albedo_2k.png` | albedo 兜底（KTX2 解码失败 / 转码器不可用时） | KTX2 失败就只剩纯程序化着色 |
  | `v3/ao_1k.png` | AO（已合成进 albedo，仅无 albedo 时单独使用） | 程序化兜底少一层暗部层次 |
  | `face*_nomouth.png` / `mouth_atlas.png` / `face_v2.json` / `mouth.json` | 运行时叠加的眼睛与嘴型 | 五官消失或错位 |
- | `faces/v4/b/`、`faces/v4/c/` | 眼睛增强贴图 B/C 两档（各 7 张，与同名 `face*_nomouth.png` 同尺寸同命名；由 `tools/momo/eye-enhance.py` 在原图 RGB 上增量生成，**alpha 与原图逐字节相同**）。默认渲染用 B，A 档直接用根目录原图 | 眼睛退回原版（等于 A 档），且 `setEyeLevel('B'/'C')` 会拿不到贴图 |
--| `faces/v5/d/`、`faces/v5/e/` | 眼睛材质重绘 D/E 两档（各 7 张，同名同尺寸；由 `tools/momo/eye-remat.py` 生成：保留 alpha / 剪影 / 睫毛笔触 / 瞳孔位置，只在眼内腔重画虹膜、瞳孔、高光、眼睑投影与睫毛根 AO。**alpha 与原图逐字节相同**）。D 为默认档 | 眼睛退回原版；`setEyeLevel('D'/'E')` 拿不到贴图 |
-+| `faces/v5/d/`、`faces/v5/e/` | 眼睛材质重绘 D/E 两档（各 7 张，同名同尺寸；由 `tools/momo/eye-remat.py` 生成：保留 alpha / 剪影 / 睫毛笔触 / 瞳孔位置，只在眼内腔重画虹膜、瞳孔、高光、眼睑投影与睫毛根 AO。**alpha 与原图逐字节相同**）。**已否决**：写实虹膜让墨墨掉进恐怖谷，资产留作对照，不再默认 | 只影响 `?eye=d|e` 对照，主路径不受影响 |
- | `faces/` | 表情层源文件 | 表情相关的核对脚本失效 |
+-| `faces/v4/b/`、`faces/v4/c/` | 眼睛增强贴图 B/C 两档（各 7 张，与同名 `face*_nomouth.png` 同尺寸同命名；由 `tools/momo/eye-enhance.py` 在原图 RGB 上增量生成，**alpha 与原图逐字节相同**）。默认渲染用 B，A 档直接用根目录原图 | 眼睛退回原版（等于 A 档），且 `setEyeLevel('B'/'C')` 会拿不到贴图 |
+-| `faces/v5/d/`、`faces/v5/e/` | 眼睛材质重绘 D/E 两档（各 7 张，同名同尺寸；由 `tools/momo/eye-remat.py` 生成：保留 alpha / 剪影 / 睫毛笔触 / 瞳孔位置，只在眼内腔重画虹膜、瞳孔、高光、眼睑投影与睫毛根 AO。**alpha 与原图逐字节相同**）。**已否决**：写实虹膜让墨墨掉进恐怖谷，资产留作对照，不再默认 | 只影响 `?eye=d|e` 对照，主路径不受影响 |
+-| `faces/` | 表情层源文件 | 表情相关的核对脚本失效 |
++| `faces/` | 表情层源文件（`v2/` 为带嘴原图归档；B/C/D/E 实验贴图已移出仓库，见 `docs/momo-v6/交付说明.md`） | 表情相关的核对脚本失效 |
  
--- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E'`，默认 `D`；切档只换脸层贴图，不动几何、UV 与 `face_v2.json` 的坐标基准。D/E 的材质画在贴图里，着色器按 `uEyeMat=0` 退火（不再叠固定金虹膜），只用 `uEyeLift` 给暖色像素补一点自发光。程序化重绘保留为 `?eyeproc=1` / `setEyeProcedural(true)`，**默认关闭**。
--- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|b|c|d|e`。
-+- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'`，默认 `G`。A~E 只换脸层贴图；**F/G/H 是可爱档，共用 A 的原图贴图**，贴图零改动（alpha 逐字节相同、剪影 IoU=1、睫毛与瞳孔不动），只在着色器里按眼框归一化坐标叠加：瞳孔下半透光、旁边一颗小高光、上眼睑投影、睫毛根加深、卧蚕微光、湿润光晕，并把金色提饱满一档。弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），与 A 逐像素一致。
-+- D/E 的材质画在贴图里，着色器按 `uEyeMat=0` 退火（不再叠固定金虹膜），只用 `uEyeLift` 给暖色像素补一点自发光——这条路径保留但不默认。
-+- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|b|c|d|e|f|g|h`（默认 g）。
+-- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'`，默认 `G`。A~E 只换脸层贴图；**F/G/H 是可爱档，共用 A 的原图贴图**，贴图零改动（alpha 逐字节相同、剪影 IoU=1、睫毛与瞳孔不动），只在着色器里按眼框归一化坐标叠加：瞳孔下半透光、旁边一颗小高光、上眼睑投影、睫毛根加深、卧蚕微光、湿润光晕，并把金色提饱满一档。弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），与 A 逐像素一致。
+-- D/E 的材质画在贴图里，着色器按 `uEyeMat=0` 退火（不再叠固定金虹膜），只用 `uEyeLift` 给暖色像素补一点自发光——这条路径保留但不默认。
+-- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|b|c|d|e|f|g|h`（默认 g）。
++- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'F' | 'G' | 'H'`，**默认 `A`（发行路径）**。A 用根目录原图贴图 + v3 着色器路径；F/G/H 是可选的可爱档实验开关（`?eye=f|g|h`），共用 A 的同一份原图贴图，贴图零改动，只在着色器里按眼框归一化坐标叠加笔触（瞳孔下半透光、小高光、上眼睑投影、睫毛根加深、卧蚕微光、湿润光晕），`uEyeCute` 默认 0，不进默认渲染路径。弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），与 A 逐像素一致。
++- 已下线的实验：B/C 原图增量增强、D/E 虹膜材质重绘（写实虹膜掉进恐怖谷，用户已否决）。对应贴图与对比图归档在共享盘 `momo-eye-v6/experimental-textures/`，不参与发行；`tools/momo/eye-enhance.py`、`eye-remat.py` 保留为实验工具，产物不入库。
++- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|f|g|h`（默认 `a`）。
  - 降级模型 `MoMo_v4_lite_hand1.glb`（手部只细分 1 级，580 三角）不入库，按需从 v3 源 GLB（Release `assets-v1`）用 `tools/momo/fix-geometry.py --hand-levels 1` 生成，SHA256 见 `docs/momo-v4/SHA256SUMS`。
  
  - 基线与回滚：`tag momo-baseline-20261216` + `tools/momo/verify-baseline.py`（对照 zip 与清单校验 SHA256）。
 diff --git a/apps/desktop/src/renderer/src/molab.tsx b/apps/desktop/src/renderer/src/molab.tsx
-index a3e3ff5..506548c 100644
+index 506548c..21bd617 100644
 --- a/apps/desktop/src/renderer/src/molab.tsx
 +++ b/apps/desktop/src/renderer/src/molab.tsx
 @@ -33,10 +33,10 @@ const talkMs = Number(params.get('ms') ?? '4200') || 4200;
  const renderMode: 'legacy' | 'v2' = params.get('mode') === 'v2' ? 'v2' : 'legacy';
  /** 贴图开关：v2 默认用 2K albedo/AO，tex=0 强制纯程序化（A/B 的「程序化」列与降级预览） */
  const useTextures = params.get('tex') !== '0';
--/** 眼睛档：a 原版 / b、c 原图增量增强 / d 虹膜重绘（默认）/ e 更浓一档；eyeproc=1 打开可选程序化重绘 */
--const eyeParam = (params.get('eye') ?? 'd').toUpperCase();
--const eyeLevel: 'A' | 'B' | 'C' | 'D' | 'E' =
--  (['A', 'B', 'C', 'D', 'E'] as const).find((v) => v === eyeParam) ?? 'D';
-+/** 眼睛档：a 原版 / b、c 原图增量增强 / d、e 虹膜重绘（已否决）/ f、g、h 可爱档（默认 g）；eyeproc=1 打开可选程序化重绘 */
-+const eyeParam = (params.get('eye') ?? 'g').toUpperCase();
-+const eyeLevel: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' =
-+  (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const).find((v) => v === eyeParam) ?? 'G';
+-/** 眼睛档：a 原版 / b、c 原图增量增强 / d、e 虹膜重绘（已否决）/ f、g、h 可爱档（默认 g）；eyeproc=1 打开可选程序化重绘 */
+-const eyeParam = (params.get('eye') ?? 'g').toUpperCase();
+-const eyeLevel: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' =
+-  (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const).find((v) => v === eyeParam) ?? 'G';
++/** 眼睛档：a 原版（默认、发行路径）/ f、g、h 可爱档实验开关（不参与默认打包）；eyeproc=1 打开可选程序化重绘 */
++const eyeParam = (params.get('eye') ?? 'a').toUpperCase();
++const eyeLevel: 'A' | 'F' | 'G' | 'H' =
++  (['A', 'F', 'G', 'H'] as const).find((v) => v === eyeParam) ?? 'A';
  const eyeProcedural = params.get('eyeproc') === '1';
  /** 基准脚本用：把 117px 球精确渲染到 size 像素（128/256/512） */
  const outSize = Number(params.get('size') ?? '0') || 0;
 diff --git a/apps/desktop/src/renderer/src/moling/actor.ts b/apps/desktop/src/renderer/src/moling/actor.ts
-index 1cf55cf..3e2be07 100644
+index 3e2be07..d514d76 100644
 --- a/apps/desktop/src/renderer/src/moling/actor.ts
 +++ b/apps/desktop/src/renderer/src/moling/actor.ts
 @@ -49,8 +49,8 @@ export interface MolingActor {
    /** 贴图开关：关掉即纯程序化 v2（legacy 永远不用贴图） */
    setTextures?(on: boolean): void;
    /** 眼睛增强档：A 原版眼层 / B 轻度 / C 重度（只换脸层贴图，不动几何与坐标） */
--  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E'): void;
--  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E';
-+  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'): void;
-+  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
+-  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'): void;
+-  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
++  setEyeLevel?(level: 'A' | 'F' | 'G' | 'H'): void;
++  eyeLevel?(): 'A' | 'F' | 'G' | 'H';
    /** 可选程序化重绘眼睛开关，默认关闭 */
    setEyeProcedural?(on: boolean): void;
    eyeProcedural?(): boolean;
 diff --git a/apps/desktop/src/renderer/src/moling/index.ts b/apps/desktop/src/renderer/src/moling/index.ts
-index 4368516..c07a728 100644
+index c07a728..7cc43f2 100644
 --- a/apps/desktop/src/renderer/src/moling/index.ts
 +++ b/apps/desktop/src/renderer/src/moling/index.ts
 @@ -87,7 +87,7 @@ export function mountMoling(
      /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
      useTextures?: boolean;
      /** 眼睛档：A 原版眼层 / B、C 原图增量增强 / D 虹膜重绘（默认）/ E 更浓一档 */
--    eyeLevel?: 'A' | 'B' | 'C' | 'D' | 'E';
-+    eyeLevel?: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
+-    eyeLevel?: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
++    eyeLevel?: 'A' | 'F' | 'G' | 'H';
      /** 可选程序化重绘眼睛，默认关闭（只用于对比） */
      eyeProcedural?: boolean;
      /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */
+@@ -137,7 +137,7 @@ export function mountMoling(
+             options.faceOverride,
+             resolveRenderMode(options.renderMode),
+             options.useTextures ?? true,
+-            options.eyeLevel ?? 'D'
++            options.eyeLevel ?? 'A'
+           );
+     if (options.fit) {
+       const scale = options.fit.scale ?? 1;
+@@ -794,7 +794,7 @@ export function mountMoling(
+       actor.setEyeLevel?.(level);
+     },
+     eyeLevel() {
+-      return actor.eyeLevel?.() ?? 'D';
++      return actor.eyeLevel?.() ?? 'A';
+     },
+     setEyeProcedural(on) {
+       actor.setEyeProcedural?.(on);
 diff --git a/apps/desktop/src/renderer/src/moling/momo-actor.ts b/apps/desktop/src/renderer/src/moling/momo-actor.ts
-index 2f5f8e9..c2e98a1 100644
+index c2e98a1..f52ed84 100644
 --- a/apps/desktop/src/renderer/src/moling/momo-actor.ts
 +++ b/apps/desktop/src/renderer/src/moling/momo-actor.ts
-@@ -99,27 +99,42 @@ const FACE_URL: Record<string, string> = {
-   '8': face8Url,
-   '9': face9Url
- };
--/** 眼睛档：A 原版 / B、C 原图 RGB 增量增强（eye-enhance.py）/ D、E 虹膜重绘材质（eye-remat.py） */
--export type MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E';
-+/**
-+ * 眼睛档：
-+ * A 原版 / B、C 原图 RGB 增量增强（eye-enhance.py）/ D、E 虹膜重绘材质（eye-remat.py，已否决）
-+ * F、G、H = 可爱档：贴图仍用 A 原图，只在着色器里按眼框坐标补「外缘暖边 + 瞳孔下半透光 +
-+ * 上眼睑投影 + 睫毛根加深 + 卧蚕微光 + 小高光」，深色大瞳与瞳孔比例一律不动。
-+ */
-+export type MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
+@@ -28,34 +28,6 @@ import face9Url from '../../../../resources/brand/momo/face9_nomouth.png';
+  * B/C 由 tools/momo/eye-enhance.py 在原图 RGB 上增量增强生成，alpha 与原图逐字节相同，
+  * 所以轮廓、睫毛、瞳孔形状、笔触边缘一律不动；这里只换脸层贴图，不改几何与坐标基准。
+  */
+-import eye3b from '../../../../resources/brand/momo/faces/v4/b/face3_nomouth.png';
+-import eye4b from '../../../../resources/brand/momo/faces/v4/b/face4_nomouth.png';
+-import eye5b from '../../../../resources/brand/momo/faces/v4/b/face5_nomouth.png';
+-import eye6b from '../../../../resources/brand/momo/faces/v4/b/face6_nomouth.png';
+-import eye7b from '../../../../resources/brand/momo/faces/v4/b/face7_nomouth.png';
+-import eye8b from '../../../../resources/brand/momo/faces/v4/b/face8_nomouth.png';
+-import eye9b from '../../../../resources/brand/momo/faces/v4/b/face9_nomouth.png';
+-import eye3c from '../../../../resources/brand/momo/faces/v4/c/face3_nomouth.png';
+-import eye4c from '../../../../resources/brand/momo/faces/v4/c/face4_nomouth.png';
+-import eye5c from '../../../../resources/brand/momo/faces/v4/c/face5_nomouth.png';
+-import eye6c from '../../../../resources/brand/momo/faces/v4/c/face6_nomouth.png';
+-import eye7c from '../../../../resources/brand/momo/faces/v4/c/face7_nomouth.png';
+-import eye8c from '../../../../resources/brand/momo/faces/v4/c/face8_nomouth.png';
+-import eye9c from '../../../../resources/brand/momo/faces/v4/c/face9_nomouth.png';
+-import eye3d from '../../../../resources/brand/momo/faces/v5/d/face3_nomouth.png';
+-import eye4d from '../../../../resources/brand/momo/faces/v5/d/face4_nomouth.png';
+-import eye5d from '../../../../resources/brand/momo/faces/v5/d/face5_nomouth.png';
+-import eye6d from '../../../../resources/brand/momo/faces/v5/d/face6_nomouth.png';
+-import eye7d from '../../../../resources/brand/momo/faces/v5/d/face7_nomouth.png';
+-import eye8d from '../../../../resources/brand/momo/faces/v5/d/face8_nomouth.png';
+-import eye9d from '../../../../resources/brand/momo/faces/v5/d/face9_nomouth.png';
+-import eye3e from '../../../../resources/brand/momo/faces/v5/e/face3_nomouth.png';
+-import eye4e from '../../../../resources/brand/momo/faces/v5/e/face4_nomouth.png';
+-import eye5e from '../../../../resources/brand/momo/faces/v5/e/face5_nomouth.png';
+-import eye6e from '../../../../resources/brand/momo/faces/v5/e/face6_nomouth.png';
+-import eye7e from '../../../../resources/brand/momo/faces/v5/e/face7_nomouth.png';
+-import eye8e from '../../../../resources/brand/momo/faces/v5/e/face8_nomouth.png';
+-import eye9e from '../../../../resources/brand/momo/faces/v5/e/face9_nomouth.png';
+ import mouthAtlasUrl from '../../../../resources/brand/momo/mouth_atlas.png';
+ import faceSpecJson from '../../../../resources/brand/momo/face_v2.json';
+ import mouthInfoJson from '../../../../resources/brand/momo/mouth.json';
+@@ -105,36 +77,28 @@ const FACE_URL: Record<string, string> = {
+  * F、G、H = 可爱档：贴图仍用 A 原图，只在着色器里按眼框坐标补「外缘暖边 + 瞳孔下半透光 +
+  * 上眼睑投影 + 睫毛根加深 + 卧蚕微光 + 小高光」，深色大瞳与瞳孔比例一律不动。
+  */
+-export type MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
++export type MomoEyeLevel = 'A' | 'F' | 'G' | 'H';
  const FACE_URL_BY_LEVEL: Record<MomoEyeLevel, Record<string, string>> = {
++  // A 是默认发行路径；F/G/H 是可选的可爱档实验开关，共用同一份原图贴图（零新增资产）
    A: FACE_URL,
-   B: { '3': eye3b, '4': eye4b, '5': eye5b, '6': eye6b, '7': eye7b, '8': eye8b, '9': eye9b },
-   C: { '3': eye3c, '4': eye4c, '5': eye5c, '6': eye6c, '7': eye7c, '8': eye8c, '9': eye9c },
-   D: { '3': eye3d, '4': eye4d, '5': eye5d, '6': eye6d, '7': eye7d, '8': eye8d, '9': eye9d },
--  E: { '3': eye3e, '4': eye4e, '5': eye5e, '6': eye6e, '7': eye7e, '8': eye8e, '9': eye9e }
-+  E: { '3': eye3e, '4': eye4e, '5': eye5e, '6': eye6e, '7': eye7e, '8': eye8e, '9': eye9e },
-+  // 可爱档共用 A 的原图：瞳孔轮廓、排线、睫毛笔触天然一致
-+  F: FACE_URL,
-+  G: FACE_URL,
-+  H: FACE_URL
+-  B: { '3': eye3b, '4': eye4b, '5': eye5b, '6': eye6b, '7': eye7b, '8': eye8b, '9': eye9b },
+-  C: { '3': eye3c, '4': eye4c, '5': eye5c, '6': eye6c, '7': eye7c, '8': eye8c, '9': eye9c },
+-  D: { '3': eye3d, '4': eye4d, '5': eye5d, '6': eye6d, '7': eye7d, '8': eye8d, '9': eye9d },
+-  E: { '3': eye3e, '4': eye4e, '5': eye5e, '6': eye6e, '7': eye7e, '8': eye8e, '9': eye9e },
+-  // 可爱档共用 A 的原图：瞳孔轮廓、排线、睫毛笔触天然一致
+   F: FACE_URL,
+   G: FACE_URL,
+   H: FACE_URL
  };
--const EYE_LEVELS: MomoEyeLevel[] = ['A', 'B', 'C', 'D', 'E'];
-+const EYE_LEVELS: MomoEyeLevel[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+-const EYE_LEVELS: MomoEyeLevel[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
++const EYE_LEVELS: MomoEyeLevel[] = ['A', 'F', 'G', 'H'];
  /**
-  * D/E 的眼睛材质已经画在贴图里（虹膜分层、瞳孔渐变、高光、眼白），着色器那层
-  * 「恒定金虹膜 + 香槟眼白 + 固定 catchlight」会把贴图细节洗平，所以按档退火：
-  * 1 = A/B/C（原逻辑不变），0 = D/E（只留一点点提亮，避免 toon 暗部把眼睛压暗）。
-+ * F/G/H 走 A 的原逻辑（保留用户认可的香槟眼白与深色大瞳），只额外叠可爱档笔触。
+- * D/E 的眼睛材质已经画在贴图里（虹膜分层、瞳孔渐变、高光、眼白），着色器那层
+- * 「恒定金虹膜 + 香槟眼白 + 固定 catchlight」会把贴图细节洗平，所以按档退火：
+- * 1 = A/B/C（原逻辑不变），0 = D/E（只留一点点提亮，避免 toon 暗部把眼睛压暗）。
+- * F/G/H 走 A 的原逻辑（保留用户认可的香槟眼白与深色大瞳），只额外叠可爱档笔触。
++ * 着色器眼睛材质系数。A 是线上 v3 路径（uEyeMat=1：恒定金虹膜 + 香槟眼白 + catchlight），
++ * F/G/H 沿用同一路径，只额外叠可爱档笔触（uEyeCute>0）。
++ * 曾经的 D/E 退火系数（uEyeMat=0 + uEyeLift>0）已随实验档位一起下线，分支保留但不可达。
   */
--const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, B: 1, C: 1, D: 0, E: 0 };
-+const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, B: 1, C: 1, D: 0, E: 0, F: 1, G: 1, H: 1 };
+-const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, B: 1, C: 1, D: 0, E: 0, F: 1, G: 1, H: 1 };
++const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, F: 1, G: 1, H: 1 };
++const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, F: 0, G: 0, H: 0 };
  /**
-  * D/E 的金色自发光：贴图里的金虹膜在 toon 暗部会被压成褐色，只对「暖色像素」补光
-  * （r-b 越大越补），眼白/灰阶像素不受影响，所以不会把眼白冲成死白。
+- * D/E 的金色自发光：贴图里的金虹膜在 toon 暗部会被压成褐色，只对「暖色像素」补光
+- * （r-b 越大越补），眼白/灰阶像素不受影响，所以不会把眼白冲成死白。
+- */
+-const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0.85, E: 1.05, F: 0, G: 0, H: 0 };
+-/**
+- * 可爱档强度：0 = A~E 原逻辑完全不变；F 只做暖边 + 瞳孔透光，G 补齐眼睑/睫毛/卧蚕/小高光，
++ * 可爱档强度：0 = A 原版路径完全不变；F 只做暖边 + 瞳孔透光，G 补齐眼睑/睫毛/卧蚕/小高光，
+  * H 再浓一档。所有笔触都按眼框归一化坐标叠加，不改贴图与坐标基准。
++ * 实验开关，默认 A（=0），不参与发行打包的默认渲染路径。
   */
--const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0.85, E: 1.05 };
-+const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0.85, E: 1.05, F: 0, G: 0, H: 0 };
-+/**
-+ * 可爱档强度：0 = A~E 原逻辑完全不变；F 只做暖边 + 瞳孔透光，G 补齐眼睑/睫毛/卧蚕/小高光，
-+ * H 再浓一档。所有笔触都按眼框归一化坐标叠加，不改贴图与坐标基准。
-+ */
-+const EYE_CUTE: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0.6, G: 1.0, H: 1.4 };
+-const EYE_CUTE: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0.6, G: 1.0, H: 1.4 };
++const EYE_CUTE: Record<MomoEyeLevel, number> = { A: 0, F: 0.6, G: 1.0, H: 1.4 };
  /** 脸层可选键（3/4/5 为原始三张，6 弯眼笑 / 7 困倦半闭 / 8 星星眼 / 9 弯眼笑+腮红） */
  const FACE_KEYS = ['3', '4', '5', '6', '7', '8', '9'];
  
-@@ -162,6 +177,8 @@ interface MomoUniforms {
-   uEyeMat: THREE.IUniform<number>;
-   /** D/E 暖色自发光强度（只作用在 r-b 大的金色像素上） */
-   uEyeLift: THREE.IUniform<number>;
-+  /** 可爱档强度（F/G/H）：0 = A~E 原逻辑不变，>0 时按眼框坐标叠暖边 / 眼睑 / 卧蚕等笔触 */
-+  uEyeCute: THREE.IUniform<number>;
-   uHandV2: THREE.IUniform<number>;
-   uHandV3: THREE.IUniform<number>;
-   uHandFix: THREE.IUniform<number>;
-@@ -240,6 +257,7 @@ function makeUniforms(): MomoUniforms {
-     uEyeProc: { value: 0 },
-     uEyeMat: { value: 1 },
-     uEyeLift: { value: 0 },
-+    uEyeCute: { value: 0 },
-     uHandV2: { value: 0 },
-     uHandV3: { value: 0 },
-     uHandFix: { value: 0 },
-@@ -816,9 +834,13 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
-   const eyeH = Math.max(1e-4, Math.max(ea[0][3] - ea[0][1], (ea[1] || ea[0])[3] - (ea[1] || ea[0])[1]));
-   // 睁眼程度：闭眼/困倦脸（6/9）眼眶高度约 0.33，不画程序化瞳孔
-   const eyeOpen = Math.min(1, Math.max(0, (eyeH - 0.34) / 0.05));
-+  // 可爱档只作用在普通睁眼的三张脸（3/4/5）：弯眼笑（6/9）、困倦半闭（7）、星星眼（8）
-+  // 的笔触就是表情本身，任何叠加都会破坏，整张保持原样。
-+  const cuteOn = ['face3_nomouth.png', 'face4_nomouth.png', 'face5_nomouth.png'].includes(spec.srcNoMouth) ? 1 : 0;
-   const u = {
-     uBlinkL: MU.lidL,
-     uBlinkR: MU.lidR,
-+    uCuteOn: { value: cuteOn },
-     uTint: MU.uTint,
-     uSkin: MU.uSkin,
-     uLash: { value: new THREE.Color(0x080b0f) },
-@@ -839,7 +861,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
-     uRing: MU.uRing,
-     uEyeProc: MU.uEyeProc,
-     uEyeMat: MU.uEyeMat,
--    uEyeLift: MU.uEyeLift
-+    uEyeLift: MU.uEyeLift,
-+    uEyeCute: MU.uEyeCute
-   };
-   mat.onBeforeCompile = (sh) => {
-     Object.assign(sh.uniforms, u);
-@@ -859,6 +882,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
-       uniform float uEyeProc;
-       uniform float uEyeMat;
-       uniform float uEyeLift;
-+      uniform float uEyeCute;
-+      uniform float uCuteOn;
-       uniform float uEyeHi;
-       uniform float uEyeOpen;
-       uniform float uV2;
-@@ -888,9 +913,13 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
-           vec3 irisGold = mix(uGold * 0.40, uGold, smoothstep(0.24, 0.90, lum));
-           texel.rgb = mix(texel.rgb, irisGold, irisG * 0.92);
-           totalEmissiveRadiance += uGold * irisG * (0.10 + 0.16 * gm) * uGoldEmit;
--          // 虹膜外缘压一道暗边：眼球才有"边缘收进去"的体积感，不然是一片金圆盘
-+          // 虹膜外缘压一道暗边：眼球才有"边缘收进去"的体积感，不然是一片金圆盘。
-+          // 可爱档把这条外缘改成 1~1.5px 的暖金边（用户要的那一圈暖边，不做整圈金环）。
-           float irisEdge = smoothstep(0.86, 0.99, rg) * (1.0 - smoothstep(1.00, 1.08, rg)) * eyeMaskG * lidG;
--          texel.rgb = mix(texel.rgb, vec3(0.06, 0.05, 0.03), irisEdge * 0.55);
-+          float cuteEdge = step(0.001, uEyeCute * uCuteOn);
-+          vec3 edgeCol = mix(vec3(0.06, 0.05, 0.03), uGold * 0.92, cuteEdge);
-+          texel.rgb = mix(texel.rgb, edgeCol, irisEdge * mix(0.55, 0.62, cuteEdge));
-+          totalEmissiveRadiance += uGold * irisEdge * 0.10 * cuteEdge;
-           // 墨瞳：中心压深，保留一点点环境反光
-           float pupilG = (1.0 - smoothstep(0.24, 0.44, rg)) * eyeMaskG * lidG;
-           float coreG = 1.0 - smoothstep(0.55, 0.95, lum);
-@@ -927,10 +956,55 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
-           catchHi *= (1.0 - lidClose) * uEyeHi * matK;
-           texel.rgb = mix(texel.rgb, vec3(1.0, 0.97, 0.88), clamp(catchHi, 0.0, 1.0) * 0.85);
-           totalEmissiveRadiance += vec3(1.0, 0.94, 0.82) * clamp(catchHi, 0.0, 1.0) * 0.42;
-+          // 可爱档不重画金虹膜（原版的金就是可爱来源，一改就掉进恐怖谷），只在外缘补一条暖边
-           float irisMask = smoothstep(0.04, 0.18, lum) * (1.0 - smoothstep(0.60, 0.80, lum));
-           float iris = irisMask * eyeMask * (1.0 - lidClose);
-           texel.rgb = mix(texel.rgb, uGold * 0.80, iris * 0.80 * matK);
-           totalEmissiveRadiance += uGold * iris * mix(0.04, 0.14, matK);
-+          // 可爱档（F/G/H）：只按眼框归一化坐标做加法，不改贴图、瞳孔轮廓与坐标基准。
-+          // 三档各有侧重，盲测时才分得出来：
-+          //   F 0.6 只做瞳孔下半透光 + 轻卧蚕；G 1.0 起加上眼睑投影 / 睫毛根；
-+          //   H 1.4 起再加高光湿润光晕与柔和大反光。A~E 的 uEyeCute=0，整块不执行。
-+          if (uEyeCute * uCuteOn > 0.001) {
-+            vec2 dC = length(dLr) < length(dRr) ? dLr : dRr;
-+            float rC = length(dC);
-+            float inC = 1.0 - smoothstep(0.94, 1.04, rC);
-+            float kPupil = smoothstep(0.25, 0.65, uEyeCute);
-+            float kLid = smoothstep(0.75, 1.05, uEyeCute);
-+            float kWet = smoothstep(1.05, 1.30, uEyeCute);
-+            // 上眼睑投影：眼白与虹膜上半轻轻压暗，眼球才像被眼睑盖住（G 起）
-+            texel.rgb *= 1.0 - (0.24 * kLid + 0.12 * kWet) * smoothstep(0.02, 0.80, dC.y) * inC;
-+            // 睫毛根加深：贴着上缘 0~2px（G 起）
-+            texel.rgb *= 1.0 - (0.22 * kLid + 0.08 * kWet) * smoothstep(0.52, 0.98, dC.y) * inC;
-+            // 瞳孔下半一点点透光：仍是很深的暖褐，不缩小瞳孔、不整体提亮（F 起）
-+            float pupilLow = (1.0 - smoothstep(0.22, 0.50, rC)) * smoothstep(-0.02, -0.42, dC.y);
-+            texel.rgb = mix(texel.rgb, vec3(0.34, 0.20, 0.085), pupilLow * 0.38 * kPupil);
-+            // 下眼睑卧蚕微光：下缘内侧一条柔和暖白（F 起，轻）
-+            float lowBand = smoothstep(0.28, 0.70, -dC.y) * (1.0 - smoothstep(0.70, 0.95, rC)) * inC;
-+            texel.rgb += vec3(1.0, 0.88, 0.70) * lowBand * (0.16 * kPupil + 0.20 * kLid + 0.10 * kWet);
-+            // 柔和环境反光：虹膜下半一大片弱暖光，不是镜面点（H 起）
-+            float envRef = (1.0 - smoothstep(0.84, 1.00, rC)) * smoothstep(0.0, 0.85, -dC.y) * inC;
-+            texel.rgb += vec3(1.0, 0.97, 0.92) * envRef * 0.16 * kWet;
-+            // 原高光外缘的湿润光晕：让白高光像"水光"而不是贴上来的白块（H 起）
-+            float hiHalo = smoothstep(0.66, 0.88, lum) * (1.0 - smoothstep(0.93, 0.995, lum)) * inC;
-+            texel.rgb += vec3(1.0, 0.94, 0.84) * hiHalo * 0.26 * kWet;
-+            // 高光核心再亮一档：1:1 下眼睛更"水灵"，这是三档都有的唯一宏观改动
-+            float hiBoost = smoothstep(0.82, 0.97, lum) * inC * clamp(uEyeCute * 0.45, 0.0, 0.9);
-+            texel.rgb = mix(texel.rgb, vec3(1.0, 0.99, 0.96), hiBoost * 0.55);
-+            // 只把「金色」提饱满（r-b 大的像素），眼白与瞳孔一个像素都不动：
-+            // 1:1 下唯一能读出的宏观改动，方向是"更水灵"而不是"更亮白"。
-+            float goldWarm = smoothstep(0.04, 0.30, texel.r - texel.b);
-+            texel.rgb *= 1.0 + 0.20 * uEyeCute * goldWarm;
-+            // 旁边补一颗小高光：位置避开贴图原有大高光（原版 catchlight 会被上面的 iris 染色
-+            // 吞成金色，所以这里放在染色之后单独补，20px 下才读得出一颗"眼神光"）
-+            float kHi = smoothstep(0.25, 0.70, uEyeCute);
-+            vec2 hl = vec2(0.24, -0.28);
-+            float spot = 1.0 - smoothstep(0.0, 0.10, length(dC - hl));
-+            float spotCore = 1.0 - smoothstep(0.0, 0.048, length(dC - hl));
-+            float spotK = clamp(spot * 0.40 + spotCore * 0.80, 0.0, 0.90) * kHi;
-+            texel.rgb = mix(texel.rgb, vec3(1.0, 0.985, 0.95), spotK);
-+            totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * spotCore * 0.22 * kHi;
-+          }
-           // D/E：只给暖色（金）像素补自发光，保住金属感又不冲掉眼白
-           float warm = clamp((texel.rgb.r - texel.rgb.b) * 2.4, 0.0, 1.0);
-           totalEmissiveRadiance += texel.rgb * warm * eyeMask * (1.0 - lidClose) * (1.0 - matK) * uEyeLift;
-@@ -1461,7 +1535,7 @@ export function createMomoActor(
+@@ -1437,12 +1401,22 @@ function loadMomoBase(url: string = glbUrl): Promise<MomoBase> {
+   const pending = (async () => {
+     const scene = await loadBodyScene(url);
+     const faceTex = {} as Record<MomoEyeLevel, Record<string, THREE.Texture>>;
++    // A/F/G/H 共用同一份原图贴图：按 URL 去重，4 个档位只解码 7 张，不重复发请求
++    const texByUrl = new Map<string, Promise<THREE.Texture>>();
++    const faceTexOnce = (u: string) => {
++      let p = texByUrl.get(u);
++      if (!p) {
++        p = loadTex(u);
++        texByUrl.set(u, p);
++      }
++      return p;
++    };
+     await Promise.all(
+       EYE_LEVELS.map(async (level) => {
+         const map: Record<string, THREE.Texture> = {};
+         await Promise.all(
+           FACE_KEYS.map(async (key) => {
+-            if (FACE_SPEC[key]) map[key] = await loadTex(FACE_URL_BY_LEVEL[level][key]);
++            if (FACE_SPEC[key]) map[key] = await faceTexOnce(FACE_URL_BY_LEVEL[level][key]);
+           })
+         );
+         faceTex[level] = map;
+@@ -1535,7 +1509,7 @@ export function createMomoActor(
    /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
    useTextures = true,
    /** 眼睛增强档：默认 B（轻度），A = 原版眼层，C = 重度 */
--  eyeLevel: MomoEyeLevel = 'D'
-+  eyeLevel: MomoEyeLevel = 'G'
+-  eyeLevel: MomoEyeLevel = 'G'
++  eyeLevel: MomoEyeLevel = 'A'
  ): MolingActor {
    const MU = makeUniforms();
    // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
-@@ -2045,6 +2119,7 @@ export function createMomoActor(
-     eyeLevelNow = level;
-     MU.uEyeMat.value = EYE_TEX_MAT[level];
-     MU.uEyeLift.value = EYE_LIFT[level];
-+    MU.uEyeCute.value = EYE_CUTE[level];
-     for (const [key, mesh] of faces) {
-       const all = mesh.userData.eyeTex as Record<MomoEyeLevel, Record<string, THREE.Texture>> | undefined;
-       const map = all?.[level]?.[key];
 diff --git a/apps/desktop/src/renderer/src/moling/types.ts b/apps/desktop/src/renderer/src/moling/types.ts
-index 624c40f..5d4714c 100644
+index 5d4714c..6e5f46f 100644
 --- a/apps/desktop/src/renderer/src/moling/types.ts
 +++ b/apps/desktop/src/renderer/src/moling/types.ts
-@@ -128,9 +128,9 @@ export interface MolingHandle {
-   setEffects?(on: boolean): void;
+@@ -129,8 +129,8 @@ export interface MolingHandle {
    /** 贴图开关：关掉即纯程序化 v2（legacy 永远不用贴图），贴图出问题可一键回退 */
    setTextures?(on: boolean): void;
--  /** 眼睛增强档：A 原版眼层 / B 轻度 / C 重度（只换脸层贴图，不动几何与坐标） */
--  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E'): void;
--  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E';
-+  /** 眼睛档：A 原版眼层 / B 轻度 / C 重度 / D、E 虹膜重绘（已否决）/ F、G、H 可爱档 */
-+  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'): void;
-+  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
+   /** 眼睛档：A 原版眼层 / B 轻度 / C 重度 / D、E 虹膜重绘（已否决）/ F、G、H 可爱档 */
+-  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'): void;
+-  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
++  setEyeLevel?(level: 'A' | 'F' | 'G' | 'H'): void;
++  eyeLevel?(): 'A' | 'F' | 'G' | 'H';
    /** 可选程序化重绘眼睛开关，默认关闭 */
    setEyeProcedural?(on: boolean): void;
    eyeProcedural?(): boolean;
-diff --git a/docs/momo-v6/SHA256SUMS b/docs/momo-v6/SHA256SUMS
-index 2d4ff3e..c0a3926 100644
---- a/docs/momo-v6/SHA256SUMS
-+++ b/docs/momo-v6/SHA256SUMS
-@@ -1,20 +1,6 @@
--3b5219a2a69f33c277b1363f89ab726ef1691f439a85d29ffd7c28fc2fa5a273  apps/desktop/resources/brand/momo/faces/v5/d/face3_nomouth.png
--855bac34d675d419aedd581c688ac250261e864aedac66496b9b7514d57ecb5e  apps/desktop/resources/brand/momo/faces/v5/d/face4_nomouth.png
--8541470fb05221748d436378b57c520accc5d5830f8abf0ff3a08f7b366ce779  apps/desktop/resources/brand/momo/faces/v5/d/face5_nomouth.png
--07df624b5572eae4e4b9ee60c48086cb7cecc9800bec2cc8af32bba17c020af4  apps/desktop/resources/brand/momo/faces/v5/d/face6_nomouth.png
--82d928a3b87ad093fe907b39e78c2ecbbc55451b39cb526ebd660aa029c56cbf  apps/desktop/resources/brand/momo/faces/v5/d/face7_nomouth.png
--241aeb8175da1e207a9a190a2b23490bc4a3f50e7c776909a33638bbc7cc53c2  apps/desktop/resources/brand/momo/faces/v5/d/face8_nomouth.png
--bb466f603c5cc0f216b13725f51a2d2ee835f097e66b1c81eb771b1c3d64554d  apps/desktop/resources/brand/momo/faces/v5/d/face9_nomouth.png
--89880c714682096409765fd9f68f11f1c54ce30874281d83f497d60fa7b5631a  apps/desktop/resources/brand/momo/faces/v5/e/face3_nomouth.png
--ee5bf5eb06ae156615bf700aa26cbd24d80348f8a7a5ff5edc0a4ab34f6d4ced  apps/desktop/resources/brand/momo/faces/v5/e/face4_nomouth.png
--85a8dcd6f75a1b0eb09bd7b5134a9d99b367edf834b276d8eead7a3e6877d4f1  apps/desktop/resources/brand/momo/faces/v5/e/face5_nomouth.png
--07df624b5572eae4e4b9ee60c48086cb7cecc9800bec2cc8af32bba17c020af4  apps/desktop/resources/brand/momo/faces/v5/e/face6_nomouth.png
--82d928a3b87ad093fe907b39e78c2ecbbc55451b39cb526ebd660aa029c56cbf  apps/desktop/resources/brand/momo/faces/v5/e/face7_nomouth.png
--241aeb8175da1e207a9a190a2b23490bc4a3f50e7c776909a33638bbc7cc53c2  apps/desktop/resources/brand/momo/faces/v5/e/face8_nomouth.png
--bb466f603c5cc0f216b13725f51a2d2ee835f097e66b1c81eb771b1c3d64554d  apps/desktop/resources/brand/momo/faces/v5/e/face9_nomouth.png
--c61948e8b29db4e5fa8914be9ebf87e8147a73b6742ca0d09b321eba204bc063  docs/momo-v6/eye-1x-ADE.png
--d7e6421e3b542c204260143f815a21f37e994a77090f2811950a85ac620cd9fa  docs/momo-v6/eye-3x-ADE.png
--05c073c7e33d1d4fbda3d143c126e5fc670deccbe0b1d66c561648f008462132  docs/momo-v6/actor-1x-ADE.png
--b40c40ae05451481c5ef5a5fad4eb237c7297a429eec524b30beb056ce914768  docs/momo-v6/eye-levels.json
--f2153fce83560ef5b3e687622d26612ee65b1162b226d8fc7a444f9f4e7df37e  docs/momo-v6/momo-eye-v6.patch
--5970f536002756b12cb67cdc7d8e1feba172e7b3598ba475357e4c7136f519a9  docs/momo-v6/交付说明.md
-+c1cbb49067edcf3c7fddbbfeee29dce32b000f69e795dcb521dacfea907eb006  actor-1x-grid.png
-+655de9103f9f011ed8c94bfa389cca0f27df26c1bb48fad09c82c4555bcb0b09  actor-eye-4x.png
-+2188a985f5654b02d1bd7768e625f245314f71e8b8c5a1dffe3c552d61059add  blind-AB.png
-+c72701e4400a810c8546d7c45d004fa7b0881d1ea205f88503d6e6f0487eace0  eye-cute.json
-+c3773e60125acd6e8d181256cccfa26ae82039f168e3729b1acaa73e499a2ee8  交付说明.md
-+febb3b3a2565c2ad7245f9b342d88842fc55030d272e35d378002ad5c4b27bce  momo-eye-v6.patch
-diff --git a/docs/momo-v6/momo-eye-v6.patch b/docs/momo-v6/momo-eye-v6.patch
-index faef349..0a961af 100644
---- a/docs/momo-v6/momo-eye-v6.patch
-+++ b/docs/momo-v6/momo-eye-v6.patch
-@@ -1,722 +0,0 @@
--diff --git a/apps/desktop/resources/brand/momo/README.md b/apps/desktop/resources/brand/momo/README.md
--index 5435267..c6cc200 100644
----- a/apps/desktop/resources/brand/momo/README.md
--+++ b/apps/desktop/resources/brand/momo/README.md
--@@ -11,9 +11,11 @@
-- | `v3/ao_1k.png` | AO（已合成进 albedo，仅无 albedo 时单独使用） | 程序化兜底少一层暗部层次 |
-- | `face*_nomouth.png` / `mouth_atlas.png` / `face_v2.json` / `mouth.json` | 运行时叠加的眼睛与嘴型 | 五官消失或错位 |
-- | `faces/v4/b/`、`faces/v4/c/` | 眼睛增强贴图 B/C 两档（各 7 张，与同名 `face*_nomouth.png` 同尺寸同命名；由 `tools/momo/eye-enhance.py` 在原图 RGB 上增量生成，**alpha 与原图逐字节相同**）。默认渲染用 B，A 档直接用根目录原图 | 眼睛退回原版（等于 A 档），且 `setEyeLevel('B'/'C')` 会拿不到贴图 |
--+| `faces/v5/d/`、`faces/v5/e/` | 眼睛材质重绘 D/E 两档（各 7 张，同名同尺寸；由 `tools/momo/eye-remat.py` 生成：保留 alpha / 剪影 / 睫毛笔触 / 瞳孔位置，只在眼内腔重画虹膜、瞳孔、高光、眼睑投影与睫毛根 AO。**alpha 与原图逐字节相同**）。D 为默认档 | 眼睛退回原版；`setEyeLevel('D'/'E')` 拿不到贴图 |
-- | `faces/` | 表情层源文件 | 表情相关的核对脚本失效 |
-- 
---- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'B' | 'C'`，默认 `B`；切档只换脸层贴图，不动几何、UV 与 `face_v2.json` 的坐标基准。程序化重绘保留为 `?eyeproc=1` / `setEyeProcedural(true)`，**默认关闭**。
--+- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E'`，默认 `D`；切档只换脸层贴图，不动几何、UV 与 `face_v2.json` 的坐标基准。D/E 的材质画在贴图里，着色器按 `uEyeMat=0` 退火（不再叠固定金虹膜），只用 `uEyeLift` 给暖色像素补一点自发光。程序化重绘保留为 `?eyeproc=1` / `setEyeProcedural(true)`，**默认关闭**。
--+- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|b|c|d|e`。
-- - 降级模型 `MoMo_v4_lite_hand1.glb`（手部只细分 1 级，580 三角）不入库，按需从 v3 源 GLB（Release `assets-v1`）用 `tools/momo/fix-geometry.py --hand-levels 1` 生成，SHA256 见 `docs/momo-v4/SHA256SUMS`。
-- 
-- - 基线与回滚：`tag momo-baseline-20261216` + `tools/momo/verify-baseline.py`（对照 zip 与清单校验 SHA256）。
--diff --git a/tools/momo/eye-remat.py b/tools/momo/eye-remat.py
--index 2739419..91426b1 100644
----- a/tools/momo/eye-remat.py
--+++ b/tools/momo/eye-remat.py
--@@ -34,32 +34,34 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
-- MOMO = os.path.join(ROOT, 'apps/desktop/resources/brand/momo')
-- SPEC = json.load(open(os.path.join(MOMO, 'face_v2.json')))
-- KEYS = ['3', '4', '5', '6', '7', '8', '9']
--+# 星星眼（face8）的大白星就是表情本身，重绘虹膜会把星形吃掉，整张保持原画
--+COPY_ONLY = {'8'}
-- SS = 4           # 超采样倍数
-- RIM_PX = 4       # 外圈保留的笔触宽度（睫毛 / 眼线）
-- 
-- LEVELS = {
--     'd': dict(
---        iris_gold=(1.00, 0.82, 0.34), iris_mid=(0.90, 0.62, 0.17),
---        iris_deep=(0.56, 0.34, 0.10), iris_edge=(0.26, 0.15, 0.05),
---        limbal=(0.07, 0.045, 0.020), collarette=(1.00, 0.90, 0.56),
--+        iris_gold=(1.00, 0.86, 0.34), iris_mid=(0.90, 0.62, 0.18),
--+        iris_deep=(0.54, 0.32, 0.09), iris_edge=(0.26, 0.15, 0.045),
--+        limbal=(0.075, 0.045, 0.020), collarette=(1.00, 0.90, 0.54),
--         pupil_c=(0.052, 0.032, 0.018), pupil_e=(0.165, 0.105, 0.052),
--         pupil_rim=(0.34, 0.19, 0.08),
---        pupil_r=0.32, coll_r=0.47, fiber=0.42, light=0.55, metal=0.15,
--+        pupil_r=0.27, coll_r=0.45, fiber=0.24, light=0.55, metal=0.12,
--         hi_main=0.95, hi_main_r=0.13, hi_sec=0.55, hi_wet=0.20,
---        lid_shadow=0.17, root_ao=0.32,
---        sclera=(0.968, 0.974, 0.982), sclera_shade=0.18,
--+        lid_shadow=0.12, root_ao=0.18,
--+        sclera=(1.000, 1.000, 1.000), sclera_shade=0.07,
--         iris_fill=0.86, keep_hi=0.92,
--     ),
--     'e': dict(
---        iris_gold=(1.00, 0.90, 0.52), iris_mid=(0.98, 0.72, 0.24),
---        iris_deep=(0.62, 0.38, 0.11), iris_edge=(0.28, 0.16, 0.05),
---        limbal=(0.06, 0.038, 0.016), collarette=(1.00, 0.96, 0.74),
--+        iris_gold=(1.00, 0.94, 0.56), iris_mid=(0.97, 0.72, 0.26),
--+        iris_deep=(0.62, 0.38, 0.11), iris_edge=(0.30, 0.17, 0.05),
--+        limbal=(0.070, 0.042, 0.018), collarette=(1.00, 0.94, 0.64),
--         pupil_c=(0.034, 0.022, 0.013), pupil_e=(0.130, 0.082, 0.040),
--         pupil_rim=(0.40, 0.22, 0.09),
---        pupil_r=0.30, coll_r=0.46, fiber=0.50, light=0.62, metal=0.20,
--+        pupil_r=0.25, coll_r=0.44, fiber=0.30, light=0.62, metal=0.16,
--         hi_main=1.00, hi_main_r=0.15, hi_sec=0.62, hi_wet=0.26,
---        lid_shadow=0.20, root_ao=0.36,
---        sclera=(0.980, 0.985, 0.990), sclera_shade=0.22,
--+        lid_shadow=0.14, root_ao=0.22,
--+        sclera=(1.000, 1.000, 1.000), sclera_shade=0.09,
--         iris_fill=0.90, keep_hi=0.90,
--     ),
+diff --git a/docs/momo-v6/eye-cute.json b/docs/momo-v6/eye-cute.json
+deleted file mode 100644
+index f44d6ff..0000000
+--- a/docs/momo-v6/eye-cute.json
++++ /dev/null
+@@ -1,108 +0,0 @@
+-{
+- "render": {
+-  "idle": [
+-   {
+-    "level": "F",
+-    "ssim": 0.994194592433142,
+-    "de00Mean": 0.46215094291478487,
+-    "de00P95": 3.028876439915845,
+-    "changedPx": 0.03425925925925926,
+-    "maxDelta": 0.4901960784313726
+-   },
+-   {
+-    "level": "G",
+-    "ssim": 0.9842233013990298,
+-    "de00Mean": 0.8474401126710477,
+-    "de00P95": 6.102601721289823,
+-    "changedPx": 0.07824074074074074,
+-    "maxDelta": 0.5254901960784314
+-   },
+-   {
+-    "level": "H",
+-    "ssim": 0.9605432598240528,
+-    "de00Mean": 1.566712765376524,
+-    "de00P95": 11.039708421779405,
+-    "changedPx": 0.13287037037037036,
+-    "maxDelta": 0.5294117647058824
+-   }
+-  ],
+-  "thinking": [
+-   {
+-    "level": "F",
+-    "ssim": 0.9968438771043118,
+-    "de00Mean": 0.39802593805762665,
+-    "de00P95": 3.182563416634145,
+-    "changedPx": 0.03399629972247919,
+-    "maxDelta": 0.5254901960784313
+-   },
+-   {
+-    "level": "G",
+-    "ssim": 0.990926022780139,
+-    "de00Mean": 0.7187265376535625,
+-    "de00P95": 5.894700376239943,
+-    "changedPx": 0.0753931544865865,
+-    "maxDelta": 0.5607843137254902
+-   },
+-   {
+-    "level": "H",
+-    "ssim": 0.9761218106994799,
+-    "de00Mean": 1.3001315547898231,
+-    "de00P95": 10.368489411941992,
+-    "changedPx": 0.11956521739130435,
+-    "maxDelta": 0.5607843137254902
+-   }
+-  ],
+-  "error": [
+-   {
+-    "level": "F",
+-    "ssim": 0.9938475426901802,
+-    "de00Mean": 0.4267451617258217,
+-    "de00P95": 2.3703464539889825,
+-    "changedPx": 0.02171985815602837,
+-    "maxDelta": 0.3803921568627451
+-   },
+-   {
+-    "level": "G",
+-    "ssim": 0.9870492318081523,
+-    "de00Mean": 0.7062247849705139,
+-    "de00P95": 4.441670051887405,
+-    "changedPx": 0.06050531914893617,
+-    "maxDelta": 0.41568627450980394
+-   },
+-   {
+-    "level": "H",
+-    "ssim": 0.9670355048371078,
+-    "de00Mean": 1.2779427643055283,
+-    "de00P95": 9.043584157727102,
+-    "changedPx": 0.10837765957446809,
+-    "maxDelta": 0.4196078431372549
+-   }
+-  ]
+- },
+- "skipExprs": [
+-  {
+-   "expr": "happy",
+-   "cn": "弯眼笑",
+-   "maxDelta": 0.0,
+-   "changedPx": 0
+-  },
+-  {
+-   "expr": "surprised",
+-   "cn": "星星眼",
+-   "maxDelta": 0.0,
+-   "changedPx": 0
+-  },
+-  {
+-   "expr": "sleeping",
+-   "cn": "困倦半闭",
+-   "maxDelta": 0.0,
+-   "changedPx": 0
+-  }
+- ],
+- "blindOrder": [
+-  "H",
+-  "G",
+-  "A",
+-  "F"
+- ]
+-}
+\ No newline at end of file
+diff --git a/docs/momo-v6/eye-levels.json b/docs/momo-v6/eye-levels.json
+deleted file mode 100644
+index f87a012..0000000
+--- a/docs/momo-v6/eye-levels.json
++++ /dev/null
+@@ -1,223 +0,0 @@
+-{
+- "size": 1024,
+- "texture": {
+-  "d": [
+-   {
+-    "face": "3",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1802,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.148125,
+-    "maxRgbDelta": 255
+-   },
+-   {
+-    "face": "4",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1564,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.11922401685393258,
+-    "maxRgbDelta": 255
+-   },
+-   {
+-    "face": "5",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1908,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.15943509615384616,
+-    "maxRgbDelta": 255
+-   },
+-   {
+-    "face": "6",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1321,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   },
+-   {
+-    "face": "7",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1088,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   },
+-   {
+-    "face": "8",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1818,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   },
+-   {
+-    "face": "9",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1321,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   }
+-  ],
+-  "e": [
+-   {
+-    "face": "3",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1802,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.148125,
+-    "maxRgbDelta": 255
+-   },
+-   {
+-    "face": "4",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1564,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.11922401685393258,
+-    "maxRgbDelta": 255
+-   },
+-   {
+-    "face": "5",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1908,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.15943509615384616,
+-    "maxRgbDelta": 255
+-   },
+-   {
+-    "face": "6",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1321,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   },
+-   {
+-    "face": "7",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1088,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   },
+-   {
+-    "face": "8",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1818,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   },
+-   {
+-    "face": "9",
+-    "alphaBitExact": true,
+-    "silhouetteIoU": 1.0,
+-    "lashPx": 1321,
+-    "lashChangedPx": 0,
+-    "lashMaxDelta": 0,
+-    "changedRatio": 0.0,
+-    "maxRgbDelta": 0
+-   }
+-  ]
+- },
+- "render": {
+-  "D": {
+-   "perEye": [
+-    {
+-     "eye": 0,
+-     "ssim": 0.7056300695115377,
+-     "hf": 0.0022581031624403845,
+-     "hfA": 0.015739462539451635,
+-     "edge": 0.2090639879224248,
+-     "edgeA": 0.1723957728486819,
+-     "de00Mean": 9.207199081635478,
+-     "de00P95": 45.94719882836851,
+-     "clipRatio": 0.0
+-    },
+-    {
+-     "eye": 1,
+-     "ssim": 0.6898183015872272,
+-     "hf": 0.0030006731914850988,
+-     "hfA": 0.018790145627679736,
+-     "edge": 0.2087178642056691,
+-     "edgeA": 0.17257196220610854,
+-     "de00Mean": 8.97066810414037,
+-     "de00P95": 41.48337707120091,
+-     "clipRatio": 0.0
+-    }
+-   ],
+-   "mean": {
+-    "ssim": 0.6977241855493825,
+-    "hf": 0.0026293881769627416,
+-    "hfA": 0.017264804083565684,
+-    "edge": 0.20889092606404697,
+-    "edgeA": 0.17248386752739522,
+-    "de00Mean": 9.088933592887924,
+-    "de00P95": 43.71528794978471,
+-    "clipRatio": 0.0
+-   }
+-  },
+-  "E": {
+-   "perEye": [
+-    {
+-     "eye": 0,
+-     "ssim": 0.6942543912295802,
+-     "hf": 0.002036748912115973,
+-     "hfA": 0.015739462539451635,
+-     "edge": 0.21013819533155267,
+-     "edgeA": 0.1723957728486819,
+-     "de00Mean": 10.093688509744293,
+-     "de00P95": 53.232173283438996,
+-     "clipRatio": 0.0
+-    },
+-    {
+-     "eye": 1,
+-     "ssim": 0.679938106756381,
+-     "hf": 0.0030079586070019503,
+-     "hfA": 0.018790145627679736,
+-     "edge": 0.20459789057350034,
+-     "edgeA": 0.17257196220610854,
+-     "de00Mean": 9.335727864597006,
+-     "de00P95": 42.114498540386286,
+-     "clipRatio": 0.0
+-    }
+-   ],
+-   "mean": {
+-    "ssim": 0.6870962489929806,
+-    "hf": 0.0025223537595589615,
+-    "hfA": 0.017264804083565684,
+-    "edge": 0.2073680429525265,
+-    "edgeA": 0.17248386752739522,
+-    "de00Mean": 9.71470818717065,
+-    "de00P95": 47.673335911912645,
+-    "clipRatio": 0.0
+-   }
+-  }
 - }
--@@ -128,28 +130,91 @@ def interp_stops(t, stops):
--     return out
-- 
-- 
---def iris_params(pupil, interior, p):
---    """虹膜圆心对齐原画瞳孔重心（瞳孔位置是硬边界），半径按眼内腔尺寸取。"""
---    ys, xs = np.nonzero(interior)
---    ih = ys.max() - ys.min() + 1
---    xs2, ys2 = np.nonzero(interior)
---    iw = xs2.max() - xs2.min() + 1
---    py, px = np.nonzero(pupil)
---    if len(py):
---        cy, cx = py.mean(), px.mean()
---        rp = np.sqrt(len(py) / np.pi)
---    else:
---        cy, cx = ys.mean(), xs.mean()
---        rp = 0.18 * ih
---    if ih < 0.72 * iw:
---        r = 0.44 * iw          # 半闭眼：按宽度定，纵向靠内腔裁切
---    else:
---        r = min(0.36 * iw, 0.44 * ih)
---    return dict(icx=float(cx), icy=float(cy), r=r, rp=float(rp))
---
---
---def paint_eye(crop, interior, iris_zone, sclera_zone, keep_hi, ip, p):
---    """在 4× 画布重绘内腔：眼白画在原画亮处，虹膜画在原画黑眼球处。"""
--+def _dt1d(f):
--+    """一维平方距离变换（Felzenszwalb），f 为列向量的初始平方距离。"""
--+    n = f.size
--+    d = np.empty(n)
--+    v = np.zeros(n, np.int64)
--+    z = np.zeros(n + 1)
--+    k = 0
--+    v[0] = 0
--+    z[0] = -np.inf
--+    z[1] = np.inf
--+    for q in range(1, n):
--+        s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])
--+        while s <= z[k]:
--+            k -= 1
--+            s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])
--+        k += 1
--+        v[k] = q
--+        z[k] = s
--+        z[k + 1] = np.inf
--+    k = 0
--+    for q in range(n):
--+        while z[k + 1] < q:
--+            k += 1
--+        d[q] = (q - v[k]) ** 2 + f[v[k]]
--+    return d
--+
--+
--+def edt(mask):
--+    """mask 内每个像素到最近 mask 外像素的欧氏距离（像素单位）。"""
--+    f = np.where(mask, 1e12, 0.0)
--+    for i in range(f.shape[0]):
--+        f[i] = _dt1d(f[i])
--+    for j in range(f.shape[1]):
--+        f[:, j] = _dt1d(f[:, j])
--+    return np.sqrt(f)
--+
--+
--+def fill_holes(mask):
--+    """补掉被 mask 包住的透明孔洞：眼层是半透明笔触，眼白里的空隙要一起算进眼内腔。"""
--+    h, w = mask.shape
--+    free = ~mask
--+    seen = np.zeros((h, w), bool)
--+    stack = []
--+    for x in range(w):
--+        for y in (0, h - 1):
--+            if free[y, x] and not seen[y, x]:
--+                seen[y, x] = True
--+                stack.append((y, x))
--+    for y in range(h):
--+        for x in (0, w - 1):
--+            if free[y, x] and not seen[y, x]:
--+                seen[y, x] = True
--+                stack.append((y, x))
--+    while stack:
--+        cy, cx = stack.pop()
--+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
--+            if 0 <= ny < h and 0 <= nx < w and free[ny, nx] and not seen[ny, nx]:
--+                seen[ny, nx] = True
--+                stack.append((ny, nx))
--+    return mask | (free & ~seen)
--+
--+
--+def iris_disc(interior, crop):
--+    """虹膜 = 原画黑眼球的等面积圆（略微放大到覆盖黑眼球），圆心对齐黑眼球重心。
--+
--+    圆内的大块白色（眼白弧、原画高光）单独排除，保持它们是白的；细碎排线留在虹膜里
--+    当材质纹理。这样虹膜既贴着黑眼球的轮廓，又不会把眼白刷成金色。
--+    """
--+    lum = lum_of(crop[..., :3])
--+    dark = (lum < 0.50) & interior
--+    if dark.sum() < 200:
--+        return None
--+    ys, xs = np.nonzero(dark)
--+    cy, cx = ys.mean(), xs.mean()
--+    r = np.sqrt(dark.sum() / np.pi) * 1.30
--+    yy, xx = np.mgrid[0:interior.shape[0], 0:interior.shape[1]]
--+    disc = (np.hypot(xx - cx, yy - cy) <= r) & interior
--+    cs = sorted(components((lum > 0.62) & interior, min_area=60), key=lambda m: -m.sum())
--+    big = cs[0] if cs else np.zeros_like(interior)
--+    blob = disc & ~big
--+    return blob if blob.sum() >= 150 else None
--+
--+
--+def paint_eye(crop, interior, blob, keep, paint_mask, p):
--+    """在 4× 画布上重绘内腔：虹膜铺满原画黑眼球，眼白只落在外圈，高光与 AO 后叠。"""
--     h, w = crop.shape[:2]
--     H, W = h * SS, w * SS
-- 
--@@ -159,92 +224,139 @@ def paint_eye(crop, interior, iris_zone, sclera_zone, keep_hi, ip, p):
--             img = img.filter(ImageFilter.GaussianBlur(blur * SS))
--         return np.asarray(img).astype(np.float64) / 255.0
-- 
---    in_hi = up(interior, 0.7)
---    scl_m = up(sclera_zone, 0.7)
---    keep_hi = up(keep_hi, 0.5)
---    ink = (crop[..., 3] > 0.5) & (lum_of(crop[..., :3]) < 0.22)
---    ink_hi = up(ink)
--+    up_rgb = up
--+
--+    eye_m = up(interior, 0.45)
--+    pm = up(paint_mask, 0.45)
--+    irm = up(blob, 0.45)
--+    keep_m = np.clip(up(keep, 0.75), 0, 1)
--+    lum4 = up(lum_of(crop[..., :3]), 0.2)
--+    # 只保留「粗墨线」（睫毛 / 眼线内缘 / 眼睑阴影），网点与纸面噪点会被开运算去掉，
--+    # 这样眼白能刷干净，又不会把睫毛笔触一起盖掉
--+    ink_thick = dilate(erode((lum_of(crop[..., :3]) < 0.38) & interior, 1), 1)
--+    ink_m = up(ink_thick, 0.35)
--+
--+    # 距离场（4× 上算再折回原尺寸）：虹膜内 / 虹膜外 / 眼内腔边界
--+    dt_in = edt(irm > 0.5) / SS
--+    dt_out = edt(irm <= 0.5) / SS
--+    dt_eye = edt(eye_m > 0.5) / SS
--+    rmax = float(dt_in.max())
--+    if rmax < 1.5:
--+        return None
--+    iy, ix = np.unravel_index(np.argmax(dt_in), dt_in.shape)
--+    icx, icy = ix / SS, iy / SS
--+    dl = 1.0 - dt_in / rmax          # 1 = 贴着虹膜边界（limbal / 湿润弧用）
-- 
---    r, icx, icy = ip['r'], ip['icx'], ip['icy']
--     yy, xx = np.mgrid[0:H, 0:W].astype(np.float64) / SS
---    dx, dy = (xx - icx) / (r * 1.02), (yy - icy) / (r * 0.99)
---    d = np.clip(np.hypot(dx, dy), 0, 1.2)
--+    dx, dy = (xx - icx) / rmax, (yy - icy) / rmax
--+    d3 = np.hypot(dx, dy)
--     ang = np.arctan2(dy, dx)
-- 
---    # ---- 眼白：微冷白 + 上眼睑投影 + 靠近虹膜的接触暗部
---    ys, xs = np.nonzero(interior)
---    iy0, ih = ys.min(), ys.max() - ys.min() + 1
---    top = np.clip((yy - (iy0 + 0.04 * ih)) / max(1.0, 0.40 * ih), 0, 1)
---    sclera = np.array(p['sclera'])[None, None, :] * np.ones((H, W, 3))
---    sclera *= (1.0 - p['sclera_shade'] * (1.0 - top))[..., None]
---    sclera *= (1.0 - 0.14 * (1.0 - smoothstep(1.02, 1.30, d)))[..., None]
---
---    # ---- 虹膜：球面着色 + 径向纤维 + 亮环 + limbal + 下缘透光
---    nz = np.sqrt(np.clip(1.0 - d * d, 0, 1))
---    Lv = np.array([-0.46, -0.62, 0.64])
--+    # ---- 虹膜：以瞳孔中心为原点的径向分层 金 → 琥珀 → 深褐 → limbal
--+    dcol = np.clip(d3, 0.0, 1.25)
--+    nz = np.sqrt(np.clip(1.0 - np.clip(d3, 0, 1) ** 2, 0, 1))
--+    Lv = np.array([-0.40, -0.55, 0.73])
--     Lv = Lv / np.linalg.norm(Lv)
--     ndl = np.clip(dx * Lv[0] + dy * Lv[1] + nz * Lv[2], 0, 1)
---    shade = (1.0 - p['light']) + p['light'] * ndl
---    base = interp_stops(np.clip(d, 0, 1), [(0.00, p['iris_gold']), (0.30, p['iris_mid']),
---                                           (0.62, p['iris_deep']), (0.87, p['iris_edge']),
---                                           (1.00, p['limbal'])])
---    fib = np.exp(-((np.mod(ang * 30.0 / (2 * np.pi), 1.0) - 0.5) / 0.24) ** 2)
---    fib_b = np.exp(-((np.mod(ang * 71.0 / (2 * np.pi) + 0.37, 1.0) - 0.5) / 0.18) ** 2)
---    env = smoothstep(0.10, 0.30, d) * (1.0 - smoothstep(0.74, 0.99, d))
---    base *= (1.0 + p['fiber'] * (fib - 0.45) * env - 0.16 * p['fiber'] * fib_b * env)[..., None]
---    ring = np.exp(-((d - p['coll_r']) / 0.045) ** 2) * smoothstep(0.10, 0.24, d)
---    base += np.array(p['collarette'])[None, None, :] * (0.42 * ring)[..., None] * shade[..., None]
--+    shade = 0.64 + 0.36 * ndl
--+    base = interp_stops(dcol, [(0.00, p['iris_mid']), (0.16, p['iris_gold']), (0.70, p['iris_gold']),
--+                               (0.86, p['iris_mid']), (0.94, p['iris_deep']),
--+                               (1.00, p['iris_edge']), (1.25, p['limbal'])])
--+    spoke = np.floor(ang * 56.0 / (2 * np.pi))
--+    amp = 0.55 + 0.85 * np.modf(np.abs(np.sin(spoke * 12.9898)) * 43758.5453)[0]
--+    fib = np.exp(-((np.mod(ang * 56.0 / (2 * np.pi), 1.0) - 0.5) / 0.20) ** 2) * amp
--+    fib_b = np.exp(-((np.mod(ang * 91.0 / (2 * np.pi) + 0.37, 1.0) - 0.5) / 0.15) ** 2)
--+    env = smoothstep(0.10, 0.30, dcol) * (1.0 - smoothstep(0.80, 1.04, dcol))
--+    base *= (1.0 + p['fiber'] * (fib - 0.42) * env - 0.10 * p['fiber'] * fib_b * env)[..., None]
--     iris = base * shade[..., None]
---    lid = smoothstep(0.0, 0.62, -dy) * smoothstep(0.28, 1.05, d)
---    iris *= (1.0 - p['lid_shadow'] * lid)[..., None]
---    iris *= (1.0 - 0.62 * smoothstep(0.86, 1.0, d))[..., None]
---    glowlo = np.exp(-((d - 0.90) / 0.085) ** 2) * smoothstep(0.0, 0.85, dy)
---    iris += np.array([0.55, 0.36, 0.12])[None, None, :] * (0.30 * glowlo)[..., None]
---    u = -0.50 * dx - 0.80 * dy
---    band = np.exp(-((u - 0.52) / 0.30) ** 2) * (1.0 - smoothstep(0.86, 1.0, d))
---    iris += np.array([1.00, 0.93, 0.72])[None, None, :] * (p['metal'] * band)[..., None]
---
---    # ---- 瞳孔：渐变深褐 + 暖褐外缘
---    rp = p['pupil_r']
---    pd = np.clip(d / rp, 0, 1)
--+    # 原画排线与笔触直接当材质纹理（黑底暗、排线亮），保住手绘颗粒不被抹平
--+    iris *= (0.94 + 0.30 * np.clip(lum4, 0, 1))[..., None]
--+    ring = np.exp(-((dcol - p['coll_r']) / 0.07) ** 2) * smoothstep(0.16, 0.30, dcol)
--+    iris += np.array(p['collarette'])[None, None, :] * (0.28 * ring * shade)[..., None]
--+    # 上眼睑压暗虹膜上半，给眼球一点体积感
--+    iris *= (1.0 - p['lid_shadow'] * smoothstep(0.10, 0.95, -dy))[..., None]
--+    glow = np.exp(-((dl - 0.14) / 0.12) ** 2) * smoothstep(-0.20, 0.90, dy)
--+    iris += np.array([0.60, 0.38, 0.13])[None, None, :] * (0.28 * glow)[..., None]
--+    u = -0.46 * dx - 0.86 * dy
--+    band = np.exp(-((u - 0.55) / 0.26) ** 2) * (1.0 - smoothstep(0.90, 1.10, dcol))
--+    iris += np.array([1.00, 0.94, 0.74])[None, None, :] * (p['metal'] * band)[..., None]
--+    iris *= (1.0 - 0.45 * smoothstep(0.88, 1.00, dl))[..., None]   # limbal 暗环
--+
--+    # ---- 瞳孔：圆形、有渐变的深褐（不是纯黑），外缘一圈暖褐
--+    pdx = d3 / max(1e-6, p['pupil_r'])          # 不裁剪：裁剪会让圆外掩膜永远收不回 0
--+    pd = np.clip(pdx, 0, 1)
--     pup = interp_stops(pd, [(0.0, p['pupil_c']), (1.0, p['pupil_e'])])
---    pup *= (0.88 + 0.12 * (1.0 - pd))[..., None]
---    pup += np.array(p['pupil_rim'])[None, None, :] * (0.34 * np.exp(-((d - rp * 1.06) / 0.032) ** 2))[..., None]
---    pmask = (1.0 - smoothstep(rp * 1.00, rp * 1.07, d))[..., None]
---    iris = iris * (1.0 - pmask) + pup * pmask
---
---    # ---- 高光：小硬核 + 柔晕、二次反射、湿润弧
---    hx, hy = icx - 0.26 * r, icy - 0.30 * r
---    dm = np.hypot(xx - hx, yy - hy) / (0.070 * r)
---    main = np.exp(-(dm / 0.62) ** 2) * 0.95 + np.exp(-(dm / 1.9) ** 2) * 0.10
---    sx, sy = icx + 0.34 * r, icy + 0.40 * r
---    ds = np.hypot(xx - sx, yy - sy) / (0.055 * r)
---    sec = np.exp(-(ds / 0.70) ** 2) * p['hi_sec']
---    wet = (smoothstep(0.80, 0.93, d) * (1.0 - smoothstep(0.93, 1.01, d))
---           * smoothstep(0.10, 0.65, dy) * (0.5 + 0.5 * np.cos(ang - np.pi / 2)) ** 2) * p['hi_wet']
---
---    out = sclera * scl_m[..., None] + iris * (1.0 - scl_m[..., None])
---    out = out + np.array([1.0, 0.99, 0.96])[None, None, :] * main[..., None] * (1.0 - scl_m[..., None])
---    out = out + np.array([0.88, 0.94, 1.0])[None, None, :] * sec[..., None] * (1.0 - scl_m[..., None])
---    out = out + np.array([1.0, 0.97, 0.90])[None, None, :] * wet[..., None] * (1.0 - scl_m[..., None])
---    out = out * (1.0 - keep_hi[..., None]) + keep_hi[..., None] * np.array([1.0, 0.996, 0.988])[None, None, :]
---    near = np.zeros((H, W))
---    for k in range(1, 7):
---        wgt = (1.0 - k / 7.0) ** 1.4
---        for shift, ax in ((k, 0), (-k, 0), (k, 1), (-k, 1)):
---            near = np.maximum(near, np.roll(ink_hi, shift, ax) * wgt)
---    out *= (1.0 - p['root_ao'] * near)[..., None]
--+    pup *= (0.90 + 0.10 * (1.0 - pd))[..., None]
--+    pmask = 1.0 - smoothstep(0.97, 1.10, pdx)
--+    iris = iris * (1.0 - pmask[..., None]) + pup * pmask[..., None]
--+    iris += (np.array(p['pupil_rim'])[None, None, :]
--+             * (0.30 * np.exp(-((pdx - 1.10) / 0.12) ** 2) * (1.0 - pmask))[..., None])
--+
--+    # ---- 眼白：通透冷白 + 上眼睑投影 + 贴着虹膜的接触暗部
--+    ys, xs = np.nonzero(interior)
--+    iy0, ih = ys.min(), ys.max() - ys.min() + 1
--+    top = np.clip((yy - (iy0 + 0.02 * ih)) / max(1.0, 0.45 * ih), 0, 1)
--+    sclera = np.array(p['sclera'])[None, None, :] * np.ones((H, W, 3))
--+    sclera *= (1.0 - 0.30 * p['sclera_shade'] * (1.0 - top))[..., None]
--+    sclera *= (1.0 - 0.20 * np.exp(-dt_out / max(1e-6, 0.14 * rmax)))[..., None]
--+
--+    # 底色仍是原画：只重画虹膜圆与原画本来就白的眼白区，墨迹 / 黑边保持原样
--+    base_rgb = up_rgb(crop[..., :3])
--+    scl_m = np.clip((1.0 - irm) * pm, 0, 1)
--+    out = base_rgb * (1.0 - scl_m[..., None]) + sclera * scl_m[..., None]
--+    out = out * (1.0 - irm[..., None]) + iris * irm[..., None]
--+
--+    # ---- 高光：主高光（硬核 + 柔晕）+ 二次反射（偏冷）+ 湿润弧
--+    hx, hy = icx - 0.30 * rmax, icy - 0.34 * rmax
--+    dm = np.hypot(xx - hx, yy - hy) / max(1e-6, 0.155 * rmax)
--+    main = (np.exp(-(dm / 0.55) ** 2) * 0.92 + np.exp(-(dm / 1.7) ** 2) * 0.14)
--+    main = main * (1.0 - 0.90 * keep_m)
--+    sx, sy = icx + 0.36 * rmax, icy + 0.42 * rmax
--+    ds = np.hypot(xx - sx, yy - sy) / max(1e-6, 0.10 * rmax)
--+    sec = np.exp(-(ds / 0.75) ** 2) * p['hi_sec']
--+    wet = (np.exp(-((dl - 0.16) / 0.12) ** 2) * smoothstep(0.05, 0.70, dy)
--+           * (0.45 + 0.55 * np.cos(ang - np.pi / 2) ** 2)) * p['hi_wet']
--+
--+    out = out + np.array([1.00, 0.99, 0.96])[None, None, :] * (main * irm)[..., None]
--+    out = out + np.array([0.88, 0.94, 1.00])[None, None, :] * (sec * irm)[..., None]
--+    out = out + np.array([1.00, 0.97, 0.90])[None, None, :] * (wet * irm)[..., None]
--+    # 原画高光（白色椭圆 / 星星）保留形状，用软边叠白，不再硬裁出白楔子
--+    out = out * (1.0 - keep_m[..., None]) + keep_m[..., None] * np.array([1.0, 0.996, 0.988])[None, None, :]
--+
--+    # ---- 上眼睑整体投影 + 睫毛根部 AO（只贴着内腔边缘，不再被内部排线搅出斑块）
--+    out *= (1.0 - p['lid_shadow'] * (1.0 - top))[..., None]
--+    ao = np.exp(-dt_eye / max(1e-6, 0.10 * rmax)) * p['root_ao']
--+    out *= (1.0 - ao)[..., None]
-- 
--     out = np.clip(out, 0.0, 1.0)
---    return (np.asarray(Image.fromarray((out * 255).astype(np.uint8)).resize((w, h), Image.BOX)).astype(np.float64) / 255.0)
--+    small = np.asarray(Image.fromarray((out * 255).astype(np.uint8)).resize((w, h), Image.BOX)).astype(np.float64) / 255.0
--+    # 极细颗粒：重绘是连续渐变，补一层手绘纸感，避免 1:1 下显得像塑料
--+    rng = np.random.default_rng(20261218)
--+    grain = rng.normal(0.0, 0.014, (h, w))[..., None]
--+    return np.clip(small * (1.0 + grain), 0.0, 1.0)
-- 
-- 
-- def process_face(key, level, p):
--     src = os.path.join(MOMO, SPEC[key]['srcNoMouth'])
--+    if key in COPY_ONLY:
--+        dst = os.path.join(MOMO, 'faces/v5', level, os.path.basename(src))
--+        os.makedirs(os.path.dirname(dst), exist_ok=True)
--+        with open(src, 'rb') as f:
--+            data = f.read()
--+        with open(dst, 'wb') as f:
--+            f.write(data)
--+        return {'face': key, 'eyes': [{'skipped': 'copy-original'}],
--+                'out': {'path': os.path.relpath(dst, ROOT), 'bytes': os.path.getsize(dst)}}
--     im = Image.open(src).convert('RGBA')
--     raw = np.asarray(im)
--     arr = raw.astype(np.float64) / 255.0
--     rgb = arr[..., :3].copy()
--+    # 内腔在全图上算，避免裁切补边改变腐蚀结果（外圈 4px 必须与全图口径一致）。
--+    # 眼层有大片半透明笔触，先把轮廓补成实心再腐蚀，否则眼白里的网点 / 空隙会被漏掉。
--+    full_solid = arr[..., 3] > 0.5
--+    full_interior = erode(full_solid, RIM_PX)
--+    # 外圈 4px 的墨迹（睫毛 / 眼线）逐像素不动 —— 硬边界，与验收脚本口径一致
--+    full_ring = (lum_of(arr[..., :3]) < 0.26) & full_solid & ~full_interior
--     stats = {'face': key, 'eyes': []}
--     for i, box in enumerate(SPEC[key]['eyesAlpha']):
--         w0, h0 = arr.shape[1], arr.shape[0]
--@@ -264,16 +376,16 @@ def process_face(key, level, p):
--         if oh / max(1, ow) < 0.62:
--             stats['eyes'].append({'eye': i, 'skipped': 'closed', 'ratio': round(oh / ow, 3)})
--             continue
---        interior = erode(alpha, RIM_PX)
--+        interior = full_interior[y0:y1, x0:x1]
--+        solid = full_solid[y0:y1, x0:x1]
--         if interior.sum() < 150:
--             stats['eyes'].append({'eye': i, 'skipped': 'no-interior'})
--             continue
---        # 原画的大块白：最大连通域是眼白（要重画），其余小块是高光（保留形状）
---        lum = lum_of(crop[..., :3])
---        # 原画瞳孔：内腔里最大的深色块（位置是硬边界，虹膜圆心要对齐它）
---        dark = (lum < 0.26) & interior
---        dcomps = sorted(components(dark, min_area=12), key=lambda m: -m.sum())
---        pupil = dcomps[0] if dcomps else np.zeros_like(interior)
--+        # 原画黑眼球：形状就是虹膜，位置与轮廓必须沿用（硬边界）
--+        blob = iris_disc(interior, crop)
--+        if blob is None:
--+            stats['eyes'].append({'eye': i, 'skipped': 'no-iris'})
--+            continue
--         ys2, xs2 = np.nonzero(interior)
--         ih2 = ys2.max() - ys2.min() + 1
--         iw2 = xs2.max() - xs2.min() + 1
--@@ -282,32 +394,40 @@ def process_face(key, level, p):
--             # 容易在眼角出现接缝，保持原画
--             stats['eyes'].append({'eye': i, 'skipped': 'half-closed', 'ratio': round(ih2 / iw2, 3)})
--             continue
---        ip = iris_params(pupil, interior, p)
---        # 保留原画高光（虹膜圆内的亮块），形状不动
---        bright = (lum > p['keep_hi']) & interior
--+        lum = lum_of(crop[..., :3])
--+        # 保留原画高光（白色椭圆 / 星星），形状不动，只在虹膜上叠白
--+        bright = (lum > p['keep_hi']) & dilate(blob, 1)
--         keep = np.zeros_like(interior)
---        gy0, gx0 = np.mgrid[0:interior.shape[0], 0:interior.shape[1]]
---        d_center = np.hypot(gx0 - ip['icx'], gy0 - ip['icy'])
--         for m in components(bright, min_area=8):
---            # 只保留「整块落在虹膜内、面积不大」的原画高光（星星眼 / 白色椭圆），
---            # 大块的白色眼白与散点噪声不进虹膜。
---            if m.sum() <= 0.20 * np.pi * ip['r'] ** 2 and (d_center[m] < 0.95 * ip['r']).all():
--+            if m.sum() <= 0.30 * blob.sum():
--                 keep |= m
---        gy, gx = np.mgrid[0:interior.shape[0], 0:interior.shape[1]]
---        keep = dilate(keep, 1) & interior & (np.hypot(gx - ip['icx'], gy - ip['icy']) < ip['r'] * 0.98)
---        gy, gx = np.mgrid[0:interior.shape[0], 0:interior.shape[1]]
---        disc = np.hypot(gx - ip['icx'], gy - ip['icy']) <= ip['r']
---        keep = keep & disc
---        sclera_zone = interior & ~disc
---        iris_zone = interior & disc
---        painted = paint_eye(crop, interior, iris_zone, sclera_zone, keep, ip, p)
---        soft = np.asarray(Image.fromarray((interior * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8))).astype(np.float64) / 255.0
---        m3 = np.clip(soft, 0, 1)[..., None]
--+        keep = dilate(keep, 1) & blob
--+        # 大块墨线（睫毛 / 眼线）连同抗锯齿边一起让开；网点是半透明笔触，RGB 可以改、
--+        # alpha 一个字节都不动，所以按 alpha>0.02 圈定可画范围，把网点洗成干净的眼白。
--+        lum_all = lum_of(crop[..., :3])
--+        large_ink = np.zeros_like(interior)
--+        for m in components((lum_all < 0.35) & solid, min_area=60):
--+            large_ink |= m
--+        # 开运算只留「粗墨线」（睫毛 / 眼线），网点是细线与点阵，会被剥掉。
--+        # 只保护虹膜上方的墨线：下眼睑的暗带是阴影，交给重绘的 AO 重新做更通透。
--+        keep_ink = dilate(erode(large_ink, 1), 2)
--+        iy_mid = np.nonzero(blob)[0].mean()
--+        gy = np.mgrid[0:interior.shape[0], 0:interior.shape[1]][0]
--+        keep_ink = keep_ink & (gy < iy_mid)
--+        alpha_any = crop[..., 3] > 0.02
--+        paint_mask = alpha_any & (~keep_ink | blob) & ~full_ring[y0:y1, x0:x1]
--+        painted = paint_eye(crop, interior, blob, keep, paint_mask, p)
--+        if painted is None:
--+            stats['eyes'].append({'eye': i, 'skipped': 'flat-iris'})
--+            continue
--+        soft = np.asarray(Image.fromarray((paint_mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8))).astype(np.float64) / 255.0
--+        # 羽化只允许向内：再与 paint_mask 取交，外圈睫毛 / 眼线逐像素保持原样（硬边界）
--+        soft = np.clip(soft, 0, 1) * paint_mask
--+        m3 = soft[..., None]
--         rgb[y0:y1, x0:x1] = crop[..., :3] * (1 - m3) + painted * m3
--         stats['eyes'].append({'eye': i, 'box': [int(x0), int(y0), int(x1), int(y1)],
---                              'interiorPx': int(interior.sum()), 'irisPx': int(iris_zone.sum()),
---                              'scleraPx': int(sclera_zone.sum()), 'keptHighlights': int(keep.sum()),
---                              'irisR': round(ip['r'], 2)})
--+                              'interiorPx': int(interior.sum()), 'irisPx': int(blob.sum()),
--+                              'scleraPx': int((interior & ~blob).sum()), 'keptHighlights': int(keep.sum())})
--     out8 = (np.clip(np.concatenate([rgb, arr[..., 3:4]], -1), 0, 1) * 255 + 0.5).astype(np.uint8)
--     out8[..., 3] = raw[..., 3]  # alpha 逐字节拷贝
--     dst = os.path.join(MOMO, 'faces/v5', level, os.path.basename(src))
--diff --git a/tools/momo/eye-remat-report.py b/tools/momo/eye-remat-report.py
--new file mode 100644
--index 0000000..34893f3
----- /dev/null
--+++ b/tools/momo/eye-remat-report.py
--@@ -0,0 +1,240 @@
--+#!/usr/bin/env python3
--+"""墨墨 v6 眼睛重绘：验收数字 + 对比图（A 原版 / D 精细 / E 浓一档）。
--+
--+校验口径（用户本轮重新裁定，不再用 SSIM ≥ 0.98 卡虹膜内部）：
--+  * alpha 剪影：与 A 逐字节相同，剪影 IoU 必须 1.0
--+  * 睫毛 / 眼线笔触：原图墨迹像素（lum<0.22 且不透明）逐像素不变
--+  * 瞳孔位置：虹膜圆心与原画瞳孔重心重合（写进 remat-report.json）
--+  * 虹膜内部：不做结构约束，只报 SSIM / ΔE00 / 高频 / 边缘密度 / 近白占比 供参考
--+
--+输出：docs/momo-v6/ 下的 eye-1x-ADE.png、eye-3x-ADE.png、actor-1x-ADE.png、eye-levels.json
--+"""
--+
--+import argparse
--+import hashlib
--+import json
--+import os
--+
--+import numpy as np
--+from PIL import Image, ImageDraw, ImageFont
--+
--+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
--+MOMO = os.path.join(ROOT, 'apps/desktop/resources/brand/momo')
--+SPEC = json.load(open(os.path.join(MOMO, 'face_v2.json')))
--+FACES = ['3', '4', '5', '6', '7', '8', '9']
--+BG = np.array([231, 227, 219], np.float64)
--+FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
--+FONTB = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
--+# 1024 定机位图里的左右眼框（与上一轮同一机位、同一裁切）
--+EYE_BOXES = [(312, 312, 470, 530), (636, 348, 800, 570)]
--+CLOSE_BOX = (300, 300, 760, 560)
--+
--+
--+def font(size, bold=False):
--+    try:
--+        return ImageFont.truetype(FONTB if bold else FONT, size)
--+    except Exception:
--+        return ImageFont.load_default()
--+
--+
--+def load_rgba(p):
--+    return np.asarray(Image.open(p).convert('RGBA')).astype(np.float64) / 255.0
--+
--+
--+def comp(rgba):
--+    a = rgba[..., 3:4]
--+    return rgba[..., :3] * a + BG / 255.0 * (1 - a)
--+
--+
--+def luma(rgba):
--+    c = comp(rgba)
--+    return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
--+
--+
--+def ssim_gauss(a, b):
--+    k = np.exp(-(np.arange(-5, 6) ** 2) / (2 * 1.5 ** 2))
--+    k /= k.sum()
--+
--+    def blur(x):
--+        y = np.apply_along_axis(lambda m: np.convolve(m, k, 'same'), 0, x)
--+        return np.apply_along_axis(lambda m: np.convolve(m, k, 'same'), 1, y)
--+
--+    C1, C2 = 0.01 ** 2, 0.03 ** 2
--+    ma, mb = blur(a), blur(b)
--+    va = np.maximum(blur(a * a) - ma * ma, 0)
--+    vb = np.maximum(blur(b * b) - mb * mb, 0)
--+    cov = blur(a * b) - ma * mb
--+    s = ((2 * ma * mb + C1) * (2 * cov + C2)) / ((ma * ma + mb * mb + C1) * (va + vb + C2))
--+    return float(s[6:-6, 6:-6].mean())
--+
--+
--+def laplacian_var(img):
--+    out = (np.roll(img, 1, 0) + np.roll(img, -1, 0) + np.roll(img, 1, 1) + np.roll(img, -1, 1)) - 4 * img
--+    return float(out[1:-1, 1:-1].var())
--+
--+
--+def sobel_density(img, thr=0.08):
--+    gx = np.zeros_like(img)
--+    gy = np.zeros_like(img)
--+    gx[:, 1:-1] = img[:, 2:] - img[:, :-2]
--+    gy[1:-1, :] = img[2:, :] - img[:-2, :]
--+    return float((np.hypot(gx, gy) > thr).mean())
--+
--+
--+def to_lab(rgb):
--+    r = np.where(rgb > 0.04045, ((rgb + 0.055) / 1.055) ** 2.4, rgb / 12.92)
--+    M = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750],
--+                  [0.0193339, 0.1191920, 0.9503041]])
--+    xyz = r @ M.T / np.array([0.95047, 1.0, 1.08883])
--+    f = np.where(xyz > (6 / 29) ** 3, np.cbrt(xyz), xyz / (3 * (6 / 29) ** 2) + 4 / 29)
--+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
--+
--+
--+def de00(l1, l2):
--+    L1, a1, b1 = l1[..., 0], l1[..., 1], l1[..., 2]
--+    L2, a2, b2 = l2[..., 0], l2[..., 1], l2[..., 2]
--+    C1, C2 = np.hypot(a1, b1), np.hypot(a2, b2)
--+    Cm = (C1 + C2) / 2
--+    G = 0.5 * (1 - np.sqrt(Cm ** 7 / (Cm ** 7 + 25 ** 7)))
--+    ap1, ap2 = (1 + G) * a1, (1 + G) * a2
--+    Cp1, Cp2 = np.hypot(ap1, b1), np.hypot(ap2, b2)
--+    hp1 = np.degrees(np.arctan2(b1, ap1)) % 360
--+    hp2 = np.degrees(np.arctan2(b2, ap2)) % 360
--+    dL, dC = L2 - L1, Cp2 - Cp1
--+    dhp = hp2 - hp1
--+    dhp = np.where(dhp > 180, dhp - 360, np.where(dhp < -180, dhp + 360, dhp))
--+    dhp = np.where(Cp1 * Cp2 == 0, 0, dhp)
--+    dH = 2 * np.sqrt(Cp1 * Cp2) * np.sin(np.radians(dhp / 2))
--+    Lpm, Cpm = (L1 + L2) / 2, (Cp1 + Cp2) / 2
--+    hsum, hdiff = hp1 + hp2, np.abs(hp1 - hp2)
--+    hpm = np.where(Cp1 * Cp2 == 0, hsum, np.where(hdiff <= 180, hsum / 2,
--+                                                  np.where(hsum < 360, (hsum + 360) / 2, (hsum - 360) / 2)))
--+    T = (1 - 0.17 * np.cos(np.radians(hpm - 30)) + 0.24 * np.cos(np.radians(2 * hpm))
--+         + 0.32 * np.cos(np.radians(3 * hpm + 6)) - 0.20 * np.cos(np.radians(4 * hpm - 63)))
--+    dTh = 30 * np.exp(-(((hpm - 275) / 25) ** 2))
--+    RC = 2 * np.sqrt(Cpm ** 7 / (Cpm ** 7 + 25 ** 7))
--+    SL = 1 + (0.015 * (Lpm - 50) ** 2) / np.sqrt(20 + (Lpm - 50) ** 2)
--+    SC, SH = 1 + 0.045 * Cpm, 1 + 0.015 * Cpm * T
--+    RT = -np.sin(np.radians(2 * dTh)) * RC
--+    return np.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH))
--+
--+
--+def texture_checks():
--+    out = {}
--+    for lv in ('d', 'e'):
--+        rows = []
--+        for k in FACES:
--+            name = SPEC[k]['srcNoMouth']
--+            a8 = np.asarray(Image.open(os.path.join(MOMO, name)).convert('RGBA'))
--+            b8 = np.asarray(Image.open(os.path.join(MOMO, 'faces/v5', lv, name)).convert('RGBA'))
--+            al = a8[..., 3]
--+            alpha_same = bool(np.array_equal(al, b8[..., 3]))
--+            aln = al.astype(np.float64) / 255
--+            lum = 0.2126 * a8[..., 0] + 0.7152 * a8[..., 1] + 0.0722 * a8[..., 2]
--+            # 睫毛 / 眼线 = 外圈 4px 的墨迹（重绘只碰内腔，这里必须 0 改动）；
--+            # 内腔里的深色是原画瞳孔，属于「允许重画」的部分，单独统计
--+            solid = aln > 0.5
--+            inner = np.asarray(Image.fromarray((solid * 255).astype(np.uint8)).filter(
--+                __import__('PIL.ImageFilter', fromlist=['x']).MinFilter(2 * 4 + 1))) > 127
--+            ink = (lum / 255 < 0.22) & solid & ~inner
--+            d = np.abs(a8[..., :3].astype(np.int16) - b8[..., :3].astype(np.int16)).max(-1)
--+            iou = 1.0 if alpha_same else None
--+            rows.append({'face': k, 'alphaBitExact': alpha_same, 'silhouetteIoU': iou,
--+                         'lashPx': int(ink.sum()), 'lashChangedPx': int((d[ink] > 0).sum()),
--+                         'lashMaxDelta': int(d[ink].max()) if ink.any() else 0,
--+                         'changedRatio': float((d > 0).mean()),
--+                         'maxRgbDelta': int(d.max())})
--+        out[lv] = rows
--+    return out
--+
--+
--+def render_checks(size):
--+    base = load_rgba(os.path.join(ROOT, 'work/momo-eye/render', f'A-{size}.png'))
--+    out = {}
--+    for lv in ('D', 'E'):
--+        cur = load_rgba(os.path.join(ROOT, 'work/momo-eye/render', f'{lv}-{size}.png'))
--+        rows = []
--+        for i, (x0, y0, x1, y1) in enumerate([tuple(int(v * size / 1024) for v in b) for b in EYE_BOXES]):
--+            la, lb = luma(base[y0:y1, x0:x1]), luma(cur[y0:y1, x0:x1])
--+            ca, cb = comp(base[y0:y1, x0:x1]), comp(cur[y0:y1, x0:x1])
--+            de = de00(to_lab(np.clip(ca, 0, 1)), to_lab(np.clip(cb, 0, 1)))
--+            rows.append({'eye': i, 'ssim': ssim_gauss(la, lb),
--+                         'hf': laplacian_var(lb), 'hfA': laplacian_var(la),
--+                         'edge': sobel_density(lb), 'edgeA': sobel_density(la),
--+                         'de00Mean': float(de.mean()), 'de00P95': float(np.percentile(de, 95)),
--+                         'clipRatio': float((cb.min(-1) >= 0.98).mean())})
--+        out[lv] = {'perEye': rows,
--+                   'mean': {k: float(np.mean([r[k] for r in rows])) for k in rows[0] if k != 'eye'}}
--+    return out
--+
--+
--+def sheet(levels, size, box, scale, path, labels, gap=8, bg=(255, 255, 255)):
--+    tiles = []
--+    for lv in levels:
--+        im = Image.open(os.path.join(ROOT, 'work/momo-eye/render', f'{lv}-{size}.png')).convert('RGBA')
--+        base = Image.new('RGBA', im.size, tuple(BG.astype(int)) + (255,))
--+        c = Image.alpha_composite(base, im).convert('RGB').crop(box)
--+        if scale != 1:
--+            c = c.resize((int(c.width * scale), int(c.height * scale)), Image.LANCZOS)
--+        tiles.append(c)
--+    w, h = tiles[0].size
--+    lab = 30
--+    s = Image.new('RGB', (w * len(tiles) + gap * (len(tiles) - 1), h + lab), bg)
--+    d = ImageDraw.Draw(s)
--+    for i, t in enumerate(tiles):
--+        s.paste(t, (i * (w + gap), lab))
--+        d.text((i * (w + gap) + 6, 4), labels[i], fill=(30, 30, 30), font=font(18, True))
--+    s.save(path)
--+    return s.size
--+
--+
--+def main():
--+    ap = argparse.ArgumentParser()
--+    ap.add_argument('--size', type=int, default=1024)
--+    ap.add_argument('--docs', default='docs/momo-v6')
--+    args = ap.parse_args()
--+    docs = os.path.join(ROOT, args.docs)
--+    os.makedirs(docs, exist_ok=True)
--+    box = tuple(int(v * args.size / 1024) for v in CLOSE_BOX)
--+    labels = ['A 原版', 'D 精细重绘', 'E 更浓一档']
--+
--+    rep = {'size': args.size, 'texture': texture_checks(), 'render': render_checks(args.size)}
--+    # 对比图
--+    sheet(['A', 'D', 'E'], args.size, box, 1, os.path.join(docs, 'eye-1x-ADE.png'), labels)
--+    sheet(['A', 'D', 'E'], args.size, box, 3, os.path.join(docs, 'eye-3x-ADE.png'), labels)
--+    # 实际 actor 渲染（234px = 117 CSS px @DPR2）
--+    tile = []
--+    for lv in 'ADE':
--+        im = Image.open(os.path.join(ROOT, 'work/momo-eye/actor/render', f'{lv}-234.png')).convert('RGBA')
--+        if im.size[0] != 234:
--+            im = im.resize((234, 234), Image.LANCZOS)
--+        base = Image.new('RGBA', im.size, tuple(BG.astype(int)) + (255,))
--+        tile.append(Image.alpha_composite(base, im).convert('RGB'))
--+    w, h = tile[0].size
--+    s = Image.new('RGB', (w * 3 + 16, h + 30), (255, 255, 255))
--+    d = ImageDraw.Draw(s)
--+    for i, t in enumerate(tile):
--+        s.paste(t, (i * (w + 8), 30))
--+        d.text((i * (w + 8) + 6, 4), labels[i], fill=(30, 30, 30), font=font(16, True))
--+    s.save(os.path.join(docs, 'actor-1x-ADE.png'))
--+
--+    json.dump(rep, open(os.path.join(docs, 'eye-levels.json'), 'w'), ensure_ascii=False, indent=1)
--+
--+    print('贴图层（A → D/E）：')
--+    for lv in ('d', 'e'):
--+        rows = [r for r in rep['texture'][lv] if r['changedRatio'] > 0]
--+        print(f'  {lv}: alpha 逐字节 {all(r["alphaBitExact"] for r in rep["texture"][lv])}  '
--+              f'剪影 IoU {min(r["silhouetteIoU"] for r in rep["texture"][lv]):.4f}  '
--+              f'睫毛/眼线改动 {max(r["lashChangedPx"] for r in rep["texture"][lv])}px  '
--+              f'（最大 RGB 差 {max(r["lashMaxDelta"] for r in rep["texture"][lv])}）  '
--+              f'重绘面占比 {np.mean([r["changedRatio"] for r in rows]) * 100:.1f}%')
--+    print('渲染层（1:1 眼区，仅供参考）：')
--+    for lv in ('D', 'E'):
--+        m = rep['render'][lv]['mean']
--+        print(f'  {lv}: SSIM {m["ssim"]:.4f}  高频 {m["hf"] * 1e4:.1f}（A {m["hfA"] * 1e4:.1f}）  '
--+              f'边缘 {m["edge"]:.4f}（A {m["edgeA"]:.4f}）  ΔE00 {m["de00Mean"]:.2f}  '
--+              f'近白 {m["clipRatio"] * 100:.2f}%')
--+
--+
--+if __name__ == '__main__':
--+    main()
+-}
+\ No newline at end of file
 diff --git "a/docs/momo-v6/\344\272\244\344\273\230\350\257\264\346\230\216.md" "b/docs/momo-v6/\344\272\244\344\273\230\350\257\264\346\230\216.md"
-index 4e0280e..53e84d1 100644
+index 53e84d1..c0283e2 100644
 --- "a/docs/momo-v6/\344\272\244\344\273\230\350\257\264\346\230\216.md"
 +++ "b/docs/momo-v6/\344\272\244\344\273\230\350\257\264\346\230\216.md"
-@@ -1,66 +1,78 @@
--# 墨墨 v6 眼睛重绘（D / E 两档）
-+# 墨墨眼睛 v6：可爱档 F/G/H（这一轮掉头重做）
+@@ -1,78 +1,55 @@
+-# 墨墨眼睛 v6：可爱档 F/G/H（这一轮掉头重做）
++# 墨墨 v6 定稿：默认渲染路径 = v4 几何 + 原版眼
  
--本轮按「保结构、重画材质」执行：alpha 剪影、睫毛与眼线笔触、瞳孔位置、眼在脸部的定位一律不动，
--只把眼内腔的虹膜、瞳孔、高光、眼睑投影与睫毛根 AO 重新画了一遍。
-+判据只有一句：**先像墨墨，再谈精致**。上一轮 D/E 被否（「DE 都显得眼睛很恐怖」），本轮的
-+三档全部回到原版深色大瞳，只做加法，不重画虹膜。
+-判据只有一句：**先像墨墨，再谈精致**。上一轮 D/E 被否（「DE 都显得眼睛很恐怖」），本轮的
+-三档全部回到原版深色大瞳，只做加法，不重画虹膜。
++眼睛实验到此收工。用户已定：**保持原版眼睛**，F/G/H 只留作实验开关，默认路径回到 A。
  
--## 一、交付物
-+## 一、先诊断：D/E 的恐怖感来自哪几笔
+-## 一、先诊断：D/E 的恐怖感来自哪几笔
++## 一、默认渲染路径（发行用）
  
--| 文件 | 说明 |
--| --- | --- |
--| `docs/momo-v6/eye-1x-ADE.png` | A 原版 / D 精细重绘 / E 更浓一档，**1:1** 三列（1024 定机位，同一裁切） |
--| `docs/momo-v6/eye-3x-ADE.png` | 同上，**3×** |
--| `docs/momo-v6/actor-1x-ADE.png` | 实际 actor 渲染 **1:1**（234 px = 117 CSS px @DPR2），不是贴图特写 |
--| `docs/momo-v6/eye-levels.json` | 贴图层校验 + 渲染层度量原始数据 |
--| `docs/momo-v6/momo-eye-v6.patch` | 生成器与校验脚本的补丁（渲染层接线已在 `c463f65` 入库） |
--| `docs/momo-v6/SHA256SUMS` | 两档 14 张贴图与本文档的校验和 |
--| `apps/desktop/resources/brand/momo/faces/v5/{d,e}/face*_nomouth.png` | 运行时贴图（各 7 张，同名同尺寸） |
-+对 234px actor 渲染与贴图层逐项量化（`work/momo-eye/diag.py` + 本目录 `eye-levels.json`）：
+-对 234px actor 渲染与贴图层逐项量化（`work/momo-eye/diag.py` + 本目录 `eye-levels.json`）：
++| 项 | 内容 |
++| --- | --- |
++| 几何 | `MoMo_v4_2mat_toon.glb`（841,500 B，SHA256 `6f4a71c0f77e40615289bac58da9a5669a46e051369243aad97f74a0e8557cf6`） |
++| 眼睛贴图 | 根目录原图 `face3_nomouth.png` ~ `face9_nomouth.png`（A 档） |
++| 眼睛着色 | v3 路径：`uEyeMat=1`（恒定金虹膜 + 香槟眼白 + catchlight），`uEyeCute=0` |
++| 档案位 | `MomoEyeLevel = 'A' | 'F' | 'G' | 'H'`，默认 `A`；`?eye=f|g|h` 是实验开关 |
++| 打包 | 四档共用同一份原图贴图，F/G/H 不引入任何新资产，默认路径不加载 `uEyeCute` 分支 |
  
--档位开关：`molab.html?avatar=momo&mode=v2&eye=a|b|c|d|e`，默认 **D**；`momo-actor.ts` 里
--`MomoEyeLevel = 'A'|'B'|'C'|'D'|'E'`，`setEyeLevel()` 可运行时切。
+-| 致恐因素 | D/E 实测 | 判断 |
+-| --- | --- | --- |
+-| 瞳孔整体提亮 | 瞳孔核心亮度 A=0.07–0.22 → D=0.78 / E=0.86（提亮约 10 倍），并染成金/琥珀色 | **主因之一**。墨墨的可爱来自「大面积深色瞳孔」，瞳孔一亮就成了洋娃娃眼 |
+-| 瞳孔变小 | 瞳孔面积占比 A=6.9%/5.9% → D=5.4%/5.1% → E=更低（约 -20%），`pupil_r` 从 0.34 缩到 0.27/0.25 | **主因之一**。瞳孔一小，人眼感立刻上来 |
+-| 写实虹膜解剖结构 | 重画了 collarette 亮环（`coll_r=0.45`）、limbal 暗环、径向纤维（56/91 条）、球面明暗 | **最大主因**。可爱角色的眼睛没有这些结构，一旦出现金环+暗环，就进入恐怖谷 |
+-| 镜面高光 + 二次反射 | `hi_main=0.95`、`hi_sec=0.55` 冷白点，高光边缘锐利 | 加剧「玻璃假眼」感；卡通眼只需要一颗柔和眼神光 |
+-| 眼白被洗白 | `sclera=(1,1,1)` 纯白 + 冷白二次反射，渲染后眼白亮度 0.91–0.93 且失去暖色 | 与 A 的香槟金眼白（`uEyeMat=1` 路径）相反，眼睛显得「发死」 |
 -
--## 二、硬边界核对（脚本 `tools/momo/eye-remat-report.py`）
+-结论：用户判断正确，**主因是「写实人眼结构 + 瞳孔提亮/缩小」**，而不是「不够精细」。
+-所以这一轮不再比谁更写实，而是回到 A 的深色大瞳，精致度只放在眼睛外面。
 -
--| 指标 | D | E | 口径 |
--| --- | --- | --- | --- |
--| alpha 逐字节相同 | ✅ 7/7 张 | ✅ 7/7 张 | 直接比 PNG alpha 字节 |
--| 剪影 IoU | 1.0000 | 1.0000 | alpha>0.5 的掩膜 |
--| 睫毛 / 眼线改动 | **0 px** | **0 px** | 墨迹（lum<0.22）且落在「不透明区外圈 4px」的像素 |
--| 最大 RGB 差（睫毛区） | 0 | 0 | 同上 |
--| 重绘面占比 | 14.2% | 14.2% | 改动像素 / 整张 320×180 |
--
--- 瞳孔位置：虹膜圆心 = 原画黑眼球重心，半径 = 黑眼球等面积圆 ×1.30；只重画圆内与半透明网点，黑眼球轮廓与眼白弧保持原位。
--- 保留原画高光：白色椭圆 / 星星按原形状叠白（软边，不再硬裁），每只眼保留 200–430 px。
--- 半透明网点（眼白上的点阵排线）只改 RGB、不改 alpha，洗成干净的眼白；粗墨线（睫毛、眼线、眼睑阴影）整块让开。
--
--## 三、D / E 的差别
--
--两档用的是同一套几何与遮罩，只调材质参数：
--
--| 参数 | D 精细重绘 | E 更浓一档 |
-+| 致恐因素 | D/E 实测 | 判断 |
+-## 二、这一轮怎么做
++v4 几何修复全部保留，未回退：腹部黑缝修补、手部描边（开口薄壳不参与外壳）、法线焊接与 Taubin 平滑、Body 零面积/反向碎面清理。
+ 
+-三档共用 A 的原图贴图（`FACE_URL_BY_LEVEL.F/G/H = FACE_URL`），**贴图零改动**：
+-alpha 逐字节相同、剪影 IoU = 1.0、睫毛与眼线 0 改动、瞳孔轮廓与位置不动。
+-所有新增笔触都在 `momo-actor.ts` 的着色器里，按眼框归一化坐标叠加：
++## 二、实验开关（不进发行默认路径）
+ 
+-- **瞳孔下半一点点透光**（F 起）：仍是很深的暖褐，不缩小瞳孔、不整体提亮；
+-- **旁边一颗小高光**（F 起）：放在原大高光的右下方，只补一颗柔和眼神光，不做镜面点；
+-- **上眼睑投影 + 睫毛根加深**（G 起）：眼睛像被眼睑盖住，有嵌入感；
+-- **下眼睑卧蚕微光**（F 起，G/H 增强）：下缘内侧一条柔和暖白；
+-- **湿润光晕 + 柔和环境反光**（H 起）：让白高光像水光，不是贴上去的白块；
+-- **金色提饱满一档**（三档都有，只作用于 r−b 大的金色像素）：1:1 下唯一能读出的宏观改动，
+-  方向是「更水灵」；眼白与瞳孔一个像素都不动。
++`momo-actor.ts` 里保留 `uEyeCute` 分支：F 只做瞳孔下半透光 + 小高光，G 加上眼睑投影/睫毛根，H 再湿润光晕。
++`uEyeCute` 默认 0，A 路径逐像素不变；弯眼笑（6/9）、困倦半闭（7）、星星眼（8）用 `uCuteOn=0` 完全跳过。
+ 
+-弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），A 与 H 逐像素一致
+-（maxΔ 0/255，改动像素 0）。
++结论（已写进 `docs/momo-v6/交付说明.md` 的历史归档）：234px 下眼睛只有约 30px，精致化上限很低；
++三档与 A 的可见差异分别约 1–3% / 4–8% / 8–13% 眼区像素，未能证明**明显**优于原版，因此不做默认。
+ 
+-## 三、三档差异
++## 三、从仓库移出的实验资产
+ 
+-| 档位 | 叠加内容 | 1:1 眼区可见差异（对 A） |
++| 资产 | 原路径 | 现在位置（不参与发行） |
  | --- | --- | --- |
--| 虹膜金 | `(1.00,0.86,0.34)` | `(1.00,0.94,0.56)` |
--| 深褐 / limbal | `(0.54,0.32,0.09)` / `(0.08,0.05,0.022)` | `(0.62,0.38,0.11)` / `(0.07,0.042,0.018)` |
--| 径向纤维强度 | 0.24 | 0.30 |
--| collarette 亮环 | 0.38 | 0.38（更暖的 `collarette` 色） |
--| 瞳孔半径（占虹膜半径） | 0.27 | 0.25 |
--| 睫毛根 AO / 眼睑投影 | 0.18 / 0.12 | 0.22 / 0.14 |
--| 着色器暖色补光 `uEyeLift` | 0.85 | 1.05 |
-+| 瞳孔整体提亮 | 瞳孔核心亮度 A=0.07–0.22 → D=0.78 / E=0.86（提亮约 10 倍），并染成金/琥珀色 | **主因之一**。墨墨的可爱来自「大面积深色瞳孔」，瞳孔一亮就成了洋娃娃眼 |
-+| 瞳孔变小 | 瞳孔面积占比 A=6.9%/5.9% → D=5.4%/5.1% → E=更低（约 -20%），`pupil_r` 从 0.34 缩到 0.27/0.25 | **主因之一**。瞳孔一小，人眼感立刻上来 |
-+| 写实虹膜解剖结构 | 重画了 collarette 亮环（`coll_r=0.45`）、limbal 暗环、径向纤维（56/91 条）、球面明暗 | **最大主因**。可爱角色的眼睛没有这些结构，一旦出现金环+暗环，就进入恐怖谷 |
-+| 镜面高光 + 二次反射 | `hi_main=0.95`、`hi_sec=0.55` 冷白点，高光边缘锐利 | 加剧「玻璃假眼」感；卡通眼只需要一颗柔和眼神光 |
-+| 眼白被洗白 | `sclera=(1,1,1)` 纯白 + 冷白二次反射，渲染后眼白亮度 0.91–0.93 且失去暖色 | 与 A 的香槟金眼白（`uEyeMat=1` 路径）相反，眼睛显得「发死」 |
+-| F | 瞳孔透光 + 小高光 + 轻卧蚕 + 金色提亮 | 1.2%–3.4% 像素，ΔE00 0.40–0.46 |
+-| G（默认） | F + 上眼睑投影 + 睫毛根加深 | 4.1%–7.8% 像素，ΔE00 0.71–0.85 |
+-| H | G + 湿润光晕 + 更强环境反光 + 眼睑加深 | 8.0%–13.3% 像素，ΔE00 1.28–1.57 |
++| B/C 原图增量增强贴图（14 张） | `faces/v4/b`、`faces/v4/c` | 共享盘 `momo-eye-v6/experimental-textures/v4/` |
++| D/E 虹膜重绘贴图（14 张） | `faces/v5/d`、`faces/v5/e` | 共享盘 `momo-eye-v6/experimental-textures/v5/` |
++| A/D/E 对比图、1:1 眼区图、档位指标 | `docs/momo-v6/*.png/json` | 共享盘 `momo-eye-v6/blob-compare/` |
++| F/G/H 三表情网格、2x 笔触图、盲测图、指标 | `docs/momo-v6/*.png/json` | 共享盘 `momo-eye-v6/` |
  
--E 的虹膜更亮、纤维更明显、瞳孔略小、AO 更重，1:1 下比 D 再亮一档。
-+结论：用户判断正确，**主因是「写实人眼结构 + 瞳孔提亮/缩小」**，而不是「不够精细」。
-+所以这一轮不再比谁更写实，而是回到 A 的深色大瞳，精致度只放在眼睛外面。
+-闭眼 / 星星眼 / 半闭三种表情三档全部 0 改动。
++仓库只保留默认路径实际用到的 `faces/v2/`（带嘴原图归档）与根目录眼层贴图。
++`tools/momo/eye-enhance.py`、`eye-remat.py`、`eye-cute-report.py` 保留为实验工具，产物不入库、不打包。
  
--## 四、渲染层怎么接的
-+## 二、这一轮怎么做
+-## 四、看什么图
++## 四、交付件
  
--D/E 的材质已经画在贴图里，原来着色器那层「恒定金虹膜 + 香槟眼白 + 固定 catchlight」会把细节洗平，所以按档退火：
-+三档共用 A 的原图贴图（`FACE_URL_BY_LEVEL.F/G/H = FACE_URL`），**贴图零改动**：
-+alpha 逐字节相同、剪影 IoU = 1.0、睫毛与眼线 0 改动、瞳孔轮廓与位置不动。
-+所有新增笔触都在 `momo-actor.ts` 的着色器里，按眼框归一化坐标叠加：
- 
--- `uEyeMat`：A/B/C = 1（原逻辑不变），D/E = 0（眼白 mix 0.42→0.06、catchlight×0、虹膜 mix×0、虹膜自发光 0.14→0.04）。
--- `uEyeLift`：只对暖色像素 `warm = clamp((r-b)*2.4, 0, 1)` 补自发光，眼白/灰阶不受影响，不会把眼白冲成死白。
--- 几何、UV、`face_v2.json` 的 `sepNorm/midNorm/eyesAlpha` 全部没动，叠加逻辑不需要改参数。
-+- **瞳孔下半一点点透光**（F 起）：仍是很深的暖褐，不缩小瞳孔、不整体提亮；
-+- **旁边一颗小高光**（F 起）：放在原大高光的右下方，只补一颗柔和眼神光，不做镜面点；
-+- **上眼睑投影 + 睫毛根加深**（G 起）：眼睛像被眼睑盖住，有嵌入感；
-+- **下眼睑卧蚕微光**（F 起，G/H 增强）：下缘内侧一条柔和暖白；
-+- **湿润光晕 + 柔和环境反光**（H 起）：让白高光像水光，不是贴上去的白块；
-+- **金色提饱满一档**（三档都有，只作用于 r−b 大的金色像素）：1:1 下唯一能读出的宏观改动，
-+  方向是「更水灵」；眼白与瞳孔一个像素都不动。
- 
--## 五、诚实说明（没做到 / 有代价的地方）
-+弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），A 与 H 逐像素一致
-+（maxΔ 0/255，改动像素 0）。
- 
--1. **SSIM 掉到 0.70、高频 26（A 173）**：原图虹膜是「黑底 + 白网点排线」，高频几乎全来自网点；重绘把它换成了连续渐变的金→琥珀→深褐，所以高频必然下降。这条不再作为约束（用户本轮已放开），列出来是为了说明数字下降的原因，不是画糊了。
--2. **face 6 / 9（弯眼笑，闭眼）与 face 7（困倦半闭）保持原画**：没有可见虹膜，重绘只会在眼角留接缝。
--3. **face 8（星星眼）整张保持原画**：大白星就是表情本体，重画虹膜会把星形吃掉，故 D/E 直接拷贝原图。
--4. **下眼睑的暗带**：原画那里是一条很粗的网点暗带（不透明墨线），属于笔触而不是阴影，按要求没有覆盖，1:1 下能看到它压在眼白下缘；这部分在 E 档比 D 档更明显。
--5. **眼层是大面积半透明笔触**：alpha 不能改，所以眼白在渲染里仍会被底下的脸染色（偏冷灰），不是纯白。要让眼白更实，只能改 alpha，超出本轮边界。
--6. 本次只动了贴图与工具脚本，**没有改 GLB / UV / 材质槽**，模型侧无需重新导出。
-+## 三、三档差异
-+
-+| 档位 | 叠加内容 | 1:1 眼区可见差异（对 A） |
+-- `actor-1x-grid.png`：**234px 实际尺寸**，3 个表情（待机 / 思考 / 出错）× 4 档（A 参考 + F/G/H）。
+-  三个候选都叠在真实表情帧上，不是贴图特写。
+-- `actor-eye-4x.png`：idle 整球 2x，便于看笔触落点（1:1 观感以网格图为准）。
+-- `blind-AB.png`：**去标签盲测图**，①②③④ 为 A/F/G/H 固定种子打乱（排列见 `eye-cute.json`
+-  的 `blindOrder`，不写进图），给用户凭感觉选。
+-- `eye-cute.json`：上面所有数字的原始记录。
+-
+-## 五、诚实说明（重要）
+-
+-- 在 234px 下眼睛只有约 30px，「精致度」的物理上限很低。三档与 A 的差异是**真实存在但克制**的：
+-  1:1 下最容易读出的是 H 的上眼睑投影与三档共有的那颗小高光；更细的笔触要到 2x 才清楚。
+-- 这一轮没有为了「明显」而牺牲原版读感：**没有加整圈金环、没有缩瞳、没有洗白眼白、没有镜面点**。
+-- 如果盲测里用户仍更偏好 A，说明 A 已经是这个尺寸下的最优解，建议保持 A 并把 F/G/H 留作可选，
+-  不必为「精致」付出可爱度。这条结论本身也是有效交付。
+-- 想要在 1:1 下大幅提升，只能动眼睛造型（放大/改形）或提高桌宠渲染分辨率，两者都超出本轮
+-  「坐标基准与剪影不动」的边界，需要单独立项。
++| 文件 | 位置 | 用途 |
 +| --- | --- | --- |
-+| F | 瞳孔透光 + 小高光 + 轻卧蚕 + 金色提亮 | 1.2%–3.4% 像素，ΔE00 0.40–0.46 |
-+| G（默认） | F + 上眼睑投影 + 睫毛根加深 | 4.1%–7.8% 像素，ΔE00 0.71–0.85 |
-+| H | G + 湿润光晕 + 更强环境反光 + 眼睑加深 | 8.0%–13.3% 像素，ΔE00 1.28–1.57 |
-+
-+闭眼 / 星星眼 / 半闭三种表情三档全部 0 改动。
-+
-+## 四、看什么图
-+
-+- `actor-1x-grid.png`：**234px 实际尺寸**，3 个表情（待机 / 思考 / 出错）× 4 档（A 参考 + F/G/H）。
-+  三个候选都叠在真实表情帧上，不是贴图特写。
-+- `actor-eye-4x.png`：idle 整球 2x，便于看笔触落点（1:1 观感以网格图为准）。
-+- `blind-AB.png`：**去标签盲测图**，①②③④ 为 A/F/G/H 固定种子打乱（排列见 `eye-cute.json`
-+  的 `blindOrder`，不写进图），给用户凭感觉选。
-+- `eye-cute.json`：上面所有数字的原始记录。
-+
-+## 五、诚实说明（重要）
-+
-+- 在 234px 下眼睛只有约 30px，「精致度」的物理上限很低。三档与 A 的差异是**真实存在但克制**的：
-+  1:1 下最容易读出的是 H 的上眼睑投影与三档共有的那颗小高光；更细的笔触要到 2x 才清楚。
-+- 这一轮没有为了「明显」而牺牲原版读感：**没有加整圈金环、没有缩瞳、没有洗白眼白、没有镜面点**。
-+- 如果盲测里用户仍更偏好 A，说明 A 已经是这个尺寸下的最优解，建议保持 A 并把 F/G/H 留作可选，
-+  不必为「精致」付出可爱度。这条结论本身也是有效交付。
-+- 想要在 1:1 下大幅提升，只能动眼睛造型（放大/改形）或提高桌宠渲染分辨率，两者都超出本轮
-+  「坐标基准与剪影不动」的边界，需要单独立项。
-+
-+## 六、复跑
-+
-+```bash
-+npm run build -w @cc/desktop
-+node tools/momo/eye-bench.mjs --size 234 --viewport 140 --out work/momo-eye/actor \
-+  --levels A,F,G,H --expr idle,thinking,error
-+node tools/momo/eye-bench.mjs --size 234 --viewport 140 --out work/momo-eye/actor \
-+  --levels A,H --expr happy,surprised,sleeping
-+python3 tools/momo/eye-cute-report.py
-+```
-+
-+调参页：`molab.html?avatar=momo&mode=v2&eye=a|f|g|h`（默认 `g`）。
-diff --git a/tools/momo/eye-bench.mjs b/tools/momo/eye-bench.mjs
-index f8191fd..220307d 100644
---- a/tools/momo/eye-bench.mjs
-+++ b/tools/momo/eye-bench.mjs
-@@ -35,8 +35,13 @@ const VIEWPORT = Number(flag('viewport', '360'));
- const OUT = path.resolve(ROOT, flag('out', 'work/momo-eye'));
- /** 输出图 = 球体直径 × CROP（留边），与 ab-bench 同口径 */
- const CROP = 1.0;
--/** 要渲染的眼睛档；--levels A,D,E 可只跑需要的档 */
--const LEVELS = flag('levels', 'A,D,E').split(',').map((v) => v.trim().toUpperCase()).filter(Boolean);
-+/** 要渲染的眼睛档；--levels A,F,G,H 可只跑需要的档 */
-+const LEVELS = flag('levels', 'A,F,G,H').split(',').map((v) => v.trim().toUpperCase()).filter(Boolean);
-+/** 要渲染的表情（每个表情各出一张，脸层由 FACE_BY_EXPR 决定）；--expr idle,thinking,error */
-+const EXPRS = flag('expr', 'idle')
-+  .split(',')
-+  .map((v) => v.trim())
-+  .filter(Boolean);
++| v4 GLB | `apps/desktop/resources/brand/momo/MoMo_v4_2mat_toon.glb` | 发行几何 |
++| 代码 patch | `docs/momo-v6/momo-eye-v6.patch` | 相对上一提交的全部改动，可直接 `git apply` |
++| 本说明 | `docs/momo-v6/交付说明.md` | 一页定稿说明 |
++| 共享盘归档 | `/trae/shared/agv2_925a19319b3a54e89d4dabef950ce6ae9b9dca4f/momo-eye-v6/` | 实验贴图与全部对比图，**不参与发行** |
  
- if (!existsSync(path.join(RENDERER_OUT, 'molab.html'))) {
-   console.error('缺少 apps/desktop/out/renderer/molab.html，请先 npm run build -w @cc/desktop');
-@@ -120,25 +125,41 @@ try {
-     },
-     { timeout: 120000, polling: 500 }
-   );
--  const renderLevel = async (level) => {
--    await page.evaluate((lv) => {
--      window.__moling.setRenderMode('v2');
--      window.__moling.setTextures(true);
--      window.__moling.setEyeProcedural(false);
--      window.__moling.setEyeLevel(lv);
--      window.__moling.orbit(0, 0);
--    }, level);
-+  const renderLevel = async (level, expression) => {
-+    await page.evaluate(
-+      ({ lv, ex }) => {
-+        window.__moling.setRenderMode('v2');
-+        window.__moling.setTextures(true);
-+        window.__moling.setEyeProcedural(false);
-+        window.__moling.setEyeLevel(lv);
-+        window.__moling.setExpression(ex);
-+        window.__moling.orbit(0, 0);
-+      },
-+      { lv: level, ex: expression }
-+    );
-+    // 表情切换有嘴型过渡，等一拍再拍，避免拍到中间态
-+    await new Promise((r) => setTimeout(r, 500));
-     await page.evaluate(() => window.__moling.motion(false));
-     const stat = await page.evaluate(() => window.__moling.measure(2));
-     const dataUrl = await page.evaluate(() => window.__moling.snapshot());
-     const cropped = await page.evaluate(CROP_FN, { dataUrl, side: SIZE });
--    writeFileSync(path.join(OUT, 'render', `${level}-${SIZE}.png`), Buffer.from(cropped.split(',')[1], 'base64'));
--    report.levels[level] = { gpuMs: stat.gpuMs, calls: stat.calls, triangles: stat.triangles, drawSize: stat.drawSize };
-+    const name = `${level}-${expression}-${SIZE}.png`;
-+    writeFileSync(path.join(OUT, 'render', name), Buffer.from(cropped.split(',')[1], 'base64'));
-+    if (expression === 'idle') {
-+      // 兼容旧报告脚本的单表情文件名
-+      writeFileSync(path.join(OUT, 'render', `${level}-${SIZE}.png`), Buffer.from(cropped.split(',')[1], 'base64'));
-+    }
-+    report.levels[`${level}@${expression}`] = {
-+      gpuMs: stat.gpuMs,
-+      calls: stat.calls,
-+      triangles: stat.triangles,
-+      drawSize: stat.drawSize
-+    };
-     console.log(
--      `  ${level} 档  gpu ${stat.gpuMs.toFixed(1)}ms  call ${stat.calls}  tri ${stat.triangles}  ${stat.drawSize.width}px`
-+      `  ${level}@${expression}  gpu ${stat.gpuMs.toFixed(1)}ms  call ${stat.calls}  tri ${stat.triangles}  ${stat.drawSize.width}px`
-     );
-   };
--  for (const level of LEVELS) await renderLevel(level);
-+  for (const expression of EXPRS) for (const level of LEVELS) await renderLevel(level, expression);
-   // 可选程序化路径（默认关闭，这里只证明它还在）
-   await page.evaluate(() => {
-     window.__moling.setEyeLevel('B');
-diff --git a/tools/momo/eye-cute-report.py b/tools/momo/eye-cute-report.py
-new file mode 100644
-index 0000000..40241ce
---- /dev/null
-+++ b/tools/momo/eye-cute-report.py
-@@ -0,0 +1,170 @@
-+#!/usr/bin/env python3
-+"""墨墨 v6 可爱档（F/G/H）验收：actor 1:1 对比 + 去标签盲测 + 闭眼/星星眼零改动校验。
-+
-+用户本轮裁定（判据：先像墨墨，再谈精致）：
-+  * 深色大瞳、瞳孔比例、剪影、睫毛笔触、眼在脸上的定位全部沿用 A 原图（三档共用同一份贴图）；
-+  * 金色不再整圈重画，只保留原版已有的金虹膜 + 外缘层次；
-+  * 新增笔触全部在着色器里按眼框归一化坐标叠加：瞳孔下半透光、旁边一颗小高光、
-+    上眼睑投影、睫毛根加深、卧蚕微光、湿润光晕；
-+  * 弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加，整张与 A 逐像素一致。
-+
-+输出（docs/momo-v6/）：
-+  actor-1x-grid.png    3 表情 × 4 档（A 参考 + F/G/H），234px 实际尺寸
-+  actor-eye-4x.png     idle 表情下的眼区 4x 细节
-+  blind-AB.png         去标签盲测图（A 混在 F/G/H 里，固定种子打乱）
-+  eye-cute.json        渲染差异 + 闭眼表情零改动 + 盲测排列（排列不写进图）
-+"""
-+
-+import importlib.util
-+import json
-+import os
-+
-+import numpy as np
-+from PIL import Image, ImageDraw, ImageFont
-+
-+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-+MOMO = os.path.join(ROOT, 'apps/desktop/resources/brand/momo')
-+SPEC = json.load(open(os.path.join(MOMO, 'face_v2.json')))
-+BG = np.array([231, 227, 219], np.float64)
-+FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
-+FONTB = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
-+LEVELS = ['A', 'F', 'G', 'H']
-+EXPRS = [('idle', '待机'), ('thinking', '思考'), ('error', '出错')]
-+SKIP_EXPRS = [('happy', '弯眼笑'), ('surprised', '星星眼'), ('sleeping', '困倦半闭')]
-+CIRCLED = ['①', '②', '③', '④']
-+
-+# 复用上一轮报告脚本的度量函数（SSIM / ΔE00 / 亮度）
-+_spec = importlib.util.spec_from_file_location('remat_report', os.path.join(os.path.dirname(__file__), 'eye-remat-report.py'))
-+rr = importlib.util.module_from_spec(_spec)
-+_spec.loader.exec_module(rr)
-+
-+
-+def font(size, bold=False):
-+    try:
-+        return ImageFont.truetype(FONTB if bold else FONT, size)
-+    except Exception:
-+        return ImageFont.load_default()
-+
-+
-+def load_render(level, expr, size=234):
-+    p = os.path.join(ROOT, 'work/momo-eye/actor/render', f'{level}-{expr}-{size}.png')
-+    return np.asarray(Image.open(p).convert('RGBA')).astype(np.float64) / 255.0
-+
-+
-+def render_checks(boxes):
-+    out = {}
-+    for expr, _ in EXPRS:
-+        base = load_render('A', expr)
-+        rows = []
-+        for lv in ('F', 'G', 'H'):
-+            cur = load_render(lv, expr)
-+            x0, y0, x1, y1 = boxes[expr]
-+            ca = rr.comp(base[y0:y1, x0:x1])
-+            cb = rr.comp(cur[y0:y1, x0:x1])
-+            la, lb = rr.luma(base[y0:y1, x0:x1]), rr.luma(cur[y0:y1, x0:x1])
-+            de = rr.de00(rr.to_lab(np.clip(ca, 0, 1)), rr.to_lab(np.clip(cb, 0, 1)))
-+            diff = np.abs(ca - cb)
-+            rows.append({'level': lv, 'ssim': rr.ssim_gauss(la, lb), 'de00Mean': float(de.mean()),
-+                         'de00P95': float(np.percentile(de, 95)),
-+                         'changedPx': float((diff.max(-1) > 0.05).mean()),
-+                         'maxDelta': float(diff.max())})
-+        out[expr] = rows
-+    return out
-+
-+
-+def skip_checks():
-+    """闭眼 / 星星眼 / 半闭：A 与 H（最强档）必须逐像素一致。"""
-+    rows = []
-+    for expr, cn in SKIP_EXPRS:
-+        a = load_render('A', expr)
-+        h = load_render('H', expr)
-+        d = np.abs(a - h)
-+        rows.append({'expr': expr, 'cn': cn, 'maxDelta': float(d.max()),
-+                     'changedPx': int((d.max(-1) > 1 / 255).sum())})
-+    return rows
-+
-+
-+def ball_rgb(level, expr, size=234):
-+    im = Image.open(os.path.join(ROOT, 'work/momo-eye/actor/render', f'{level}-{expr}-{size}.png')).convert('RGBA')
-+    base = Image.new('RGBA', im.size, tuple(BG.astype(int)) + (255,))
-+    return Image.alpha_composite(base, im).convert('RGB')
-+
-+
-+def build_grid(size=234):
-+    """3 表情 × 4 档，全部是 234px 实际尺寸，不做放大。"""
-+    lab_h, gap = 34, 10
-+    tiles = [[ball_rgb(lv, e, size) for lv in LEVELS] for e, _ in EXPRS]
-+    tw, th = tiles[0][0].size
-+    W = tw * len(LEVELS) + gap * (len(LEVELS) - 1)
-+    H = (th + lab_h) * len(EXPRS)
-+    out = Image.new('RGB', (W, H), (255, 255, 255))
-+    d = ImageDraw.Draw(out)
-+    for r, (expr, cn) in enumerate(EXPRS):
-+        for c, lv in enumerate(LEVELS):
-+            x = c * (tw + gap)
-+            y = r * (th + lab_h) + lab_h
-+            out.paste(tiles[r][c], (x, y))
-+            tag = 'A 原版（参考）' if lv == 'A' else f'{lv} 候选'
-+            d.text((x + 4, y - lab_h + 6), tag, fill=(30, 30, 30), font=font(16, True))
-+        d.text((4, r * (th + lab_h) + 6), cn, fill=(120, 120, 120), font=font(13))
-+    return out
-+
-+
-+def build_eye_strip(size=234, scale=2):
-+    """idle 下整球 2x：只看笔触，不改机位；1:1 观感请看网格图。"""
-+    lab_h = 28
-+    cols = []
-+    for lv in LEVELS:
-+        im = ball_rgb(lv, 'idle', size)
-+        cols.append(im.resize((im.width * scale, im.height * scale), Image.LANCZOS))
-+    w, h = cols[0].size
-+    out = Image.new('RGB', (w * len(cols) + 8 * (len(cols) - 1), h + lab_h), (255, 255, 255))
-+    d = ImageDraw.Draw(out)
-+    for i, (lv, c) in enumerate(zip(LEVELS, cols)):
-+        out.paste(c, (i * (w + 8), lab_h))
-+        d.text((i * (w + 8) + 4, 4), 'A 原版' if lv == 'A' else f'{lv} 候选', fill=(30, 30, 30), font=font(15, True))
-+    return out
-+
-+
-+def build_blind(size=234, seed=20261218):
-+    """去标签盲测：A/F/G/H 固定种子打乱，只留 ①②③④。"""
-+    rng = np.random.default_rng(seed)
-+    order = list(LEVELS)
-+    rng.shuffle(order)
-+    tiles = [ball_rgb(lv, 'idle', size) for lv in order]
-+    tw, th = tiles[0].size
-+    out = Image.new('RGB', (tw * len(tiles) + 24 * (len(tiles) - 1), th + 40), (255, 255, 255))
-+    d = ImageDraw.Draw(out)
-+    for i, t in enumerate(tiles):
-+        x = i * (tw + 24)
-+        out.paste(t, (x, 40))
-+        d.text((x + tw // 2 - 10, 6), CIRCLED[i], fill=(20, 20, 20), font=font(22, True))
-+    return out, order
-+
-+
-+def main():
-+    docs = os.path.join(ROOT, 'docs/momo-v6')
-+    os.makedirs(docs, exist_ok=True)
-+    boxes = {'idle': (78, 94, 168, 142), 'thinking': (76, 98, 170, 144), 'error': (76, 100, 170, 148)}
-+    rend = render_checks(boxes)
-+    skip = skip_checks()
-+    build_grid().save(os.path.join(docs, 'actor-1x-grid.png'))
-+    build_eye_strip().save(os.path.join(docs, 'actor-eye-4x.png'))
-+    blind, order = build_blind()
-+    blind.save(os.path.join(docs, 'blind-AB.png'))
-+    json.dump({'render': rend, 'skipExprs': skip, 'blindOrder': order},
-+              open(os.path.join(docs, 'eye-cute.json'), 'w'), ensure_ascii=False, indent=1)
-+
-+    print('闭眼 / 星星眼 / 半闭（A 对 H，最强档）：')
-+    for r in skip:
-+        print(f'  {r["cn"]:6s} maxΔ {r["maxDelta"] * 255:.0f}/255  改动像素 {r["changedPx"]}')
-+    print('渲染层（234px 眼区，对 A）：')
-+    for expr, _ in EXPRS:
-+        for r in rend[expr]:
-+            print(f'  {expr:8s} {r["level"]}: SSIM {r["ssim"]:.4f}  ΔE00 {r["de00Mean"]:.2f}  '
-+                  f'可见差异像素 {r["changedPx"] * 100:.1f}%  maxΔ {r["maxDelta"]:.2f}')
-+    print('盲测排列（不写进图）：', order)
-+
-+
-+if __name__ == '__main__':
-+    main()
+-## 六、复跑
++## 五、验证
+ 
+ ```bash
+-npm run build -w @cc/desktop
+-node tools/momo/eye-bench.mjs --size 234 --viewport 140 --out work/momo-eye/actor \
+-  --levels A,F,G,H --expr idle,thinking,error
+-node tools/momo/eye-bench.mjs --size 234 --viewport 140 --out work/momo-eye/actor \
+-  --levels A,H --expr happy,surprised,sleeping
+-python3 tools/momo/eye-cute-report.py
++npm run typecheck -w @cc/desktop   # 通过
++npm run build -w @cc/desktop       # 通过
++npm run test:momo                  # 通过
++git diff --stat HEAD~1 -- services packages/shared   # 空（零 diff）
+ ```
+ 
+-调参页：`molab.html?avatar=momo&mode=v2&eye=a|f|g|h`（默认 `g`）。
++`?eye=a`（默认）与改动前的 A 档逐像素一致；`?eye=f|g|h` 仅用于实验对照。

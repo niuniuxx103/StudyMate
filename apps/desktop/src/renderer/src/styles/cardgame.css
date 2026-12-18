@@ -6,7 +6,9 @@
 
 .cg-stage {
   --cg-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --cg-ease-inout: cubic-bezier(0.42, 0, 0.28, 1);
   --cg-ease-spring: cubic-bezier(0.34, 1.24, 0.64, 1);
+  --cg-ease-overshoot: cubic-bezier(0.28, 1.3, 0.5, 1);
   --cg-ink: #f2e8d5;
   --cg-dim: rgba(242, 232, 213, 0.62);
   --cg-font-serif: "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
@@ -474,7 +476,8 @@
   left: 0;
   top: 0;
   transform-origin: 50% 88%;
-  transition: transform 340ms var(--cg-ease-out);
+  /* 落位带一点惯性：先快后慢，末端 2% 过冲再收回 */
+  transition: transform 380ms cubic-bezier(0.28, 0.86, 0.3, 1.02);
   pointer-events: auto;
   will-change: transform;
 }
@@ -553,16 +556,43 @@
     6px 14px 24px -6px rgba(26, 13, 3, 0.66);
 }
 
+/* 抬起时从卡底露出的一截边材：用厚度而不是缩放制造「离桌」 */
+.cg-card::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: -3.5px;
+  height: 4.5px;
+  border-radius: 0 0 9px 9px;
+  background: linear-gradient(180deg, var(--edge2) 0%, var(--edge3) 100%);
+  box-shadow: 0 4px 7px -3px rgba(20, 10, 2, 0.72);
+  opacity: 0;
+  transform: scaleY(0.35);
+  transform-origin: 50% 0;
+  transition: opacity 180ms var(--cg-ease-out), transform 180ms var(--cg-ease-out);
+  pointer-events: none;
+}
+
+.cg-card-pos:hover .cg-card:not(:disabled)::after,
+.cg-card.is-focused::after {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
 .cg-card-pos:hover .cg-card:not(:disabled) {
-  transform: translateY(-9px);
+  transform: translateY(-10px);
   box-shadow:
-    8px 18px 30px -6px rgba(26, 13, 3, 0.66),
-    -8px 12px 20px -9px rgba(26, 13, 3, 0.5),
+    6px 24px 30px -18px rgba(20, 10, 2, 0.74),
+    6px 12px 20px -9px rgba(26, 13, 3, 0.55),
     0 0 0 1px rgba(255, 236, 200, 0.24);
+  transition:
+    transform 190ms var(--cg-ease-out),
+    box-shadow 190ms var(--cg-ease-out);
 }
 
 .cg-card:active:not(:disabled) {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
 }
 
 .cg-card:disabled {
@@ -657,14 +687,14 @@
     inset 0 -1.5px 2px rgba(0, 0, 0, 0.5);
 }
 
-/* 雕花：只在顶部主题区，线宽 0.4–0.7，不进入文字区 */
+/* 雕花：只在顶部主题区，线宽 0.4–0.7，不进入文字区；金属色随档位换 */
 .cg-orn {
   position: absolute;
   inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
-  opacity: 0.76;
+  opacity: var(--orn-opacity, 0.76);
   pointer-events: none;
 }
 
@@ -702,33 +732,104 @@
     linear-gradient(0deg, var(--frame, rgba(232, 203, 144, 0.24)) 0 8px, transparent 8px) 100% 100% / 1px 100% no-repeat;
 }
 
-/* ---- 四档箔面：L1 无箔 / L2 哑箔 / L3 亮箔 / L4 小全息 ---- */
+/* ---- 四档箔面工艺：L1 无箔 / L2 冷银镜面 + 斜纹 / L3 暖金拉丝 + 双层浮雕 / L4 虹彩衍射 + 镭射纹 ---- */
+
+/* 每档同时换四样东西：卡体边材、框线、雕花金属、顶部主题区材质。
+   这样扇形叠起来只看左边缘＋顶部一条带，也能按冷暖与纹理分档。 */
 
 .cg-card.is-common {
-  --frame: rgba(232, 203, 144, 0.18);
-  --frame2: rgba(252, 238, 204, 0.06);
+  --frame: rgba(232, 203, 144, 0.16);
+  --frame2: rgba(252, 238, 204, 0.05);
+  --orn-a: #f7ead0;
+  --orn-b: #d9bf8c;
+  --orn-c: #8f7440;
+  --orn-d: #f0dfb8;
+  --orn-opacity: 0.42;
 }
 
 .cg-card.is-silver {
-  --frame: rgba(236, 210, 158, 0.42);
+  --edge1: #eef4f9;
+  --edge2: #a7b5c1;
+  --edge3: #55616d;
+  --frame: rgba(226, 238, 247, 0.52);
+  --frame2: rgba(255, 255, 255, 0.16);
+  --orn-a: #f8fbff;
+  --orn-b: #c4d3df;
+  --orn-c: #7e8c99;
+  --orn-d: #e9f3fb;
+  --orn-opacity: 0.62;
 }
 
 .cg-card.is-gold {
-  --frame: rgba(250, 222, 158, 0.72);
-  --frame2: rgba(255, 246, 222, 0.26);
+  --edge1: #f6e2ad;
+  --edge2: #c49a4c;
+  --edge3: #74531d;
+  --frame: rgba(250, 222, 158, 0.78);
+  --frame2: rgba(255, 246, 222, 0.3);
+  --orn-a: #fff3cf;
+  --orn-b: #e3c07a;
+  --orn-c: #8d6526;
+  --orn-d: #fff2c8;
+  --orn-opacity: 0.82;
 }
 
 .cg-card.is-rainbow {
-  --frame: rgba(248, 228, 180, 0.62);
-  --frame2: rgba(255, 248, 228, 0.24);
+  --edge1: #f7f1e8;
+  --edge2: #b3a8b8;
+  --edge3: #5b535e;
+  --frame: rgba(255, 246, 228, 0.66);
+  --frame2: rgba(255, 248, 228, 0.26);
+  --orn-a: #ffe9a8;
+  --orn-b: #ff9fc8;
+  --orn-c: #9fdcff;
+  --orn-d: #c9b6ff;
+  --orn-opacity: 0.72;
 }
 
-/* 亮箔 / 小全息的框线再亮半档，扇形叠起来时靠左边缘的一条线也能分档 */
-.cg-card.is-gold .cg-card-frame,
-.cg-card.is-rainbow .cg-card-frame {
+/* 框线：银=冷银细线；金=1.4px 双层浮雕；炫彩=冷白线 + 内侧虹彩细线 */
+.cg-card.is-silver .cg-card-frame {
   box-shadow:
     inset 0 0 0 1px rgba(0, 0, 0, 0.16),
-    0 0 2px rgba(255, 224, 150, 0.36);
+    0 0 3px rgba(196, 220, 240, 0.3);
+}
+
+.cg-card.is-silver .cg-card-frame::after {
+  border-color: rgba(232, 244, 252, 0.22);
+  background: repeating-linear-gradient(
+    52deg,
+    rgba(228, 240, 250, 0.16) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+.cg-card.is-gold .cg-card-frame {
+  border-width: 1.4px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 0.5),
+    inset 0 -1px 1px rgba(88, 58, 16, 0.55),
+    0 1px 0 rgba(255, 244, 208, 0.26),
+    0 0 6px rgba(255, 206, 110, 0.22);
+}
+
+.cg-card.is-gold .cg-card-frame::after {
+  inset: 3.2px;
+  border-width: 1px;
+  border-color: rgba(255, 232, 170, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 214, 0.28),
+    0 1px 1px rgba(60, 38, 8, 0.32);
+}
+
+.cg-card.is-rainbow .cg-card-frame {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.14),
+    0 0 4px rgba(255, 190, 225, 0.28),
+    0 0 10px rgba(150, 220, 255, 0.22);
+}
+
+.cg-card.is-rainbow .cg-card-frame::after {
+  border: 1px solid transparent;
+  border-image: linear-gradient(90deg, #ffb7d5, #ffe9a8, #b6f0cf, #a9dcff, #d9c4ff, #ffb7d5) 1;
 }
 
 /* 印章：全卡唯一的金属箔，26px，只做点缀 */
@@ -762,15 +863,15 @@
 }
 
 .cg-card.is-silver .cg-seal {
-  background: linear-gradient(150deg, #cdb287 0%, #a6895a 52%, #8a6f42 100%);
+  background: linear-gradient(150deg, #eef5fa 0%, #b3c1cd 46%, #6d7b88 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 246, 220, 0.36),
-    0 1px 2px rgba(0, 0, 0, 0.3);
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.32);
 }
 
 .cg-card.is-silver .cg-seal b {
-  color: #241a0c;
-  opacity: 0.8;
+  color: #1d2830;
+  opacity: 0.86;
 }
 
 .cg-card.is-gold .cg-seal {
@@ -797,6 +898,69 @@
   color: #1b2026;
 }
 
+/* 徽记：跟着档位换金属，不再一律金 */
+.cg-card.is-silver .cg-emblem {
+  box-shadow:
+    0 0 0 1px rgba(220, 234, 246, 0.5),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 4px rgba(220, 234, 246, 0.26);
+}
+
+.cg-card.is-silver .cg-emblem b {
+  color: #46535e;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.6),
+    0 -1px 0 rgba(20, 30, 40, 0.35);
+}
+
+.cg-card.is-gold .cg-emblem {
+  box-shadow:
+    0 0 0 1px rgba(255, 226, 158, 0.62),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.16),
+    inset 0 0 0 4px rgba(255, 226, 158, 0.3),
+    0 0 5px rgba(255, 200, 96, 0.2);
+}
+
+.cg-card.is-gold .cg-emblem b {
+  color: #5b3d10;
+  text-shadow:
+    0 1px 0 rgba(255, 248, 220, 0.55),
+    0 -1px 0 rgba(70, 44, 8, 0.3);
+}
+
+.cg-card.is-rainbow .cg-emblem {
+  box-shadow:
+    0 0 0 1px rgba(255, 246, 228, 0.62),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.14),
+    inset 0 0 0 4px rgba(190, 220, 255, 0.3);
+}
+
+.cg-card.is-rainbow .cg-emblem b {
+  color: #4c3856;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.55),
+    0 -1px 0 rgba(40, 20, 50, 0.3);
+}
+
+/* 亮金属底上的小字换深墨，避免浅字压浅底 */
+.cg-card.is-silver .cg-card-brand,
+.cg-card.is-gold .cg-card-brand,
+.cg-card.is-rainbow .cg-card-brand {
+  color: rgba(30, 24, 16, 0.46);
+}
+
+.cg-card.is-silver .cg-card-brand b {
+  color: rgba(52, 74, 92, 0.78);
+}
+
+.cg-card.is-gold .cg-card-brand b {
+  color: rgba(92, 58, 12, 0.8);
+}
+
+.cg-card.is-rainbow .cg-card-brand b {
+  color: rgba(70, 50, 80, 0.78);
+}
+
 /* 箔 / 全息只叠在顶部主题区，覆盖面积随档位递增 */
 .cg-card-foil,
 .cg-card-holo {
@@ -808,30 +972,144 @@
   clip-path: inset(0 0 73.3% 0);
 }
 
-.cg-card-foil {
+/* L2 冷银镜面 + 57° 细密斜纹 */
+.cg-card-foil.is-silver {
   background:
-    linear-gradient(112deg, transparent 24%, rgba(255, 236, 186, 0.22) 42%, rgba(255, 255, 255, 0.14) 48%, transparent 62%),
-    repeating-linear-gradient(64deg, rgba(255, 226, 170, 0.12) 0 1px, transparent 1px 6px);
-  mix-blend-mode: screen;
+    linear-gradient(
+      150deg,
+      rgba(240, 248, 255, 0.62) 0%,
+      rgba(168, 188, 206, 0.55) 30%,
+      rgba(255, 255, 255, 0.7) 48%,
+      rgba(118, 142, 162, 0.5) 68%,
+      rgba(232, 244, 252, 0.6) 100%
+    ),
+    repeating-linear-gradient(
+      57deg,
+      rgba(255, 255, 255, 0.34) 0 1px,
+      rgba(255, 255, 255, 0) 1px 3px
+    );
+  mix-blend-mode: normal;
+  opacity: 0.94;
+}
+
+/* L3 暖金拉丝：宽幅暖光 + 0.6px 纵向拉丝纹 */
+.cg-card-foil.is-gold {
+  background:
+    linear-gradient(
+      100deg,
+      rgba(255, 226, 160, 0.55) 0%,
+      rgba(255, 244, 206, 0.72) 26%,
+      rgba(226, 170, 70, 0.45) 48%,
+      rgba(255, 250, 224, 0.7) 62%,
+      rgba(214, 158, 60, 0.5) 84%,
+      rgba(255, 234, 178, 0.6) 100%
+    ),
+    repeating-linear-gradient(
+      92deg,
+      rgba(255, 236, 186, 0.3) 0 0.6px,
+      rgba(92, 58, 14, 0.16) 0.6px 1.6px
+    );
+  mix-blend-mode: normal;
+  opacity: 0.98;
+}
+
+/* L4 虹彩衍射：斜向色带 + 2.8px 细密纹 */
+.cg-card-foil.is-rainbow {
+  background:
+    linear-gradient(
+      100deg,
+      rgba(255, 180, 214, 0.55) 0%,
+      rgba(255, 224, 150, 0.6) 22%,
+      rgba(120, 226, 244, 0.55) 42%,
+      rgba(150, 238, 176, 0.5) 60%,
+      rgba(196, 160, 255, 0.58) 80%,
+      rgba(255, 170, 210, 0.5) 100%
+    ),
+    repeating-linear-gradient(
+      74deg,
+      rgba(255, 255, 255, 0.4) 0 0.6px,
+      rgba(255, 255, 255, 0) 0.6px 2.6px
+    );
+  mix-blend-mode: normal;
+  opacity: 0.98;
+}
+
+/* 镭射纹：0° 细横纹 + 青/品红交替，只在顶部主题区 */
+.cg-card.is-rainbow .cg-card-holo {
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.34) 0 0.5px,
+    rgba(120, 220, 255, 0.16) 0.5px 2.2px,
+    rgba(255, 150, 210, 0.18) 2.2px 3px,
+    rgba(0, 0, 0, 0) 3px 5.6px
+  );
+  mix-blend-mode: normal;
   opacity: 0.5;
 }
 
-.cg-card.is-gold .cg-card-foil {
-  background:
-    linear-gradient(112deg, transparent 24%, rgba(255, 226, 160, 0.4) 42%, rgba(255, 255, 255, 0.24) 48%, transparent 62%),
-    repeating-linear-gradient(64deg, rgba(224, 176, 84, 0.16) 0 1px, transparent 1px 6px);
-  opacity: 0.66;
+/* 金线扫光：悬停 / 压合 / 合成结果时各扫一次，静止时不跑 */
+.cg-card-sweep {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  left: 0;
+  z-index: 5;
+  width: 22%;
+  border-radius: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--sweep-tint, rgba(255, 232, 172, 0.75)) 48%,
+    rgba(255, 255, 255, 0.9) 52%,
+    transparent 100%
+  );
+  opacity: 0;
+  transform: translateX(-180%) rotate(9deg);
+  pointer-events: none;
 }
 
-.cg-card-holo {
-  background:
-    linear-gradient(118deg, transparent 20%, rgba(255, 214, 124, 0.24) 32%, rgba(244, 127, 176, 0.2) 42%, rgba(111, 215, 230, 0.2) 52%, rgba(155, 231, 168, 0.18) 62%, transparent 78%),
-    conic-gradient(from 40deg at 30% 10%, rgba(255, 212, 121, 0.2), rgba(167, 139, 250, 0.18), rgba(111, 215, 230, 0.2), rgba(255, 212, 121, 0.2));
-  mix-blend-mode: screen;
-  opacity: 0.4;
+.cg-card.is-silver .cg-card-sweep {
+  --sweep-tint: rgba(216, 236, 250, 0.7);
 }
 
-/* 失败：墨迹从纸面内部渗开 */
+.cg-card.is-gold .cg-card-sweep {
+  --sweep-tint: rgba(255, 214, 120, 0.78);
+}
+
+.cg-card.is-rainbow .cg-card-sweep {
+  --sweep-tint: rgba(255, 170, 220, 0.75);
+}
+
+.cg-card-pos:hover .cg-card-sweep {
+  animation: cg-sweep-line 780ms var(--cg-ease-out);
+}
+
+.cg-card-pos.is-pressed .cg-card-sweep {
+  animation: cg-sweep-line 520ms var(--cg-ease-inout) both;
+}
+
+.cg-card.is-result .cg-card-sweep {
+  animation: cg-sweep-line 520ms var(--cg-ease-inout) 60ms both;
+}
+
+@keyframes cg-sweep-line {
+  0% {
+    opacity: 0;
+    transform: translateX(-180%) rotate(9deg);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(560%) rotate(9deg);
+  }
+}
+
+/* 失败：墨迹从纸面内部渗开——核心墨团 + 慢半拍的扩散晕 */
 .cg-ink {
   position: absolute;
   left: 12%;
@@ -856,6 +1134,26 @@
   pointer-events: none;
 }
 
+.cg-ink::before,
+.cg-ink::after {
+  content: '';
+  position: absolute;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.cg-ink::before {
+  inset: 4%;
+  background: radial-gradient(ellipse at 46% 44%, rgba(8, 5, 2, 0.98) 0 30%, rgba(30, 18, 8, 0.9) 48%, transparent 74%);
+}
+
+.cg-ink::after {
+  inset: -14%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(72, 52, 26, 0.5) 0 26%, rgba(96, 70, 34, 0.22) 46%, transparent 70%);
+  filter: blur(4px);
+  opacity: 0.7;
+}
+
 /* 金线沿边框扫过：单条 SVG 描边，无外发光 */
 .cg-gold-trace {
   position: absolute;
@@ -872,7 +1170,7 @@
   stroke-linecap: round;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: cg-trace 300ms var(--cg-ease-out) 90ms forwards;
+  animation: cg-trace 420ms var(--cg-ease-inout) 80ms forwards;
 }
 
 /* ---- 印刷层：品牌 / 徽记 / 米白纸面 ---- */
@@ -1161,103 +1459,113 @@
 
 /* ---- 状态：发牌 / 落位 / 压合 / 成功 / 失败 / 回槽 ---- */
 
-/* 发牌：飞行中投影收紧，落定后回到常驻投影 */
-.cg-stage[data-phase='dealing'] .cg-card {
-  animation: cg-shadow-deal 480ms var(--cg-ease-out) both;
+/* 发牌的位移与接触阴影由 CardGameStage 的 WAAPI 同步驱动（弧线 + 惯性 + 回弹）；
+   发牌期间卡位不做 pose transition，起手位置直接按最终扇形反推牌堆位移。 */
+.cg-stage[data-phase='dealing'] .cg-card-pos {
+  transition: none;
 }
 
-@keyframes cg-shadow-deal {
-  0% {
-    box-shadow:
-      0 2px 4px -1px rgba(26, 13, 3, 0.4),
-      0 0 0 1px rgba(58, 37, 14, 0.42);
-  }
-  60% {
-    box-shadow:
-      4px 8px 14px -4px rgba(26, 13, 3, 0.5),
-      0 0 0 1px rgba(58, 37, 14, 0.46);
-  }
-  100% {
-    box-shadow: var(--cg-shadow-rest);
-  }
-}
-
-/* 落位：接触阴影收紧，抬起的漫射光收掉 */
+/* 落位：接触阴影收紧，抬起的漫射光收掉；移动本身用 pose 的惯性曲线 */
 .cg-card-pos.is-slotted .cg-card {
   box-shadow: var(--cg-shadow-contact);
   transition:
-    transform 90ms var(--cg-ease-out),
-    filter 90ms var(--cg-ease-out),
-    box-shadow 120ms var(--cg-ease-out),
-    opacity 160ms var(--cg-ease-out);
+    transform 220ms var(--cg-ease-inout),
+    filter 220ms var(--cg-ease-inout),
+    box-shadow 240ms var(--cg-ease-inout),
+    opacity 200ms var(--cg-ease-inout);
 }
 
-/* 压合：两卡向内并拢，投影压平，顶部扫光提亮 */
+/* 压合：两卡向内并拢并略微下沉，投影压平；扫光贴着卡面推过去 */
 .cg-card-pos.is-left.is-pressed .cg-card {
-  transform: translateX(10px) scale(0.975);
-  filter: brightness(0.95) saturate(0.92);
+  transform: translateX(14px) scale(0.972) rotate(0.7deg);
+  filter: brightness(0.93) saturate(0.9);
   box-shadow: var(--cg-shadow-press);
+  transition:
+    transform 240ms var(--cg-ease-inout),
+    filter 240ms var(--cg-ease-inout),
+    box-shadow 240ms var(--cg-ease-inout);
 }
 
 .cg-card-pos.is-right.is-pressed .cg-card {
-  transform: translateX(-10px) scale(0.975);
-  filter: brightness(0.95) saturate(0.92);
+  transform: translateX(-14px) scale(0.972) rotate(-0.7deg);
+  filter: brightness(0.93) saturate(0.9);
   box-shadow: var(--cg-shadow-press);
+  transition:
+    transform 240ms var(--cg-ease-inout),
+    filter 240ms var(--cg-ease-inout),
+    box-shadow 240ms var(--cg-ease-inout);
 }
 
 .cg-card-pos.is-pressed .cg-mat-sheen {
-  opacity: 0.62;
+  opacity: 0.72;
 }
 
-/* 成功：结果卡抬起，金线扫边，顶部扫光顺边框走一遍 */
+.cg-card-pos.is-pressed .cg-card-frame {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 236, 190, 0.22),
+    0 0 8px rgba(255, 206, 110, 0.4);
+}
+
+/* 成功：压合 → 结果卡压入 → 金线扫边 → 粒子 → 回槽，总时长 560ms */
 .cg-card-pos.is-result-pos .cg-card {
   box-shadow: var(--cg-shadow-result);
 }
 
+.cg-card.is-result {
+  animation:
+    cg-result-press 220ms var(--cg-ease-spring) both,
+    cg-result-settle 180ms var(--cg-ease-inout) 240ms both;
+}
+
 .cg-card.is-result .cg-mat-sheen {
-  animation: cg-sheen-sweep 640ms var(--cg-ease-out) both;
+  animation: cg-sheen-sweep 560ms var(--cg-ease-inout) both;
 }
 
 @keyframes cg-sheen-sweep {
   0% {
-    background-position: 0 0, 12% 0;
-    opacity: 0.22;
+    background-position: 0 0, 10% 0;
+    opacity: 0.24;
   }
-  45% {
-    opacity: 0.7;
+  40% {
+    opacity: 0.78;
   }
   100% {
-    background-position: 0 0, 92% 0;
+    background-position: 0 0, 94% 0;
     opacity: 0.4;
   }
 }
 
-.cg-card.is-result {
-  animation:
-    cg-result-press 150ms var(--cg-ease-out) both,
-    cg-result-shake 120ms var(--cg-ease-out) 360ms both;
-}
-
-/* 失败：墨迹渗开时投影塌到台面，反光退掉 */
+/* 失败：墨迹渗开 + 卡面下沉 + 失光 */
 .cg-card-pos.is-inking .cg-card {
-  animation: cg-card-sink 260ms var(--cg-ease-out) 120ms both;
+  animation: cg-card-sink 560ms cubic-bezier(0.42, 0, 0.6, 1) both;
 }
 
 .cg-card-pos.is-inking .cg-ink {
-  animation: cg-ink-bleed 260ms var(--cg-ease-out) both;
+  animation: cg-ink-bleed 560ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
 
-.cg-card-pos.is-inking .cg-mat-sheen {
-  opacity: 0.16;
+.cg-card-pos.is-inking .cg-paper {
+  filter: saturate(0.32) brightness(0.78);
+  transition: filter 480ms cubic-bezier(0.4, 0, 0.6, 1);
 }
 
-/* 结果回槽：新卡回手牌时投影先抬后落，扫光收一次 */
+.cg-card-pos.is-inking .cg-mat-sheen,
+.cg-card-pos.is-inking .cg-mat-glass {
+  opacity: 0.08;
+  transition: opacity 420ms var(--cg-ease-inout);
+}
+
+/* 结果回槽：新卡回手牌时落定用弹簧曲线，投影先抬后落，扫光收一次 */
+.cg-card-pos.is-returning {
+  transition: transform 480ms cubic-bezier(0.3, 1.26, 0.52, 1);
+}
+
 .cg-card-pos.is-returning .cg-card {
-  animation: cg-card-land 420ms var(--cg-ease-out) both;
+  animation: cg-card-land 480ms var(--cg-ease-out) both;
 }
 
 .cg-card-pos.is-returning .cg-mat-sheen {
-  animation: cg-sheen-settle 420ms var(--cg-ease-out) both;
+  animation: cg-sheen-settle 480ms var(--cg-ease-out) both;
 }
 
 @keyframes cg-card-land {
@@ -1286,8 +1594,11 @@
 }
 
 .cg-card-pos.is-consumed .cg-card {
-  opacity: 0.2;
-  filter: grayscale(0.4) brightness(0.78);
+  opacity: 0.18;
+  filter: grayscale(0.5) brightness(0.7);
+  transition:
+    opacity 220ms var(--cg-ease-inout),
+    filter 220ms var(--cg-ease-inout);
 }
 
 /* ---------- 结果条 / 失败原因 / 庆祝 ---------- */
@@ -1627,11 +1938,11 @@
 @keyframes cg-result-press {
   0% {
     opacity: 0;
-    transform: translateY(-5px) scale(0.93);
+    transform: translateY(-9px) scale(0.935);
   }
-  60% {
+  62% {
     opacity: 1;
-    transform: translateY(1px) scale(1.006);
+    transform: translateY(2px) scale(1.008);
   }
   100% {
     opacity: 1;
@@ -1639,19 +1950,17 @@
   }
 }
 
-@keyframes cg-result-shake {
+/* 金线扫完后的归位：1.5px 的横向余震，不是整卡抖动 */
+@keyframes cg-result-settle {
   0%,
   100% {
     transform: translateX(0);
   }
-  25% {
-    transform: translateX(-3px);
-  }
-  50% {
-    transform: translateX(2.5px);
-  }
-  75% {
+  35% {
     transform: translateX(-1.5px);
+  }
+  70% {
+    transform: translateX(1px);
   }
 }
 
@@ -1661,9 +1970,13 @@
     filter: none;
     box-shadow: var(--cg-shadow-contact);
   }
+  38% {
+    transform: translateY(7px) scale(0.992);
+    filter: brightness(0.82) saturate(0.72);
+  }
   100% {
-    transform: translateY(20px) scale(0.955);
-    filter: brightness(0.58) saturate(0.45);
+    transform: translateY(18px) scale(0.958);
+    filter: brightness(0.56) saturate(0.38);
     box-shadow:
       0 1px 2px rgba(26, 13, 3, 0.55),
       0 0 0 1px rgba(58, 37, 14, 0.44);
@@ -1676,14 +1989,19 @@
     transform: scale(0.2);
     filter: blur(0);
   }
-  30% {
-    opacity: 0.92;
-    transform: scale(0.92);
+  28% {
+    opacity: 0.95;
+    transform: scale(0.9);
+  }
+  62% {
+    opacity: 0.86;
+    transform: scale(1.04);
+    filter: blur(1.2px);
   }
   100% {
-    opacity: 0.74;
-    transform: scale(1.15);
-    filter: blur(2.5px);
+    opacity: 0.72;
+    transform: scale(1.18);
+    filter: blur(3px);
   }
 }
 
@@ -1709,10 +2027,13 @@
   }
 
   .cg-card-holo,
+  .cg-card-sweep,
   .cg-card.is-result,
   .cg-card.is-result .cg-mat-sheen,
   .cg-stage[data-phase='dealing'] .cg-card,
   .cg-card-pos.is-slotted .cg-card,
+  .cg-card-pos.is-pressed .cg-card,
+  .cg-card-pos.is-pressed .cg-card-sweep,
   .cg-card-pos.is-inking .cg-card,
   .cg-card-pos.is-inking .cg-ink,
   .cg-card-pos.is-returning .cg-card,

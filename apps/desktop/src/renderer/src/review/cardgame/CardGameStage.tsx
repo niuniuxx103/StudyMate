@@ -4,7 +4,7 @@ import { CardFx, type FxHandle } from './CardFx';
 import { GameCard, poseStyle, type CardPose } from './GameCard';
 import { Workbench, type DeskVariant } from './Workbench';
 import { useCardGame } from './useCardGame';
-import { DUR, EASE, prefersReducedMotion } from './motion';
+import { DUR, prefersReducedMotion } from './motion';
 import { RARITY_META, nodeTitle, rarityOf } from './meta';
 import type { InferBoard } from '../inference/types';
 
@@ -211,7 +211,7 @@ export function CardGameStage({
   const resultNode = resultKey ? board.nodes.find((node) => node.key === resultKey) || null : null;
   const resultRarity = outcome?.rarity || rarityOf(resultNode);
 
-  /** 结果卡回手牌：叠一次落定投影与扫光，420ms 后自动摘掉，不常驻。 */
+  /** 结果卡回手牌：叠一次落定投影与扫光，480ms 后自动摘掉，不常驻。 */
   const [returning, setReturning] = useState<string | null>(null);
   const prevResultKey = useRef<string | null>(null);
   useEffect(() => {
@@ -219,11 +219,11 @@ export function CardGameStage({
     prevResultKey.current = resultKey;
     if (!previous || previous === resultKey) return;
     setReturning(previous);
-    const id = setTimeout(() => setReturning(null), 420);
+    const id = setTimeout(() => setReturning(null), 480);
     return () => clearTimeout(id);
   }, [resultKey]);
 
-  /** 发牌：从右下牌堆飞到各自扇形位置；只跑一次，不等常 rAF。 */
+  /** 发牌：从右下牌堆划弧落桌，带惯性与轻微回弹；接触阴影与位移同一条时间线。 */
   useEffect(() => {
     if (reduced || size.w === 0) return;
     if (ranDeal.current === deal.token) return;
@@ -234,29 +234,89 @@ export function CardGameStage({
     deal.keys.forEach((key, index) => {
       const el = stage.querySelector<HTMLElement>(`.cg-card-deal[data-deal-key="${key}"]`);
       if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const stageRect = stage.getBoundingClientRect();
-      // 位移写在缩放过的卡位里，要按卡位 scale 还原，否则短一截。
-      const posScale = Number(el.closest<HTMLElement>('.cg-card-pos')?.dataset.scale || '1') || 1;
-      const dx = (metrics.deckX - (rect.left - stageRect.left + rect.width / 2)) / posScale;
-      const dy = (metrics.deckY - (rect.top - stageRect.top + rect.height / 2)) / posScale;
+      // 卡位在 data-phase=dealing 时不做 transition，直接按 pose 反推牌堆位移；
+      // 不读 boundingRect，避免量到「从 0 尺寸过渡到扇形」的中间态。
+      const pose = poseFor(key);
+      if (!pose) return;
+      const centerX = pose.x + metrics.cardW / 2;
+      const centerY = pose.y + metrics.cardH * 0.88 - metrics.cardH * 0.38 * pose.scale;
+      const dx = (metrics.deckX - centerX) / pose.scale;
+      const dy = (metrics.deckY - centerY) / pose.scale;
+      const delay = index * DUR.dealStagger;
+      const card = el.querySelector<HTMLElement>('.cg-card');
+      // 弧线：中段向左上方鼓出，再落到扇位；末段 7px 过冲后回弹。
+      const arcX = dx * 0.22 - 26 / pose.scale;
+      const arcY = dy * 0.16 - 30 / pose.scale;
       const animation = el.animate(
         [
           {
-            transform: `translate(${dx}px, ${dy}px) rotate(-14deg) scale(.6)`,
-            opacity: 0.1,
-            filter: 'brightness(.4)'
+            transform: `translate(${dx}px, ${dy}px) rotate(-17deg) scale(.58)`,
+            opacity: 0.34,
+            filter: 'brightness(.62)',
+            offset: 0,
+            easing: 'cubic-bezier(.16,.72,.36,1)'
           },
-          { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1, filter: 'brightness(1)' }
+          {
+            transform: `translate(${dx * 0.62 + arcX}px, ${dy * 0.5 + arcY}px) rotate(7deg) scale(.87)`,
+            opacity: 0.88,
+            filter: 'brightness(.9)',
+            offset: 0.54,
+            easing: 'cubic-bezier(.3,.72,.3,1)'
+          },
+          {
+            transform: `translate(${dx * 0.07}px, ${dy * 0.05 + 7 / pose.scale}px) rotate(-3deg) scale(1.014)`,
+            opacity: 1,
+            filter: 'brightness(1)',
+            offset: 0.84,
+            easing: 'cubic-bezier(.2,.9,.4,1)'
+          },
+          {
+            transform: 'translate(0, 0) rotate(0deg) scale(1)',
+            opacity: 1,
+            filter: 'brightness(1)',
+            offset: 1
+          }
         ],
         {
           duration: DUR.deal,
-          delay: index * DUR.dealStagger,
-          easing: EASE.out,
+          delay,
+          easing: 'linear',
           fill: 'backwards'
         }
       );
       animations.push(animation);
+      if (card) {
+        // 悬空时接触阴影收紧，落桌那一下压深再回到常驻投影。
+        animations.push(
+          card.animate(
+            [
+              {
+                boxShadow: '0 2px 4px -1px rgba(26,13,3,.34), 0 0 0 1px rgba(58,37,14,.42)',
+                offset: 0
+              },
+              {
+                boxShadow: '5px 16px 26px -10px rgba(26,13,3,.46), 0 0 0 1px rgba(58,37,14,.46)',
+                offset: 0.56
+              },
+              {
+                boxShadow: '3px 6px 11px -2px rgba(26,13,3,.58), 0 0 0 1px rgba(58,37,14,.5)',
+                offset: 0.85
+              },
+              {
+                boxShadow:
+                  '6px 10px 18px -3px rgba(26,13,3,.6), -6px 8px 15px -7px rgba(26,13,3,.45), 2px 3px 6px rgba(26,13,3,.38), 0 0 0 1px rgba(58,37,14,.5)',
+                offset: 1
+              }
+            ],
+            {
+              duration: DUR.deal,
+              delay,
+              easing: 'cubic-bezier(.2,.8,.2,1)',
+              fill: 'backwards'
+            }
+          )
+        );
+      }
     });
     return () => animations.forEach((animation) => animation.cancel());
     // eslint-disable-next-line react-hooks/exhaustive-deps

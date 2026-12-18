@@ -9,6 +9,7 @@ import { StyleLab } from './style-lab';
 import { MaterialLab } from './material-lab';
 import { DesignLab } from './design-lab';
 import { RefLab } from './ref-lab';
+import { CraftLab } from './craft-lab';
 import './demo.css';
 
 declare global {
@@ -80,10 +81,13 @@ const lab = params.has('lab');
 const design = params.has('design');
 const mat = params.has('mat');
 const ref = params.has('ref');
+const craft = params.has('craft');
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {ref ? (
+    {craft ? (
+      <CraftLab />
+    ) : ref ? (
       <RefLab />
     ) : mat ? (
       <MaterialLab />

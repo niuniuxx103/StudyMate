@@ -24,10 +24,10 @@ function Ornament({ uid }: { uid: string }) {
     <svg className="cg-orn" viewBox="0 0 300 420" preserveAspectRatio="none" aria-hidden>
       <defs>
         <linearGradient id={gold} x1="6%" y1="0%" x2="92%" y2="100%">
-          <stop offset="0%" stopColor="#fff5d8" stopOpacity=".9" />
-          <stop offset="38%" stopColor="#dcb26a" stopOpacity=".5" />
-          <stop offset="72%" stopColor="#8a6326" stopOpacity=".7" />
-          <stop offset="100%" stopColor="#f7e4ac" stopOpacity=".6" />
+          <stop offset="0%" stopColor="var(--orn-a, #fff5d8)" stopOpacity=".9" />
+          <stop offset="38%" stopColor="var(--orn-b, #dcb26a)" stopOpacity=".5" />
+          <stop offset="72%" stopColor="var(--orn-c, #8a6326)" stopOpacity=".7" />
+          <stop offset="100%" stopColor="var(--orn-d, #f7e4ac)" stopOpacity=".6" />
         </linearGradient>
       </defs>
       <g fill="none" stroke={`url(#${gold})`} strokeWidth=".4">
@@ -123,8 +123,9 @@ export function GameCard({
           </span>
           <Ornament uid={uid} />
           <span className="cg-card-frame" aria-hidden />
-          {rarity === 'gold' || rarity === 'rainbow' ? <span className="cg-card-foil" aria-hidden /> : null}
+          {rarity !== 'common' ? <span className={`cg-card-foil is-${rarity}`} aria-hidden /> : null}
           {rarity === 'rainbow' ? <span className="cg-card-holo" aria-hidden /> : null}
+          {rarity !== 'common' ? <span className="cg-card-sweep" aria-hidden /> : null}
           <span className="cg-ink" aria-hidden />
           {result ? (
             <svg className="cg-gold-trace" viewBox="0 0 100 136" preserveAspectRatio="none" aria-hidden>

@@ -4,6 +4,8 @@
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -439,19 +441,21 @@ await playCard('c0a', 700);
 await page.screenshot({ path: path.join(shots, '21-prod-slots.png') });
 console.log('截图 21-prod-slots');
 
-await page.evaluate(() => {
-  window.__draw.fill = 0;
-  window.__draw.stroke = 0;
-});
 await playCard('c0b', 0);
 await page.waitForFunction(() => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'success', {
   timeout: 8000
+});
+// 只统计成功序列 560ms 内的 canvas 调用，飞行与 RPC 阶段不计入。
+await page.evaluate(() => {
+  window.__draw.fill = 0;
+  window.__draw.stroke = 0;
 });
 await sleep(240);
 await freeze();
 await page.screenshot({ path: path.join(shots, '21-prod-success.png') });
 console.log('截图 21-prod-success');
 await thaw();
+await sleep(320);
 const successDraw = await page.evaluate(() => ({ ...window.__draw }));
 await idle();
 await sleep(260);
@@ -512,6 +516,59 @@ const matShots3x = await page.$$('.mat-row .mat-shot');
 for (let index = 0; index < Math.min(matKeys.length, matShots3x.length); index += 1) {
   await matShots3x[index].screenshot({ path: path.join(shots, `17-mat-3x-${matKeys[index]}.png`) });
 }
+
+// 11. v31 四档：受控演示数据，扇形同机位 1:1 / 缩到 0.7 / 单卡并排
+await page.setViewport({ width: 1440, height: 880, deviceScaleFactor: 1 });
+for (const [mode, name] of [
+  ['fan', '32-craft-fan'],
+  ['fan70', '33-craft-fan-70'],
+  ['row', '34-craft-row']
+]) {
+  await page.goto(`http://127.0.0.1:${PORT}/?craft=1&view=${mode}`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.cg-card');
+  await sleep(520);
+  await page.screenshot({ path: path.join(shots, `${name}.png`) });
+  console.log('四档对照', name);
+}
+
+// 12. v31 动效录屏：发牌一段、合成成功一段（正常速度，不 freeze）
+const SCREENCAST = { ffmpegPath: '/usr/bin/ffmpeg' };
+await page.goto(`http://127.0.0.1:${PORT}/?desk=wood`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.cg-card');
+let recorder = await page.screencast({ path: path.join(shots, '35-deal.webm'), ...SCREENCAST });
+await sleep(1500);
+await recorder.stop();
+console.log('录屏 35-deal');
+
+await idle();
+await playCard('c0a', 700);
+recorder = await page.screencast({ path: path.join(shots, '36-success.webm'), ...SCREENCAST });
+await focusCard('c0b');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'success', {
+  timeout: 8000
+});
+await sleep(900);
+await recorder.stop();
+console.log('录屏 36-success');
+
+// 13. PNG 统一转 webp（评审页只引用 webp），转完删掉 PNG，避免仓库里出现双份大图
+const pngs = readdirSync(shots).filter((file) => file.endsWith('.png'));
+for (const file of pngs) {
+  execFileSync('ffmpeg', [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-i',
+    path.join(shots, file),
+    '-quality',
+    '90',
+    '-y',
+    path.join(shots, file.replace(/\.png$/, '.webp'))
+  ]);
+  unlinkSync(path.join(shots, file));
+}
+console.log(`转 webp ${pngs.length} 张`);
 
 console.log(
   JSON.stringify(

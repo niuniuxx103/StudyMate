@@ -2,14 +2,16 @@
 export const DUR = {
   micro: 120,
   move: 280,
-  fly: 340,
+  fly: 380,
+  /** 两张落位后先压合 300ms，再等 core 判定。 */
   fuse: 300,
-  result: 600,
+  /** 成功序列：结果卡压入 + 金线 + 粒子 + 回槽，560ms 一条线。 */
+  result: 560,
   fail: 600,
   reason: 2400,
   done: 900,
-  deal: 520,
-  dealStagger: 64,
+  deal: 560,
+  dealStagger: 58,
   round: 900
 } as const;
 

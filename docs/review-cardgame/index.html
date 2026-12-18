@@ -104,6 +104,35 @@
         letter-spacing: 0.09em;
       }
       h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+      h3 {
+        margin: 26px 0 10px;
+        font-family: var(--serif);
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #ffe9bd;
+      }
+      .motion { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+      .motion figure {
+        margin: 0;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        overflow: hidden;
+        background: #071011;
+      }
+      .motion video, .motion img { display: block; width: 100%; height: auto; }
+      .motion figcaption {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 9px 12px;
+        border-top: 1px solid rgba(255, 232, 186, 0.08);
+        color: var(--dim);
+        font-size: 11px;
+      }
+      .motion figcaption b { color: #ffe6b4; font-family: var(--serif); font-weight: 600; }
+      .rule-table td:first-child { width: 96px; color: #ffe3a9; font-family: var(--mono); font-size: 11px; }
+      @media (max-width: 980px) { .motion { grid-template-columns: 1fr; } }
       .sub { margin: -4px 0 18px; color: var(--dim); font-size: 12.5px; }
       .flow {
         display: grid;
@@ -279,7 +308,8 @@
         <p class="lede">
           台面默认锁定 A 实木合成台。材质按「白纸感」「边框变化太小」「还要更华丽」三轮反馈做到 v26；v28 按参考卡结构重做两个方向；
           v29 按「颜色太多太花哨、字太小看不清」把两个方向都收色、放字、让装饰退后；
-          <b>v30 把方向一「裱纸纹样牌」按 v29 参数铺进生产 <code>GameCard</code></b>，四档箔面工艺保留，发牌 / 落位 / 合成 / 回槽四处补齐投影与反光。core 判定零改动。
+          v30 把方向一「裱纸纹样牌」按 v29 参数铺进生产 <code>GameCard</code>；
+          <b>v31 先诊断「四档看不到」是数据分布而不是箔面太弱</b>，给出受控四档演示，再把四档材质语言与发牌 / 压合 / 粒子 / 回槽的动效重做。core 判定零改动。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -289,17 +319,122 @@
           <span>中文界面</span>
         </div>
         <div class="stats">
-          <div class="stat"><b>1</b><span>方向已落地生产（方向一）</span></div>
+          <div class="stat"><b>4</b><span>受控四档同屏可辨</span></div>
           <div class="stat"><b>3</b><span>属性主题（原 6 色）</span></div>
-          <div class="stat"><b>28px</b><span>卡面标题字号</span></div>
-          <div class="stat"><b>11.5px</b><span>正文最小字号</span></div>
+          <div class="stat"><b>560ms</b><span>压合→金线→粒子→回槽</span></div>
           <div class="stat"><b>16.8ms</b><span>帧间隔 p95</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
+          <div class="stat"><b>+0</b><span>draw call 增幅（2 批/帧）</span></div>
         </div>
       </div>
     </header>
 
     <main class="wrap">
+      <section id="v31">
+        <h2>v31 · 先让四档被看见：稀有度诊断 + 分档材质 + 动效重做</h2>
+        <p class="sub">
+          用户反馈「金卡银卡炫彩卡的效果没看到」「特效和动态太廉价」。先诊断再动手：
+          <b>四档不是箔面太弱，而是在真实一局里几乎不出现</b>——稀有度只由合成深度决定，初始手牌全部 depth 0。
+          v31 不改 core 的判定规则，补一局受控数据让四档同屏；同时把四档材质语言、发牌 / 压合 / 粒子 / 回槽全部重做。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>诊断</b><p>稀有度 = 合成深度：depth 0 普 / 1 银 / 2 金 / ≥3 或终局 炫彩。初始手牌全 0，一局只会临时产出 1 银、1 金、1 炫，且很快被消耗或回槽，所以扇形里几乎永远只有普卡。</p></div>
+          <div class="step"><b><i>02</i>四档材质</b><p>银=冷银镜面 + 57° 细密斜纹；金=暖金拉丝 + 双层浮雕 + 金线扫光；炫彩=虹彩衍射 + 0° 镭射纹；普=哑光纸面 + 单线框。边材、框线、雕花金属、印章与徽记一起换。</p></div>
+          <div class="step"><b><i>03</i>动效</b><p>发牌弧线落桌 + 惯性 + 7px 回弹，接触阴影同步；悬停用底部边材做厚度；压合→金线→粒子→回槽 560ms，缓入缓出 + 过冲；失败墨迹渗开 + 下沉 + 失光。</p></div>
+          <div class="step"><b><i>04</i>红线</b><p>整局 p95 16.8ms、6 卡 16.7ms、空闲 rAF 0、CardFx 仍 2 批/帧、贴图仍 2 张；<code>services/</code> 与 <code>packages/shared</code> 零 diff，五项回归全过。</p></div>
+        </div>
+
+        <h3>诊断：为什么生产里看不到银 / 金 / 炫彩</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>depth / 条件</th><th>稀有度</th><th>卡面工艺</th><th>真实一局里的出现次数</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>0</td><td>普卡</td><td>L1 无箔：哑光纸面 + 单线框 + 空心印章</td><td>初始手牌全部；补牌也都是 0</td></tr>
+            <tr><td>1</td><td>银卡</td><td>L2 冷银镜面 + 57° 细密斜纹 + 冷银框</td><td>第一次合成产出 1 张，回槽后作为结果卡存在</td></tr>
+            <tr><td>2</td><td>金卡</td><td>L3 暖金拉丝 + 双层浮雕 + 金线扫光</td><td>第二次合成产出 1 张</td></tr>
+            <tr><td>≥3 或 final</td><td>炫彩</td><td>L4 虹彩衍射 + 0° 镭射纹 + 虹彩印章</td><td>终局 1 张</td></tr>
+          </tbody>
+        </table>
+        <p class="note">
+          规则在 <code>apps/desktop/src/renderer/src/review/cardgame/meta.ts</code> 的 <code>rarityOf</code>；
+          depth 由 <code>services/core/src/review.mjs</code> 的 <code>inferDepths</code> 计算（每合一次 +1，终局取配方 sink）。
+          一局开头扇形全普卡，银 / 金 / 炫彩只在合成结果卡的位置短暂出现，所以「效果没看到」是分布问题，不是箔面不存在。
+          v31 保持规则不变，在 <code>?craft=1</code> 用受控数据（同一张卡 depth 0/1/2/3）把四档同时放进扇形。
+        </p>
+
+        <h3>四档在扇形里的同机位对照</h3>
+        <figure class="shot span3">
+          <img src="./shots/32-craft-fan.webp" alt="四档扇形同机位 1:1" loading="lazy" />
+          <figcaption><b>同机位扇形 · 1:1</b><span>生产 GameCard、300×420、手牌 0.908 / 间距 125 / 焦点第 2 张；左→右 L1 普 · L2 银 · L3 金 · L4 炫彩</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/33-craft-fan-70.webp" alt="四档扇形缩到 0.7" loading="lazy" />
+          <figcaption><b>同一扇形 · 缩到 0.7</b><span>不看小字仍能按边材冷暖、框线层次与顶部主题区纹理分档</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/34-craft-row.webp" alt="四档单卡并排" loading="lazy" />
+          <figcaption><b>单卡并排 · 同一机位无遮挡</b><span>L1 哑光纸面 / L2 冷银镜面 + 斜纹 / L3 暖金拉丝 + 双层浮雕 / L4 虹彩衍射 + 镭射纹</span></figcaption>
+        </figure>
+        <p class="note">
+          判据：扇形叠起来、缩到 0.7、去掉小字，仍然一眼能分出四档。四档同时换了边材（银冷 / 金暖 / 炫彩冷白）、
+          框线（单线 / 冷银 / 1.4px 双层浮雕 / 虹彩内线）、印章与徽记金属，而不是只把「箔更亮」。
+        </p>
+
+        <h3>动效：发牌、悬停、压合、失败、粒子</h3>
+        <div class="motion">
+          <figure>
+            <video src="./shots/35-deal.webm" autoplay muted loop playsinline></video>
+            <figcaption><b>发牌</b><span>弧线落桌 + 惯性 + 回弹；接触阴影跟位移同一条时间线</span></figcaption>
+          </figure>
+          <figure>
+            <video src="./shots/36-success.webm" autoplay muted loop playsinline></video>
+            <figcaption><b>合成成功</b><span>压合 → 金线扫边 → 粒子 → 回槽，560ms 一条线</span></figcaption>
+          </figure>
+        </div>
+        <figure class="shot span3" style="margin-top:14px">
+          <img src="./shots/37-success-strip.webp" alt="合成成功逐帧分解" loading="lazy" />
+          <figcaption><b>合成成功 · 逐帧</b><span>落位 → 压合 → 金线 → 粒子 → 结果卡 → 回槽；曲线为缓入缓出 + 过冲，没有线性位移</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/38-deal-strip.webp" alt="发牌逐帧分解" loading="lazy" />
+          <figcaption><b>发牌 · 逐帧</b><span>从右下牌堆划弧到扇位，末段 7px 过冲再回弹，阴影同步收紧→压深→常驻</span></figcaption>
+        </figure>
+        <p class="note">
+          粒子仍是单块 canvas、每帧固定 2 批（纸 / 箔）：16–20 颗，depth 0–1 决定大小与速度，
+          trail 0–2 沿速度反方向铺残影，出生延迟 70–210ms、寿命 340–650ms 错峰出现与消失。
+          悬停抬起用 <code>translateY(-10px)</code> + 卡底 4.5px 边材 + 更大的投射阴影，不做缩放。
+        </p>
+
+        <h3>修前 / 修后</h3>
+        <div class="two">
+          <figure class="shot">
+            <img src="./shots/39-before-after-rarity.webp" alt="四档修前修后" loading="lazy" />
+            <figcaption><b>四档</b><span>左 v30 只有实验室能看到；右 v31 生产 GameCard 受控四档同屏</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/42-before-after-deal.webp" alt="发牌修前修后" loading="lazy" />
+            <figcaption><b>发牌</b><span>左 v30 直线位移；右 v31 弧线 + 回弹 + 阴影跟随</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/40-before-after-success.webp" alt="合成成功修前修后" loading="lazy" />
+            <figcaption><b>合成成功</b><span>左 v30 短促淡入；右 v31 压合 → 金线 → 粒子 → 回槽</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/41-before-after-fail.webp" alt="合成失败修前修后" loading="lazy" />
+            <figcaption><b>合成失败</b><span>左 v30 墨迹很快收掉；右 v31 墨迹渗开 + 下沉 + 卡面失光</span></figcaption>
+          </figure>
+        </div>
+
+        <p class="note">
+          性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 <b class="ok">p95 16.8ms</b>（p99 33.3）、
+          6 卡同屏 <b class="ok">p95 16.7ms</b>、空闲常驻 rAF <b class="ok">0</b>、
+          成功序列内 canvas fill <b class="ok">85 次（2 批/帧，未新增批次）</b>；
+          贴图仍只有 <code>desk-wood.webp</code> 与 <code>paper-fiber.webp</code>，未新增位图。
+          <code>services/</code> 与 <code>packages/shared</code> 零 diff；test:core 112 项、typecheck、build、build:web、check:web 全过。
+        </p>
+      </section>
+
       <section id="v30">
         <h2>v30 · 方向一落地生产：裱纸纹样牌</h2>
         <p class="sub">
@@ -314,16 +449,16 @@
           <div class="step"><b><i>04</i>舞台几何</b><p>手牌 0.908、槽位再缩 0.84 档（0.763），两行在 1440×880 下不撞 HUD；发牌位移按卡位 scale 还原，结果卡按手牌尺寸抬起后缩回扇形。</p></div>
         </div>
         <div class="gallery" style="margin-top:18px">
-          <figure class="shot"><img src="./shots/01-dealing.webp" alt="发牌中" loading="lazy" /><figcaption><b>发牌</b><span>从右下牌堆飞出，飞行中投影收紧，落定回常驻投影</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/21-prod-fan.webp" alt="台面 A 扇形手牌" loading="lazy" /><figcaption><b>扇形 · 6 张</b><span>中间完整、两侧遮挡；四档靠 26px 印章箔面与框线亮度区分</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/21-prod-slots.webp" alt="两张落位" loading="lazy" /><figcaption><b>落位</b><span>左槽先落，槽位再缩一档（0.763）；接触阴影收紧、漫射光收掉</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/21-prod-success.webp" alt="合成成功" loading="lazy" /><figcaption><b>合成成功</b><span>结果卡抬起 + 金线扫边 + 顶部扫光顺走一遍</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/21-prod-fail.webp" alt="合成失败" loading="lazy" /><figcaption><b>合成失败</b><span>墨迹渗开、卡面下沉、投影塌回台面、反光退掉</span></figcaption></figure>
-          <figure class="shot"><img src="./shots/21-prod-return.webp" alt="结果回槽" loading="lazy" /><figcaption><b>结果回槽</b><span>新卡缩回手牌，落定投影一次 + 扫光收束</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/01-dealing.webp" alt="发牌中" loading="lazy" /><figcaption><b>发牌</b><span>从右下牌堆飞出，飞行中投影收紧，落定回常驻投影</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-fan.webp" alt="台面 A 扇形手牌" loading="lazy" /><figcaption><b>扇形 · 6 张</b><span>中间完整、两侧遮挡；四档靠 26px 印章箔面与框线亮度区分</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-slots.webp" alt="两张落位" loading="lazy" /><figcaption><b>落位</b><span>左槽先落，槽位再缩一档（0.763）；接触阴影收紧、漫射光收掉</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-success.webp" alt="合成成功" loading="lazy" /><figcaption><b>合成成功</b><span>结果卡抬起 + 金线扫边 + 顶部扫光顺走一遍</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-fail.webp" alt="合成失败" loading="lazy" /><figcaption><b>合成失败</b><span>墨迹渗开、卡面下沉、投影塌回台面、反光退掉</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-return.webp" alt="结果回槽" loading="lazy" /><figcaption><b>结果回槽</b><span>新卡缩回手牌，落定投影一次 + 扫光收束</span></figcaption></figure>
         </div>
         <p class="note">
           性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 p95 <b class="ok">16.8ms</b>、6 卡同屏 p95 <b class="ok">16.8ms</b>、空闲常驻 rAF <b class="ok">0</b>、
-          canvas fill 每帧 <b class="ok">≈1.9 次（成功窗口 600ms 内 68 次 fill）</b>、draw call 增幅 <b class="ok">+0（CardFx 仍 2 批 / 帧）</b>；贴图仍只有 <code>paper-fiber.webp</code> 一张，未新增。
+          canvas fill 每帧 <b class="ok">≈1.9 次（成功窗口 600ms 内 68 次 fill）</b>、draw call 增幅 <b class="ok">+0（CardFx 仍 2 批 / 帧）</b>；贴图仍只有 <code>desk-wood.webp</code> 与 <code>paper-fiber.webp</code> 两张，未新增。
           新卡面全是程序化渐变 + 内联 SVG，层数比 v26 少，帧间隔没有变差。
         </p>
       </section>

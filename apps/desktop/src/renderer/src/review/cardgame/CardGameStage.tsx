@@ -104,40 +104,72 @@ export function CardGameStage({
   const metrics = useMemo(() => {
     const w = size.w;
     const h = size.h;
-    const scale = Math.max(0.56, Math.min(1.06, Math.min(w / 1120, (h - 150) / 536)));
-    const cardW = Math.round(196 * scale);
-    const cardH = Math.round(268 * scale);
+    // 卡牌元素始终是设计稿 300×420，只用 transform 缩放，内部字号与留白才和 v29 一致。
+    const handScale = Math.max(0.52, Math.min(1, (h - 178) / 772.8, (w - 80) / 1400));
+    const cardW = 300;
+    const cardH = 420;
+    const viewW = cardW * handScale;
+    const viewH = cardH * handScale;
+    // 槽位单独缩一档：落位与合成只需要看清箔面与金线，信息仍由手牌承担。
+    const slotK = 0.84;
+    const slotScale = handScale * slotK;
+    const slotW = Math.round(cardW * slotScale);
+    const slotH = Math.round(cardH * slotScale);
     const centerX = w / 2;
-    const fanTop = h - cardH - Math.round(38 * scale);
+    const fanTop = h - viewH - Math.round(26 * handScale);
     const maxSide = Math.max(1, Math.max(focusIndex, fanKeys.length - 1 - focusIndex));
-    const spacing = Math.max(32 * scale, Math.min(cardW * 0.46, (w / 2 - cardW * 0.55) / maxSide));
-    const slotGap = cardW * 1.14;
-    const slotY = Math.max(64 * scale, Math.min(h * 0.26, fanTop - cardH - 30 * scale));
+    // 手牌超过 6 张时，扇形两侧会超出视口；预留旋转外扩（sin15° × 420 ≈ 99px）后收紧间距。
+    const spacing = Math.max(
+      28 * handScale,
+      Math.min(viewW * 0.46, (w / 2 - viewW * 0.55 - 100) / maxSide)
+    );
+    const slotGap = slotW * 1.16;
+    const slotY = Math.max(
+      Math.round(140 * handScale),
+      Math.min(Math.round(h * 0.2), fanTop - slotH - Math.round(12 * handScale))
+    );
     return {
       w,
       h,
-      scale,
+      handScale,
       cardW,
       cardH,
+      viewW,
+      viewH,
+      slotK,
+      slotScale,
+      slotW,
+      slotH,
       centerX,
       fanTop,
       spacing,
       slotGap,
       slotY,
-      deckX: w - 64 * scale,
-      deckY: h - 68 * scale
+      slotX0: centerX - slotGap / 2 - slotW / 2,
+      deckX: w - 64 * handScale,
+      deckY: h - 68 * handScale
     };
   }, [size.w, size.h, focusIndex, fanKeys.length]);
+
+  /**
+   * 卡的 transform-origin 是 50% 88%，缩放后视觉位置会往右下漂。
+   * 这里的 x/y 直接按「视觉左上角」反推，元素坐标 = 视觉坐标 − 原点偏移。
+   */
+  const originShiftY = (scale: number) => (1 - scale) * 420 * 0.88;
 
   const slotPose = useCallback(
     (index: 0 | 1): CardPose => {
       const dir = index === 0 ? -1 : 1;
       const fuse = phase === 'fusing' || phase === 'success';
       return {
-        x: metrics.centerX + (dir * metrics.slotGap) / 2 - metrics.cardW / 2 + (fuse ? -dir * metrics.slotGap * 0.16 : 0),
-        y: metrics.slotY,
+        x:
+          metrics.centerX +
+          (dir * metrics.slotGap) / 2 -
+          metrics.cardW / 2 +
+          (fuse ? -dir * metrics.slotGap * 0.16 : 0),
+        y: metrics.slotY - Math.round(originShiftY(metrics.slotScale)),
         rot: fuse ? 0 : dir * 1.6,
-        scale: 1,
+        scale: metrics.slotScale,
         z: 380 + index
       };
     },
@@ -147,9 +179,9 @@ export function CardGameStage({
   const resultPose = useMemo<CardPose>(
     () => ({
       x: metrics.centerX - metrics.cardW / 2,
-      y: metrics.slotY + 4 * metrics.scale,
+      y: metrics.slotY - 4 - Math.round(originShiftY(metrics.handScale)),
       rot: 0,
-      scale: 1.05,
+      scale: metrics.handScale,
       z: 430
     }),
     [metrics]
@@ -164,11 +196,12 @@ export function CardGameStage({
       if (index < 0) return null;
       const offset = index - focusIndex;
       const dist = Math.abs(offset);
+      const scale = metrics.handScale * Math.max(0.87, 1 - dist * 0.03);
       return {
         x: metrics.centerX + offset * metrics.spacing - metrics.cardW / 2,
-        y: metrics.fanTop + Math.min(dist, 6) * 3 * metrics.scale,
+        y: metrics.fanTop + Math.min(dist, 6) * 3 * metrics.handScale - originShiftY(scale),
         rot: Math.max(-15, Math.min(15, offset * 3.6)),
-        scale: Math.max(0.8, 1 - dist * 0.035),
+        scale,
         z: 300 - dist
       };
     },
@@ -177,6 +210,18 @@ export function CardGameStage({
 
   const resultNode = resultKey ? board.nodes.find((node) => node.key === resultKey) || null : null;
   const resultRarity = outcome?.rarity || rarityOf(resultNode);
+
+  /** 结果卡回手牌：叠一次落定投影与扫光，420ms 后自动摘掉，不常驻。 */
+  const [returning, setReturning] = useState<string | null>(null);
+  const prevResultKey = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = prevResultKey.current;
+    prevResultKey.current = resultKey;
+    if (!previous || previous === resultKey) return;
+    setReturning(previous);
+    const id = setTimeout(() => setReturning(null), 420);
+    return () => clearTimeout(id);
+  }, [resultKey]);
 
   /** 发牌：从右下牌堆飞到各自扇形位置；只跑一次，不等常 rAF。 */
   useEffect(() => {
@@ -191,8 +236,10 @@ export function CardGameStage({
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const stageRect = stage.getBoundingClientRect();
-      const dx = metrics.deckX - (rect.left - stageRect.left + rect.width / 2);
-      const dy = metrics.deckY - (rect.top - stageRect.top + rect.height / 2);
+      // 位移写在缩放过的卡位里，要按卡位 scale 还原，否则短一截。
+      const posScale = Number(el.closest<HTMLElement>('.cg-card-pos')?.dataset.scale || '1') || 1;
+      const dx = (metrics.deckX - (rect.left - stageRect.left + rect.width / 2)) / posScale;
+      const dy = (metrics.deckY - (rect.top - stageRect.top + rect.height / 2)) / posScale;
       const animation = el.animate(
         [
           {
@@ -220,7 +267,7 @@ export function CardGameStage({
     if (!successToken) return;
     const target = resultKey ? resultPose : slotPose(0);
     const x = target.x + metrics.cardW / 2;
-    const y = target.y + metrics.cardH / 2;
+    const y = target.y + originShiftY(target.scale) + (metrics.cardH * target.scale) / 2;
     fx.current?.fire(x, y, resultRarity === 'rainbow' ? 'rainbow' : 'success');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [successToken]);
@@ -349,10 +396,9 @@ export function CardGameStage({
       data-desk={desk}
       style={
         {
-          '--cg-card-w': `${metrics.cardW}px`,
-          '--cg-card-h': `${metrics.cardH}px`,
+          '--cg-slot-h': `${metrics.slotH}px`,
           '--cg-slot-y': `${metrics.slotY}px`,
-          '--cg-table-y': `${metrics.slotY + metrics.cardH / 2}px`
+          '--cg-table-y': `${metrics.slotY + metrics.slotH / 2}px`
         } as CSSProperties
       }
       aria-label="卡牌工坊：线索合成"
@@ -448,16 +494,17 @@ export function CardGameStage({
           <div className="cg-slot-layer" aria-hidden>
             {([0, 1] as const).map((index) => {
               const key = slots[index];
-              const pose = slotPose(index);
               return (
                 <div
                   key={index}
                   className={`cg-slot ${key ? 'is-filled' : ''}`}
                   style={
                     {
-                      transform: `translate3d(${pose.x}px, ${pose.y}px, 0)`,
-                      width: metrics.cardW,
-                      height: metrics.cardH
+                      transform: `translate3d(${
+                        index === 0 ? metrics.slotX0 : metrics.centerX + metrics.slotGap / 2 - metrics.slotW / 2
+                      }px, ${metrics.slotY}px, 0)`,
+                      width: metrics.slotW,
+                      height: metrics.slotH
                     } as CSSProperties
                   }
                 >
@@ -488,9 +535,10 @@ export function CardGameStage({
                     pressed ? 'is-pressed' : ''
                   } ${inking ? 'is-inking' : ''} ${isResult ? 'is-result-pos' : ''} ${
                     inSlot && phase === 'success' ? 'is-consumed' : ''
-                  }`}
+                  } ${returning === node.key ? 'is-returning' : ''}`}
                   style={{ ...poseStyle(pose), width: metrics.cardW, height: metrics.cardH }}
                   data-pos-key={node.key}
+                  data-scale={pose.scale}
                 >
                   <GameCard
                     node={node}
@@ -500,6 +548,7 @@ export function CardGameStage({
                       phase === 'dealing' || phase === 'fail' || phase === 'success' || phase === 'done' || phase === 'fusing'
                     }
                     result={isResult}
+                    round={{ index: board.roundIndex + 1, total: board.roundTotal }}
                     onPlay={play}
                     onFocus={(key) => {
                       const index = fanKeys.indexOf(key);

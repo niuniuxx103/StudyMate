@@ -64,6 +64,19 @@ await page.evaluateOnNewDocument(() => {
       callback(time);
     });
   };
+  // Canvas 绘制计数：卡面本身没有 canvas，只有 CardFx 粒子会在合成时画。
+  window.__draw = { fill: 0, stroke: 0 };
+  const proto = CanvasRenderingContext2D.prototype;
+  const fill = proto.fill;
+  const stroke = proto.stroke;
+  proto.fill = function patchedFill(...args) {
+    window.__draw.fill += 1;
+    return fill.apply(this, args);
+  };
+  proto.stroke = function patchedStroke(...args) {
+    window.__draw.stroke += 1;
+    return stroke.apply(this, args);
+  };
 });
 
 const goto = async (early = false, slow = 1) => {
@@ -418,6 +431,59 @@ const sixFrames = await page.evaluate(() => {
   };
 });
 
+// 9.6 台面 A 生产六态：落位 / 成功 / 失败 / 结果回槽（发牌与抬起在上方 21-prod 两帧）
+await page.goto(`http://127.0.0.1:${PORT}/?desk=wood`, { waitUntil: 'networkidle0' });
+await page.waitForSelector('.cg-card');
+await idle();
+await playCard('c0a', 700);
+await page.screenshot({ path: path.join(shots, '21-prod-slots.png') });
+console.log('截图 21-prod-slots');
+
+await page.evaluate(() => {
+  window.__draw.fill = 0;
+  window.__draw.stroke = 0;
+});
+await playCard('c0b', 0);
+await page.waitForFunction(() => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'success', {
+  timeout: 8000
+});
+await sleep(240);
+await freeze();
+await page.screenshot({ path: path.join(shots, '21-prod-success.png') });
+console.log('截图 21-prod-success');
+await thaw();
+const successDraw = await page.evaluate(() => ({ ...window.__draw }));
+await idle();
+await sleep(260);
+
+await playCard('c0a', 650);
+await focusCard('d1');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.cg-stage')?.getAttribute('data-phase') === 'fail', {
+  timeout: 8000
+});
+await sleep(240);
+await freeze();
+await page.screenshot({ path: path.join(shots, '21-prod-fail.png') });
+console.log('截图 21-prod-fail');
+await thaw();
+await idle();
+
+await playCard('c1a', 650);
+await playCard('c1b', 900);
+await page.waitForFunction(() => Boolean(document.querySelector('.cg-card-pos.is-returning')), { timeout: 8000 });
+await sleep(140);
+await page.screenshot({ path: path.join(shots, '21-prod-return.png') });
+console.log('截图 21-prod-return');
+
+const textureList = await page.evaluate(() =>
+  performance
+    .getEntriesByType('resource')
+    .map((entry) => entry.name)
+    .filter((name) => /\.(webp|png|jpe?g)$/i.test(name))
+    .map((name) => name.split('/').pop())
+);
+
 // 10. 材质特写：同一张卡 300×420，1:1 与 3×（DPR 3）各一组
 await page.setViewport({ width: 1560, height: 1100, deviceScaleFactor: 1 });
 await page.goto(`http://127.0.0.1:${PORT}/?mat=1`, { waitUntil: 'networkidle0' });
@@ -458,7 +524,9 @@ console.log(
       frames,
       sixCount,
       sixFrames,
-      rafPeak
+      rafPeak,
+      successDraw,
+      textureList
     },
     null,
     2

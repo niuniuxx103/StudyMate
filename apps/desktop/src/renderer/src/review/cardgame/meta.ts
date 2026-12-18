@@ -1,18 +1,22 @@
 import type { InferForm, InferNode, InferRarity } from '../inference/types';
 
-export const FORM_META: Record<InferForm, { label: string; glyph: string; note: string }> = {
-  memory: { label: '记忆', glyph: '忆', note: '事实与要点' },
-  concept: { label: '概念', glyph: '概', note: '机制与辨析' },
-  derivation: { label: '计算', glyph: '算', note: '推导与公式' },
-  practice: { label: '实践', glyph: '践', note: '步骤与操作' },
-  code: { label: '代码', glyph: '码', note: '实现与调试' }
+export const FORM_META: Record<InferForm, { label: string; en: string; glyph: string; note: string }> = {
+  memory: { label: '记忆', en: 'MEMORY', glyph: '忆', note: '事实与要点' },
+  concept: { label: '概念', en: 'CONCEPT', glyph: '概', note: '机制与辨析' },
+  derivation: { label: '计算', en: 'CALCULATION', glyph: '算', note: '推导与公式' },
+  practice: { label: '实践', en: 'PRACTICE', glyph: '践', note: '步骤与操作' },
+  code: { label: '代码', en: 'CODE', glyph: '码', note: '实现与调试' }
 };
 
-export const RARITY_META: Record<InferRarity, { label: string; pips: number }> = {
-  common: { label: '普', pips: 1 },
-  silver: { label: '银', pips: 2 },
-  gold: { label: '金', pips: 3 },
-  rainbow: { label: '炫彩', pips: 4 }
+/**
+ * 稀有度即箔面工艺：L1 无箔 / L2 哑箔 / L3 亮箔 / L4 小全息。
+ * label 仍是轮次称呼（结果条沿用），craft/mark 是卡面印章上真正展示的工艺。
+ */
+export const RARITY_META: Record<InferRarity, { label: string; craft: string; mark: string }> = {
+  common: { label: '普', craft: '无箔', mark: '普' },
+  silver: { label: '银', craft: '哑箔', mark: '哑' },
+  gold: { label: '金', craft: '亮箔', mark: '亮' },
+  rainbow: { label: '炫彩', craft: '小全息', mark: '炫' }
 };
 
 const KIND_FALLBACK: Record<string, string> = {

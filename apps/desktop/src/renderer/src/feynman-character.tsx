@@ -17,14 +17,14 @@ const FRAME_DIR = 'assets/momo/feynman/expr-0.5x';
 
 type UrlMap = Record<string, string>;
 
-const PACK_0_5X = import.meta.glob('./assets/momo/feynman/expr-0.5x/*.png', {
+const PACK_0_5X = import.meta.glob('./assets/momo/feynman/expr-0.5x/*.webp', {
   eager: true,
   query: '?url',
   import: 'default'
 }) as UrlMap;
 
 function pickFrame(pack: UrlMap, name: FeynmanExpression): string | undefined {
-  const suffix = `/expr_${name}.png`;
+  const suffix = `/expr_${name}.webp`;
   for (const [key, url] of Object.entries(pack)) {
     if (key.endsWith(suffix)) return url;
   }

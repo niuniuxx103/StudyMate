@@ -23,6 +23,25 @@ import face6Url from '../../../../resources/brand/momo/face6_nomouth.png';
 import face7Url from '../../../../resources/brand/momo/face7_nomouth.png';
 import face8Url from '../../../../resources/brand/momo/face8_nomouth.png';
 import face9Url from '../../../../resources/brand/momo/face9_nomouth.png';
+/**
+ * 眼睛增强档：A = 原版眼层（与 v3 基准逐像素一致），B = 轻度、C = 重度。
+ * B/C 由 tools/momo/eye-enhance.py 在原图 RGB 上增量增强生成，alpha 与原图逐字节相同，
+ * 所以轮廓、睫毛、瞳孔形状、笔触边缘一律不动；这里只换脸层贴图，不改几何与坐标基准。
+ */
+import eye3b from '../../../../resources/brand/momo/faces/v4/b/face3_nomouth.png';
+import eye4b from '../../../../resources/brand/momo/faces/v4/b/face4_nomouth.png';
+import eye5b from '../../../../resources/brand/momo/faces/v4/b/face5_nomouth.png';
+import eye6b from '../../../../resources/brand/momo/faces/v4/b/face6_nomouth.png';
+import eye7b from '../../../../resources/brand/momo/faces/v4/b/face7_nomouth.png';
+import eye8b from '../../../../resources/brand/momo/faces/v4/b/face8_nomouth.png';
+import eye9b from '../../../../resources/brand/momo/faces/v4/b/face9_nomouth.png';
+import eye3c from '../../../../resources/brand/momo/faces/v4/c/face3_nomouth.png';
+import eye4c from '../../../../resources/brand/momo/faces/v4/c/face4_nomouth.png';
+import eye5c from '../../../../resources/brand/momo/faces/v4/c/face5_nomouth.png';
+import eye6c from '../../../../resources/brand/momo/faces/v4/c/face6_nomouth.png';
+import eye7c from '../../../../resources/brand/momo/faces/v4/c/face7_nomouth.png';
+import eye8c from '../../../../resources/brand/momo/faces/v4/c/face8_nomouth.png';
+import eye9c from '../../../../resources/brand/momo/faces/v4/c/face9_nomouth.png';
 import mouthAtlasUrl from '../../../../resources/brand/momo/mouth_atlas.png';
 import faceSpecJson from '../../../../resources/brand/momo/face_v2.json';
 import mouthInfoJson from '../../../../resources/brand/momo/mouth.json';
@@ -66,6 +85,14 @@ const FACE_URL: Record<string, string> = {
   '8': face8Url,
   '9': face9Url
 };
+/** 眼睛增强档（详见 eye-enhance.py）：A 原版 / B 轻度 / C 重度 */
+export type MomoEyeLevel = 'A' | 'B' | 'C';
+const FACE_URL_BY_LEVEL: Record<MomoEyeLevel, Record<string, string>> = {
+  A: FACE_URL,
+  B: { '3': eye3b, '4': eye4b, '5': eye5b, '6': eye6b, '7': eye7b, '8': eye8b, '9': eye9b },
+  C: { '3': eye3c, '4': eye4c, '5': eye5c, '6': eye6c, '7': eye7c, '8': eye8c, '9': eye9c }
+};
+const EYE_LEVELS: MomoEyeLevel[] = ['A', 'B', 'C'];
 /** 脸层可选键（3/4/5 为原始三张，6 弯眼笑 / 7 困倦半闭 / 8 星星眼 / 9 弯眼笑+腮红） */
 const FACE_KEYS = ['3', '4', '5', '6', '7', '8', '9'];
 
@@ -102,6 +129,8 @@ interface MomoUniforms {
   uGoldHi: THREE.IUniform<number>;
   uGoldEmit: THREE.IUniform<number>;
   uRing: THREE.IUniform<number>;
+  /** 0 = 默认（原版眼层 + 贴图增量增强，v3 路径）；1 = 可选程序化重绘眼睛，默认关闭 */
+  uEyeProc: THREE.IUniform<number>;
   uHandV2: THREE.IUniform<number>;
   uHandV3: THREE.IUniform<number>;
   uHandFix: THREE.IUniform<number>;
@@ -177,6 +206,7 @@ function makeUniforms(): MomoUniforms {
     uGoldGlow: { value: 0.16 },
     uGoldEmit: { value: 0.95 },
     uRing: { value: 0 },
+    uEyeProc: { value: 0 },
     uHandV2: { value: 0 },
     uHandV3: { value: 0 },
     uHandFix: { value: 0 },
@@ -773,7 +803,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
     uGoldHi: MU.uGoldHi,
     uGoldGlow: MU.uGoldGlow,
     uGoldEmit: MU.uGoldEmit,
-    uRing: MU.uRing
+    uRing: MU.uRing,
+    uEyeProc: MU.uEyeProc
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -790,6 +821,7 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       uniform float uDuo; uniform vec3 uGold;
       uniform float uGoldLo; uniform float uGoldHi; uniform float uGoldGlow; uniform float uGoldEmit;
       uniform float uRing;
+      uniform float uEyeProc;
       uniform float uEyeHi;
       uniform float uEyeOpen;
       uniform float uV2;
@@ -833,7 +865,7 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
         } else {
           texel.rgb = mix(inkCol, texel.rgb, smoothstep(0.45, 0.80, lum));
         }
-        if (uRing > 0.5 && (uV2 < 0.5 || uEyeOpen < 0.5)) {
+        if (uRing > 0.5 && (uEyeProc < 0.5 || uEyeOpen < 0.5)) {
           // 暖金眼白 + 金色虹膜：眼白保留贴图明暗，叠一层低饱和香槟金；虹膜单独染金。
           vec2 dLr = (vLidUv - uEyeL.xy) / uEyeL.zw;
           vec2 dRr = (vLidUv - uEyeR.xy) / uEyeR.zw;
@@ -862,9 +894,9 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
           texel.rgb = mix(texel.rgb, uGold * 0.80, iris * 0.80);
           totalEmissiveRadiance += uGold * iris * 0.14;
         }
-        // v2 睁眼：按眼眶归一化坐标重画眼白 / 虹膜层次 / 瞳孔 / 高光，
-        // 不再依赖贴图里那层灰网纹，128px 下也能读出「金虹膜 + 深瞳 + 高光」。
-        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.01 && lidClose < 0.5) {
+        // 可选：按眼眶归一化坐标重画眼白 / 虹膜层次 / 瞳孔 / 高光（第一版程序化重绘，
+        // 细节不如原版漫画眼，默认关闭；要对比时用 setEyeProcedural(true) 或 ?eyeproc=1）
+        if (uEyeProc > 0.5 && uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.01 && lidClose < 0.5) {
           vec2 dLp = (vLidUv - uEyeL.xy) / uEyeL.zw;
           vec2 dRp = (vLidUv - uEyeR.xy) / uEyeR.zw;
           float rLp = length(dLp);
@@ -955,7 +987,7 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
         vec4 ft = texture2D(map, vMapUv);
         float fl = max(max(ft.r, ft.g), ft.b);
         float eyeProc = 0.0;
-        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.5) {
+        if (uEyeProc > 0.5 && uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.5) {
           vec2 dLq = (vLidUv - uEyeL.xy) / uEyeL.zw;
           vec2 dRq = (vLidUv - uEyeR.xy) / uEyeR.zw;
           float rrq = min(length(dLq), length(dRq));
@@ -972,7 +1004,7 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
     `
     );
   };
-  mat.customProgramCacheKey = () => 'momo-face-v6';
+  mat.customProgramCacheKey = () => 'momo-face-v7';
   return mat;
 }
 
@@ -1181,7 +1213,7 @@ const MOUTH_BY_EXPR: Record<MolingExpression, number> = {
 
 interface MomoAssets {
   scene: THREE.Group;
-  faceTex: Record<string, THREE.Texture>;
+  faceTex: Record<MomoEyeLevel, Record<string, THREE.Texture>>;
   atlas: THREE.Texture;
   albedo: THREE.Texture | null;
   /** 实际生效的 albedo 来源：ktx2 主路径 / png 兜底 / 无（纯程序化） */
@@ -1276,7 +1308,7 @@ function loadTex(url: string, renderer?: THREE.WebGLRenderer): Promise<THREE.Tex
 
 interface MomoBase {
   scene: THREE.Group;
-  faceTex: Record<string, THREE.Texture>;
+  faceTex: Record<MomoEyeLevel, Record<string, THREE.Texture>>;
   atlas: THREE.Texture;
   ao: THREE.Texture | null;
 }
@@ -1289,10 +1321,16 @@ function loadMomoBase(url: string = glbUrl): Promise<MomoBase> {
   if (cached) return cached;
   const pending = (async () => {
     const scene = await loadBodyScene(url);
-    const faceTex: Record<string, THREE.Texture> = {};
+    const faceTex = {} as Record<MomoEyeLevel, Record<string, THREE.Texture>>;
     await Promise.all(
-      FACE_KEYS.map(async (key) => {
-        if (FACE_SPEC[key]) faceTex[key] = await loadTex(FACE_URL[key]);
+      EYE_LEVELS.map(async (level) => {
+        const map: Record<string, THREE.Texture> = {};
+        await Promise.all(
+          FACE_KEYS.map(async (key) => {
+            if (FACE_SPEC[key]) map[key] = await loadTex(FACE_URL_BY_LEVEL[level][key]);
+          })
+        );
+        faceTex[level] = map;
       })
     );
     const atlas = await loadTex(mouthAtlasUrl);
@@ -1380,7 +1418,9 @@ export function createMomoActor(
   /** 着色模式：legacy = 线上现状（默认），v2 = toon 分色 + 描边 + 接触阴影 */
   renderMode: MomoRenderMode = 'legacy',
   /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
-  useTextures = true
+  useTextures = true,
+  /** 眼睛增强档：默认 B（轻度），A = 原版眼层，C = 重度 */
+  eyeLevel: MomoEyeLevel = 'B'
 ): MolingActor {
   const MU = makeUniforms();
   // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
@@ -1427,6 +1467,10 @@ export function createMomoActor(
   let effectsOn = true;
   /** v2 下是否用 2K 贴图（legacy 永远不用） */
   let texturesOn = useTextures;
+  /** 当前眼睛增强档（切档只换脸层贴图 + 一个恒定金系数，不动几何/坐标） */
+  let eyeLevelNow: MomoEyeLevel = eyeLevel;
+  /** 可选程序化重绘眼睛开关，默认关闭 */
+  let eyeProcedural = false;
   let albedoAsset: THREE.Texture | null = null;
   let albedoFrom: MomoAssets['albedoSource'] = 'none';
   let aoAsset: THREE.Texture | null = null;
@@ -1872,9 +1916,11 @@ export function createMomoActor(
       mouthMat = mouthMaterial(MU, assets.atlas);
       for (const key of FACE_KEYS) {
         const spec = faceSpec[key];
-        const tex = assets.faceTex[key];
+        const tex = assets.faceTex[eyeLevelNow][key];
         if (!spec || !tex) continue;
         const mesh = buildFace(spec, tex);
+        // 三档贴图都挂在 mesh 上，切档只换 material.map，不重建几何
+        mesh.userData.eyeTex = assets.faceTex;
         mesh.visible = key === currentFace;
         faces.set(key, mesh);
         bodyGroup.add(mesh);
@@ -1948,6 +1994,30 @@ export function createMomoActor(
   function setTextures(on: boolean) {
     texturesOn = on;
     applyTextures();
+  }
+
+  /**
+   * 眼睛增强档切换：只换脸层贴图 + 恒定金系数。
+   * 几何、UV、face_v2.json 的坐标基准一律不动，所以叠加位置与 A 档完全一致。
+   */
+  function applyEyeLevel(level: MomoEyeLevel) {
+    eyeLevelNow = level;
+    for (const [key, mesh] of faces) {
+      const all = mesh.userData.eyeTex as Record<MomoEyeLevel, Record<string, THREE.Texture>> | undefined;
+      const map = all?.[level]?.[key];
+      if (!map) continue;
+      const mat = mesh.material as THREE.MeshPhysicalMaterial;
+      if (mat.map !== map) {
+        mat.map = map;
+        mat.needsUpdate = true;
+      }
+    }
+  }
+
+  /** 可选程序化重绘眼睛：默认关闭，只在对比/回归时打开 */
+  function setEyeProcedural(on: boolean) {
+    eyeProcedural = on;
+    MU.uEyeProc.value = on ? 1 : 0;
   }
 
   /** 基准用：单独关掉描边/阴影，量「几何剪影」是否真的没动 */
@@ -2128,6 +2198,14 @@ export function createMomoActor(
     setTextures(on: boolean) {
       setTextures(on);
     },
+    setEyeLevel(level: MomoEyeLevel) {
+      applyEyeLevel(level);
+    },
+    eyeLevel: () => eyeLevelNow,
+    setEyeProcedural(on: boolean) {
+      setEyeProcedural(on);
+    },
+    eyeProcedural: () => eyeProcedural,
     textureInfo() {
       return { albedo: albedoFrom, ao: aoAsset !== null, on: MU.uAlbedoOn.value > 0.5 };
     },

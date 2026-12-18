@@ -13,6 +13,8 @@ figcaption{font-size:12px;color:#5d6b76;margin-top:5px} code{background:#ece6da;
 </style></head><body>
 <h1>墨墨 v4 质感交付（腹部裂缝 / 手部明暗 / 眼部层次）</h1>
 <p class="meta">基线 merge/v22-main @ be87016（v3 资产） → v4。定机位：透视 30°、球体 117 CSS px、8 角度；无后处理时算剪影。</p>
+<div class="card" style="border-left:4px solid #b3261e"><p><b>v5 方向变更（眼睛）：</b>v4 的程序化重绘判定「不如原版漫画眼精致」，已改为<strong>在原版 <code>face*_nomouth.png</code> 眼层上做增量增强</strong>：alpha 逐字节不动，只改 RGB（金虹膜提亮加饱和 / 瞳孔外缘压暗一圈 / 左上补一颗更细的高光 / 眼白提亮去灰）。程序化路径保留为 <code>?eyeproc=1</code> 开关，<strong>默认关闭</strong>。</p>
+<p>三档 3× 特写与数值：<a href="eye-3x-compare.png">eye-3x-compare.png</a>（A 原版 / B 轻度 / C 重度）、<a href="eye-3x-A.png">A</a> <a href="eye-3x-B.png">B</a> <a href="eye-3x-C.png">C</a>、<a href="eye-levels.json">eye-levels.json</a>。B SSIM 0.9843、C 0.9805（vs A 原版），高频能量 +7.9% / +9.1%，近白占比 0.00%，脏边 1.3/255。汇总表里「眼」列是 v4 第一版（程序化眼）的旧值，已作废，以 <code>eye-levels.json</code> 为准。</p></div>
 <div class="card"><p><b>三处修改</b>：① 腹部黑缝来自反向外壳沿分裂法线外扩 + 身体碎面；删 12 个碎面（3 零面积 + 9 反向）、修 15 个法线、外壳法线按位置焊接并两轮平滑。② 手部 152 三角细分到 2320，Taubin 保体积平滑后按位置重算法线。③ 眼部在 v2 下改为程序化绘制：眼白、金虹膜三层环、深瞳、左上高光；legacy 路径完全不动。</p>
 <p><b>约束</b>：材质槽 5 个（Body/Hand/BookCover/Book/BookGold 名称不变）；三角数 7294 → 9450；剪影 IoU 最低 0.9994。</p></div>
 <h2>汇总</h2><table><thead><tr><th>尺寸</th><th>IoU 均值</th><th>IoU 最低</th><th>SSIM 均值</th><th>SSIM 最低</th>
@@ -25,7 +27,7 @@ figcaption{font-size:12px;color:#5d6b76;margin-top:5px} code{background:#ece6da;
 <h2>特写</h2>
 <figure><img src="closeup-belly.png"><figcaption>腹部：两条 &lt;2px 黑缝已消失（裁自 1024px 定机位，2× 放大）。</figcaption></figure>
 <figure><img src="closeup-hand.png"><figcaption>手部：大三角面分档边界被细分 + 平滑法线打散；描边不再穿进手背。</figcaption></figure>
-<figure><img src="closeup-eye.png"><figcaption>眼部：左 1:1 原尺寸，右 3× 放大；金虹膜在 toon 分档下仍读得出金色。</figcaption></figure>
+<figure><img src="eye-3x-compare.png"><figcaption>眼部（v5）：同机位 3× 特写，自上而下 A 原版 / B 轻度 / C 重度。轮廓、睫毛、瞳孔形状与笔触边缘一致（贴图 alpha 逐字节相同），差别只在 RGB。</figcaption></figure>
 <h2>几何自检</h2>
 <table><thead><tr><th>项</th><th>v3</th><th>v4</th><th>说明</th></tr></thead><tbody>
 <tr><td>Body 三角</td><td>4542</td><td>4530</td><td>删 3 个零面积 + 9 个反向碎面（共 12）；法线修正 15 个顶点</td></tr>

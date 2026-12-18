@@ -1,0 +1,636 @@
+{
+  "size": 1024,
+  "boxes": [
+    [
+      312,
+      312,
+      470,
+      530
+    ],
+    [
+      636,
+      348,
+      800,
+      570
+    ]
+  ],
+  "render": {
+    "B": {
+      "perEye": [
+        {
+          "region": "eye0",
+          "ssim": 0.9858399820533792,
+          "lapVar": 0.017343361632558712,
+          "lapVarA": 0.015739462539451635,
+          "lapAbs": 0.044168859141947375,
+          "lapAbsA": 0.04210299238403813,
+          "edgeDensity": 0.17352804552316803,
+          "edgeDensityA": 0.1723957728486819,
+          "gradMean": 0.05319629192163634,
+          "gradMeanA": 0.052016653958235765,
+          "clipRatio": 0.0,
+          "de00Mean": 0.7831978014713603,
+          "de00P95": 4.167793263423654,
+          "changedRatio": 0.18313784693996052,
+          "maxRgbDelta": 111.0
+        },
+        {
+          "region": "eye1",
+          "ssim": 0.9827286369336068,
+          "lapVar": 0.019901691395694573,
+          "lapVarA": 0.018790145627679736,
+          "lapAbs": 0.050843504682089376,
+          "lapAbsA": 0.04931625457755823,
+          "edgeDensity": 0.17529114480333993,
+          "edgeDensityA": 0.17257196220610854,
+          "gradMean": 0.058569407411607634,
+          "gradMeanA": 0.0586083456020704,
+          "clipRatio": 0.0,
+          "de00Mean": 1.0854172472292298,
+          "de00P95": 4.484806506999757,
+          "changedRatio": 0.2450560316413975,
+          "maxRgbDelta": 121.00000000000001
+        }
+      ],
+      "mean": {
+        "ssim": 0.984284309493493,
+        "lapVar": 0.018622526514126644,
+        "lapVarA": 0.017264804083565684,
+        "lapAbs": 0.04750618191201837,
+        "lapAbsA": 0.045709623480798184,
+        "edgeDensity": 0.174409595163254,
+        "edgeDensityA": 0.17248386752739522,
+        "gradMean": 0.05588284966662199,
+        "gradMeanA": 0.05531249978015308,
+        "clipRatio": 0.0,
+        "de00Mean": 0.9343075243502951,
+        "de00P95": 4.326299885211705,
+        "changedRatio": 0.21409693929067902,
+        "maxRgbDelta": 116.0
+      }
+    },
+    "C": {
+      "perEye": [
+        {
+          "region": "eye0",
+          "ssim": 0.982050070912014,
+          "lapVar": 0.01762549690020152,
+          "lapVarA": 0.015739462539451635,
+          "lapAbs": 0.04460741280747817,
+          "lapAbsA": 0.04210299238403813,
+          "edgeDensity": 0.17370224131924283,
+          "edgeDensityA": 0.1723957728486819,
+          "gradMean": 0.05328522837716191,
+          "gradMeanA": 0.052016653958235765,
+          "clipRatio": 0.0,
+          "de00Mean": 0.8929093515822282,
+          "de00P95": 5.207934766244412,
+          "changedRatio": 0.18458947857391708,
+          "maxRgbDelta": 121.99999999999999
+        },
+        {
+          "region": "eye1",
+          "ssim": 0.978872787818796,
+          "lapVar": 0.02004845218985343,
+          "lapVarA": 0.018790145627679736,
+          "lapAbs": 0.05118598935452177,
+          "lapAbsA": 0.04931625457755823,
+          "edgeDensity": 0.1749615469127664,
+          "edgeDensityA": 0.17257196220610854,
+          "gradMean": 0.05848415995914587,
+          "gradMeanA": 0.0586083456020704,
+          "clipRatio": 0.0,
+          "de00Mean": 1.2370747708910683,
+          "de00P95": 5.412342458372661,
+          "changedRatio": 0.246923753021314,
+          "maxRgbDelta": 117.0
+        }
+      ],
+      "mean": {
+        "ssim": 0.980461429365405,
+        "lapVar": 0.018836974545027474,
+        "lapVarA": 0.017264804083565684,
+        "lapAbs": 0.04789670108099997,
+        "lapAbsA": 0.045709623480798184,
+        "edgeDensity": 0.17433189411600464,
+        "edgeDensityA": 0.17248386752739522,
+        "gradMean": 0.05588469416815389,
+        "gradMeanA": 0.05531249978015308,
+        "clipRatio": 0.0,
+        "de00Mean": 1.0649920612366484,
+        "de00P95": 5.310138612308537,
+        "changedRatio": 0.21575661579761554,
+        "maxRgbDelta": 119.5
+      }
+    }
+  },
+  "texture": {
+    "b": [
+      {
+        "face": "3",
+        "eye": 0,
+        "ssim": 0.9962247771561766,
+        "lapVarA": 0.2308920289287088,
+        "lapVar": 0.25471806925831875,
+        "edgeA": 0.3998397435897436,
+        "edgeDensity": 0.4091346153846154,
+        "changed": 0.30416666666666664,
+        "edgeDirty": {
+          "edgePx": 1061,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 12.662483104846496
+        }
+      },
+      {
+        "face": "3",
+        "eye": 1,
+        "ssim": 0.9953614039631737,
+        "lapVarA": 0.2755593216543446,
+        "lapVar": 0.29747285153600184,
+        "edgeA": 0.42467532467532465,
+        "edgeDensity": 0.42857142857142855,
+        "changed": 0.3212987012987013,
+        "edgeDirty": {
+          "edgePx": 1205,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 12.986297151655119
+        }
+      },
+      {
+        "face": "4",
+        "eye": 0,
+        "ssim": 0.9939795002731959,
+        "lapVarA": 0.2785889985359272,
+        "lapVar": 0.3001109204096404,
+        "edgeA": 0.4157608695652174,
+        "edgeDensity": 0.4235733695652174,
+        "changed": 0.31640625,
+        "edgeDirty": {
+          "edgePx": 995,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 13.99468628653178
+        }
+      },
+      {
+        "face": "4",
+        "eye": 1,
+        "ssim": 0.9922287455772338,
+        "lapVarA": 0.29625429917072627,
+        "lapVar": 0.3225866257465306,
+        "edgeA": 0.45016310257339615,
+        "edgeDensity": 0.4563247553461399,
+        "changed": 0.3120695904313157,
+        "edgeDirty": {
+          "edgePx": 987,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 14.071065989847716
+        }
+      },
+      {
+        "face": "5",
+        "eye": 0,
+        "ssim": 0.9954373120373907,
+        "lapVarA": 0.2613820558070289,
+        "lapVar": 0.28240497397116726,
+        "edgeA": 0.42393320964749537,
+        "edgeDensity": 0.4319109461966605,
+        "changed": 0.2764378478664193,
+        "edgeDirty": {
+          "edgePx": 1020,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 12.511441647597254
+        }
+      },
+      {
+        "face": "5",
+        "eye": 1,
+        "ssim": 0.9943009065655825,
+        "lapVarA": 0.27826170729467886,
+        "lapVar": 0.3019826492814919,
+        "edgeA": 0.42596782302664654,
+        "edgeDensity": 0.4307440925087984,
+        "changed": 0.3257918552036199,
+        "edgeDirty": {
+          "edgePx": 1157,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 13.948521841447272
+        }
+      },
+      {
+        "face": "6",
+        "eye": 0,
+        "ssim": 1.0,
+        "lapVarA": 0.04954046114008592,
+        "lapVar": 0.04954046114008592,
+        "edgeA": 0.12230392156862745,
+        "edgeDensity": 0.12230392156862745,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 815,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      },
+      {
+        "face": "6",
+        "eye": 1,
+        "ssim": 1.0,
+        "lapVarA": 0.04840831471953076,
+        "lapVar": 0.04840831471953076,
+        "edgeA": 0.12547190761714413,
+        "edgeDensity": 0.12547190761714413,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 935,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      },
+      {
+        "face": "7",
+        "eye": 0,
+        "ssim": 0.9973819577422609,
+        "lapVarA": 0.23776128493016105,
+        "lapVar": 0.27333221643957245,
+        "edgeA": 0.3009049773755656,
+        "edgeDensity": 0.3020361990950226,
+        "changed": 0.2228506787330317,
+        "edgeDirty": {
+          "edgePx": 834,
+          "edgeMeanDelta": 0.6378896882494005,
+          "edgeP99Delta": 17.33999999999992,
+          "innerMeanDelta": 11.474344673731176
+        }
+      },
+      {
+        "face": "7",
+        "eye": 1,
+        "ssim": 0.9978439314344241,
+        "lapVarA": 0.23985810202262445,
+        "lapVar": 0.2589686671490693,
+        "edgeA": 0.2891774891774892,
+        "edgeDensity": 0.2924675324675325,
+        "changed": 0.2116017316017316,
+        "edgeDirty": {
+          "edgePx": 1078,
+          "edgeMeanDelta": 1.2346938775510203,
+          "edgeP99Delta": 24.999999999999996,
+          "innerMeanDelta": 11.149882903981265
+        }
+      },
+      {
+        "face": "8",
+        "eye": 0,
+        "ssim": 0.9731646408232906,
+        "lapVarA": 0.24004481208113057,
+        "lapVar": 0.256279338063697,
+        "edgeA": 0.3173196517412935,
+        "edgeDensity": 0.33970771144278605,
+        "changed": 0.3331778606965174,
+        "edgeDirty": {
+          "edgePx": 1028,
+          "edgeMeanDelta": 0.27529182879377434,
+          "edgeP99Delta": 7.000000000000003,
+          "innerMeanDelta": 14.17339008142117
+        }
+      },
+      {
+        "face": "8",
+        "eye": 1,
+        "ssim": 0.966461808956367,
+        "lapVarA": 0.21171367220601114,
+        "lapVar": 0.22951332065886923,
+        "edgeA": 0.34324675324675324,
+        "edgeDensity": 0.36818181818181817,
+        "changed": 0.40103896103896103,
+        "edgeDirty": {
+          "edgePx": 1093,
+          "edgeMeanDelta": 0.02012808783165599,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 17.079007113667323
+        }
+      },
+      {
+        "face": "9",
+        "eye": 0,
+        "ssim": 1.0,
+        "lapVarA": 0.04954046114008592,
+        "lapVar": 0.04954046114008592,
+        "edgeA": 0.12230392156862745,
+        "edgeDensity": 0.12230392156862745,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 815,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      },
+      {
+        "face": "9",
+        "eye": 1,
+        "ssim": 1.0,
+        "lapVarA": 0.04840831471953076,
+        "lapVar": 0.04840831471953076,
+        "edgeA": 0.12547190761714413,
+        "edgeDensity": 0.12547190761714413,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 935,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      }
+    ],
+    "c": [
+      {
+        "face": "3",
+        "eye": 0,
+        "ssim": 0.9956812278285511,
+        "lapVarA": 0.2308920289287088,
+        "lapVar": 0.24714216082579554,
+        "edgeA": 0.3998397435897436,
+        "edgeDensity": 0.4083333333333333,
+        "changed": 0.303525641025641,
+        "edgeDirty": {
+          "edgePx": 1061,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 13.44004634099247
+        }
+      },
+      {
+        "face": "3",
+        "eye": 1,
+        "ssim": 0.994022093056631,
+        "lapVarA": 0.2755593216543446,
+        "lapVar": 0.29304121543526823,
+        "edgeA": 0.42467532467532465,
+        "edgeDensity": 0.42935064935064937,
+        "changed": 0.3196103896103896,
+        "edgeDirty": {
+          "edgePx": 1205,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 14.14719014626636
+        }
+      },
+      {
+        "face": "4",
+        "eye": 0,
+        "ssim": 0.9933746808654806,
+        "lapVarA": 0.2785889985359272,
+        "lapVar": 0.2935994967776004,
+        "edgeA": 0.4157608695652174,
+        "edgeDensity": 0.4240828804347826,
+        "changed": 0.31300951086956524,
+        "edgeDirty": {
+          "edgePx": 995,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 15.184140609033314
+        }
+      },
+      {
+        "face": "4",
+        "eye": 1,
+        "ssim": 0.993002020970791,
+        "lapVarA": 0.29625429917072627,
+        "lapVar": 0.3164547187048555,
+        "edgeA": 0.45016310257339615,
+        "edgeDensity": 0.45668720550924247,
+        "changed": 0.3131569409206234,
+        "edgeDirty": {
+          "edgePx": 987,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 14.97417788567645
+        }
+      },
+      {
+        "face": "5",
+        "eye": 0,
+        "ssim": 0.9948502036034922,
+        "lapVarA": 0.2613820558070289,
+        "lapVar": 0.27479751521596407,
+        "edgeA": 0.42393320964749537,
+        "edgeDensity": 0.43302411873840446,
+        "changed": 0.2769944341372913,
+        "edgeDirty": {
+          "edgePx": 1020,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 13.032723112128146
+        }
+      },
+      {
+        "face": "5",
+        "eye": 1,
+        "ssim": 0.9922278223269084,
+        "lapVarA": 0.27826170729467886,
+        "lapVar": 0.29575409195434665,
+        "edgeA": 0.42596782302664654,
+        "edgeDensity": 0.431246857717446,
+        "changed": 0.32428355957767724,
+        "edgeDirty": {
+          "edgePx": 1157,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 15.107221650242682
+        }
+      },
+      {
+        "face": "6",
+        "eye": 0,
+        "ssim": 1.0,
+        "lapVarA": 0.04954046114008592,
+        "lapVar": 0.04954046114008592,
+        "edgeA": 0.12230392156862745,
+        "edgeDensity": 0.12230392156862745,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 815,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      },
+      {
+        "face": "6",
+        "eye": 1,
+        "ssim": 1.0,
+        "lapVarA": 0.04840831471953076,
+        "lapVar": 0.04840831471953076,
+        "edgeA": 0.12547190761714413,
+        "edgeDensity": 0.12547190761714413,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 935,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      },
+      {
+        "face": "7",
+        "eye": 0,
+        "ssim": 0.9967299010070699,
+        "lapVarA": 0.23776128493016105,
+        "lapVar": 0.2656248992656866,
+        "edgeA": 0.3009049773755656,
+        "edgeDensity": 0.302262443438914,
+        "changed": 0.22262443438914026,
+        "edgeDirty": {
+          "edgePx": 834,
+          "edgeMeanDelta": 0.6235011990407674,
+          "edgeP99Delta": 15.669999999999959,
+          "innerMeanDelta": 12.108198549916342
+        }
+      },
+      {
+        "face": "7",
+        "eye": 1,
+        "ssim": 0.997042191327138,
+        "lapVarA": 0.23985810202262445,
+        "lapVar": 0.25332996351544557,
+        "edgeA": 0.2891774891774892,
+        "edgeDensity": 0.2931601731601732,
+        "changed": 0.2110822510822511,
+        "edgeDirty": {
+          "edgePx": 1078,
+          "edgeMeanDelta": 1.2578849721706864,
+          "edgeP99Delta": 25.999999999999993,
+          "innerMeanDelta": 11.871620183095592
+        }
+      },
+      {
+        "face": "8",
+        "eye": 0,
+        "ssim": 0.9747612276721099,
+        "lapVarA": 0.24004481208113057,
+        "lapVar": 0.25167759396567696,
+        "edgeA": 0.3173196517412935,
+        "edgeDensity": 0.33566542288557216,
+        "changed": 0.33302238805970147,
+        "edgeDirty": {
+          "edgePx": 1028,
+          "edgeMeanDelta": 0.2821011673151751,
+          "edgeP99Delta": 6.999999999999997,
+          "innerMeanDelta": 15.526091783863805
+        }
+      },
+      {
+        "face": "8",
+        "eye": 1,
+        "ssim": 0.9693867892464924,
+        "lapVarA": 0.21171367220601114,
+        "lapVar": 0.22375412876990136,
+        "edgeA": 0.34324675324675324,
+        "edgeDensity": 0.36194805194805196,
+        "changed": 0.4001298701298701,
+        "edgeDirty": {
+          "edgePx": 1093,
+          "edgeMeanDelta": 0.022872827081427266,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 18.61116997124262
+        }
+      },
+      {
+        "face": "9",
+        "eye": 0,
+        "ssim": 1.0,
+        "lapVarA": 0.04954046114008592,
+        "lapVar": 0.04954046114008592,
+        "edgeA": 0.12230392156862745,
+        "edgeDensity": 0.12230392156862745,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 815,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      },
+      {
+        "face": "9",
+        "eye": 1,
+        "ssim": 1.0,
+        "lapVarA": 0.04840831471953076,
+        "lapVar": 0.04840831471953076,
+        "edgeA": 0.12547190761714413,
+        "edgeDensity": 0.12547190761714413,
+        "changed": 0.0,
+        "edgeDirty": {
+          "edgePx": 935,
+          "edgeMeanDelta": 0.0,
+          "edgeP99Delta": 0.0,
+          "innerMeanDelta": 0.0
+        }
+      }
+    ]
+  },
+  "aVsV3": {
+    "src": "work/momo-eye/render/v3-1024.png",
+    "perEye": [
+      {
+        "region": "eye0",
+        "ssim": 0.9979459695496159,
+        "lapVar": 0.015739462539451635,
+        "lapVarA": 0.015789067037530743,
+        "lapAbs": 0.04210299238403813,
+        "lapAbsA": 0.04232922278550546,
+        "edgeDensity": 0.1723957728486819,
+        "edgeDensityA": 0.17332481709441414,
+        "gradMean": 0.052016653958235765,
+        "gradMeanA": 0.052166849994441995,
+        "clipRatio": 0.0,
+        "de00Mean": 0.005611378009682177,
+        "de00P95": 0.0,
+        "changedRatio": 0.0006096852862617582,
+        "maxRgbDelta": 73.99999999999999
+      },
+      {
+        "region": "eye1",
+        "ssim": 1.0,
+        "lapVar": 0.018790145627679736,
+        "lapVarA": 0.01874012334059109,
+        "lapAbs": 0.04931625457755823,
+        "lapAbsA": 0.04927898855840217,
+        "edgeDensity": 0.17257196220610854,
+        "edgeDensityA": 0.17257196220610854,
+        "gradMean": 0.0586083456020704,
+        "gradMeanA": 0.05859965767035474,
+        "clipRatio": 0.0,
+        "de00Mean": 0.0005413895146788836,
+        "de00P95": 0.0,
+        "changedRatio": 2.746649088112503e-05,
+        "maxRgbDelta": 57.97647058823529
+      }
+    ],
+    "mean": {
+      "ssim": 0.9989729847748079,
+      "lapVar": 0.017264804083565684,
+      "lapVarA": 0.017264595189060917,
+      "lapAbs": 0.045709623480798184,
+      "lapAbsA": 0.04580410567195381,
+      "edgeDensity": 0.17248386752739522,
+      "edgeDensityA": 0.17294838965026132,
+      "gradMean": 0.05531249978015308,
+      "gradMeanA": 0.055383253832398366,
+      "clipRatio": 0.0,
+      "de00Mean": 0.0030763837621805303,
+      "de00P95": 0.0,
+      "changedRatio": 0.0003185758885714416,
+      "maxRgbDelta": 65.98823529411763
+    }
+  }
+}

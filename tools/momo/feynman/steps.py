@@ -154,10 +154,10 @@ def new_anchor(p, pivot, fx, fy):
 
 # ---------------------------------------------------------------- land
 
-def neck_feather(head_base, feather=70, log=print):
+def neck_feather(head_base, feather=70, band=(640, 1000), log=print):
     """把颈口 70px 羽化烤进 head_base 的 alpha：只做竖直渐变，不逐列插值。"""
     al = head_base[..., 3]
-    colband = al[:, 640:1000]
+    colband = al[:, band[0]:band[1]]
     rows = np.where(colband.max(1) > 8)[0]
     yb = int(rows.max())
     y1 = yb - feather
@@ -245,22 +245,23 @@ def grain_noise(shape, amp, seed=3):
     return t / max(1e-6, float(np.abs(t).mean())) * amp
 
 
-def cheek_ref(im, skin, axis_x=904, box=(60, 46)):
+def cheek_ref(im, skin, axis_x=904, box=(60, 46), yc=946, dx=148):
     """口径：同高度、左右对称两块脸颊的中位（HF 中位）。"""
     H, W = im.shape[:2]
     Y = luma(im)
     h = hf(Y, 1.0)
     vals = []
-    for cx in (axis_x - 148, axis_x + 148):
-        x0, x1 = cx - box[0] // 2, cx + box[0] // 2
-        y0, y1 = 946, 946 + box[1]
+    for cx in (axis_x - dx, axis_x + dx):
+        cx = int(round(cx)); yc = int(round(yc))
+        x0, x1 = cx - int(box[0]) // 2, cx + int(box[0]) // 2
+        y0, y1 = yc, yc + int(box[1])
         m = skin[y0:y1, x0:x1]
         if m.sum() > 50:
             vals.append(float(np.median(np.abs(h[y0:y1, x0:x1][m]))))
     return (float(np.median(vals)) if vals else 0.0), vals
 
 
-def skin_fix(im, regions, ratio_lo=0.9, ratio_hi=1.1, log=print):
+def skin_fix(im, regions, cheek=None, log=print):
     A = im[..., 3]
     rgb = im[..., :3]
     Y = luma(im)
@@ -268,7 +269,8 @@ def skin_fix(im, regions, ratio_lo=0.9, ratio_hi=1.1, log=print):
     sat = (mx - mn) / np.maximum(mx, 1e-3)
     hair = dil2(blue_mask(im), 2)
     skin = (A > 250) & (~hair) & (Y > 175) & (sat < 0.38)
-    ref, pair = cheek_ref(im, skin)
+    ck = cheek or {}
+    ref, pair = cheek_ref(im, skin, **ck)
     out = np.array(im, copy=True)
     H, W = im.shape[:2]
     yy, xx = np.mgrid[0:H, 0:W]
@@ -481,4 +483,36 @@ def compose(layers, state):
     order = ['body', 'book', 'head_base'] + list(eyes) + ['brow_l', 'brow_r', mouth, 'hair']
     for n in order:
         out = kit.over(out, layers[n])
+    return out
+
+
+def unify_ink(layer, box, width, log=print):
+    """眉眼弧线重描：骨架提取 → 8× 超采样等宽重绘（起收笔一致，1px 抗锯齿）。"""
+    x0, y0, x1, y1 = box
+    Y = luma(layer)
+    A = layer[..., 3]
+    m = np.zeros(Y.shape, bool)
+    m[y0:y1, x0:x1] = True
+    ink = m & (Y < 95) & (A > 200)
+    if ink.sum() < 30:
+        log('  arc %s 线像素不足，跳过' % box)
+        return layer
+    sk = thin(ink)
+    paths = [p for p in trace(sk) if len(p) >= 14]
+    if not paths:
+        return layer
+    cov = np.zeros(Y.shape, np.float32)
+    for p in paths:
+        c, _ = render_path(p, width, width, (layer.shape[1], layer.shape[0]))
+        cov = np.maximum(cov, c)
+    col = np.median(layer[..., :3][ink], 0)
+    low = np.moveaxis(np.stack([kit.blur_f(layer[..., c], 3.0) for c in range(3)]), 0, -1)
+    er = np.clip(dil2(ink, 2).astype(np.float32) * 0.9, 0, 1)[..., None]
+    out = np.array(layer, copy=True)
+    out[..., :3] = out[..., :3] * (1 - er) + low * er
+    al = np.clip(cov, 0, 1)[..., None] * (np.clip(A[..., None] / 255.0, 0, 1))
+    out[..., :3] = out[..., :3] * (1 - al) + col * al
+    al2 = np.clip(dil2(cov > 0.3, 1).astype(np.float32), 0, 1)[..., None]
+    out[..., 3:4] = np.maximum(out[..., 3:4], 255 * al2 * (A[..., None] / 255.0))
+    log('  arc %d 条，宽 %.1fpx，擦 %d px' % (len(paths), width, int(er.sum())))
     return out

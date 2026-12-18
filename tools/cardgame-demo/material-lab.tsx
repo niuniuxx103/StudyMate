@@ -47,7 +47,12 @@ function MaterialCard({ rarity }: { rarity: Rarity }) {
         {rarity === 'gold' ? <i className="mc-hot" aria-hidden /> : null}
         {rarity === 'rainbow' ? <i className="mc-diffract" aria-hidden /> : null}
         <i className="mc-glass" aria-hidden />
+        <i className="mc-rim" aria-hidden />
+        <i className="mc-refract" aria-hidden />
         <i className="mc-sheen" aria-hidden />
+        <i className="mc-spec" aria-hidden />
+        <i className="mc-window" aria-hidden />
+        <i className="mc-scrim" aria-hidden />
         {rarity === 'rainbow' ? <i className="mc-holo" aria-hidden /> : null}
         <span className="mc-serial" aria-hidden>
           {CARD.serial}

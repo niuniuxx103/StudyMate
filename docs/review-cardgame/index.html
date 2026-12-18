@@ -269,9 +269,9 @@
         <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第三轮·材质</span>
         <h1>卡牌工坊：<em>把纸与箔做出来</em></h1>
         <p class="lede">
-          台面默认锁定 A 实木合成台。卡面按「白纸感」与「边框变化太小」两次反馈重做：整卡金属渐变 + 玻璃反射与内发光，
-          高光带随指针移动；暖纸坡度、1–2px 边材、方向性投影与深墨蓝印刷字全部保留。
-          普 → 银 → 金 → 炫彩亮度、光带数量与扫光范围逐级增强；本轮只出特写与扫光录屏，生产卡未动，core 判定零改动。
+          台面默认锁定 A 实木合成台。卡面按「白纸感」「边框变化太小」「还要更华丽」三次反馈迭代：
+          整卡金属之上再加镜面锐利高光、玻璃厚度与边缘折射、宽幅走向光带，四档依次叠加光泽层次。
+          暖纸坡度、1–2px 边材、方向性投影与深墨蓝油墨字全部保留；本轮只出特写与扫光录屏，生产卡未动，core 判定零改动。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -283,7 +283,7 @@
         <div class="stats">
           <div class="stat"><b>2</b><span>不同构图台面</span></div>
           <div class="stat"><b>4</b><span>稀有度工艺</span></div>
-          <div class="stat"><b>16.7ms</b><span>帧间隔 p95</span></div>
+          <div class="stat"><b>16.8ms</b><span>帧间隔 p95</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
           <div class="stat"><b>11.5KB</b><span>材质贴图总量</span></div>
           <div class="stat"><b>600ms</b><span>成功 / 失败总时长</span></div>
@@ -327,16 +327,18 @@
       <section>
         <h2>卡面材质：四档工艺特写</h2>
         <p class="sub">
-          版式沿用 S1 骨架，<b>生产 <code>GameCard</code> 尚未替换</b>。同一张卡 300×420、同一机位、同一默认光角，
-          金属与玻璃铺满整卡：普卡银白金属、银卡更亮银面 + 压印、金卡暖金流光、炫彩虹彩衍射 + 四角全息。
-          高光带只跟指针走，不开常驻动画；1:1 与 3× 各一组，3× 为 DPR 3 实拍（1044×1428，点开可看原图）。
+          版式沿用 S1 骨架，<b>生产 <code>GameCard</code> 尚未替换</b>。同一张卡 300×420、同一机位、同一指针位置。
+          v26 在 v25 上加四层：镜面聚光 + 镜面条、玻璃厚度内圈、5px 边缘色散、宽幅走向光带；
+          四档的光带数 2 / 3 / 4 / 5、镜面强度与折射逐级推高。高光只跟指针走，不开常驻动画；
+          3× 为 DPR 3 实拍（1044×1428，点开可看原图）。
         </p>
-        <figure class="shot span3"><img src="./shots/16-material-row.webp" alt="四档材质并排 1:1" /><figcaption><b>1:1 四档对比</b><span>普 / 银 / 金 / 炫彩 · 同一张卡、同一机位、同一默认光角</span></figcaption></figure>
+        <figure class="shot span3"><img src="./shots/20-mat-v25-vs-v26.webp" alt="v25 与 v26 同机位对比" /><figcaption><b>v25 → v26 同机位对比</b><span>上排 v25、下排 v26；同一张卡、同一视口、同一默认光角，宽光带与镜面层一眼可见</span></figcaption></figure>
+        <figure class="shot span3"><img src="./shots/16-material-row.webp" alt="四档材质并排 1:1" /><figcaption><b>1:1 四档对比</b><span>普 / 银 / 金 / 炫彩 · 同一张卡、同一机位、同一指针位置</span></figcaption></figure>
         <div class="atlas zoom">
-          <figure><a href="./shots/17-mat-3x-common.webp"><img src="./shots/17-mat-3x-common.webp" alt="普卡 3× 材质特写" /></a><figcaption><b>普卡 · 3×</b>银白金属整卡 + 玻璃反射；单条冷白扫光，纸纤维仍在金属之下。</figcaption></figure>
-          <figure><a href="./shots/17-mat-3x-silver.webp"><img src="./shots/17-mat-3x-silver.webp" alt="银卡 3× 材质特写" /></a><figcaption><b>银卡 · 3×</b>更亮的银面与对比，双光带 + 局部盲压圆章，冷蓝反光。</figcaption></figure>
-          <figure><a href="./shots/17-mat-3x-gold.webp"><img src="./shots/17-mat-3x-gold.webp" alt="金卡 3× 材质特写" /></a><figcaption><b>金卡 · 3×</b>暖金流光，三光带 + 烫印高光，暖色反光随 <code>--light-angle</code> 移动。</figcaption></figure>
-          <figure><a href="./shots/17-mat-3x-rainbow.webp"><img src="./shots/17-mat-3x-rainbow.webp" alt="炫彩卡 3× 材质特写" /></a><figcaption><b>炫彩 · 3×</b>整卡虹彩衍射 + 四条光带 + 四角 30px 全息，全息玻璃感最强。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-common.webp"><img src="./shots/17-mat-3x-common.webp" alt="普卡 3× 材质特写" /></a><figcaption><b>普卡 · 3×</b>银白金属 + 镜面聚光与玻璃厚度；两条冷白光带，纸纤维压在金属下。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-silver.webp"><img src="./shots/17-mat-3x-silver.webp" alt="银卡 3× 材质特写" /></a><figcaption><b>银卡 · 3×</b>银面对比更强，三条冷蓝光带 + 局部盲压，边缘冷色折射。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-gold.webp"><img src="./shots/17-mat-3x-gold.webp" alt="金卡 3× 材质特写" /></a><figcaption><b>金卡 · 3×</b>暖金流光，四条暖光带 + 烫印，暖色边缘折射与更亮镜面。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-rainbow.webp"><img src="./shots/17-mat-3x-rainbow.webp" alt="炫彩卡 3× 材质特写" /></a><figcaption><b>炫彩 · 3×</b>五条彩色光带 + 可辨色阶的虹彩衍射 + 四角全息，边缘色散最强。</figcaption></figure>
         </div>
         <figure class="shot span3 narrow"><img src="./shots/19-mat-sweep.gif" alt="指针扫过普卡与炫彩的高光动效" /><figcaption><b>指针扫光录屏</b><span>左普卡、右炫彩；同一指针从左扫到右，高光带与虹彩衍射跟随移动（GIF，约 3s）</span></figcaption></figure>
         <figure class="shot span3 narrow"><img src="./shots/18-mat-shadow.webp" alt="落地与抬起阴影" /><figcaption><b>落地 / 抬起</b><span>光来自左上，投影固定偏右下；抬起时扩散更大、接触阴影收窄</span></figcaption></figure>
@@ -355,6 +357,11 @@
               <tr><td>边材</td><td>纸色渐变 + 1px 轮廓，右 / 下露 1.5–2px</td><td>程序化</td></tr>
               <tr><td>金属底</td><td>整卡金属渐变，中心亮边缘暗；四档换金属色</td><td>程序化</td></tr>
               <tr><td>玻璃层</td><td>整卡反射条纹 + 上缘内发光 + 下缘内阴影</td><td>程序化</td></tr>
+              <tr><td>玻璃厚度</td><td>1px 亮边 + 2px 上缘高光 + 下缘暗边 + 16px 内反光</td><td>程序化</td></tr>
+              <tr><td>边缘折射</td><td>5px 环色散（青 → 品红 → 薄荷 → 暖金），mask 取环</td><td>程序化</td></tr>
+              <tr><td>镜面高光</td><td>72px 锐利聚光 + 带暗边的镜面条，跟 <code>--mx / --my</code></td><td>程序化</td></tr>
+              <tr><td>宽幅光带</td><td>约 60–70px 宽的走向光带 + 细锐反光，随 <code>--sweep</code> 横移</td><td>程序化</td></tr>
+              <tr><td>文字压层</td><td>下三分之一极淡墨色 scrim，保证扫光经过时标题 / 数值可读</td><td>程序化</td></tr>
               <tr><td>指针高光</td><td>径向聚光 + 斜向光带，位置由 <code>--mx / --my / --sweep</code> 驱动</td><td>程序化</td></tr>
               <tr><td>彩色扫光</td><td>普 1 条 / 银 2 条 / 金 3 条 / 炫彩 4 条（含 conic 虹彩）</td><td>程序化</td></tr>
               <tr><td>炫彩衍射</td><td>整卡虹彩渐变叠四角全息，亮度最高</td><td>程序化</td></tr>
@@ -370,7 +377,7 @@
           </div>
         </div>
         <p class="note">
-          高光只有指针事件驱动，不跑 rAF、不挂常驻动画；四档的光带数量 1 / 2 / 3 / 4 逐级递进。
+          高光只有指针事件驱动，不跑 rAF、不挂常驻动画；四档的光带数量 2 / 3 / 4 / 5、镜面强度 0.5 / 0.68 / 0.84 / 1 逐级递进。
           新增贴图仍只有一张 <code>paper-fiber.webp</code>（512×512，11.5KB），在金属层下压到 0.26 / 0.18 保留纸纤维。
           生产 <code>GameCard</code> 未接入本轮材质，性能数据仍是上一轮生产链路实测。
         </p>
@@ -452,10 +459,10 @@
           <div class="panel">
             <table>
               <tr><th>指标</th><th>实测</th><th>目标</th></tr>
-              <tr><td>采样帧数</td><td>1502</td><td>—</td></tr>
+              <tr><td>采样帧数</td><td>1503</td><td>—</td></tr>
               <tr><td>平均帧间隔</td><td>16.67ms</td><td>≈16.7ms</td></tr>
               <tr><td>p50</td><td>16.7ms</td><td>—</td></tr>
-              <tr><td>p95</td><td class="ok">16.7ms</td><td>≤18ms</td></tr>
+              <tr><td>p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
               <tr><td>p99 / max</td><td>16.8 / 16.8ms</td><td>无长帧</td></tr>
               <tr><td>空闲常驻 rAF</td><td class="ok">0</td><td>0</td></tr>
               <tr><td>峰值 rAF</td><td>2</td><td>采样器 + 粒子</td></tr>
@@ -511,7 +518,7 @@
             <li><span class="tag warn">待定</span>卡面只做到材质特写，<b>生产 <code>GameCard</code> 还没有替换</b>；确认四档工艺后再铺到全部卡面，并补发牌 / 落位 / 合成三处的阴影状态。</li>
             <li><span class="tag warn">已知</span>知识点粒度五型是对同一套课程级规则的复用；标题信号弱的线索会落到「概念」，这是 classifier 的保守缺省。</li>
             <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；<b>默认 A 实木</b>，可在右上角切换。</li>
-            <li><span class="tag">材质</span>四档的金属、玻璃、扫光与全息都是 CSS 程序化层；只有纸纤维是一张 512×512 灰度贴图，压在金属之下，不参与布局。</li>
+            <li><span class="tag">材质</span>四档的金属、玻璃、镜面、折射、扫光与全息都是 CSS 程序化层；只有纸纤维是一张 512×512 灰度贴图，压在金属之下，不参与布局。</li>
             <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥（含 160ms RTT 以便看清压合帧）与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
           </ul>
         </div>

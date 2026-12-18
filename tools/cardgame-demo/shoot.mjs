@@ -341,6 +341,13 @@ await page.setViewport({ width: 1560, height: 1100, deviceScaleFactor: 1 });
 await page.goto(`http://127.0.0.1:${PORT}/?mat=1`, { waitUntil: 'networkidle0' });
 await page.waitForSelector('.mc-card');
 await new Promise((resolve) => setTimeout(resolve, 400));
+const matCards = await page.$$('.mat-row .mc-card');
+for (let index = 0; index < matCards.length; index += 1) {
+  const box = await matCards[index].boundingBox();
+  if (!box) continue;
+  await page.mouse.move(box.x + box.width * 0.56, box.y + box.height * 0.3);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+}
 const matRow = await page.$('.mat-row');
 await matRow.screenshot({ path: path.join(shots, '16-material-row.png') });
 const matKeys = ['common', 'silver', 'gold', 'rainbow'];

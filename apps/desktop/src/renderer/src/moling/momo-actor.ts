@@ -99,27 +99,42 @@ const FACE_URL: Record<string, string> = {
   '8': face8Url,
   '9': face9Url
 };
-/** 眼睛档：A 原版 / B、C 原图 RGB 增量增强（eye-enhance.py）/ D、E 虹膜重绘材质（eye-remat.py） */
-export type MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E';
+/**
+ * 眼睛档：
+ * A 原版 / B、C 原图 RGB 增量增强（eye-enhance.py）/ D、E 虹膜重绘材质（eye-remat.py，已否决）
+ * F、G、H = 可爱档：贴图仍用 A 原图，只在着色器里按眼框坐标补「外缘暖边 + 瞳孔下半透光 +
+ * 上眼睑投影 + 睫毛根加深 + 卧蚕微光 + 小高光」，深色大瞳与瞳孔比例一律不动。
+ */
+export type MomoEyeLevel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
 const FACE_URL_BY_LEVEL: Record<MomoEyeLevel, Record<string, string>> = {
   A: FACE_URL,
   B: { '3': eye3b, '4': eye4b, '5': eye5b, '6': eye6b, '7': eye7b, '8': eye8b, '9': eye9b },
   C: { '3': eye3c, '4': eye4c, '5': eye5c, '6': eye6c, '7': eye7c, '8': eye8c, '9': eye9c },
   D: { '3': eye3d, '4': eye4d, '5': eye5d, '6': eye6d, '7': eye7d, '8': eye8d, '9': eye9d },
-  E: { '3': eye3e, '4': eye4e, '5': eye5e, '6': eye6e, '7': eye7e, '8': eye8e, '9': eye9e }
+  E: { '3': eye3e, '4': eye4e, '5': eye5e, '6': eye6e, '7': eye7e, '8': eye8e, '9': eye9e },
+  // 可爱档共用 A 的原图：瞳孔轮廓、排线、睫毛笔触天然一致
+  F: FACE_URL,
+  G: FACE_URL,
+  H: FACE_URL
 };
-const EYE_LEVELS: MomoEyeLevel[] = ['A', 'B', 'C', 'D', 'E'];
+const EYE_LEVELS: MomoEyeLevel[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 /**
  * D/E 的眼睛材质已经画在贴图里（虹膜分层、瞳孔渐变、高光、眼白），着色器那层
  * 「恒定金虹膜 + 香槟眼白 + 固定 catchlight」会把贴图细节洗平，所以按档退火：
  * 1 = A/B/C（原逻辑不变），0 = D/E（只留一点点提亮，避免 toon 暗部把眼睛压暗）。
+ * F/G/H 走 A 的原逻辑（保留用户认可的香槟眼白与深色大瞳），只额外叠可爱档笔触。
  */
-const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, B: 1, C: 1, D: 0, E: 0 };
+const EYE_TEX_MAT: Record<MomoEyeLevel, number> = { A: 1, B: 1, C: 1, D: 0, E: 0, F: 1, G: 1, H: 1 };
 /**
  * D/E 的金色自发光：贴图里的金虹膜在 toon 暗部会被压成褐色，只对「暖色像素」补光
  * （r-b 越大越补），眼白/灰阶像素不受影响，所以不会把眼白冲成死白。
  */
-const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0.85, E: 1.05 };
+const EYE_LIFT: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0.85, E: 1.05, F: 0, G: 0, H: 0 };
+/**
+ * 可爱档强度：0 = A~E 原逻辑完全不变；F 只做暖边 + 瞳孔透光，G 补齐眼睑/睫毛/卧蚕/小高光，
+ * H 再浓一档。所有笔触都按眼框归一化坐标叠加，不改贴图与坐标基准。
+ */
+const EYE_CUTE: Record<MomoEyeLevel, number> = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0.6, G: 1.0, H: 1.4 };
 /** 脸层可选键（3/4/5 为原始三张，6 弯眼笑 / 7 困倦半闭 / 8 星星眼 / 9 弯眼笑+腮红） */
 const FACE_KEYS = ['3', '4', '5', '6', '7', '8', '9'];
 
@@ -162,6 +177,8 @@ interface MomoUniforms {
   uEyeMat: THREE.IUniform<number>;
   /** D/E 暖色自发光强度（只作用在 r-b 大的金色像素上） */
   uEyeLift: THREE.IUniform<number>;
+  /** 可爱档强度（F/G/H）：0 = A~E 原逻辑不变，>0 时按眼框坐标叠暖边 / 眼睑 / 卧蚕等笔触 */
+  uEyeCute: THREE.IUniform<number>;
   uHandV2: THREE.IUniform<number>;
   uHandV3: THREE.IUniform<number>;
   uHandFix: THREE.IUniform<number>;
@@ -240,6 +257,7 @@ function makeUniforms(): MomoUniforms {
     uEyeProc: { value: 0 },
     uEyeMat: { value: 1 },
     uEyeLift: { value: 0 },
+    uEyeCute: { value: 0 },
     uHandV2: { value: 0 },
     uHandV3: { value: 0 },
     uHandFix: { value: 0 },
@@ -816,9 +834,13 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
   const eyeH = Math.max(1e-4, Math.max(ea[0][3] - ea[0][1], (ea[1] || ea[0])[3] - (ea[1] || ea[0])[1]));
   // 睁眼程度：闭眼/困倦脸（6/9）眼眶高度约 0.33，不画程序化瞳孔
   const eyeOpen = Math.min(1, Math.max(0, (eyeH - 0.34) / 0.05));
+  // 可爱档只作用在普通睁眼的三张脸（3/4/5）：弯眼笑（6/9）、困倦半闭（7）、星星眼（8）
+  // 的笔触就是表情本身，任何叠加都会破坏，整张保持原样。
+  const cuteOn = ['face3_nomouth.png', 'face4_nomouth.png', 'face5_nomouth.png'].includes(spec.srcNoMouth) ? 1 : 0;
   const u = {
     uBlinkL: MU.lidL,
     uBlinkR: MU.lidR,
+    uCuteOn: { value: cuteOn },
     uTint: MU.uTint,
     uSkin: MU.uSkin,
     uLash: { value: new THREE.Color(0x080b0f) },
@@ -839,7 +861,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
     uRing: MU.uRing,
     uEyeProc: MU.uEyeProc,
     uEyeMat: MU.uEyeMat,
-    uEyeLift: MU.uEyeLift
+    uEyeLift: MU.uEyeLift,
+    uEyeCute: MU.uEyeCute
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -859,6 +882,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       uniform float uEyeProc;
       uniform float uEyeMat;
       uniform float uEyeLift;
+      uniform float uEyeCute;
+      uniform float uCuteOn;
       uniform float uEyeHi;
       uniform float uEyeOpen;
       uniform float uV2;
@@ -888,9 +913,13 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
           vec3 irisGold = mix(uGold * 0.40, uGold, smoothstep(0.24, 0.90, lum));
           texel.rgb = mix(texel.rgb, irisGold, irisG * 0.92);
           totalEmissiveRadiance += uGold * irisG * (0.10 + 0.16 * gm) * uGoldEmit;
-          // 虹膜外缘压一道暗边：眼球才有"边缘收进去"的体积感，不然是一片金圆盘
+          // 虹膜外缘压一道暗边：眼球才有"边缘收进去"的体积感，不然是一片金圆盘。
+          // 可爱档把这条外缘改成 1~1.5px 的暖金边（用户要的那一圈暖边，不做整圈金环）。
           float irisEdge = smoothstep(0.86, 0.99, rg) * (1.0 - smoothstep(1.00, 1.08, rg)) * eyeMaskG * lidG;
-          texel.rgb = mix(texel.rgb, vec3(0.06, 0.05, 0.03), irisEdge * 0.55);
+          float cuteEdge = step(0.001, uEyeCute * uCuteOn);
+          vec3 edgeCol = mix(vec3(0.06, 0.05, 0.03), uGold * 0.92, cuteEdge);
+          texel.rgb = mix(texel.rgb, edgeCol, irisEdge * mix(0.55, 0.62, cuteEdge));
+          totalEmissiveRadiance += uGold * irisEdge * 0.10 * cuteEdge;
           // 墨瞳：中心压深，保留一点点环境反光
           float pupilG = (1.0 - smoothstep(0.24, 0.44, rg)) * eyeMaskG * lidG;
           float coreG = 1.0 - smoothstep(0.55, 0.95, lum);
@@ -927,10 +956,55 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
           catchHi *= (1.0 - lidClose) * uEyeHi * matK;
           texel.rgb = mix(texel.rgb, vec3(1.0, 0.97, 0.88), clamp(catchHi, 0.0, 1.0) * 0.85);
           totalEmissiveRadiance += vec3(1.0, 0.94, 0.82) * clamp(catchHi, 0.0, 1.0) * 0.42;
+          // 可爱档不重画金虹膜（原版的金就是可爱来源，一改就掉进恐怖谷），只在外缘补一条暖边
           float irisMask = smoothstep(0.04, 0.18, lum) * (1.0 - smoothstep(0.60, 0.80, lum));
           float iris = irisMask * eyeMask * (1.0 - lidClose);
           texel.rgb = mix(texel.rgb, uGold * 0.80, iris * 0.80 * matK);
           totalEmissiveRadiance += uGold * iris * mix(0.04, 0.14, matK);
+          // 可爱档（F/G/H）：只按眼框归一化坐标做加法，不改贴图、瞳孔轮廓与坐标基准。
+          // 三档各有侧重，盲测时才分得出来：
+          //   F 0.6 只做瞳孔下半透光 + 轻卧蚕；G 1.0 起加上眼睑投影 / 睫毛根；
+          //   H 1.4 起再加高光湿润光晕与柔和大反光。A~E 的 uEyeCute=0，整块不执行。
+          if (uEyeCute * uCuteOn > 0.001) {
+            vec2 dC = length(dLr) < length(dRr) ? dLr : dRr;
+            float rC = length(dC);
+            float inC = 1.0 - smoothstep(0.94, 1.04, rC);
+            float kPupil = smoothstep(0.25, 0.65, uEyeCute);
+            float kLid = smoothstep(0.75, 1.05, uEyeCute);
+            float kWet = smoothstep(1.05, 1.30, uEyeCute);
+            // 上眼睑投影：眼白与虹膜上半轻轻压暗，眼球才像被眼睑盖住（G 起）
+            texel.rgb *= 1.0 - (0.24 * kLid + 0.12 * kWet) * smoothstep(0.02, 0.80, dC.y) * inC;
+            // 睫毛根加深：贴着上缘 0~2px（G 起）
+            texel.rgb *= 1.0 - (0.22 * kLid + 0.08 * kWet) * smoothstep(0.52, 0.98, dC.y) * inC;
+            // 瞳孔下半一点点透光：仍是很深的暖褐，不缩小瞳孔、不整体提亮（F 起）
+            float pupilLow = (1.0 - smoothstep(0.22, 0.50, rC)) * smoothstep(-0.02, -0.42, dC.y);
+            texel.rgb = mix(texel.rgb, vec3(0.34, 0.20, 0.085), pupilLow * 0.38 * kPupil);
+            // 下眼睑卧蚕微光：下缘内侧一条柔和暖白（F 起，轻）
+            float lowBand = smoothstep(0.28, 0.70, -dC.y) * (1.0 - smoothstep(0.70, 0.95, rC)) * inC;
+            texel.rgb += vec3(1.0, 0.88, 0.70) * lowBand * (0.16 * kPupil + 0.20 * kLid + 0.10 * kWet);
+            // 柔和环境反光：虹膜下半一大片弱暖光，不是镜面点（H 起）
+            float envRef = (1.0 - smoothstep(0.84, 1.00, rC)) * smoothstep(0.0, 0.85, -dC.y) * inC;
+            texel.rgb += vec3(1.0, 0.97, 0.92) * envRef * 0.16 * kWet;
+            // 原高光外缘的湿润光晕：让白高光像"水光"而不是贴上来的白块（H 起）
+            float hiHalo = smoothstep(0.66, 0.88, lum) * (1.0 - smoothstep(0.93, 0.995, lum)) * inC;
+            texel.rgb += vec3(1.0, 0.94, 0.84) * hiHalo * 0.26 * kWet;
+            // 高光核心再亮一档：1:1 下眼睛更"水灵"，这是三档都有的唯一宏观改动
+            float hiBoost = smoothstep(0.82, 0.97, lum) * inC * clamp(uEyeCute * 0.45, 0.0, 0.9);
+            texel.rgb = mix(texel.rgb, vec3(1.0, 0.99, 0.96), hiBoost * 0.55);
+            // 只把「金色」提饱满（r-b 大的像素），眼白与瞳孔一个像素都不动：
+            // 1:1 下唯一能读出的宏观改动，方向是"更水灵"而不是"更亮白"。
+            float goldWarm = smoothstep(0.04, 0.30, texel.r - texel.b);
+            texel.rgb *= 1.0 + 0.20 * uEyeCute * goldWarm;
+            // 旁边补一颗小高光：位置避开贴图原有大高光（原版 catchlight 会被上面的 iris 染色
+            // 吞成金色，所以这里放在染色之后单独补，20px 下才读得出一颗"眼神光"）
+            float kHi = smoothstep(0.25, 0.70, uEyeCute);
+            vec2 hl = vec2(0.24, -0.28);
+            float spot = 1.0 - smoothstep(0.0, 0.10, length(dC - hl));
+            float spotCore = 1.0 - smoothstep(0.0, 0.048, length(dC - hl));
+            float spotK = clamp(spot * 0.40 + spotCore * 0.80, 0.0, 0.90) * kHi;
+            texel.rgb = mix(texel.rgb, vec3(1.0, 0.985, 0.95), spotK);
+            totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * spotCore * 0.22 * kHi;
+          }
           // D/E：只给暖色（金）像素补自发光，保住金属感又不冲掉眼白
           float warm = clamp((texel.rgb.r - texel.rgb.b) * 2.4, 0.0, 1.0);
           totalEmissiveRadiance += texel.rgb * warm * eyeMask * (1.0 - lidClose) * (1.0 - matK) * uEyeLift;
@@ -1461,7 +1535,7 @@ export function createMomoActor(
   /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
   useTextures = true,
   /** 眼睛增强档：默认 B（轻度），A = 原版眼层，C = 重度 */
-  eyeLevel: MomoEyeLevel = 'D'
+  eyeLevel: MomoEyeLevel = 'G'
 ): MolingActor {
   const MU = makeUniforms();
   // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
@@ -2045,6 +2119,7 @@ export function createMomoActor(
     eyeLevelNow = level;
     MU.uEyeMat.value = EYE_TEX_MAT[level];
     MU.uEyeLift.value = EYE_LIFT[level];
+    MU.uEyeCute.value = EYE_CUTE[level];
     for (const [key, mesh] of faces) {
       const all = mesh.userData.eyeTex as Record<MomoEyeLevel, Record<string, THREE.Texture>> | undefined;
       const map = all?.[level]?.[key];

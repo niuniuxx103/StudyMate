@@ -87,7 +87,7 @@ export function mountMoling(
     /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
     useTextures?: boolean;
     /** 眼睛档：A 原版眼层 / B、C 原图增量增强 / D 虹膜重绘（默认）/ E 更浓一档 */
-    eyeLevel?: 'A' | 'B' | 'C' | 'D' | 'E';
+    eyeLevel?: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
     /** 可选程序化重绘眼睛，默认关闭（只用于对比） */
     eyeProcedural?: boolean;
     /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */

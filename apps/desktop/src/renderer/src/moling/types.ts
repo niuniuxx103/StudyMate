@@ -128,9 +128,9 @@ export interface MolingHandle {
   setEffects?(on: boolean): void;
   /** 贴图开关：关掉即纯程序化 v2（legacy 永远不用贴图），贴图出问题可一键回退 */
   setTextures?(on: boolean): void;
-  /** 眼睛增强档：A 原版眼层 / B 轻度 / C 重度（只换脸层贴图，不动几何与坐标） */
-  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E'): void;
-  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E';
+  /** 眼睛档：A 原版眼层 / B 轻度 / C 重度 / D、E 虹膜重绘（已否决）/ F、G、H 可爱档 */
+  setEyeLevel?(level: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'): void;
+  eyeLevel?(): 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
   /** 可选程序化重绘眼睛开关，默认关闭 */
   setEyeProcedural?(on: boolean): void;
   eyeProcedural?(): boolean;

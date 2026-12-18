@@ -35,8 +35,13 @@ const VIEWPORT = Number(flag('viewport', '360'));
 const OUT = path.resolve(ROOT, flag('out', 'work/momo-eye'));
 /** 输出图 = 球体直径 × CROP（留边），与 ab-bench 同口径 */
 const CROP = 1.0;
-/** 要渲染的眼睛档；--levels A,D,E 可只跑需要的档 */
-const LEVELS = flag('levels', 'A,D,E').split(',').map((v) => v.trim().toUpperCase()).filter(Boolean);
+/** 要渲染的眼睛档；--levels A,F,G,H 可只跑需要的档 */
+const LEVELS = flag('levels', 'A,F,G,H').split(',').map((v) => v.trim().toUpperCase()).filter(Boolean);
+/** 要渲染的表情（每个表情各出一张，脸层由 FACE_BY_EXPR 决定）；--expr idle,thinking,error */
+const EXPRS = flag('expr', 'idle')
+  .split(',')
+  .map((v) => v.trim())
+  .filter(Boolean);
 
 if (!existsSync(path.join(RENDERER_OUT, 'molab.html'))) {
   console.error('缺少 apps/desktop/out/renderer/molab.html，请先 npm run build -w @cc/desktop');
@@ -120,25 +125,41 @@ try {
     },
     { timeout: 120000, polling: 500 }
   );
-  const renderLevel = async (level) => {
-    await page.evaluate((lv) => {
-      window.__moling.setRenderMode('v2');
-      window.__moling.setTextures(true);
-      window.__moling.setEyeProcedural(false);
-      window.__moling.setEyeLevel(lv);
-      window.__moling.orbit(0, 0);
-    }, level);
+  const renderLevel = async (level, expression) => {
+    await page.evaluate(
+      ({ lv, ex }) => {
+        window.__moling.setRenderMode('v2');
+        window.__moling.setTextures(true);
+        window.__moling.setEyeProcedural(false);
+        window.__moling.setEyeLevel(lv);
+        window.__moling.setExpression(ex);
+        window.__moling.orbit(0, 0);
+      },
+      { lv: level, ex: expression }
+    );
+    // 表情切换有嘴型过渡，等一拍再拍，避免拍到中间态
+    await new Promise((r) => setTimeout(r, 500));
     await page.evaluate(() => window.__moling.motion(false));
     const stat = await page.evaluate(() => window.__moling.measure(2));
     const dataUrl = await page.evaluate(() => window.__moling.snapshot());
     const cropped = await page.evaluate(CROP_FN, { dataUrl, side: SIZE });
-    writeFileSync(path.join(OUT, 'render', `${level}-${SIZE}.png`), Buffer.from(cropped.split(',')[1], 'base64'));
-    report.levels[level] = { gpuMs: stat.gpuMs, calls: stat.calls, triangles: stat.triangles, drawSize: stat.drawSize };
+    const name = `${level}-${expression}-${SIZE}.png`;
+    writeFileSync(path.join(OUT, 'render', name), Buffer.from(cropped.split(',')[1], 'base64'));
+    if (expression === 'idle') {
+      // 兼容旧报告脚本的单表情文件名
+      writeFileSync(path.join(OUT, 'render', `${level}-${SIZE}.png`), Buffer.from(cropped.split(',')[1], 'base64'));
+    }
+    report.levels[`${level}@${expression}`] = {
+      gpuMs: stat.gpuMs,
+      calls: stat.calls,
+      triangles: stat.triangles,
+      drawSize: stat.drawSize
+    };
     console.log(
-      `  ${level} 档  gpu ${stat.gpuMs.toFixed(1)}ms  call ${stat.calls}  tri ${stat.triangles}  ${stat.drawSize.width}px`
+      `  ${level}@${expression}  gpu ${stat.gpuMs.toFixed(1)}ms  call ${stat.calls}  tri ${stat.triangles}  ${stat.drawSize.width}px`
     );
   };
-  for (const level of LEVELS) await renderLevel(level);
+  for (const expression of EXPRS) for (const level of LEVELS) await renderLevel(level, expression);
   // 可选程序化路径（默认关闭，这里只证明它还在）
   await page.evaluate(() => {
     window.__moling.setEyeLevel('B');

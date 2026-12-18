@@ -176,7 +176,9 @@ def neck_feather(head_base, feather=70, band=(640, 1000), log=print):
 INK = np.array([11, 35, 51], np.float32)
 
 
-def edge_rebuild(im, band=4.5, aa=1.0, ink_ring=1.0, ink_mix=0.80, dt_bg=6):
+def edge_rebuild(im, band=4.5, aa=1.0, ink_ring=1.0, ink_mix=0.80, dt_bg=6,
+                 guard=None, hair_lim=None):
+    """guard：需要保护的区域（眼层）；hair_lim：该区域里"真正的发层"alpha。"""
     A = im[..., 3]
     mask = blue_mask(im)
     d = signed_dist(mask, cap=int(band) + 1)
@@ -200,6 +202,11 @@ def edge_rebuild(im, band=4.5, aa=1.0, ink_ring=1.0, ink_mix=0.80, dt_bg=6):
     R, G = im[..., 0], im[..., 1]
     skin_side = (~mask) & (d < -1.5) & (A > 250) & (R > 170) & (G > 140)
     active = bd & ((dT <= dt_bg) | (dil2(skin_side, 3) & (d < 1.5)))
+    if guard is not None:
+        # 眼区：只给真正的发层（及其 1px 外沿）上墨，
+        # 避免把眼球自身的深色睫毛/眼线当成发缘，把可见眼压成黑块
+        near_hair = dil2(hair_lim > 8, 1) if hair_lim is not None else np.zeros(guard.shape, bool)
+        active = active & (~guard | near_hair)
     out = np.array(im, copy=True)
     out[..., :3] = np.where(active[..., None], col, out[..., :3])
     side = active & (d < 0.5) & (dT <= dt_bg)
@@ -298,7 +305,7 @@ def skin_fix(im, regions, cheek=None, log=print):
         amp = 0.0
         for _ in range(4):
             cur = float(np.median(np.abs(hf(patch.mean(2), 1.0))[msub]))
-            if cur >= ref * 0.97:
+            if cur >= ref * 1.00:
                 break
             amp += (ref * 1.0 - cur) * 0.55
             patch[msub] += grain_noise(msub.shape, amp, seed=hash(name) % 1000)[msub][..., None]
@@ -403,7 +410,10 @@ def render_path(path, w0, w1, size, ss=8):
     return arr, widths
 
 
-def hair_lines(im, roi=(480, 600, 1260, 1320), w0=3.6, w1=0.8, log=print):
+def hair_lines(im, roi=(480, 600, 1260, 1320), w0=3.6, w1=0.8, log=print,
+               scale=1.0, limit=None, exclude=None):
+    """scale：画布相对 1× 的比例（0.5× 画布传 0.5，否则擦除/模糊足迹会放大一倍）。
+    exclude：要从 ROI 里挖掉的矩形（x0,y0,x1,y1），用于把眼球区排除在暗线检测外。"""
     rgb = im[..., :3]
     A = im[..., 3]
     Y = luma(im)
@@ -411,8 +421,13 @@ def hair_lines(im, roi=(480, 600, 1260, 1320), w0=3.6, w1=0.8, log=print):
     d = signed_dist(mask, cap=6)
     x0, y0, x1, y1 = roi
     r = np.zeros(Y.shape, bool); r[y0:y1, x0:x1] = True
-    base = kit.blur_f(Y, 6.0)
-    line = mask & r & (d > 3.0) & (Y < base - 8) & (Y < 125)
+    if exclude is not None:
+        ex0, ey0, ex1, ey1 = exclude
+        r[ey0:ey1, ex0:ex1] = False
+    base = kit.blur_f(Y, 6.0)      # 检测用基线，刻意不随 scale 缩（缩了会丢掉发束暗线）
+    line = mask & r & (d > 3.0 * scale) & (Y < base - 8) & (Y < 125)
+    if limit is not None:
+        line = line & limit
     ed = np.full(Y.shape, 99.0, np.float32)
     cur = line.copy()
     ed[cur] = 0
@@ -434,9 +449,9 @@ def hair_lines(im, roi=(480, 600, 1260, 1320), w0=3.6, w1=0.8, log=print):
         c, _ = render_path(p, w0, w1, (im.shape[1], im.shape[0]))
         newcov = np.maximum(newcov, c)
     col = np.median(rgb[line], 0) if line.any() else np.array([22, 32, 52], np.float32)
-    lowc = np.stack([kit.blur_f(rgb[..., c], 4.0) for c in range(3)])
+    lowc = np.stack([kit.blur_f(rgb[..., c], 4.0 * scale) for c in range(3)])
     lowc = np.moveaxis(lowc, 0, -1)
-    erase = np.clip(dil2(line, 2).astype(np.float32) * 0.85, 0, 1)
+    erase = np.clip(dil2(line, max(1, int(round(2 * scale)))).astype(np.float32) * 0.85, 0, 1)
     out = np.array(im, copy=True)
     er = erase[..., None]
     out[..., :3] = out[..., :3] * (1 - er) + lowc * er
@@ -447,7 +462,7 @@ def hair_lines(im, roi=(480, 600, 1260, 1320), w0=3.6, w1=0.8, log=print):
     return out
 
 
-def mouth_line(im, roi=(855, 1100, 995, 1190), width=3.0, log=print):
+def mouth_line(im, roi=(855, 1100, 995, 1190), width=3.0, log=print, scale=1.0):
     rgb = im[..., :3]
     Y = luma(im)
     x0, y0, x1, y1 = roi
@@ -465,8 +480,8 @@ def mouth_line(im, roi=(855, 1100, 995, 1190), width=3.0, log=print):
         c, _ = render_path(p, width, width, (im.shape[1], im.shape[0]))
         cov = np.maximum(cov, c)
     col = np.median(rgb[ink], 0)
-    lowc = np.moveaxis(np.stack([kit.blur_f(rgb[..., c], 4.0) for c in range(3)]), 0, -1)
-    er = np.clip(dil2(ink, 2).astype(np.float32) * 0.9, 0, 1)[..., None]
+    lowc = np.moveaxis(np.stack([kit.blur_f(rgb[..., c], 4.0 * scale) for c in range(3)]), 0, -1)
+    er = np.clip(dil2(ink, max(1, int(round(2 * scale)))).astype(np.float32) * 0.9, 0, 1)[..., None]
     out = np.array(im, copy=True)
     out[..., :3] = out[..., :3] * (1 - er) + lowc * er
     a = np.clip(cov, 0, 1)[..., None]

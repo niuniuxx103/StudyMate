@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """0.5× 原生重建（本版唯一出包口径）。
 
-python3 run05.py --pack <v2.3包> --guide <.attachments 里的手绘图> \
-                 --out <共享盘/B-layers-final> --repo-assets <渲染层资源> --work /tmp/fey05
+一条命令从 v2.3 基座重跑到 v3.4（刘海开口 + 眼区墨边保护）：
+  python3 run05.py            # 默认 --pack 共享盘 B-layers-v23，--out 共享盘 B-layers-final
+可选：--no-arc 跳过眉眼弧线重描（v3.3/v3.4 均用此开关），--work 改中间产物目录。
 """
 import argparse, json, os, shutil
 import numpy as np
@@ -12,7 +13,7 @@ DEF_PACK = '/trae/shared/agv2_32fdf4ea3f6ff9c0bdd0cd8c1cd6b76444924c89/B-layers-
 DEF_OUT = '/trae/shared/agv2_32fdf4ea3f6ff9c0bdd0cd8c1cd6b76444924c89/B-layers-final'
 DEF_REPO = 'apps/desktop/src/renderer/src/assets/momo/feynman'
 DEF_GUIDE = '/workspace/StudyMate-pt3zvs4r/.attachments/file_zc7bwk1pvol-ws-3cd77ecd/file_zc7bwk1pvol-ws_image.png'
-DEF_WORK = '/tmp/fey05'
+DEF_WORK = '/workspace/StudyMate-pt3zvs4r/work/fey05'
 
 SC = 0.5
 HEAD_SCALE = (1.06, 0.94)
@@ -27,6 +28,11 @@ MOUTH_STATES = {'calm', 'think'}
 WIN = (1.8, 0.4)                   # 发束暗线 3.6→0.8 @1× 的 0.5× 等价
 MOUTH_W = 1.5                      # 嘴线 3.0@1×
 BROW_W = 2.5                       # 眉眼 5.0@1×
+# v3.4 刘海开口：只抬右眼上方那一束（0.5× 坐标，头型 C 之后）。
+# 规则：逐列按"眼睛上缘 - gap"切断发层 α，仅作用于压眼的那一段（发底边在眼上缘 +tol 内）；
+# 压在外眼角/侧发上的段（底边更低）一律不动，避免切出悬空碎片——这版剪影因此零改动。
+FRINGE = dict(gap=2.0, tol=10, aa=1.0, thr=128)
+
 
 
 def p(*a):
@@ -156,6 +162,47 @@ def rebuild_silhouette(hair, tl, tr, y_max=9999):
     out[..., 3] = a
     return out
 
+def lift_fringe(hair, eye, gap=2.0, tol=10, aa=1.0, thr=128, log=print):
+    """只抬"压住右眼的那一束"：逐列按眼睛上缘 - gap 切断发层 α（1px AA）。
+
+    - 判定：该列发层底边（α>thr 的最下一行）落在 [眼上缘-8, 眼上缘+tol] 内，才算压眼那一束；
+      底边更低的是外眼角/侧发，一律不动（否则会切出悬空碎片、并把剪影一起带走）。
+    - 只读取 eye 层的 α 作几何基准，不改 eye 层本身。
+    """
+    m = eye[..., 3] > 40
+    ea = eye[..., 3]
+    H, W = m.shape
+    out = hair.copy()
+    a = hair[..., 3]
+    lifts = []
+    for x in range(W):
+        ys = np.nonzero(m[:, x])[0]
+        if len(ys) < 4:
+            continue
+        et = int(ys.min())
+        hs = np.nonzero(a[:, x] > thr)[0]
+        if len(hs) == 0:
+            continue
+        b = int(hs.max())
+        if b > et + tol or b < et - 8:
+            continue
+        target = float(et - gap)
+        if b <= target:
+            continue
+        y0 = max(0, int(min(b, target) - 4))
+        y1 = min(H, et + tol + 1)
+        yy = np.arange(y0, y1, dtype=np.float32)
+        out[y0:y1, x, 3] = a[y0:y1, x] * np.clip((target - yy) / aa + 0.5, 0, 1)
+        lifts.append(b - target)
+    m2 = (ea[442:487, 487:580] > 40)
+    before = float((a[442:487, 487:580][m2] / 255.0).mean()) if m2.any() else 0.0
+    after = float((out[..., 3][442:487, 487:580][m2] / 255.0).mean()) if m2.any() else 0.0
+    log('  fringe 抬升 %d 列（平均 %.1fpx 最大 %.1fpx），眼区发遮盖 %.1f%% → %.1f%%'
+        % (len(lifts), (np.mean(lifts) if lifts else 0), (max(lifts) if lifts else 0),
+           100 * before, 100 * after))
+    return out
+
+
 def deviation(alpha, tl, tr):
     sa = guide.alpha_lr(alpha)
     dl, dr = [], []
@@ -227,7 +274,16 @@ def main():
     d2 = deviation(L['hair'][..., 3], tl3, tr3)
     p('   C 之后 |dev| p50=%.2f p90=%.2f max=%.2f  ≤2px %.0f%%'
       % (*np.percentile(d2, [50, 90, 100]), 100 * (d2 <= 2).mean()))
-    np.save(os.path.join(W, 'dev_curve_c.npy'), d2)
+
+    p('== 3b 刘海开口：只抬右眼上方那一束（左眼不进判定）')
+    hair_pre = L['hair'].copy()          # 抬升前发层，供验收图对照（不进包）
+    kit.save(hair_pre, os.path.join(W, 'hair_prelift.png'))
+    L['hair'] = lift_fringe(L['hair'], L['eye_r_open'], gap=FRINGE['gap'],
+                            tol=FRINGE['tol'], aa=FRINGE['aa'], thr=FRINGE['thr'])
+    d3 = deviation(L['hair'][..., 3], tl3, tr3)
+    p('   开口后 |dev| p50=%.2f p90=%.2f max=%.2f  ≤2px %.0f%%（外轮廓未动）'
+      % (*np.percentile(d3, [50, 90, 100]), 100 * (d3 <= 2).mean()))
+    np.save(os.path.join(W, 'dev_curve_c.npy'), d3)
 
     if not a.no_arc:
         p('== 4 眉眼弧线按 2.5px 统一（8× 超采样）')
@@ -237,13 +293,31 @@ def main():
 
     p('== 5 五帧 + 质感三项')
     info = {}
-    for st in steps.STATES:
-        f = steps.compose(L, st)
-        f = steps.edge_rebuild(f, band=2.6, aa=0.6, ink_ring=0.6, dt_bg=4)
+    # 眼区保护：发缘墨边只作用在真正的发层上，不把眼球自身的睫毛/眼线当发缘压黑
+    guard = steps.dil2(L['eye_r_open'][..., 3] > 8, 1)
+    hair_lim = L['hair'][..., 3]
+    eys, exs = np.nonzero(L['eye_r_open'][..., 3] > 8)
+    eye_box = (int(exs.min()) - 2, int(eys.min()) - 2, int(exs.max()) + 3, int(eys.max()) + 3)
+
+    def render(Lx, st):
+        f = steps.compose(Lx, st)
+        f = steps.edge_rebuild(f, band=2.6, aa=0.6, ink_ring=0.6, dt_bg=4,
+                               guard=guard, hair_lim=Lx['hair'][..., 3])
         f, g = steps.skin_fix(f, SKIN, cheek=CHEEK)
-        f = steps.hair_lines(f, roi=HAIR_ROI, w0=WIN[0], w1=WIN[1])
+        f = steps.hair_lines(f, roi=HAIR_ROI, w0=WIN[0], w1=WIN[1],
+                             scale=SC, exclude=eye_box)
         if st[0] in MOUTH_STATES:
-            f = steps.mouth_line(f, roi=MOUTH_ROI, width=MOUTH_W)
+            f = steps.mouth_line(f, roi=MOUTH_ROI, width=MOUTH_W, scale=SC)
+        return f, g
+
+    # 刘海改前对照帧（同一套处理，只差发层那一束）
+    Lpre = dict(L); Lpre['hair'] = hair_pre
+    fpre, _ = render(Lpre, steps.STATES[0])
+    kit.save(fpre, os.path.join(W, 'expr', 'expr_calm_prelift.png'))
+    kit.save(fpre, os.path.join(W, 'expr05', 'expr_calm_prelift.png'))
+
+    for st in steps.STATES:
+        f, g = render(L, st)
         kit.save(f, os.path.join(W, 'expr', 'expr_%s.png' % st[0]))
         kit.save(kit.resize(f, (820, 1024)), os.path.join(W, 'expr05', 'expr_%s.png' % st[0]))
         info[st[0]] = g
@@ -264,9 +338,12 @@ def main():
         for src, dst in ((os.path.join(W, 'layers05', n + '.png'), os.path.join(a.out, 'layers-0.5x')),
                          (os.path.join(W, 'layers05', n + '.png'), os.path.join(a.repo_assets, 'layers'))):
             os.makedirs(dst, exist_ok=True); shutil.copy(src, dst)
-    json.dump({'scale': 0.5, 'grain': info,
-               'dev': {'p50': float(np.percentile(d2, 50)), 'p90': float(np.percentile(d2, 90)),
-                       'max': float(d2.max()), 'le2': float((d2 <= 2).mean())}},
+    json.dump({'version': 'v3.4', 'scale': 0.5, 'grain': info,
+               'dev_pre_lift': {'p50': float(np.percentile(d2, 50)), 'p90': float(np.percentile(d2, 90)),
+                                'max': float(d2.max()), 'le2': float((d2 <= 2).mean())},
+               'dev': {'p50': float(np.percentile(d3, 50)), 'p90': float(np.percentile(d3, 90)),
+                       'max': float(d3.max()), 'le2': float((d3 <= 2).mean())},
+               'fringe': FRINGE},
               open(os.path.join(W, 'build-info.json'), 'w'), indent=1, ensure_ascii=False)
     p('   done')
 

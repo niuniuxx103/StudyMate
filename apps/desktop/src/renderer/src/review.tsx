@@ -1,5 +1,15 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode
+} from 'react';
 import feynmanBg from '../../../resources/backgrounds/polar-lights.jpg';
+import { Markdown } from './markdown';
 import {
   FEYNMAN_EXPRESSIONS,
   FeynmanCharacter,
@@ -1166,6 +1176,16 @@ type SourceCard = {
   list?: string[];
 };
 
+/** 费曼正文：复用对话的轻量 Markdown（React 节点，不用 innerHTML）；公式不额外解析，保持原文本。 */
+function FeynBody({ text, caret }: { text: string; caret?: ReactNode }) {
+  return (
+    <div className="feyn-card-body feyn-md">
+      <Markdown source={text} />
+      {caret}
+    </div>
+  );
+}
+
 function FeynmanStage({
   data,
   onDone
@@ -1690,7 +1710,7 @@ function FeynmanStage({
                       ) : folded ? (
                         <p className="feyn-folded-line">{shown.replace(/\s+/g, ' ').slice(0, 46)}…</p>
                       ) : (
-                        <p className="feyn-card-body">{shown}</p>
+                        <FeynBody text={shown} />
                       )}
                     </div>
                   </article>
@@ -1718,10 +1738,7 @@ function FeynmanStage({
                   <article className="feyn-msg is-momo is-opening" ref={setAnchor}>
                     <div className="feyn-opening">
                       <span className="feyn-opening-kicker">开场 · 第 1 问</span>
-                      <p className="feyn-card-body">
-                        {shown}
-                        {caret}
-                      </p>
+                      <FeynBody text={shown} caret={caret} />
                       <div className="feyn-opening-steps">
                         {FEYN_STRUCTURES.map((item) => (
                           <span key={item.key} className="feyn-opening-step">
@@ -1743,10 +1760,7 @@ function FeynmanStage({
                   <article className="feyn-msg is-momo is-wrap" ref={setAnchor}>
                     <div className="feyn-bubble is-momo" title="本轮收尾">
                       <span className="feyn-wrap-tag">本轮收尾</span>
-                      <p className="feyn-card-body">
-                        {shown}
-                        {caret}
-                      </p>
+                      <FeynBody text={shown} caret={caret} />
                     </div>
                   </article>
                 </Fragment>
@@ -1766,10 +1780,7 @@ function FeynmanStage({
                       <i aria-hidden />
                       追问 · 第 {questionNo} 问
                     </div>
-                    <p className="feyn-card-body">
-                      {shown}
-                      {caret}
-                    </p>
+                    <FeynBody text={shown} caret={caret} />
                     {refs?.gap ? <span className="feyn-gap-chip">◆ {refs.gap}</span> : null}
                     <div className="feyn-question-actions">
                       <button

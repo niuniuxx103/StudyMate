@@ -1,7 +1,22 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import momoAvatar from '../../../resources/brand/momo/avatar-q-256.png';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode
+} from 'react';
 import feynmanBg from '../../../resources/backgrounds/polar-lights.jpg';
 import { readStoredCodeLang, writeStoredCodeLang, type CodeLang } from '@cc/shared/code-lang';
+import { Markdown } from './markdown';
+import {
+  FEYNMAN_EXPRESSIONS,
+  FeynmanCharacter,
+  FEYNMAN_CANVAS,
+  type FeynmanExpression
+} from './feynman-character';
 import { MindMapView } from './mindmap/MindMapView';
 import type { MindMapSource } from './mindmap/types';
 import { ParticleEdge } from './particle-edge';
@@ -1111,6 +1126,13 @@ const GAP_LABELS: Record<string, string> = {
   example: '例子不成立'
 };
 
+const OPENING_STEPS: Record<StructureKey, string> = {
+  what: '边界',
+  why: '目的',
+  how: '步骤',
+  pitfall: '漏条件'
+};
+
 /** 本地语义兜底：按结构线索判断，不按字数；AI 返回的 hits 会再并进来。 */
 function detectFeynStructures(text: string): Set<StructureKey> {
   const value = String(text || '');
@@ -1150,6 +1172,49 @@ function chatTime(ms?: number) {
   return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${time}`;
 }
 
+/** 开场消息：老数据没有 refs.from，首条 assistant 也按开场处理。 */
+function isOpeningAssistant(message: ChatMessage, index: number, all: ChatMessage[]) {
+  if (message.role !== 'assistant') return false;
+  if (message.refs?.from === 'opening') return true;
+  if (index !== 0) return false;
+  return !all.slice(0, index).some((item) => item.role === 'user');
+}
+
+type ExpressionPlan = { expr: FeynmanExpression; holdMs?: number };
+
+/**
+ * 表情状态机（calm / curious / think / confused / encourage）：
+ * - 开场等待作答 → curious；
+ * - 正在生成、或前端 8s 停顿计时 → think；
+ * - 追问缺口是“概念没定义” → confused；
+ * - 一次通过（只有一轮作答）或连续两轮被追问 → encourage，2.4–2.6s 回 calm。
+ */
+function deriveFeynmanExpression(
+  messages: ChatMessage[],
+  sending: boolean,
+  userCount: number,
+  followUpCount: number
+): ExpressionPlan {
+  if (sending) return { expr: 'think' };
+  let lastIndex = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'assistant') {
+      lastIndex = index;
+      break;
+    }
+  }
+  if (lastIndex < 0) return { expr: 'calm' };
+  const last = messages[lastIndex];
+  if (last.refs?.wrap) {
+    const encourage = userCount === 1 || followUpCount >= 2;
+    return encourage ? { expr: 'encourage', holdMs: 2600 } : { expr: 'calm' };
+  }
+  if (isOpeningAssistant(last, lastIndex, messages) && userCount === 0) return { expr: 'curious' };
+  if (followUpCount >= 2) return { expr: 'encourage', holdMs: 2400 };
+  if (last.refs?.gapType === 'concept') return { expr: 'confused' };
+  return { expr: 'calm' };
+}
+
 type SourceCard = {
   kind: 'kp' | 'clue' | 'quote' | 'clues';
   title: string;
@@ -1160,6 +1225,16 @@ type SourceCard = {
   gap?: string;
   list?: string[];
 };
+
+/** 费曼正文：复用对话的轻量 Markdown（React 节点，不用 innerHTML）；公式不额外解析，保持原文本。 */
+function FeynBody({ text, caret }: { text: string; caret?: ReactNode }) {
+  return (
+    <div className="feyn-card-body feyn-md">
+      <Markdown source={text} />
+      {caret}
+    </div>
+  );
+}
 
 function FeynmanStage({
   data,
@@ -1198,10 +1273,20 @@ function FeynmanStage({
   const [finishError, setFinishError] = useState<string | null>(null);
 
   const streamRef = useRef<HTMLDivElement | null>(null);
-  const goalRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const personRef = useRef<HTMLElement | null>(null);
+  const textRef = useRef<HTMLElement | null>(null);
+  const anchorRef = useRef<HTMLElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const stickRef = useRef(true);
   const tempIdRef = useRef(-1);
+
+  const [expression, setExpression] = useState<FeynmanExpression>('calm');
+  const [guide, setGuide] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const [personWidth, setPersonWidth] = useState<number | null>(null);
+  const [gapOk, setGapOk] = useState(true);
+  const devExprRef = useRef<FeynmanExpression | null>(null);
+  const exprTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1241,6 +1326,21 @@ function FeynmanStage({
 
   const userMessages = useMemo(() => messages.filter((message) => message.role === 'user'), [messages]);
   const assistantMessages = useMemo(() => messages.filter((message) => message.role === 'assistant'), [messages]);
+  const followUpCount = useMemo(() => {
+    let count = 0;
+    messages.forEach((message, index) => {
+      if (message.role !== 'assistant' || message.refs?.wrap) return;
+      if (isOpeningAssistant(message, index, messages)) return;
+      count += 1;
+    });
+    return count;
+  }, [messages]);
+  const lastAssistantIndex = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index].role === 'assistant') return index;
+    }
+    return -1;
+  }, [messages]);
   // 本轮最多问几次：后端给值，老数据回落到 3。
   const maxTurns = Number(data.maxTurns || 3);
   const wrapped = useMemo(() => assistantMessages.some((message) => message.refs?.wrap), [assistantMessages]);
@@ -1264,6 +1364,126 @@ function FeynmanStage({
       .slice(-3);
     return { questions, supplements };
   }, [assistantMessages, overrides, userMessages]);
+
+  // 表情触发：消息/发送状态变化时落到基础状态；encourage 到点回 calm。
+  useEffect(() => {
+    if (devExprRef.current) return;
+    const plan = deriveFeynmanExpression(messages, sending, userMessages.length, followUpCount);
+    setExpression(plan.expr);
+    if (exprTimerRef.current) {
+      window.clearTimeout(exprTimerRef.current);
+      exprTimerRef.current = null;
+    }
+    if (plan.holdMs) {
+      exprTimerRef.current = window.setTimeout(() => {
+        exprTimerRef.current = null;
+        setExpression('calm');
+      }, plan.holdMs);
+    }
+  }, [messages, sending, userMessages.length, followUpCount]);
+
+  // 追问抛出来后用户一直不开口：8s 进入 think；一开始打字就退出。
+  useEffect(() => {
+    if (sending || draft.trim() || devExprRef.current) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== 'assistant' || last.refs?.wrap) return;
+    const timer = window.setTimeout(() => {
+      if (!devExprRef.current) setExpression('think');
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [messages, draft, sending]);
+
+  useEffect(() => {
+    if (!draft.trim() || sending || devExprRef.current) return;
+    const plan = deriveFeynmanExpression(messages, false, userMessages.length, followUpCount);
+    if (plan.expr === 'encourage') return;
+    setExpression((prev) => (prev === 'think' ? plan.expr : prev));
+  }, [draft, messages, sending, userMessages.length, followUpCount]);
+
+  useEffect(
+    () => () => {
+      if (exprTimerRef.current) window.clearTimeout(exprTimerRef.current);
+    },
+    []
+  );
+
+  // 开发态验收钩子：锁一帧表情拍五连图；生产构建会被移除。
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const target = window as unknown as Record<string, unknown>;
+    target.__feynmanExprTest = (state: string) => {
+      if (!(FEYNMAN_EXPRESSIONS as readonly string[]).includes(state)) return;
+      devExprRef.current = state as FeynmanExpression;
+      if (exprTimerRef.current) {
+        window.clearTimeout(exprTimerRef.current);
+        exprTimerRef.current = null;
+      }
+      setExpression(state as FeynmanExpression);
+    };
+    target.__feynmanExprRelease = () => {
+      devExprRef.current = null;
+      setExpression('calm');
+    };
+    return () => {
+      delete target.__feynmanExprTest;
+      delete target.__feynmanExprRelease;
+    };
+  }, []);
+
+  // 人物列 / 文本列：ResizeObserver 守住 personRight + 24 <= textLeft，并换算肩部锚点。
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const person = personRef.current;
+    const text = textRef.current;
+    if (!stage || !person || !text) return;
+    let disposed = false;
+
+    const measure = () => {
+      if (disposed) return;
+      const stageRect = stage.getBoundingClientRect();
+      const personRect = person.getBoundingClientRect();
+      const textRect = text.getBoundingClientRect();
+      const gap = textRect.left - personRect.right;
+      setGapOk(gap >= 23.5);
+      if (gap < 23.5) {
+        const nextWidth = Math.max(200, Math.round(personRect.width - (24 - gap)));
+        setPersonWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+      }
+
+      const scale = personRect.height / FEYNMAN_CANVAS.h;
+      const imageW = FEYNMAN_CANVAS.w * scale;
+      const imageLeft = personRect.left - stageRect.left + (personRect.width - imageW) / 2;
+      const shoulderX = imageLeft + 0.71951 * imageW;
+      const shoulderY = personRect.top - stageRect.top + 0.67383 * personRect.height;
+      const anchorRect = anchorRef.current?.getBoundingClientRect();
+      const opening = userMessages.length === 0;
+      let y1 = shoulderY + 30;
+      if (!opening && anchorRect) y1 = anchorRect.top - stageRect.top + anchorRect.height * 0.55;
+      y1 = Math.max(28, Math.min(592, y1));
+      const next = { x1: textRect.left - stageRect.left, y1, x2: shoulderX, y2: shoulderY };
+      setGuide((prev) =>
+        prev &&
+        Math.abs(prev.x1 - next.x1) < 0.5 &&
+        Math.abs(prev.y1 - next.y1) < 0.5 &&
+        Math.abs(prev.x2 - next.x2) < 0.5 &&
+        Math.abs(prev.y2 - next.y2) < 0.5
+          ? prev
+          : next
+      );
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const el of [stage, person, text, anchorRef.current]) {
+      if (el) observer.observe(el);
+    }
+    window.addEventListener('resize', measure);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [messages.length, sending, failed, expression, personWidth, userMessages.length]);
 
   useLayoutEffect(() => {
     const box = streamRef.current;
@@ -1364,6 +1584,7 @@ function FeynmanStage({
       const res = await window.cc.reviewFeynmanFinish({ taskId });
       if (!res?.ok) throw new Error(res?.message || '结束失败');
       setFinished(true);
+      if (!devExprRef.current) setExpression('calm');
       await onDone();
     } catch (err) {
       setFinishError(err instanceof Error ? err.message : String(err));
@@ -1440,9 +1661,13 @@ function FeynmanStage({
   }
 
   return (
-    <div className="review-feynman">
+    <div
+      className="review-feynman"
+      data-gap-ok={gapOk ? 'true' : 'false'}
+      style={personWidth ? ({ '--feyn-person-w': `${personWidth}px` } as CSSProperties) : undefined}
+    >
       <div className="feyn-bg" style={{ backgroundImage: `url("${feynmanBg}")` }} aria-hidden />
-      <header className="feyn-goal" ref={goalRef}>
+      <header className="feyn-goal">
         {kps[0] ? (
           <button type="button" className="feyn-kp-name" onClick={() => openKp(kps[0])} title={kps[0].title}>
             {kps[0].title}
@@ -1450,25 +1675,24 @@ function FeynmanStage({
         ) : null}
       </header>
 
-      <div
-        className="feyn-stream"
-        ref={streamRef}
-        onScroll={(event) => {
-          const box = event.currentTarget;
-          stickRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 96;
-          const fade = Math.min(1, Math.max(0, box.scrollTop / 28));
-          const goal = goalRef.current;
-          if (goal) {
-            goal.style.opacity = String(1 - fade);
-            goal.style.transform = `translateY(${(-8 * fade).toFixed(2)}px)`;
-            goal.style.pointerEvents = fade > 0.6 ? 'none' : '';
-          }
-        }}
-      >
-        <div className="feyn-stream-inner">
-          {userMessages.length === 0 ? (
+      <div className="feyn-body">
+        <div className="feyn-stage" ref={stageRef}>
+          <section className="feyn-person" ref={personRef} aria-label="夜航墨星">
+            <FeynmanCharacter expression={expression} />
+          </section>
+          <section className="feyn-dialog" ref={textRef} aria-label="讲解与追问">
+            <div
+              className="feyn-stream"
+              ref={streamRef}
+              onScroll={(event) => {
+                const box = event.currentTarget;
+                stickRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 96;
+                box.classList.toggle('is-scrolled', box.scrollTop > 4);
+              }}
+            >
+              <div className="feyn-stream-inner">
+          {messages.length === 0 ? (
             <div className="feyn-empty">
-              <img className="feyn-empty-avatar" src={momoAvatar} alt="墨墨" />
               <p className="feyn-empty-line">用你自己的话讲一遍，我来当那个没听懂的人</p>
               <div className="feyn-empty-points">
                 {FEYN_STRUCTURES.map((item) => (
@@ -1484,8 +1708,6 @@ function FeynmanStage({
           {messages.map((message, index) => {
             const edited = overrides[message.id] ?? message.content;
             const shown = stream?.id === message.id ? stream.full.slice(0, stream.shown) : edited;
-            const prev = messages[index - 1];
-            const showAvatar = !prev || prev.role !== message.role || timeMarks.has(message.id);
             if (message.role === 'user') {
               const hits = detectFeynStructures(shown);
               const primary = FEYN_STRUCTURES.find((item) => hits.has(item.key));
@@ -1538,16 +1760,9 @@ function FeynmanStage({
                       ) : folded ? (
                         <p className="feyn-folded-line">{shown.replace(/\s+/g, ' ').slice(0, 46)}…</p>
                       ) : (
-                        <p className="feyn-card-body">{shown}</p>
+                        <FeynBody text={shown} />
                       )}
                     </div>
-                    {showAvatar ? (
-                      <span className="feyn-self-avatar" aria-hidden>
-                        你
-                      </span>
-                    ) : (
-                      <span className="feyn-avatar-gap" aria-hidden />
-                    )}
                   </article>
                 </Fragment>
               );
@@ -1556,43 +1771,81 @@ function FeynmanStage({
             const refs = message.refs || null;
             const gapType = refs?.gapType || 'logic';
             const gapLabel = GAP_LABELS[gapType] || '缺口';
-            const isOpening = refs?.from === 'opening';
+            const isOpening = isOpeningAssistant(message, index, messages);
             const isWrap = Boolean(refs?.wrap);
+            const setAnchor = (el: HTMLElement | null) => {
+              if (index === lastAssistantIndex) anchorRef.current = el;
+            };
+            const caret =
+              stream?.id === message.id && stream.shown < stream.full.length ? (
+                <span className="feyn-caret" aria-hidden />
+              ) : null;
+
+            if (isOpening) {
+              return (
+                <Fragment key={message.id}>
+                  {timeMarks.has(message.id) ? <div className="feyn-time">{chatTime(message.createdAt)}</div> : null}
+                  <article className="feyn-msg is-momo is-opening" ref={setAnchor}>
+                    <div className="feyn-opening">
+                      <span className="feyn-opening-kicker">开场 · 第 1 问</span>
+                      <FeynBody text={shown} caret={caret} />
+                      <div className="feyn-opening-steps">
+                        {FEYN_STRUCTURES.map((item) => (
+                          <span key={item.key} className="feyn-opening-step">
+                            <b>{item.label}</b>
+                            {OPENING_STEPS[item.key]}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </article>
+                </Fragment>
+              );
+            }
+
+            if (isWrap) {
+              return (
+                <Fragment key={message.id}>
+                  {timeMarks.has(message.id) ? <div className="feyn-time">{chatTime(message.createdAt)}</div> : null}
+                  <article className="feyn-msg is-momo is-wrap" ref={setAnchor}>
+                    <div className="feyn-bubble is-momo" title="本轮收尾">
+                      <span className="feyn-wrap-tag">本轮收尾</span>
+                      <FeynBody text={shown} caret={caret} />
+                    </div>
+                  </article>
+                </Fragment>
+              );
+            }
+
+            const questionNo = messages
+              .slice(0, index + 1)
+              .filter((item) => item.role === 'assistant' && !item.refs?.wrap).length;
+
             return (
               <Fragment key={message.id}>
                 {timeMarks.has(message.id) ? <div className="feyn-time">{chatTime(message.createdAt)}</div> : null}
-                <article className={`feyn-msg is-momo is-question ${isOpening ? 'is-opening' : ''} ${isWrap ? 'is-wrap' : ''}`}>
-                  {showAvatar ? (
-                    <img className="feyn-avatar" src={momoAvatar} alt="墨墨" />
-                  ) : (
-                    <span className="feyn-avatar-gap" aria-hidden />
-                  )}
-                  <div className="feyn-bubble is-momo" title={isWrap ? '本轮收尾' : isOpening ? undefined : gapLabel}>
-                    {isWrap ? <span className="feyn-wrap-tag">本轮收尾</span> : null}
-                    <p className="feyn-card-body">
-                      {shown}
-                      {stream?.id === message.id && stream.shown < stream.full.length ? (
-                        <span className="feyn-caret" aria-hidden />
-                      ) : null}
-                    </p>
-                    {refs?.gap && !isWrap ? <p className="feyn-gap-text">{refs.gap}</p> : null}
-                    {!isOpening && !isWrap ? (
-                      <div className="feyn-question-actions">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            focusInput(
-                              `接着讲：「${refs?.quoted || refs?.gap || '刚才那一步'}」这一点我补一句：`
-                            )
-                          }
-                        >
-                          接着讲
-                        </button>
-                        <button type="button" onClick={() => openFollowUpSource(refs)}>
-                          看原文
-                        </button>
-                      </div>
-                    ) : null}
+                <article className="feyn-msg is-momo is-question" ref={setAnchor}>
+                  <div className="feyn-bubble is-momo" title={gapLabel}>
+                    <div className="feyn-question-kicker">
+                      <i aria-hidden />
+                      追问 · 第 {questionNo} 问
+                    </div>
+                    <FeynBody text={shown} caret={caret} />
+                    {refs?.gap ? <span className="feyn-gap-chip">◆ {refs.gap}</span> : null}
+                    <div className="feyn-question-actions">
+                      <button
+                        type="button"
+                        className="is-primary"
+                        onClick={() =>
+                          focusInput(`接着讲：「${refs?.quoted || refs?.gap || '刚才那一步'}」这一点我补一句：`)
+                        }
+                      >
+                        接着讲
+                      </button>
+                      <button type="button" onClick={() => openFollowUpSource(refs)}>
+                        看原文
+                      </button>
+                    </div>
                   </div>
                 </article>
               </Fragment>
@@ -1601,7 +1854,6 @@ function FeynmanStage({
 
           {sending ? (
             <article className="feyn-msg is-momo is-question is-thinking" aria-live="polite">
-              <img className="feyn-avatar" src={momoAvatar} alt="墨墨" />
               <div className="feyn-bubble is-momo is-thinking-bubble">
                 <div className="feyn-thinking">
                   <span className="feyn-dots" aria-hidden>
@@ -1617,7 +1869,6 @@ function FeynmanStage({
 
           {failed ? (
             <article className="feyn-msg is-momo is-question is-failed">
-              <img className="feyn-avatar" src={momoAvatar} alt="墨墨" />
               <div className="feyn-bubble is-momo">
                 <p className="feyn-card-body">这次没接住：{failed.message}</p>
                 <div className="feyn-question-actions">
@@ -1629,10 +1880,24 @@ function FeynmanStage({
             </article>
           ) : null}
 
-        </div>
-      </div>
+              </div>
+            </div>
+          </section>
 
-      <div className="feyn-composer">
+          {guide ? (
+            <svg
+              className={`feyn-thread${userMessages.length === 0 ? ' is-opening' : ''}`}
+              width="100%"
+              height="100%"
+              aria-hidden
+            >
+              <line x1={guide.x1} y1={guide.y1} x2={guide.x2} y2={guide.y2} />
+              <circle cx={guide.x2} cy={guide.y2} r={userMessages.length === 0 ? 3.2 : 4.2} />
+            </svg>
+          ) : null}
+        </div>
+
+        <div className="feyn-composer">
         {recordOpen && userMessages.length > 0 ? (
           <div className="feyn-record-pop">
             <section className="feyn-record">
@@ -1783,6 +2048,7 @@ function FeynmanStage({
             </button>
           </div>
         </div>
+      </div>
       </div>
 
       {source ? (

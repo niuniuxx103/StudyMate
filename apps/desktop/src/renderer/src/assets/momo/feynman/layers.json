@@ -1,0 +1,758 @@
+{
+ "character": "B · 夜航墨星",
+ "version": "3.5",
+ "change_log": {
+  "3.3": "整条改走 0.5× 原生重建：头型 C（下颌 409.5,619.5 固定，×1.06/×0.94）、颈口 70px@1×（=35px@0.5×）羽化落地、发丛轮廓按手绘引导线收敛、五帧 820×1024 原生出包；1× 目录留空",
+  "3.4": "刘海开口：只抬压住右眼的那一束（逐列按眼上缘−2px 切断发层 α，1px AA），眼区发遮盖 10.8%→4.0%；发缘墨边加眼区保护（只给真发层上墨，不再把眼球自身睫毛当发缘压黑，可见眼内近黑 21.5%→14.8%）；发束暗线的擦除/模糊足迹按 0.5× 折算（擦除 2763→1694px）；外轮廓、头型 C、颈口羽化参数一律未动（偏差 p50 0.61 / p90 1.56 / ≤2px 92% 与 v3.3 逐项一致）",
+  "3.5": "四处 234px 缺陷修复：①右眼上方补结构（发缘透镜窗口+同侧肤色补额+右眉镜像重绘 240px；发 67.3→55.8% / 眉 3.7→9.6% / 皮肤 0→15.9%）；②左耳按原层回填（HF 36.0→42.5、梯度 p90 45.3→69.8）；③左颊暗杂颜色聚类清除（连通域 5→0）；④think 眼重画（眼裂 56→1px、瞳孔可见 893→1px、上睑覆盖 100%）。外轮廓/头型 C/左眼未改"
+ },
+ "canvas": {
+  "w": 820,
+  "h": 1024,
+  "aspect": 0.80078,
+  "origin": "top-left",
+  "transparent": true,
+  "all_layers_same_canvas": true,
+  "align_rule": "所有层与表情帧同尺寸同原点直接叠加"
+ },
+ "baseline": {
+  "center_x": 820,
+  "chin_y": 1230,
+  "mouth": {
+   "px": [
+    919,
+    1137
+   ],
+   "norm": [
+    0.56037,
+    0.55518
+   ],
+   "desc": "嘴型中心；不再作气泡锚点"
+  },
+  "shoulder": {
+   "px": [
+    1180,
+    1380
+   ],
+   "norm": [
+    0.71951,
+    0.67383
+   ],
+   "desc": "引导线终点（人物侧肩部）"
+  },
+  "head_pivot_removed": true,
+  "safe_margin_px": 40
+ },
+ "layout": {
+  "mode": "人物区与文本区互不重叠",
+  "character_zone": {
+   "w": 330,
+   "h": 620
+  },
+  "text_zone": {
+   "w": 402,
+   "h": 620
+  },
+  "min_gap_px": 24,
+  "guide_line": {
+   "from": "文本区左缘",
+   "to": "shoulder 0.7195,0.6738",
+   "style": "1.4px dashed #D8B45C + 端点圆点",
+   "note": "不再使用嘴部尾巴"
+  },
+  "narrow_screen": {
+   "<1200": "人物列收到 220px，间距仍 24px"
+  }
+ },
+ "palette": {
+  "hair_ink": "#123A52",
+  "hair_shadow": "#0A2333",
+  "hair_light": "#20546E",
+  "coat_lake": "#2E6F94",
+  "page_cream": "#EFE3C8",
+  "book_green": "#1B3A33",
+  "eye_gold": "#FFD801",
+  "rim_gold": "#D8B45C",
+  "bg_deep": "#0A161E"
+ },
+ "scale_baseline": {
+  "native": {
+   "w": 820,
+   "h": 1024,
+   "dpr": 1
+  },
+  "production_pack": {
+   "dir": "layers-0.5x, expr-0.5x",
+   "w": 820,
+   "h": 1024,
+   "scale": 1.0
+  },
+  "one_x": {
+   "status": "unavailable",
+   "reason": "11/14 层无 1× 原生原件，本版不出 1×",
+   "fallback": "dpr≥2 时用 0.5× 双三次放大顶替（柔化），待原生 1× 补齐再开"
+  },
+  "rules": [
+   "默认用 0.5×",
+   "devicePixelRatio ≥ 2 才考虑 1×",
+   "所有层同一 scale，禁止单层缩放"
+  ]
+ },
+ "rig": {
+  "breath": {
+   "scaleY": 1.012,
+   "translateY": [
+    1,
+    2
+   ],
+   "period": 4.0,
+   "pivot": "底边",
+   "applies_to": "整体（body + head 一起，不做局部）"
+  },
+  "blink": {
+   "closed_ms": 100,
+   "interval_s": [
+    2.6,
+    4.4
+   ],
+   "double_chance": 0.15
+  },
+  "talk": {
+   "mouth_hold_ms": [
+    67,
+    133
+   ],
+   "seq_hint": "mouth_1/2/3 轮换，句末回 mouth_0 停 4–5 帧"
+  },
+  "forbidden": [
+   "head_rotate",
+   "head_translate",
+   "bone_rotation"
+  ]
+ },
+ "expressions": {
+  "mode": "整帧切换（2D 状态机），单帧含 头底+眼+眉+嘴+发",
+  "transition_ms": [
+   80,
+   120
+  ],
+  "transition": "交叉淡化或硬切；不做旋转、不做位移",
+  "loop": "每帧自身可静态循环；切回 calm 用 120ms",
+  "states": [
+   {
+    "id": "calm",
+    "name": "平静",
+    "file": "",
+    "file_0_5x": "expr-0.5x/expr_calm.png",
+    "trigger": "进入页面 / 一轮结束停顿时",
+    "hold": "直到触发下一状态"
+   },
+   {
+    "id": "curious",
+    "name": "好奇",
+    "file": "",
+    "file_0_5x": "expr-0.5x/expr_curious.png",
+    "trigger": "开场提问后等待作答",
+    "hold": "直到触发下一状态"
+   },
+   {
+    "id": "think",
+    "name": "思考",
+    "file": "",
+    "file_0_5x": "expr-0.5x/expr_think.png",
+    "trigger": "用户停顿 > 8s / 答不上来",
+    "hold": "直到触发下一状态"
+   },
+   {
+    "id": "confused",
+    "name": "疑惑",
+    "file": "",
+    "file_0_5x": "expr-0.5x/expr_confused.png",
+    "trigger": "答案含糊、缺定义",
+    "hold": "直到触发下一状态"
+   },
+   {
+    "id": "encourage",
+    "name": "鼓励",
+    "file": "",
+    "file_0_5x": "expr-0.5x/expr_encourage.png",
+    "trigger": "答得完整、一次通过；连续两轮被追问后",
+    "hold": "直到触发下一状态",
+    "note": "v2.9 起承接原 happy 的「答得完整、一次通过」触发"
+   }
+  ],
+  "count": 5,
+  "removed": {
+   "id": "happy",
+   "since": "v2.9",
+   "note": "用户决定删除；原触发改挂 encourage，接页请勿再引用 expr_happy"
+  }
+ },
+ "layers": [
+  {
+   "name": "body",
+   "file": "",
+   "z": 10,
+   "role": "身体 + 服装 + 颈部底衬",
+   "anchor": {
+    "px": [
+     390.5,
+     759.0
+    ],
+    "norm": [
+     0.47622,
+     0.74121
+    ],
+    "desc": "底边中点（呼吸支点）"
+   },
+   "bbox": {
+    "x": 0,
+    "y": 990,
+    "w": 1564,
+    "h": 1058
+   },
+   "file_0_5x": "layers-0.5x/body.png"
+  },
+  {
+   "name": "book",
+   "file": "",
+   "z": 20,
+   "role": "书本（含握书手）",
+   "anchor": {
+    "px": [
+     672.0,
+     841.5
+    ],
+    "norm": [
+     0.81951,
+     0.82178
+    ],
+    "desc": "书心"
+   },
+   "bbox": {
+    "x": 1148,
+    "y": 1321,
+    "w": 393,
+    "h": 727
+   },
+   "file_0_5x": "layers-0.5x/book.png"
+  },
+  {
+   "name": "head_base",
+   "file": "",
+   "z": 30,
+   "role": "头底：脸 + 颈",
+   "anchor": {
+    "px": [
+     389.0,
+     470.0
+    ],
+    "norm": [
+     0.47439,
+     0.45898
+    ],
+    "desc": "下颌中点"
+   },
+   "bbox": {
+    "x": 396,
+    "y": 621,
+    "w": 765,
+    "h": 654
+   },
+   "file_0_5x": "layers-0.5x/head_base.png"
+  },
+  {
+   "name": "eye_l_open",
+   "file": "",
+   "z": 40,
+   "role": "左眼（睁，带不透明眼眶底）",
+   "anchor": {
+    "px": [
+     369.5,
+     434.5
+    ],
+    "norm": [
+     0.45061,
+     0.42432
+    ],
+    "desc": "眼球中心"
+   },
+   "bbox": {
+    "x": 629,
+    "y": 795,
+    "w": 223,
+    "h": 149
+   },
+   "file_0_5x": "layers-0.5x/eye_l_open.png"
+  },
+  {
+   "name": "eye_r_open",
+   "file": "",
+   "z": 41,
+   "role": "右眼（睁，带不透明眼眶底）",
+   "anchor": {
+    "px": [
+     533.5,
+     464.5
+    ],
+    "norm": [
+     0.65061,
+     0.45361
+    ],
+    "desc": "眼球中心"
+   },
+   "bbox": {
+    "x": 976,
+    "y": 886,
+    "w": 186,
+    "h": 89
+   },
+   "file_0_5x": "layers-0.5x/eye_r_open.png"
+  },
+  {
+   "name": "eye_closed",
+   "file": "",
+   "z": 42,
+   "role": "双眼闭合（不透光眼睑）",
+   "anchor": {
+    "px": [
+     446.5,
+     433.0
+    ],
+    "norm": [
+     0.54451,
+     0.42285
+    ],
+    "desc": "双眼中心"
+   },
+   "bbox": {
+    "x": 621,
+    "y": 774,
+    "w": 554,
+    "h": 223
+   },
+   "file_0_5x": "layers-0.5x/eye_closed.png"
+  },
+  {
+   "name": "brow_l",
+   "file": "",
+   "z": 50,
+   "role": "左眉",
+   "anchor": {
+    "px": [
+     371.5,
+     397.0
+    ],
+    "norm": [
+     0.45305,
+     0.3877
+    ],
+    "desc": "眉心"
+   },
+   "bbox": {
+    "x": 651,
+    "y": 761,
+    "w": 184,
+    "h": 71
+   },
+   "file_0_5x": "layers-0.5x/brow_l.png"
+  },
+  {
+   "name": "brow_r",
+   "file": "",
+   "z": 51,
+   "role": "右眉（v2.3 重画，额窗内可见段约 96px）",
+   "anchor": {
+    "px": [
+     545.0,
+     428.0
+    ],
+    "norm": [
+     0.66463,
+     0.41797
+    ],
+    "desc": "眉心"
+   },
+   "bbox": {
+    "x": 1055,
+    "y": 838,
+    "w": 138,
+    "h": 43
+   },
+   "file_0_5x": "layers-0.5x/brow_r.png"
+  },
+  {
+   "name": "mouth_0",
+   "file": "",
+   "z": 60,
+   "role": "嘴 0 · 闭",
+   "anchor": {
+    "px": [
+     458.5,
+     572.5
+    ],
+    "norm": [
+     0.55915,
+     0.55908
+    ],
+    "desc": "嘴心"
+   },
+   "bbox": {
+    "x": 860,
+    "y": 1124,
+    "w": 117,
+    "h": 47
+   },
+   "file_0_5x": "layers-0.5x/mouth_0.png"
+  },
+  {
+   "name": "mouth_1",
+   "file": "",
+   "z": 61,
+   "role": "嘴 1 · 微张",
+   "anchor": {
+    "px": [
+     458.5,
+     569.5
+    ],
+    "norm": [
+     0.55915,
+     0.55615
+    ],
+    "desc": "嘴心"
+   },
+   "bbox": {
+    "x": 872,
+    "y": 1120,
+    "w": 92,
+    "h": 41
+   },
+   "file_0_5x": "layers-0.5x/mouth_1.png"
+  },
+  {
+   "name": "mouth_2",
+   "file": "",
+   "z": 62,
+   "role": "嘴 2 · 中张",
+   "anchor": {
+    "px": [
+     458.5,
+     572.0
+    ],
+    "norm": [
+     0.55915,
+     0.55859
+    ],
+    "desc": "嘴心"
+   },
+   "bbox": {
+    "x": 860,
+    "y": 1118,
+    "w": 116,
+    "h": 55
+   },
+   "file_0_5x": "layers-0.5x/mouth_2.png"
+  },
+  {
+   "name": "mouth_3",
+   "file": "",
+   "z": 63,
+   "role": "嘴 3 · 大张",
+   "anchor": {
+    "px": [
+     459.0,
+     574.5
+    ],
+    "norm": [
+     0.55976,
+     0.56104
+    ],
+    "desc": "嘴心"
+   },
+   "bbox": {
+    "x": 850,
+    "y": 1112,
+    "w": 137,
+    "h": 78
+   },
+   "file_0_5x": "layers-0.5x/mouth_3.png"
+  },
+  {
+   "name": "mouth_4",
+   "file": "",
+   "z": 64,
+   "role": "嘴 4 · 圆",
+   "anchor": {
+    "px": [
+     459.0,
+     573.0
+    ],
+    "norm": [
+     0.55976,
+     0.55957
+    ],
+    "desc": "嘴心"
+   },
+   "bbox": {
+    "x": 878,
+    "y": 1115,
+    "w": 81,
+    "h": 67
+   },
+   "file_0_5x": "layers-0.5x/mouth_4.png"
+  },
+  {
+   "name": "hair",
+   "file": "",
+   "z": 90,
+   "role": "头发（v2.1：整束 + 三处就地修：头顶发包/左额角/右侧钩梢）",
+   "anchor": {
+    "px": [
+     397.5,
+     323.5
+    ],
+    "norm": [
+     0.48476,
+     0.31592
+    ],
+    "desc": "发顶"
+   },
+   "bbox": {
+    "x": 238,
+    "y": 213,
+    "w": 1049,
+    "h": 870
+   },
+   "file_0_5x": "layers-0.5x/hair.png"
+  }
+ ],
+ "optional": {
+  "hand_chin": {
+   "included": false,
+   "reason": "原稿手被书遮挡，另稿透视不一致；建议按肩部锚点补画后再挂入 head 组"
+  }
+ },
+ "hair_fix_v22": {
+  "1_petal": {
+   "box": [
+    1104,
+    366,
+    1296,
+    746
+   ],
+   "what": "淡色重复轮廓按原明暗换算回发色，只留一道窄受光；裁切线取 min(平滑样条, 实心外缘+2px) 逐行收缩，扇贝边与外扩虚影一起切掉、不切进实心面；切线延伸到 patch 外，patch 边不留直口",
+   "compare": "composite/B_hairfix2-1-petal.png"
+  },
+  "2_crown_v": {
+   "box": [
+    700,
+    176,
+    872,
+    356
+   ],
+   "what": "缺口补成实心发面：上缘接回冠线、下缘贴原发束边走，只留一条 V 形暗线；补面质感从下方同一束头发取样（dy=34/k=0.75/羽化 3px）；右侧竖缝一并补实，全程不透背景",
+   "compare": "composite/B_hairfix2-2-crown.png"
+  },
+  "3_bang": {
+   "box": [
+    896,
+    588,
+    1222,
+    892
+   ],
+   "what": "只改色不改 alpha：整块抬一档 + 收尖受光线 + 两条发流暗线 + 下缘过渡光，破掉硬边死黑块",
+   "compare": "composite/B_hairfix2-3-bang.png"
+  },
+  "4_left": {
+   "box": [
+    262,
+    452,
+    476,
+    894
+   ],
+   "what": "外轮廓按耳廓收回 60–100px，闭合边全部落在 patch 外，patch 内只留收边曲线；内侧补阴影、发梢收尖，与耳只留窄缝",
+   "compare": "composite/B_hairfix2-4-left.png"
+  },
+  "compare_sheet": "composite/B_hairfix2-compare.png",
+  "verified": "patch 外逐像素改动 0（changed 165962 / outside 0）"
+ },
+ "hair_fix_v23": {
+  "method": "实测右缘 191 行汉宁宽窗平滑重定轮廓（只补/削 ≤12px，不改头型整体），外缘带按内移取样保持原明暗，修剪处补墨边",
+  "regions": [
+   {
+    "id": "outline",
+    "box": [
+     1076,
+     180,
+     1310,
+     1010
+    ],
+    "desc": "右侧外轮廓连续化（凹点 2→0）"
+   },
+   {
+    "id": "brow_window",
+    "box": [
+     1016,
+     730,
+     1180,
+     872
+    ],
+    "desc": "右额小窗补肤色 + 前发投影"
+   },
+   {
+    "id": "brow_r",
+    "box": [
+     1042,
+     812,
+     1172,
+     858
+    ],
+    "desc": "右眉重画（可见段 1056→1160）"
+   },
+   {
+    "id": "cheek_hole",
+    "box": [
+     676,
+     905,
+     835,
+     1018
+    ],
+    "desc": "head_base 左颊透明破洞补面"
+   },
+   {
+    "id": "brow_l_edge",
+    "box": [
+     648,
+     722,
+     716,
+     796
+    ],
+    "desc": "左眉左端灰白贴纸边压回发色"
+   },
+   {
+    "id": "sclera",
+    "box": [
+     1104,
+     840,
+     1206,
+     960
+    ],
+    "desc": "右眼眼白高光暖化压暗"
+   },
+   {
+    "id": "happy_eye",
+    "box": [
+     630,
+     740,
+     1170,
+     990
+    ],
+    "desc": "开心闭眼奶油色块→肤色（仅该帧）"
+   }
+  ],
+  "metric": {
+   "name": "right_contour_concavity",
+   "desc": "右缘 x(y) 的局部极小 + 突出度 ≥1.2px，窗口 y292–941",
+   "v22_per_frame": [
+    {
+     "calm": 2
+    },
+    {
+     "curious": 2
+    },
+    {
+     "think": 2
+    },
+    {
+     "happy": 2
+    },
+    {
+     "confused": 2
+    },
+    {
+     "encourage": 2
+    }
+   ],
+   "v23_per_frame": [
+    {
+     "calm": 0
+    },
+    {
+     "curious": 0
+    },
+    {
+     "think": 0
+    },
+    {
+     "happy": 0
+    },
+    {
+     "confused": 0
+    },
+    {
+     "encourage": 0
+    }
+   ]
+  },
+  "changed_pixels_outside_patches": 0
+ },
+ "head_scale": {
+  "fx": 1.06,
+  "fy": 0.94,
+  "pivot": [
+   409.5,
+   619.5
+  ],
+  "note": "v3.3 起作用于 0.5× 层：下颌点不动，头组横向 +6%、纵向 −6%（v3.4 未改）"
+ },
+ "quality": {
+  "edge": {
+   "aa_px": 1.0,
+   "ink_ring_px": 1.0,
+   "ink": "#0B2333 ×0.80 + 本材底色 ×0.20",
+   "halo_px": 0
+  },
+  "stroke_table": {
+   "hair_strand_dark": {
+    "w0": 3.6,
+    "w1": 0.8,
+    "feather_px": 1.0,
+    "ink": "#0B2333 ×0.92"
+   },
+   "brow_eye": {
+    "target_px": 5.0,
+    "feather_px": 1.0,
+    "ink": "#0B2333"
+   },
+   "mouth": {
+    "w0": 3.6,
+    "w1": 0.8,
+    "feather_px": 1.0,
+    "ink": "#4A2428"
+   },
+   "silhouette_ink": {
+    "w": 1.0,
+    "feather_px": 1.0
+   }
+  },
+  "skin": {
+   "grain": "补面后按外环真实皮肤高频回填（值噪声 1px 尺度）",
+   "patch_dE_max": 5.3
+  }
+ },
+ "fringe_v34": {
+  "target": "右眼",
+  "gap_px_0_5x": 2.0,
+  "tol": 10,
+  "aa": 1.0,
+  "rule": "逐列按眼上缘 −2px 切断发层 α；底边在眼上缘 +10px 以外（外眼角/侧发）不动",
+  "left_eye": "不进判定，0 改动"
+ },
+ "fringe_v35": {
+  "window": "x490–562 透镜形",
+  "brow": "240px",
+  "ear": "head_base 原层回填",
+  "cheek": "5→0",
+  "think": "眼裂 0px / 上睑弧 1.0px"
+ }
+}

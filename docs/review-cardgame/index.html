@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudyMate · 复习第 1 轮卡牌工坊 · 评审页</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --ink: #f2ead8;
+        --dim: rgba(242, 234, 216, 0.62);
+        --faint: rgba(242, 234, 216, 0.38);
+        --gold: #f0c878;
+        --jade: #7fc9b6;
+        --rose: #ef9aae;
+        --line: rgba(255, 232, 186, 0.14);
+        --panel: rgba(12, 18, 19, 0.72);
+        --serif: "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", serif;
+        --sans: "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", sans-serif;
+        --mono: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+      }
+      * { box-sizing: border-box; }
+      html { background: #070b0c; color-scheme: dark; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font-family: var(--sans);
+        background:
+          radial-gradient(ellipse 70% 34% at 50% -8%, rgba(255, 198, 106, 0.14), transparent 70%),
+          radial-gradient(ellipse 50% 30% at 88% 8%, rgba(111, 215, 230, 0.06), transparent 70%),
+          #070b0c;
+        line-height: 1.7;
+      }
+      a { color: var(--gold); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .wrap { width: min(1180px, calc(100% - 48px)); margin: 0 auto; }
+      header.hero { padding: 54px 0 30px; border-bottom: 1px solid var(--line); }
+      .kicker {
+        display: inline-block;
+        padding: 3px 10px;
+        border: 1px solid rgba(255, 226, 170, 0.26);
+        border-radius: 999px;
+        color: rgba(255, 238, 199, 0.68);
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.22em;
+      }
+      h1 {
+        margin: 16px 0 8px;
+        font-family: var(--serif);
+        font-size: clamp(30px, 4vw, 46px);
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        line-height: 1.25;
+      }
+      h1 em { font-style: normal; color: var(--gold); }
+      .lede { max-width: 850px; margin: 0; color: var(--dim); font-size: 14px; }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+      }
+      .meta span {
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: var(--panel);
+        color: var(--faint);
+        font-family: var(--mono);
+        font-size: 10.5px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 10px;
+        margin: 26px 0 0;
+      }
+      .stat {
+        padding: 14px 14px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.03), rgba(8, 13, 14, 0.6));
+      }
+      .stat b {
+        display: block;
+        font-family: var(--serif);
+        font-size: 23px;
+        font-weight: 600;
+        color: #fff2d4;
+        letter-spacing: 0.02em;
+      }
+      .stat span { color: var(--faint); font-size: 10.5px; letter-spacing: 0.06em; }
+      main { padding: 34px 0 60px; }
+      section { margin-top: 42px; }
+      h2 {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 0 14px;
+        font-family: var(--serif);
+        font-size: 21px;
+        font-weight: 600;
+        letter-spacing: 0.09em;
+      }
+      h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+      h3 {
+        margin: 26px 0 10px;
+        font-family: var(--serif);
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #ffe9bd;
+      }
+      .motion { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+      .motion figure {
+        margin: 0;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        overflow: hidden;
+        background: #071011;
+      }
+      .motion video, .motion img { display: block; width: 100%; height: auto; }
+      .motion figcaption {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 9px 12px;
+        border-top: 1px solid rgba(255, 232, 186, 0.08);
+        color: var(--dim);
+        font-size: 11px;
+      }
+      .motion figcaption b { color: #ffe6b4; font-family: var(--serif); font-weight: 600; }
+      .rule-table td:first-child { width: 96px; color: #ffe3a9; font-family: var(--mono); font-size: 11px; }
+      @media (max-width: 980px) { .motion { grid-template-columns: 1fr; } }
+      .sub { margin: -4px 0 18px; color: var(--dim); font-size: 12.5px; }
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .step {
+        padding: 15px 16px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+      }
+      .step b { display: block; font-family: var(--serif); font-size: 14px; color: #ffe9bd; }
+      .step p { margin: 5px 0 0; color: var(--dim); font-size: 11.5px; line-height: 1.65; }
+      .step i {
+        display: inline-grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        margin-right: 5px;
+        border-radius: 4px;
+        background: rgba(255, 220, 150, 0.12);
+        color: var(--gold);
+        font-size: 10px;
+        font-style: normal;
+      }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th, td { padding: 10px 12px; border-bottom: 1px solid rgba(255, 232, 186, 0.08); vertical-align: top; text-align: left; }
+      th { color: rgba(255, 232, 186, 0.6); font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; }
+      td { color: rgba(242, 234, 216, 0.8); }
+      td.ok { color: #9adfae; white-space: nowrap; }
+      b.ok { color: #9adfae; font-weight: 600; }
+      td code, p code, li code {
+        padding: 1px 5px;
+        border: 1px solid rgba(255, 232, 186, 0.14);
+        border-radius: 3px;
+        background: rgba(0, 0, 0, 0.24);
+        color: #ffe3a9;
+        font-family: var(--mono);
+        font-size: 0.92em;
+      }
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      figure.shot {
+        margin: 0;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        overflow: hidden;
+        background: #0a1011;
+      }
+      figure.shot.span2 { grid-column: span 2; }
+      figure.shot.span3 { grid-column: span 3; }
+      figure.shot.narrow { max-width: 780px; margin: 18px auto 0; }
+      /* v29 卡面图按 1:1 展示：不缩到 1180 栅格，直接以 1440 原宽居中 */
+      figure.shot.full1x {
+        width: min(1440px, calc(100vw - 24px));
+        max-width: none;
+        margin: 14px 0 0 50%;
+        transform: translateX(-50%);
+      }
+      figure.shot img { display: block; width: 100%; height: auto; }
+      figure.shot.is-detail img { height: 320px; object-fit: contain; }
+      figure.shot figcaption {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 9px 12px;
+        color: var(--dim);
+        font-size: 11px;
+        border-top: 1px solid rgba(255, 232, 186, 0.08);
+      }
+      figure.shot figcaption b { color: #ffe6b4; font-family: var(--serif); font-weight: 600; }
+      figure.shot figcaption span { color: var(--faint); font-family: var(--mono); font-size: 9.5px; }
+      .atlas {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 16px;
+      }
+      .atlas figure {
+        margin: 0;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: linear-gradient(165deg, rgba(255, 255, 255, 0.03), rgba(7, 11, 12, 0.7));
+      }
+      .atlas img { display: block; width: 100%; border-radius: 8px; }
+      .atlas a { display: block; }
+      .atlas.zoom { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .atlas figcaption { margin-top: 9px; color: var(--faint); font-size: 10.5px; line-height: 1.55; }
+      .atlas figcaption b { display: block; color: #ffe6b4; font-family: var(--serif); font-size: 12px; font-weight: 600; }
+      .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      .compare figure { margin: 0; }
+      .compare img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 9px; }
+      .compare figcaption { margin-top: 8px; color: var(--faint); font-size: 10.5px; }
+      .compare b { color: #ffe6b4; }
+      .panel {
+        padding: 18px 20px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--panel);
+      }
+      .panel ul { margin: 0; padding-left: 18px; }
+      .panel li { margin: 5px 0; color: var(--dim); font-size: 11.5px; }
+      .panel li b { color: var(--ink); font-weight: 600; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      .note { margin: 14px 0 0; color: var(--faint); font-size: 10.5px; }
+      .tag {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 1px 6px;
+        border: 1px solid rgba(127, 201, 182, 0.32);
+        border-radius: 3px;
+        color: var(--jade);
+        font-family: var(--mono);
+        font-size: 9.5px;
+      }
+      .tag.warn { border-color: rgba(239, 154, 174, 0.34); color: var(--rose); }
+      .demo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 18px 20px;
+        border: 1px solid rgba(255, 220, 150, 0.28);
+        border-radius: 10px;
+        background:
+          radial-gradient(ellipse 60% 120% at 10% 0%, rgba(255, 198, 106, 0.14), transparent 70%),
+          rgba(12, 18, 19, 0.8);
+      }
+      .demo b { font-family: var(--serif); font-size: 16px; color: #ffe9bd; }
+      .demo p { margin: 4px 0 0; color: var(--dim); font-size: 11.5px; }
+      .demo a {
+        flex: 0 0 auto;
+        padding: 9px 16px;
+        border: 1px solid rgba(255, 220, 150, 0.5);
+        border-radius: 6px;
+        color: #ffe9bd;
+        font-size: 12px;
+      }
+      footer {
+        padding: 22px 0 40px;
+        border-top: 1px solid var(--line);
+        color: var(--faint);
+        font-size: 10.5px;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      @media (max-width: 980px) {
+        .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .flow, .gallery, .atlas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .atlas.zoom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        figure.shot.span2, figure.shot.span3 { grid-column: span 1; }
+        .two, .compare { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 620px) {
+        .wrap { width: calc(100% - 28px); }
+        .stats, .flow, .gallery, .atlas { grid-template-columns: 1fr; }
+        .demo { flex-direction: column; align-items: flex-start; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="hero">
+      <div class="wrap">
+        <span class="kicker">STUDYMATE · REVIEW ROUND 1 · 第四轮·卡面重构</span>
+        <h1>卡牌工坊：<em>把卡面做成收藏卡</em></h1>
+        <p class="lede">
+          台面默认锁定 A 实木合成台。材质按「白纸感」「边框变化太小」「还要更华丽」三轮反馈做到 v26；v28 按参考卡结构重做两个方向；
+          v29 按「颜色太多太花哨、字太小看不清」把两个方向都收色、放字、让装饰退后；
+          v30 把方向一「裱纸纹样牌」按 v29 参数铺进生产 <code>GameCard</code>；
+          <b>v31 先诊断「四档看不到」是数据分布而不是箔面太弱</b>，给出受控四档演示，再把四档材质语言与发牌 / 压合 / 粒子 / 回槽的动效重做。
+          v32 补上<b>银 / 金 / 炫彩的常驻光效</b>：不是只在合成那一瞬亮一下，而是逐档更绚烂地一直呼吸、流动、环绕。core 判定零改动。
+          v33 让<b>高稀有度常驻手牌</b>（6 张 1 银、金 15%、炫彩只留终局），并对玩法做 7 条逐项审计：补文本与链深闸口、修补牌持久化。
+        </p>
+        <div class="meta">
+          <span>分支 feat/review-card-game</span>
+          <span>基线 merge/v22-main @ be87016</span>
+          <span>台面默认 A</span>
+          <span>2026-12-18</span>
+          <span>中文界面</span>
+        </div>
+        <div class="stats">
+          <div class="stat"><b>4</b><span>受控四档同屏可辨</span></div>
+          <div class="stat"><b>3</b><span>属性主题（原 6 色）</span></div>
+          <div class="stat"><b>560ms</b><span>压合→金线→粒子→回槽</span></div>
+          <div class="stat"><b>16.8ms</b><span>帧间隔 p95</span></div>
+          <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
+          <div class="stat"><b>+0</b><span>draw call 增幅（2 批/帧）</span></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section id="v33">
+        <h2>v33 · 高稀有度常驻手牌 + 玩法逻辑审计</h2>
+        <p class="sub">
+          前两版解决「看不到」和「不够绚烂」，这一版让银 / 金真正待在手里，同时把玩法逐条审计一遍。
+          稀有度是<b>纯展示层</b>：core 按确定性分布下发 <code>rarity</code> 字段，判定、难度、复习调度、知识点语义一律不读它。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>分布</b><p>首批 6 张固定 1 银；金卡每张 15%、单轮封顶 1 张；炫彩不进手牌，只留给终局产出。种子 = taskId + 轮次，刷新不换批。</p></div>
+          <div class="step"><b><i>02</i>可调</b><p>四个参数集中在 <code>INFER_RARITY_TUNING</code>，可用 <code>setting</code> 表的 <code>review.rarity.tuning</code> 覆盖，不动代码、不加迁移。</p></div>
+          <div class="step"><b><i>03</i>闸口</b><p>合成文本不拼接、只取配方原文；下发侧 120 字截断 + 省略号；链深上限 5 层，超深配方判废退回本地兜底。</p></div>
+          <div class="step"><b><i>04</i>审计</b><p>7 条逐条给结论：3 条本来正确（重复合成 / 能量终局 / 异常路径），3 条加闸口，1 条修持久化（补牌重进不丢）。</p></div>
+        </div>
+
+        <h3>稀有度参数与默认值</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>参数</th><th>默认值</th><th>作用</th><th>默认值理由</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>silverPerHand</code></td><td>1</td><td>每轮给定卡里的银卡名额</td><td>6 张手牌稳定 1 银，一眼看到又不整排发亮；少于 4 张给定卡时不出银</td></tr>
+            <tr><td><code>goldRate</code></td><td>0.15</td><td>其余每张给定卡出金的概率</td><td>约 7 张出 1 金，6 张手牌命中率约 62%，比银再稀一档</td></tr>
+            <tr><td><code>goldPerRoundMax</code></td><td>1</td><td>单轮金卡上限</td><td>AI 生成 10 张卡时也不会满屏亮箔</td></tr>
+            <tr><td><code>rainbowPerGame</code></td><td>0</td><td>手牌是否出炫彩</td><td>0 = 只留给终局产出，保住最稀；改 1 时按 20% 概率补 1 张</td></tr>
+          </tbody>
+        </table>
+
+        <h3>审计结论（每条给结论，不只写「已检查」）</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>#</th><th>问题</th><th>结论</th><th>修复</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>合成后内容膨胀</td><td>不是拼接，取配方 <code>out_text</code>；生成 80/110 字、下发 120 字截断 + <code>…</code>、卡面 2/4 行裁切；5 级链 110 字实测正文 4 行、页脚完整</td><td>是</td></tr>
+            <tr><td>2</td><td>深度上限</td><td>配方 2–6 条、<code>require</code> 无环；depth 3 以上可继续合，链深上限 5 层，超深判废回退</td><td>是</td></tr>
+            <tr><td>3</td><td>重复合成 / 刷分</td><td><code>dup</code> 免费且不产出；失败可重试但每次 −1 体力，归零回血 + 记提示；稀有度不可刷</td><td>否（本就正确）</td></tr>
+            <tr><td>4</td><td>手牌与补给</td><td>给定卡 5–11 张；首批 6、补 3；落空 2 次或全试过才补；库空不再补</td><td>是（补牌不丢）</td></tr>
+            <tr><td>5</td><td>能量与终局</td><td>上限 5、错误 −1；归零当次回血到 2 并记提示，无 0 体力死局；主干必达结论</td><td>否（本就正确）</td></tr>
+            <tr><td>6</td><td>状态与持久化</td><td>全部落 SQLite 并从库重算；已打过的补牌用 <code>attemptedKeys</code> 回传；未打过的补牌回牌堆不丢</td><td>是</td></tr>
+            <tr><td>7</td><td>异常路径</td><td>模型超时/失败 → 本地兜底；缺字段/重复 key/超长/不落地 → 判废兜底；服务不可用 → <code>softfail</code> 不扣体力</td><td>否（已有）</td></tr>
+          </tbody>
+        </table>
+
+        <h3>实现后的卡面</h3>
+        <figure class="shot span3">
+          <img src="./shots/47-hand.webp" alt="6 张生产手牌" loading="lazy" />
+          <figcaption><b>首批 6 张 · 1 银 1 金 4 普</b><span>第 2 张银、第 5 张金；稀有度来自 core 下发字段，判分与锚点不受影响</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/47-chain5.webp" alt="五级合成链" loading="lazy" />
+          <figcaption><b>五级合成链 · depth 1→5</b><span>每张 110 字：正文 4 行裁切带省略号，页脚与 04:28 锚点完整；首帧挂载 113ms</span></figcaption>
+        </figure>
+
+        <p class="note">
+          性能不变（1440×880 / DPR 1，软件光栅）：整局 3 轮 p95 <b class="ok">16.8 / 16.8 / 16.8</b>（慢帧 4.7–4.9%，平均 17.5ms）、
+          6 张高稀有度同屏 p95 <b class="ok">16.7ms</b>、慢帧 <b class="ok">0</b>、空闲 rAF <b class="ok">0</b>；
+          五级链 5 张同屏 p95 <b class="ok">16.8ms</b>、慢帧 <b class="ok">0</b>。
+          <code>test:core</code> <b class="ok">116 项全过</b>（新增 4 条：分布 / 可调参数 / 文本上限 / 补牌回传），未新增数据库迁移。
+        </p>
+      </section>
+
+      <section id="v32">
+        <h2>v32 · 高稀有度常驻光效：逐档更绚烂，但不抢文字</h2>
+        <p class="sub">
+          银 / 金 / 炫彩要<b>常驻发光</b>，并且逐档更绚烂；光不能压过标题与时间锚点，也不能为它起新的 JS 循环。
+          做法是把光全部画在 <code>.cg-card::before</code> 这一个伪元素上，只动画 <code>box-shadow</code> 与 <code>background-position</code>,
+          并按卡槽错相（<code>--cg-phase = slot × 1.7s</code>），周期 5.2 / 6.4 / 7.2s，没有频闪。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>银 · 1 层</b><p>冷银呼吸光晕 + 边缘细光：一圈 1px 冷白边 + 两层冷银外辉光，最暗时也留得住轮廓，整体压得很低。</p></div>
+          <div class="step"><b><i>02</i>金 · 2 层</b><p>暖金呼吸 + 金尘上浮 + 框线流光：金尘 4 颗硬光点只落在边材，缓慢上下浮动；顶部一条 1.8px 流光每 6.8s 扫过一圈。</p></div>
+          <div class="step"><b><i>03</i>炫彩 · 3 层</b><p>虹彩环（静态衍射边）+ 4 颗彩色微粒环绕 + 多向彩色辉光：微粒沿卡体外一圈走 90° 一格，转到卡后自然隐去。</p></div>
+          <div class="step"><b><i>04</i>性能做法</b><p>光晕层不产生合成层；呼吸用 <code>steps(56)</code> 量化到 ~93ms 一档，转场（发牌 / 压合 / 回槽 / 失败）暂停光效，把帧预算让给合成动效。</p></div>
+        </div>
+
+        <h3>四档光效分层与节奏</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>档位</th><th>光效组成</th><th>周期</th><th>动效</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>普卡 L1</td><td>无（对照）</td><td>—</td><td>只有悬停与合成时的状态光</td></tr>
+            <tr><td>银卡 L2</td><td>冷银呼吸光晕 + 1px 边缘细光</td><td>5.2s</td><td>box-shadow 呼吸，最暗 0.40 / 最亮 0.62</td></tr>
+            <tr><td>金卡 L3</td><td>暖金呼吸 + 4 颗金尘 + 框线流光</td><td>6.4s / 6.8s</td><td>呼吸 + 金尘上下 12px 浮动 + 光带横扫</td></tr>
+            <tr><td>炫彩 L4</td><td>虹彩环 + 4 颗彩色微粒 + 多向衍射辉光</td><td>7.2s / 7.6s</td><td>呼吸 + 微粒 90° 一步环绕 + 四向彩色辉光</td></tr>
+          </tbody>
+        </table>
+        <p class="note">
+          亮度纪律：光晕只画在卡框外侧（伪元素 <code>inset:-2px</code> 到 9px 边框带，卡面正文在纸面内部），
+          标题、正文、时间锚点的对比度一条都没动；四档越往上光越密，但都不进入文字区。
+          相位按卡槽错开 1.7s，相邻卡不会整齐同闪；周期全部落在 4–8s 的慢节奏里。
+        </p>
+
+        <h3>四档静帧（光在静止画面里也看得见）</h3>
+        <div class="atlas">
+          <figure class="shot">
+            <img src="./shots/43-glow-common.webp" alt="普卡静帧" loading="lazy" />
+            <figcaption><b>L1 普卡</b><span>无光，作为对照</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/43-glow-silver.webp" alt="银卡静帧" loading="lazy" />
+            <figcaption><b>L2 银卡</b><span>冷银边光 + 呼吸光晕</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/43-glow-gold.webp" alt="金卡静帧" loading="lazy" />
+            <figcaption><b>L3 金卡</b><span>暖金辉光 + 金尘 + 框线流光</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/43-glow-rainbow.webp" alt="炫彩卡静帧" loading="lazy" />
+            <figcaption><b>L4 炫彩</b><span>虹彩环 + 彩色微粒 + 四向辉光</span></figcaption>
+          </figure>
+        </div>
+        <figure class="shot span3" style="margin-top:14px">
+          <img src="./shots/43-glow-row.webp" alt="四档并排光效" loading="lazy" />
+          <figcaption><b>四档并排 · 同一机位</b><span>定格在呼吸中段 + 流光扫到一半：左→右普 / 银 / 金 / 炫彩，叠加层数 0 / 1 / 2 / 3</span></figcaption>
+        </figure>
+
+        <h3>6 张高稀有度同屏</h3>
+        <figure class="shot span3">
+          <img src="./shots/44-glow6.webp" alt="6 张高稀有度卡同屏" loading="lazy" />
+          <figcaption><b>2 银 + 2 金 + 2 炫彩</b><span>按生产手牌 0.908 / 间距 125 摆成扇形，单独测一局：p95 16.8ms、平均 16.67ms、慢帧 0</span></figcaption>
+        </figure>
+
+        <h3>全景录屏</h3>
+        <figure class="shot span3">
+          <video src="./shots/45-glow-tour.webm" autoplay muted loop playsinline></video>
+          <figcaption><b>四档常驻光 · 5.4s 全景</b><span>能看清银的克制、金尘上浮与流光、炫彩的彩粒环绕与虹彩环；相邻卡相位错开</span></figcaption>
+        </figure>
+
+        <h3>修前 / 修后</h3>
+        <figure class="shot span3">
+          <img src="./shots/46-before-after-glow.webp" alt="常驻光效修前修后" loading="lazy" />
+          <figcaption><b>上 v31 / 下 v32 · 同机位同参数</b><span>v31 四档只靠材质分辨；v32 在卡框外侧补常驻光，越往上越绚烂</span></figcaption>
+        </figure>
+
+        <p class="note">
+          性能（1440×880 / DPR 1，无头 Chromium 软件光栅，跑 3 轮取中位数）：
+          整局 <b class="ok">p95 16.8ms</b>（三轮 16.8 / 16.8 / 33.3，慢帧 4.4–5.4%，与无光效基线的 4.2–4.9% 同一水位；
+          软件光栅在 5% 阈值上会单轮抖到 33.3，基线同样出现过）；
+          6 张高稀有度同屏 <b class="ok">p95 16.8ms、平均 16.67ms、慢帧 0</b>；
+          空闲常驻 rAF <b class="ok">0</b>、空闲 canvas 绘制 <b class="ok">0</b>、贴图仍 2 张、draw call 增幅 <b class="ok">0</b>（未新增批次）。
+          <code>services/</code> 与 <code>packages/shared</code> 零 diff。
+        </p>
+      </section>
+
+      <section id="v31">
+        <h2>v31 · 先让四档被看见：稀有度诊断 + 分档材质 + 动效重做</h2>
+        <p class="sub">
+          用户反馈「金卡银卡炫彩卡的效果没看到」「特效和动态太廉价」。先诊断再动手：
+          <b>四档不是箔面太弱，而是在真实一局里几乎不出现</b>——稀有度只由合成深度决定，初始手牌全部 depth 0。
+          v31 不改 core 的判定规则，补一局受控数据让四档同屏；同时把四档材质语言、发牌 / 压合 / 粒子 / 回槽全部重做。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>诊断</b><p>稀有度 = 合成深度：depth 0 普 / 1 银 / 2 金 / ≥3 或终局 炫彩。初始手牌全 0，一局只会临时产出 1 银、1 金、1 炫，且很快被消耗或回槽，所以扇形里几乎永远只有普卡。</p></div>
+          <div class="step"><b><i>02</i>四档材质</b><p>银=冷银镜面 + 57° 细密斜纹；金=暖金拉丝 + 双层浮雕 + 金线扫光；炫彩=虹彩衍射 + 0° 镭射纹；普=哑光纸面 + 单线框。边材、框线、雕花金属、印章与徽记一起换。</p></div>
+          <div class="step"><b><i>03</i>动效</b><p>发牌弧线落桌 + 惯性 + 7px 回弹，接触阴影同步；悬停用底部边材做厚度；压合→金线→粒子→回槽 560ms，缓入缓出 + 过冲；失败墨迹渗开 + 下沉 + 失光。</p></div>
+          <div class="step"><b><i>04</i>红线</b><p>整局 p95 16.8ms、6 卡 16.7ms、空闲 rAF 0、CardFx 仍 2 批/帧、贴图仍 2 张；<code>services/</code> 与 <code>packages/shared</code> 零 diff，五项回归全过。</p></div>
+        </div>
+
+        <h3>诊断：为什么生产里看不到银 / 金 / 炫彩</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>depth / 条件</th><th>稀有度</th><th>卡面工艺</th><th>真实一局里的出现次数</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>0</td><td>普卡</td><td>L1 无箔：哑光纸面 + 单线框 + 空心印章</td><td>初始手牌全部；补牌也都是 0</td></tr>
+            <tr><td>1</td><td>银卡</td><td>L2 冷银镜面 + 57° 细密斜纹 + 冷银框</td><td>第一次合成产出 1 张，回槽后作为结果卡存在</td></tr>
+            <tr><td>2</td><td>金卡</td><td>L3 暖金拉丝 + 双层浮雕 + 金线扫光</td><td>第二次合成产出 1 张</td></tr>
+            <tr><td>≥3 或 final</td><td>炫彩</td><td>L4 虹彩衍射 + 0° 镭射纹 + 虹彩印章</td><td>终局 1 张</td></tr>
+          </tbody>
+        </table>
+        <p class="note">
+          规则在 <code>apps/desktop/src/renderer/src/review/cardgame/meta.ts</code> 的 <code>rarityOf</code>；
+          depth 由 <code>services/core/src/review.mjs</code> 的 <code>inferDepths</code> 计算（每合一次 +1，终局取配方 sink）。
+          一局开头扇形全普卡，银 / 金 / 炫彩只在合成结果卡的位置短暂出现，所以「效果没看到」是分布问题，不是箔面不存在。
+          v31 保持规则不变，在 <code>?craft=1</code> 用受控数据（同一张卡 depth 0/1/2/3）把四档同时放进扇形。
+        </p>
+
+        <h3>四档在扇形里的同机位对照</h3>
+        <figure class="shot span3">
+          <img src="./shots/32-craft-fan.webp" alt="四档扇形同机位 1:1" loading="lazy" />
+          <figcaption><b>同机位扇形 · 1:1</b><span>生产 GameCard、300×420、手牌 0.908 / 间距 125 / 焦点第 2 张；左→右 L1 普 · L2 银 · L3 金 · L4 炫彩</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/33-craft-fan-70.webp" alt="四档扇形缩到 0.7" loading="lazy" />
+          <figcaption><b>同一扇形 · 缩到 0.7</b><span>不看小字仍能按边材冷暖、框线层次与顶部主题区纹理分档</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/34-craft-row.webp" alt="四档单卡并排" loading="lazy" />
+          <figcaption><b>单卡并排 · 同一机位无遮挡</b><span>L1 哑光纸面 / L2 冷银镜面 + 斜纹 / L3 暖金拉丝 + 双层浮雕 / L4 虹彩衍射 + 镭射纹</span></figcaption>
+        </figure>
+        <p class="note">
+          判据：扇形叠起来、缩到 0.7、去掉小字，仍然一眼能分出四档。四档同时换了边材（银冷 / 金暖 / 炫彩冷白）、
+          框线（单线 / 冷银 / 1.4px 双层浮雕 / 虹彩内线）、印章与徽记金属，而不是只把「箔更亮」。
+        </p>
+
+        <h3>动效：发牌、悬停、压合、失败、粒子</h3>
+        <div class="motion">
+          <figure>
+            <video src="./shots/35-deal.webm" autoplay muted loop playsinline></video>
+            <figcaption><b>发牌</b><span>弧线落桌 + 惯性 + 回弹；接触阴影跟位移同一条时间线</span></figcaption>
+          </figure>
+          <figure>
+            <video src="./shots/36-success.webm" autoplay muted loop playsinline></video>
+            <figcaption><b>合成成功</b><span>压合 → 金线扫边 → 粒子 → 回槽，560ms 一条线</span></figcaption>
+          </figure>
+        </div>
+        <figure class="shot span3" style="margin-top:14px">
+          <img src="./shots/37-success-strip.webp" alt="合成成功逐帧分解" loading="lazy" />
+          <figcaption><b>合成成功 · 逐帧</b><span>落位 → 压合 → 金线 → 粒子 → 结果卡 → 回槽；曲线为缓入缓出 + 过冲，没有线性位移</span></figcaption>
+        </figure>
+        <figure class="shot span3">
+          <img src="./shots/38-deal-strip.webp" alt="发牌逐帧分解" loading="lazy" />
+          <figcaption><b>发牌 · 逐帧</b><span>从右下牌堆划弧到扇位，末段 7px 过冲再回弹，阴影同步收紧→压深→常驻</span></figcaption>
+        </figure>
+        <p class="note">
+          粒子仍是单块 canvas、每帧固定 2 批（纸 / 箔）：16–20 颗，depth 0–1 决定大小与速度，
+          trail 0–2 沿速度反方向铺残影，出生延迟 70–210ms、寿命 340–650ms 错峰出现与消失。
+          悬停抬起用 <code>translateY(-10px)</code> + 卡底 4.5px 边材 + 更大的投射阴影，不做缩放。
+        </p>
+
+        <h3>修前 / 修后</h3>
+        <div class="two">
+          <figure class="shot">
+            <img src="./shots/39-before-after-rarity.webp" alt="四档修前修后" loading="lazy" />
+            <figcaption><b>四档</b><span>左 v30 只有实验室能看到；右 v31 生产 GameCard 受控四档同屏</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/42-before-after-deal.webp" alt="发牌修前修后" loading="lazy" />
+            <figcaption><b>发牌</b><span>左 v30 直线位移；右 v31 弧线 + 回弹 + 阴影跟随</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/40-before-after-success.webp" alt="合成成功修前修后" loading="lazy" />
+            <figcaption><b>合成成功</b><span>左 v30 短促淡入；右 v31 压合 → 金线 → 粒子 → 回槽</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/41-before-after-fail.webp" alt="合成失败修前修后" loading="lazy" />
+            <figcaption><b>合成失败</b><span>左 v30 墨迹很快收掉；右 v31 墨迹渗开 + 下沉 + 卡面失光</span></figcaption>
+          </figure>
+        </div>
+
+        <p class="note">
+          性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 <b class="ok">p95 16.8ms</b>（p99 33.3）、
+          6 卡同屏 <b class="ok">p95 16.7ms</b>、空闲常驻 rAF <b class="ok">0</b>、
+          成功序列内 canvas fill <b class="ok">85 次（2 批/帧，未新增批次）</b>；
+          贴图仍只有 <code>desk-wood.webp</code> 与 <code>paper-fiber.webp</code>，未新增位图。
+          <code>services/</code> 与 <code>packages/shared</code> 零 diff；test:core 112 项、typecheck、build、build:web、check:web 全过。
+        </p>
+      </section>
+
+      <section id="v30">
+        <h2>v30 · 方向一落地生产：裱纸纹样牌</h2>
+        <p class="sub">
+          用户选定方向一，参数按 v29（提交 <code>4cad8dc</code>）原样落地，<b>不再调留白与字号</b>：顶部 112px 主题区只留细线雕花（线宽 0.4–0.7）；
+          米白纸面 297px 高、占卡面 70.7%；标题 28px / 行高 1.24；正文 11.5px / 行高 1.85；属性 11px；时间锚点 13.5px；底部 42px 韵脚条。
+          卡牌元素固定 300×420，只用 transform 缩放，内部比例与实验室 1:1 完全一致。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>版式铺生产</b><p>外层 class 换成 <code>cg-face / cg-mat / cg-orn / cg-paper</code>；五型属性收成三套同色系（墨绿 / 深青 / 墨蓝），单卡只有一个主题色 + 金 + 纸墨。</p></div>
+          <div class="step"><b><i>02</i>四档箔面</b><p>L1 无箔（空心印章）/ L2 哑箔 / L3 亮箔（顶部再叠一道箔带）/ L4 小全息（印章 conic + 顶部虹彩）；扇形里不读小字也能靠印章材质与框线分档。</p></div>
+          <div class="step"><b><i>03</i>五处状态</b><p>发牌投影收紧、落位换接触阴影、压合压平、合成成功抬起 + 金线 + 扫光、合成失败投影塌回台面、结果回槽落定一次；全部 CSS keyframes，无新增 rAF。</p></div>
+          <div class="step"><b><i>04</i>舞台几何</b><p>手牌 0.908、槽位再缩 0.84 档（0.763），两行在 1440×880 下不撞 HUD；发牌位移按卡位 scale 还原，结果卡按手牌尺寸抬起后缩回扇形。</p></div>
+        </div>
+        <div class="gallery" style="margin-top:18px">
+          <figure class="shot"><img src="./shots/v30/01-dealing.webp" alt="发牌中" loading="lazy" /><figcaption><b>发牌</b><span>从右下牌堆飞出，飞行中投影收紧，落定回常驻投影</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-fan.webp" alt="台面 A 扇形手牌" loading="lazy" /><figcaption><b>扇形 · 6 张</b><span>中间完整、两侧遮挡；四档靠 26px 印章箔面与框线亮度区分</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-slots.webp" alt="两张落位" loading="lazy" /><figcaption><b>落位</b><span>左槽先落，槽位再缩一档（0.763）；接触阴影收紧、漫射光收掉</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-success.webp" alt="合成成功" loading="lazy" /><figcaption><b>合成成功</b><span>结果卡抬起 + 金线扫边 + 顶部扫光顺走一遍</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-fail.webp" alt="合成失败" loading="lazy" /><figcaption><b>合成失败</b><span>墨迹渗开、卡面下沉、投影塌回台面、反光退掉</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/v30/21-prod-return.webp" alt="结果回槽" loading="lazy" /><figcaption><b>结果回槽</b><span>新卡缩回手牌，落定投影一次 + 扫光收束</span></figcaption></figure>
+        </div>
+        <p class="note">
+          性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 p95 <b class="ok">16.8ms</b>、6 卡同屏 p95 <b class="ok">16.8ms</b>、空闲常驻 rAF <b class="ok">0</b>、
+          canvas fill 每帧 <b class="ok">≈1.9 次（成功窗口 600ms 内 68 次 fill）</b>、draw call 增幅 <b class="ok">+0（CardFx 仍 2 批 / 帧）</b>；贴图仍只有 <code>desk-wood.webp</code> 与 <code>paper-fiber.webp</code> 两张，未新增。
+          新卡面全是程序化渐变 + 内联 SVG，层数比 v26 少，帧间隔没有变差。
+        </p>
+      </section>
+
+      <section id="ref">
+        <h2>卡面修订 v29：收色、放字、让装饰退后</h2>
+        <p class="sub">
+          用户看完 v28 两个方向后反馈「颜色太多太花哨，而且卡牌内容字比例太少，导致字很小看不清楚」。
+          <b>两个方向都改，不是二选一</b>：单卡只留一个主题色 + 一种金属（方向一金 / 方向二银）+ 纸墨中性色；
+          主题色从各 6 套收成各 3 套同色系；金属箔只压在框线与 26px 印章上；文字区提到卡面的 46%–65%，
+          标题 27–28px、正文 11.5px、锚点 ≥13.5px；雕花缩到顶部 112px、线宽 0.4–0.7，照片窗压到 148px。
+          结构差异保留：方向一是「裱纸纹样牌」，方向二是「收藏体育卡」。尺寸仍是 300×420，仍直接合成在 A 实木合成台上。
+        </p>
+        <figure class="shot full1x"><img src="./shots/26-ref-v29-r1-1x.webp" alt="方向一 v29 六张扇形手牌 1:1" loading="lazy" /><figcaption><b>方向一 · 1:1 实尺寸</b><span>1440×880 原图，卡面就是 300×420（点开按原尺寸看）；墨绿 / 深青 / 墨蓝三套同色系 + 金线 + 米白纸面</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/27-ref-v29-r1-80.webp" alt="方向一 v29 缩到 80%" loading="lazy" /><figcaption><b>方向一 · 缩到 80%</b><span>同一机位整体缩到 80%（卡面 240×336）：标题、属性、时间锚点仍能直接读，不靠放大</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/28-ref-v29-r1-spec.webp" alt="方向一 v29 字号实测" loading="lazy" /><figcaption><b>方向一 · 文字区特写（1.5× 图示）</b><span>标注值是卡面上的实际像素字号：标题 28px / 摘要 11.5px / 属性 11px / 锚点 13.5px；文字区占卡面 65%</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/29-ref-v29-r2-1x.webp" alt="方向二 v29 六张扇形手牌 1:1" loading="lazy" /><figcaption><b>方向二 · 1:1 实尺寸</b><span>1440×880 原图，卡面就是 300×420（点开按原尺寸看）；钢蓝 / 石板 / 墨黑三套冷灰同色系 + 银</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/30-ref-v29-r2-80.webp" alt="方向二 v29 缩到 80%" loading="lazy" /><figcaption><b>方向二 · 缩到 80%</b><span>卡面 240×336：名牌标题与三格数据条的数值仍可读，两行摘要仍能扫读</span></figcaption></figure>
+        <figure class="shot full1x"><img src="./shots/31-ref-v29-r2-spec.webp" alt="方向二 v29 字号实测" loading="lazy" /><figcaption><b>方向二 · 文字区特写（1.5× 图示）</b><span>标题 27px / 摘要 11.5px / 属性 11px / 锚点·编号·置信 15px；文字区占卡面 46%</span></figcaption></figure>
+        <div class="two" style="margin-top:16px">
+          <div class="panel">
+            <table>
+              <tr><th>反馈</th><th>v28 实测问题</th><th>v29 处理</th></tr>
+              <tr><td>配色花哨</td><td>方向一 6 套主题色（墨绿 / 酒红 / 靛蓝 / 松石 / 紫 / 棕）+ 整卡虹彩；方向二 6 套并混金、银、虹彩</td><td>各收成 3 套同色系；单卡只有一个金属；全息只留在 26px 印章里</td></tr>
+              <tr><td>字号偏小</td><td>正文 8.6–9.4px；方向一竖排标题 23px；方向二标题 20px</td><td>文字区 65% / 46%；标题 28 / 27px、正文 11.5px、锚点 13.5 / 15px</td></tr>
+              <tr><td>缩小看不清</td><td>金属箔与扫光铺满整卡，压在标题与数值上</td><td>反光只到顶部 112px / 照片窗 148px，切口正好被纸面与照片窗边盖住</td></tr>
+              <tr><td>装饰抢戏</td><td>满卡 guilloche、照片窗 229px、半调与网格满版</td><td>雕花只留顶部、线宽 0.4–0.7 且只 76% 不透明；照片窗 148px；网点 / 斜束降对比</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <table>
+              <tr><th>指标</th><th>方向一</th><th>方向二</th><th>约束</th></tr>
+              <tr><td>主题色</td><td>墨绿 / 深青 / 墨蓝 + 金</td><td>钢蓝 / 石板 / 墨黑 + 银</td><td>3–4 套同色系</td></tr>
+              <tr><td>单卡颜色数</td><td>3（主题 + 金 + 纸墨）</td><td>3（主题 + 银 + 纸墨）</td><td>≤3</td></tr>
+              <tr><td>文字区面积</td><td>65%</td><td>46%</td><td>≥40%</td></tr>
+              <tr><td>标题</td><td>28px / 行高 1.24</td><td>27px / 行高 1.1</td><td>24–30px</td></tr>
+              <tr><td>正文</td><td>11.5px / 行高 1.85</td><td>11.5px / 行高 1.72</td><td>≥11px</td></tr>
+              <tr><td>时间锚点</td><td>13.5px</td><td>15px</td><td>1:1 可读</td></tr>
+              <tr><td>装饰面积</td><td>顶部主题区 112px</td><td>照片窗 148px（35%）</td><td>降对比 / 缩面积</td></tr>
+              <tr><td>金属面积</td><td>框线 + 26px 印章</td><td>框线 + 24px 印章</td><td>只做点缀</td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="two" style="margin-top:16px">
+          <div class="panel">
+            <ul>
+              <li><b>四档语义改了</b>：原来「普 / 银 / 金 / 炫」是换金属，会出现银框配金印的撞色；v29 每个方向只有一种金属，四档改为箔面工艺——L1 普卡无箔、L2 哑箔印章、L3 亮箔印章、L4 印章小全息。同屏仍能一眼分档，但不再往卡上加第二种金属。</li>
+              <li><b>方向一换结构</b>：竖排书名去掉，改成「顶部主题区 + 米白纸面」的裱纸牌；纸面 297px 高，标题、摘要、属性、锚点全在纸上，雕花只留在顶部 112px。</li>
+              <li><b>方向二换比例</b>：照片窗从 229px 压到 148px，队色只用 4px 竖条；标题进 46px 名牌，锚点 / 编号 / 置信 进 56px 三格数据条。</li>
+              <li><b>落地情况</b>：方向一已在 v30 铺进生产 <code>GameCard</code>；方向二仍只留在 <code>?ref=1</code> 实验室，作为后续可选方向；<code>services/</code> 与 <code>packages/shared</code> 始终零改动。</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <ul>
+              <li><b>配色收敛怎么验</b>：每张卡只有主题色、金属、纸墨三类；方向一 6 张只用墨绿 / 深青 / 墨蓝三种绿蓝，方向二只用钢蓝 / 石板 / 墨黑三种冷灰，同屏不再出现红蓝紫绿。</li>
+              <li><b>字号怎么验</b>：1:1 图里 300px 宽的卡面上，标题、属性、锚点、摘要都不需要放大；80% 图是在同一机位把扇形整体缩到 80%，用来模拟小屏或缩放后的观看条件。</li>
+              <li><b>装饰怎么验</b>：雕花线宽 0.4–0.7px、整体 76% 不透明，只出现在顶部 112px；照片窗内的斜束 / 网点 / 网格都降到 0.035–0.2 的不透明度。</li>
+              <li><b>性能</b>：v29 当时只改 <code>tools/cardgame-demo</code> 实验室，生产链路复测 p95 16.7ms；v30 换成方向一后仍为 p95 16.8ms、6 卡 16.8ms、空闲 rAF 0（见文首 v30 一节）。</li>
+            </ul>
+          </div>
+        </div>
+        <p class="note">
+          全部材质仍是程序化渐变 + 内联 SVG，新增 0 张贴图；高光只跟指针，不开常驻 rAF。
+          1:1 图按 1440×880 导出（卡面即 300×420），80% 图是同机位整体缩到 80%，特写为 DPR 2 的 1.5× 图示，标注值是卡面真实像素字号。
+        </p>
+      </section>
+
+      <section>
+        <h2>怎么玩</h2>
+        <div class="flow">
+          <div class="step"><b><i>01</i>发牌</b><p>本轮知识点全部成为普卡进入牌堆，先发 6 张；能合的合完，或连续判断落空，再补 3 张。</p></div>
+          <div class="step"><b><i>02</i>选牌</b><p>卡牌扇形列在屏幕最下方，最中间一张完整可见，两侧被邻牌遮挡。滚轮 / ← → 左右切换。</p></div>
+          <div class="step"><b><i>03</i>打出</b><p>左键或 Enter 打出：第一张飞到中间偏左，第二张飞到中间偏右，卡牌沿弧线移动而不是消失出现。</p></div>
+          <div class="step"><b><i>04</i>合成</b><p>第二张落位后自动合成：两卡向内压合，金线沿结果卡边框扫过，一次短促震动；全程 600ms。</p></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>逐帧：完整操作链</h2>
+        <p class="sub">以下为 1440×880 实际渲染截图；定格帧使用 3 倍慢放 + 暂停动画，生产节奏见「动效参数表」。台面默认 A 实木，可切 B 深空石台。</p>
+        <div class="gallery">
+          <figure class="shot"><img src="./shots/01-dealing.webp" alt="发牌中" loading="lazy" /><figcaption><b>发牌</b><span>01 · 从右下牌堆飞出</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/02-fan.webp" alt="扇形手牌" loading="lazy" /><figcaption><b>扇形手牌</b><span>02 · 中间完整，两侧遮挡</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/03-wheel.webp" alt="滚轮切换" loading="lazy" /><figcaption><b>滚轮切换</b><span>03 · 焦点牌换人</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/04-flight.webp" alt="打出移动" loading="lazy" /><figcaption><b>打出·移动中</b><span>04 · 定格在扇形与左槽之间</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/05-left-slot.webp" alt="第一张落位" loading="lazy" /><figcaption><b>落位·中间偏左</b><span>05 · 右槽等待第二张</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/06-fusing.webp" alt="合成压合" loading="lazy" /><figcaption><b>压合中</b><span>06 · 两卡向内压合，无光环</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/07-success-silver.webp" alt="哑箔卡成功" loading="lazy" /><figcaption><b>成功 · 哑箔 L2</b><span>07 · 金线扫边 + 纸屑金箔</span></figcaption></figure>
+          <figure class="shot is-detail"><img src="./shots/07b-success-detail.webp" alt="成功细节" loading="lazy" /><figcaption><b>成功·细节</b><span>07b · 纸屑 7 颗 / 金箔 5 颗</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/08-fail-ink.webp" alt="失败墨迹" loading="lazy" /><figcaption><b>失败 · 墨迹</b><span>08 · 墨迹渗开 + 卡面下沉</span></figcaption></figure>
+          <figure class="shot is-detail"><img src="./shots/08b-fail-detail.webp" alt="失败细节" loading="lazy" /><figcaption><b>失败·细节</b><span>08b · 湿边不透明度与下沉量</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/09-gold-result.webp" alt="亮箔结果" loading="lazy" /><figcaption><b>合成成功 · 亮箔 L3</b><span>09 · 二次合成深度</span></figcaption></figure>
+          <figure class="shot"><img src="./shots/10-deal-batch.webp" alt="补牌" loading="lazy" /><figcaption><b>补下一批</b><span>10 · 台上无可用组合</span></figcaption></figure>
+          <figure class="shot span2"><img src="./shots/11-rainbow.webp" alt="小全息终局" loading="lazy" /><figcaption><b>终局 · 小全息 L4</b><span>11 · 终局配方，庆祝并入金线扫边，不再单独放光</span></figcaption></figure>
+          <figure class="shot is-detail"><img src="./shots/11b-rainbow-detail.webp" alt="小全息细节" loading="lazy" /><figcaption><b>小全息·细节</b><span>11b · 26px 印章 conic + 顶部虹彩带</span></figcaption></figure>
+        </div>
+      </section>
+
+      <section>
+        <h2>卡面材质：v26 历史对照（已被 v30 取代）</h2>
+        <p class="sub">
+          本节保留 v26 的四档材质切片，用来说明「金属 + 玻璃」那一版为什么被替换：它的反光铺满整卡、文字压在扫光上，属性色也用满卡。
+          <b>v30 已按方向一把生产卡面换成裱纸纹样牌</b>：反光只到顶部 112px，金属只在线框与 26px 印章，纸面承载全部文字。
+          以下是同一张卡 300×420、同一机位、同一指针位置的历史切片。
+        </p>
+        <figure class="shot span3"><img src="./shots/20-mat-v25-vs-v26.webp" alt="v25 与 v26 同机位对比" /><figcaption><b>v25 → v26 同机位对比</b><span>上排 v25、下排 v26；同一张卡、同一视口、同一默认光角，宽光带与镜面层一眼可见</span></figcaption></figure>
+        <figure class="shot span3"><img src="./shots/16-material-row.webp" alt="四档材质并排 1:1" /><figcaption><b>1:1 四档对比</b><span>普 / 银 / 金 / 炫彩 · 同一张卡、同一机位、同一指针位置</span></figcaption></figure>
+        <div class="atlas zoom">
+          <figure><a href="./shots/17-mat-3x-common.webp"><img src="./shots/17-mat-3x-common.webp" alt="普卡 3× 材质特写" /></a><figcaption><b>普卡 · 3×</b>银白金属 + 镜面聚光与玻璃厚度；两条冷白光带，纸纤维压在金属下。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-silver.webp"><img src="./shots/17-mat-3x-silver.webp" alt="银卡 3× 材质特写" /></a><figcaption><b>银卡 · 3×</b>银面对比更强，三条冷蓝光带 + 局部盲压，边缘冷色折射。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-gold.webp"><img src="./shots/17-mat-3x-gold.webp" alt="金卡 3× 材质特写" /></a><figcaption><b>金卡 · 3×</b>暖金流光，四条暖光带 + 烫印，暖色边缘折射与更亮镜面。</figcaption></figure>
+          <figure><a href="./shots/17-mat-3x-rainbow.webp"><img src="./shots/17-mat-3x-rainbow.webp" alt="炫彩卡 3× 材质特写" /></a><figcaption><b>炫彩 · 3×</b>五条彩色光带 + 可辨色阶的虹彩衍射 + 四角全息，边缘色散最强。</figcaption></figure>
+        </div>
+        <figure class="shot span3 narrow"><img src="./shots/19-mat-sweep.gif" alt="指针扫过普卡与炫彩的高光动效" /><figcaption><b>指针扫光录屏</b><span>左普卡、右炫彩；同一指针从左扫到右，高光带与虹彩衍射跟随移动（GIF，约 3s）</span></figcaption></figure>
+        <figure class="shot span3 narrow"><img src="./shots/18-mat-shadow.webp" alt="落地与抬起阴影" /><figcaption><b>落地 / 抬起</b><span>光来自左上，投影固定偏右下；抬起时扩散更大、接触阴影收窄</span></figcaption></figure>
+        <div class="two">
+          <div class="panel">
+            <ul>
+              <li><b>底色不是纯白</b>：暖米纸 <code>#F3EDE3</code> 起底，中心偏亮、边缘略暗的径向坡度，再叠两层同图不同尺度的纤维。</li>
+              <li><b>卡边有厚度</b>：右 / 下露 1.5–2px 边材，压 1px 内阴影；投影固定偏右下，落地 7px / 10px、抬起 15px / 25px。</li>
+              <li><b>文字是印刷</b>：深墨蓝 <code>#1B2A3A</code>，标题 0.4px 油墨扩散，数值 0.35px 套色偏移，不用纯黑。</li>
+              <li><b>稀有度靠工艺</b>：普卡无箔、压凹浅；银卡箔边 + 压印；金卡箔边 + 烫印高光；炫彩只做四角全息。</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <table>
+              <tr><th>层</th><th>做法</th><th>类型</th></tr>
+              <tr><td>边材</td><td>纸色渐变 + 1px 轮廓，右 / 下露 1.5–2px</td><td>程序化</td></tr>
+              <tr><td>金属底</td><td>整卡金属渐变，中心亮边缘暗；四档换金属色</td><td>程序化</td></tr>
+              <tr><td>玻璃层</td><td>整卡反射条纹 + 上缘内发光 + 下缘内阴影</td><td>程序化</td></tr>
+              <tr><td>玻璃厚度</td><td>1px 亮边 + 2px 上缘高光 + 下缘暗边 + 16px 内反光</td><td>程序化</td></tr>
+              <tr><td>边缘折射</td><td>5px 环色散（青 → 品红 → 薄荷 → 暖金），mask 取环</td><td>程序化</td></tr>
+              <tr><td>镜面高光</td><td>72px 锐利聚光 + 带暗边的镜面条，跟 <code>--mx / --my</code></td><td>程序化</td></tr>
+              <tr><td>宽幅光带</td><td>约 60–70px 宽的走向光带 + 细锐反光，随 <code>--sweep</code> 横移</td><td>程序化</td></tr>
+              <tr><td>文字压层</td><td>下三分之一极淡墨色 scrim，保证扫光经过时标题 / 数值可读</td><td>程序化</td></tr>
+              <tr><td>指针高光</td><td>径向聚光 + 斜向光带，位置由 <code>--mx / --my / --sweep</code> 驱动</td><td>程序化</td></tr>
+              <tr><td>彩色扫光</td><td>普 1 条 / 银 2 条 / 金 3 条 / 炫彩 4 条（含 conic 虹彩）</td><td>程序化</td></tr>
+              <tr><td>炫彩衍射</td><td>整卡虹彩渐变叠四角全息，亮度最高</td><td>程序化</td></tr>
+              <tr><td>纤维细 / 粗</td><td>同一张纸纹，256px / 412px 两种尺度，multiply 0.62 / 0.38</td><td>贴图</td></tr>
+              <tr><td>压凹</td><td>内阴影台阶，普卡更浅</td><td>程序化</td></tr>
+              <tr><td>银箔边</td><td>银灰渐变 + mask 描边 1.4px</td><td>程序化</td></tr>
+              <tr><td>局部压印</td><td>圆形内阴影盲压，不加色</td><td>程序化</td></tr>
+              <tr><td>金箔 / 烫印</td><td>金渐变 + 随光角度的高光带</td><td>程序化</td></tr>
+              <tr><td>全息角</td><td>虹彩线性渐变 + 四角径向 mask</td><td>程序化</td></tr>
+              <tr><td>印刷字</td><td>深墨蓝 + 0.4px 扩散 + 0.35px 套色</td><td>程序化</td></tr>
+              <tr><td>投影</td><td>方向性 box-shadow，落地 / 抬起两态</td><td>程序化</td></tr>
+            </table>
+          </div>
+        </div>
+        <p class="note">
+          本节只作历史对照：v26 的高光只有指针事件驱动，不跑 rAF、不挂常驻动画；四档的光带数量 2 / 3 / 4 / 5、镜面强度 0.5 / 0.68 / 0.84 / 1 逐级递进。
+          新增贴图仍只有一张 <code>paper-fiber.webp</code>（512×512，11.5KB）。v30 生产卡面已改用方向一的 <code>cg-mat-ground / cg-mat-glass / cg-mat-sheen</code>，
+          反光只压顶部 112px，并在发牌 / 落位 / 成功 / 失败 / 回槽五处各有独立投影与反光状态。
+        </p>
+      </section>
+
+
+      <section>
+        <h2>卡面设计评审：v28–v29 历史问题清单</h2>
+        <p class="sub">
+          材质过关后看版式。以下问题在 v29 已处理、v30 已落地；保留这一段是为了说明「为什么最终是裱纸牌」。
+          当前生产版式见文首 v30 一节。
+        </p>
+        <div class="two">
+          <div class="panel">
+            <table>
+              <tr><th>维度</th><th>问题</th></tr>
+              <tr><td>信息层级</td><td>标题与正文只差 2–3px，数值（时间锚点）缩在左下角，读完不知道先看哪。</td></tr>
+              <tr><td>留白</td><td>从上到下均匀塞满，没有呼吸区；卡片上缘只剩 1 行就被标题占掉。</td></tr>
+              <tr><td>字距</td><td>中文标题 <code>0.05em</code> 偏松，正文 11–12px 在扇形遮挡下可读性下降。</td></tr>
+              <tr><td>装饰</td><td>水印大字与正文抢注意力；稀有度只有一个菱形点和「普/银」小字，识别度弱。</td></tr>
+              <tr><td>属性色</td><td>胶囊底、分隔线、水印三处都用属性色，面积过大，像给整张卡上了色。</td></tr>
+              <tr><td>与台面</td><td>冷银卡在暖木上略跳；卡面没有呼应木台暖光的第二层色。</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <ul>
+              <li><b>方向 A · 藏书票</b>：衬线标题、上方 45% 留白 + 盲压圆章、信息压到卡面下三分之一；属性只留圆标 + 小字，稀有度退到右上角。</li>
+              <li><b>方向 B · 仪器铭牌</b>：等宽小字、左侧属性柱、顶部细分隔线、虚线脚注；标题降一级，时间锚点升为第二视觉焦点。</li>
+              <li><b>共同点</b>：都去掉水印，属性色只保留一处小面积；材质、边框、投影完全不动。</li>
+              <li><b>最终去向</b>：两档方向稿留在 <code>?design=1</code> 作为历史；v29 把「方向 A 藏书票」推进成方向一的裱纸纹样牌，v30 已铺进生产。</li>
+            </ul>
+          </div>
+        </div>
+        <figure class="shot span3"><img src="./shots/22-design-compare.webp" alt="当前卡与两档设计方向对比" loading="lazy" /><figcaption><b>当前版 / 方向 A / 方向 B</b><span>银卡与金卡各一组，同一张卡、同一材质层；只改版式与装饰</span></figcaption></figure>
+      </section>
+
+      <section>
+        <h2>工作台：两套不同构图</h2>
+        <p class="sub">A 实木合成台：斜射暖光、木纹与划痕、边缘有旧铜件与火漆；B 深空墨色石台：冷顶光、星屑浮尘、远处极淡星图。两张都是 1920×1080 生成图，已裁掉平台水印，右上角「台面 A/B」切换并写入本地设置。</p>
+        <div class="compare">
+          <figure><img src="./shots/12-desk-wood.webp" alt="台面 A 实木" loading="lazy" /><figcaption><b>A · 实木合成台</b>暖橙斜光，木纹与划痕、旧铜件与火漆；webp 357KB。</figcaption></figure>
+          <figure><img src="./shots/12-desk-stone.webp" alt="台面 B 深空石台" loading="lazy" /><figcaption><b>B · 深空墨色石台</b>冷蓝黑顶光，星屑浮尘与极淡星图；webp 485KB。</figcaption></figure>
+        </div>
+      </section>
+
+      <section>
+        <h2>实现口径</h2>
+        <div class="two">
+          <div class="panel">
+            <ul>
+              <li><b>内核不动</b>：配方 DAG、ok/self/dup/blocked/foreign/invalid 六种判定、体力、卡位仍在 <code>services/core</code>；渲染层只调 <code>reviewInferCombine / reviewInferHint / reviewInferSource</code>。</li>
+              <li><b>只补卡面元数据</b>：台面节点新增 <code>form / formAlt / title / at / depth / final</code>；仍然不下发配方、valid/reason，core 测试里加了断言。</li>
+              <li><b>属性</b>：线索所属知识点用同一套五型规则在知识点粒度打分；课程级 primary 兜底。无新增模型、无新增存储。</li>
+              <li><b>稀有度</b>：depth 1 → 银，2 → 金，≥3 或 <code>final</code> → 炫彩；初始给定卡全普。</li>
+              <li><b>结构 / 判断</b>：dup / self / blocked 不扣体力、卡牌原样退回；invalid / foreign 扣 1 点，体力归零自动回 2 点。</li>
+              <li><b>死路保护</b>：手牌所有组合都试过，或连续 2 次判断落空，自动补 3 张；牌堆空也有既有体力回填。</li>
+              <li><b>操作</b>：滚轮 / ← → 选牌，Enter / 空格 / 左键打出，Esc 收回，H 提示，R 原文，B 台面，P 暂停；卡片 roving tabindex。</li>
+              <li><b>性能</b>：单 canvas 事件驱动粒子，粒子清空即停；动画只动 transform / opacity；<code>prefers-reduced-motion</code> 关闭金线、震动、墨迹与粒子。</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <ul>
+              <li><b>发牌节奏</b>：首批 6 张；补牌触发为「手牌内所有组合都已尝试」或「连续 2 次判断落空」，与「台上能合的合完再发」一致，且不会死锁。</li>
+              <li><b>成功 600ms</b>：两卡压合 150ms → 金线沿结果卡边框扫过 90–390ms → 360–480ms 一次短促震动 → 600ms 回槽；不再有光环、射线、独立庆祝。</li>
+              <li><b>失败 600ms</b>：墨迹 260ms 渗开 + 卡面 120ms 起下沉 260ms → 600ms 回手牌；原因条文字另留 2.4s 供阅读，不靠卡牌长停留。</li>
+              <li><b>粒子</b>：每次成功固定 12 颗（纸屑 7 + 金箔 5），自转 + 阻力 + 重力，单 canvas 两个 fill 批次；失败不发射粒子，走纯 CSS 墨迹。</li>
+              <li><b>键盘全流程</b>：选牌、打出、收回、提示、原文、台面切换、暂停均可不碰鼠标完成；焦点环与 aria-live 状态齐备。</li>
+              <li><b>降级</b>：<code>reduced-motion</code> 下取消位移、金线、震动、墨迹与粒子，只保留状态与文案。</li>
+              <li><b>Web 预览</b>：同一套组件与样式被打进 <code>apps/web</code>；<code>check:web</code> 断言扇形牌列、双槽、成功金线与失败墨迹标记，以及旧固定卡位下线。</li>
+            </ul>
+          </div>
+        </div>
+        <p class="note">说明：评审截图来自 <code>tools/cardgame-demo</code> 的模拟桥（非生产逻辑），用于稳定复现发牌 / 失败 / 炫彩等分支；生产环境仍由 core 判定。</p>
+      </section>
+
+      <section>
+        <h2>动效参数表</h2>
+        <p class="sub">所有数值与 <code>motion.ts</code> 的 <code>DUR</code>、<code>cardgame.css</code> 的 keyframes、<code>CardFx.tsx</code> 的粒子常量一一对应；成功与失败都在 600ms 内结束。</p>
+        <div class="two">
+          <div class="panel">
+            <table>
+              <tr><th>阶段</th><th>时长 / 延迟</th><th>实现</th></tr>
+              <tr><td>成功 · 卡面压合</td><td>150ms</td><td><code>cg-result-press</code>：translateY(-5→0) + scale(.93→1.006→1)</td></tr>
+              <tr><td>成功 · 金线扫边</td><td>300ms，延迟 90ms</td><td><code>cg-trace</code>：stroke-dashoffset 100→0，2px 金线，non-scaling-stroke</td></tr>
+              <tr><td>成功 · 短促震动</td><td>120ms，延迟 360ms</td><td><code>cg-result-shake</code>：±3px 衰减横移，一次</td></tr>
+              <tr><td>成功 · 回槽</td><td>600ms 节点</td><td><code>DUR.result</code>，随后清结果态</td></tr>
+              <tr><td>失败 · 墨迹渗开</td><td>260ms</td><td><code>cg-ink-bleed</code>：opacity → .74，scale → 1.15，带湿边</td></tr>
+              <tr><td>失败 · 卡面下沉</td><td>260ms，延迟 120ms</td><td><code>cg-card-sink</code>：下沉 20px + scale .955 + brightness .58</td></tr>
+              <tr><td>失败 · 回手牌</td><td>600ms 节点</td><td><code>DUR.fail</code>，原因条文字另留 <code>DUR.reason</code> 2.4s</td></tr>
+              <tr><td>发牌 · 投影收紧</td><td>480ms</td><td><code>cg-shadow-deal</code>：0→60%→100% 三段，飞行中投影短、落定回常驻</td></tr>
+              <tr><td>落位 · 接触阴影</td><td>120ms</td><td><code>--cg-shadow-contact</code>：投影收窄贴台面，漫射光收掉</td></tr>
+              <tr><td>成功 · 顶部扫光</td><td>640ms</td><td><code>cg-sheen-sweep</code>：background-position 12%→92%，只走顶部 112px</td></tr>
+              <tr><td>失败 · 投影塌陷</td><td>260ms，延迟 120ms</td><td><code>cg-card-sink</code> 从接触阴影再压到 1px 贴地投影，扫光降到 0.16</td></tr>
+              <tr><td>回槽 · 落定</td><td>420ms</td><td><code>cg-card-land</code> + <code>cg-sheen-settle</code>：先抬后落，只跑一次</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <table>
+              <tr><th>粒子实体</th><th>数量</th><th>参数</th></tr>
+              <tr><td>纸屑 paper</td><td>7</td><td>尺寸 14–22，速度 170–400 px/s，重力 760，阻力 0.16/帧秒，自转 ±4.5 rad/s，寿命 540–600ms</td></tr>
+              <tr><td>金箔 foil</td><td>5</td><td>尺寸 7–12，速度 260–520 px/s，重力 1320，阻力 0.42/帧秒，自转 ±8 rad/s，寿命 540–600ms</td></tr>
+              <tr><td>发射</td><td>12 颗上限</td><td>径向四散，起始上偏 90px/s，初位抖动 ±55×±28</td></tr>
+              <tr><td>绘制</td><td>2 draw call</td><td>每帧一次清屏 + 纸 / 箔两个 batch fill；清空即停 rAF</td></tr>
+              <tr><td>禁用</td><td>—</td><td><code>reduced-motion</code> 或失败分支不发射</td></tr>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>性能实测</h2>
+        <p class="sub">Chromium 无头 1440×880、1× DPR、SwiftShader 软件光栅；脚本重开一局，无截图，采样 5 次合成 + 2 次补牌的完整链路。</p>
+        <div class="two">
+          <div class="panel">
+            <table>
+              <tr><th>指标</th><th>实测</th><th>目标</th></tr>
+              <tr><td>采样帧数</td><td>1473</td><td>—</td></tr>
+              <tr><td>平均帧间隔</td><td>17.06ms</td><td>≈16.7ms</td></tr>
+              <tr><td>p50</td><td>16.7ms</td><td>—</td></tr>
+              <tr><td>p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
+              <tr><td>p99 / max</td><td>33.3ms / 33.4ms</td><td>p99 ≤18ms</td></tr>
+              <tr><td>6 卡同屏 p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
+              <tr><td>空闲常驻 rAF</td><td class="ok">0</td><td>0</td></tr>
+              <tr><td>峰值 rAF</td><td>2</td><td>采样器 + 粒子</td></tr>
+              <tr><td>draw call 增幅</td><td class="ok">+0（CardFx 仍 2 批 / 帧）</td><td>≤2</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <ul>
+              <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布；每帧一次清屏 + 纸 / 箔两个 batch fill（实测成功窗口 68 次 fill / 约 36 帧 ≈ 1.9 次每帧），粒子清空后停 rAF 并清屏。卡面材质全是 CSS，不进 canvas，draw call 增幅 +0。</li>
+              <li><b>无布局抖动</b>：所有卡牌坐标由容器尺寸算出，位移只改 <code>transform</code>；发牌 / 打出用 WAAPI 与 CSS 过渡。</li>
+              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，155 帧 p95 16.8ms / max 16.8ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
+              <li><b>长帧</b>：整局 1473 帧里 p95 16.8ms；p99 33.3ms、max 33.4ms，约 1% 帧是一次偶发长帧（软件光栅 + 截图进程），未形成连续掉帧。红线看 p95。</li>
+              <li><b>参考实验室</b>：<code>?ref=1</code> 的 6 张扇形是纯静态层，没有 rAF、没有常驻动画，指针只改 <code>--mx / --my / --sweep</code>；因此不改变上面的生产采样。</li>
+              <li><b>降级</b>：<code>prefers-reduced-motion</code> 关闭金线 / 震动 / 墨迹 / 粒子后仍可完成全流程。</li>
+              <li><b>体积</b>：台面 A 357KB + B 485KB webp（按需二选一渲染）；渲染层无新增运行时依赖。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>回归结果</h2>
+        <div class="panel">
+          <table>
+            <tr><th>命令</th><th>结果</th><th>备注</th></tr>
+            <tr><td><code>npm run test:core</code></td><td class="ok">112 pass / 0 fail</td><td>core 判定未改；卡面元数据测试仍在，且仍不下发配方与答案</td></tr>
+            <tr><td><code>npm run typecheck</code></td><td class="ok">通过</td><td>TypeScript strict</td></tr>
+            <tr><td><code>npm run build</code></td><td class="ok">通过</td><td>electron-vite；渲染层 index 629.51 kB（v29 625.90 kB）</td></tr>
+            <tr><td><code>npm run build:web</code></td><td class="ok">通过</td><td>106 个文件（官网 1 + 工作台 97），复用同一套卡牌样式</td></tr>
+            <tr><td><code>npm run check:web</code></td><td class="ok">全部通过</td><td>断言改为「扇形牌列 / 双槽 / 成功金线 / 失败墨迹」；旧固定卡位仍下线</td></tr>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2>可交互演示</h2>
+        <div class="demo">
+          <div>
+            <b>卡牌工坊 · 演示页</b>
+            <p>生产组件 + 模拟桥，含发牌、滚轮、成功 / 失败、炫彩完整链路；支持键盘、台面 A/B 切换、四档材质特写与卡面重构实验室（两个方向 × 6 张）。</p>
+            <p class="note">模块脚本不能从 file:// 加载，请在仓库根目录起一个静态服务器再打开。演示参数：<code>?ref=1</code> 卡面重构（两方向 + 3× 特写），<code>?mat=1</code> 材质特写，<code>?desk=wood|stone</code> 固定台面，<code>?lab=1</code> 旧三版方向，<code>?slow=3</code> 慢放。</p>
+          </div>
+          <a href="./demo/index.html">打开演示 →</a>
+        </div>
+        <p class="note">
+          本地预览：<code>npx serve docs/review-cardgame</code>，访问 <code>/demo/</code>；本页可直接双击打开。
+        </p>
+      </section>
+
+      <section>
+        <h2>已知边界</h2>
+        <div class="panel">
+          <ul>
+            <li><span class="tag">有意保留</span>台面契约不下发配方，所以「无可用配方」由 UI 侧「手牌组合是否都试过 + 连续判断落空」推断；若后续希望完全精确，可让 core 下发一个不泄露配对的可用布尔，但当前选择保持答案不落到前端。</li>
+            <li><span class="tag warn">已更新</span><b>v30 已把方向一铺进生产 <code>GameCard</code></b>：卡面 300×420、三套同色系、四档箔面、纸面 70.7%；方向二仅保留在 <code>?ref=1</code> 实验室备选。</li>
+            <li><span class="tag warn">已知</span>知识点粒度五型是对同一套课程级规则的复用；标题信号弱的线索会落到「概念」，这是 classifier 的保守缺省。</li>
+            <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；<b>默认 A 实木</b>，可在右上角切换。</li>
+            <li><span class="tag">材质</span>v30 的边材、纸面、雕花、玻璃、扫光与四档箔面都是 CSS 程序化层 + 内联 SVG；只有纸纤维是一张 512×512 灰度贴图，压在纸面下，不参与布局。</li>
+            <li><span class="tag">版式</span>方向二（体育卡）仍在 <code>?ref=1</code>；v30 生产卡面与实验室方向一共用同一套参数，差异全部由外层 class 与 <code>data-form</code> 主题变量驱动。</li>
+            <li><span class="tag warn">长帧</span>整局采样有一次 33.3ms 单帧，p99 仍为 16.8ms；未出现连续掉帧。</li>
+            <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥（含 160ms RTT 以便看清压合帧）与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <h2>复现</h2>
+        <div class="panel">
+          <ul>
+            <li><code>npm run test:core</code></li>
+            <li><code>npm run typecheck</code></li>
+            <li><code>npm run build</code></li>
+            <li><code>npm run build:web &amp;&amp; npm run check:web</code></li>
+            <li><code>node tools/cardgame-demo/build.mjs</code>（演示页）</li>
+            <li><code>node tools/cardgame-demo/shoot.mjs</code>（截图 + 性能采样，需 Chrome）</li>
+          </ul>
+          <p class="note">桌面端验收：进入复习第 1 轮 → 默认台面 A 实木 → 滚轮切牌 → 左键两张 → 观察压合、金线扫边与短促震动 → 失败时检查墨迹渗开与卡面下沉。材质特写见演示 <code>?mat=1</code>。</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <span>StudyMate · 渲染层 · 卡牌工坊评审页 · 第三轮材质</span>
+      <span>基线 be87016 · 分支 feat/review-card-game · 2026-12-18</span>
+    </footer>
+  </body>
+</html>

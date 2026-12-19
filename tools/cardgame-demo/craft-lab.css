@@ -1,0 +1,220 @@
+.craft-shell {
+  height: 100vh;
+  display: flex;
+  overflow: hidden;
+}
+
+.craft-shell .cg-stage {
+  height: 100%;
+  min-height: 0;
+}
+
+.craft-head {
+  position: absolute;
+  left: 46px;
+  top: 32px;
+  z-index: 700;
+  max-width: 720px;
+  pointer-events: none;
+}
+
+.craft-kicker {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid rgba(255, 226, 170, 0.28);
+  border-radius: 999px;
+  background: rgba(8, 13, 14, 0.58);
+  color: rgba(255, 238, 199, 0.72);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+}
+
+.craft-head h1 {
+  margin: 10px 0 0;
+  color: #fdf3dd;
+  font-family: var(--cg-font-serif);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.craft-head p {
+  margin: 8px 0 0;
+  color: rgba(244, 234, 214, 0.66);
+  font-size: 12px;
+  line-height: 1.72;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.craft-head p b {
+  color: #ffe2a6;
+  font-weight: 600;
+}
+
+.craft-head .craft-rule {
+  margin-top: 5px;
+  color: rgba(255, 226, 170, 0.78);
+}
+
+.craft-fan {
+  position: absolute;
+  inset: 0;
+  z-index: 320;
+  transform-origin: 50% 100%;
+}
+
+.craft-fan.is-70 {
+  transform: scale(0.7);
+}
+
+.craft-card {
+  position: absolute;
+  width: 300px;
+  height: 420px;
+  transform-origin: 50% 88%;
+}
+
+.craft-fan-order {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  color: rgba(255, 240, 210, 0.5);
+  font-family: var(--cc-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.craft-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 232px;
+  z-index: 320;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 28px;
+}
+
+/* 常驻光效静帧：卡间留 64px，光晕不被相邻卡吃掉 */
+.craft-glow-row {
+  position: absolute;
+  left: 50%;
+  top: 238px;
+  z-index: 320;
+  display: flex;
+  gap: 64px;
+  transform: translateX(-50%);
+}
+
+.craft-glow-cell {
+  width: 300px;
+  height: 420px;
+}
+
+/* 五级合成链：5 张按 0.78 缩放并排，留出卡外光晕 */
+.craft-chain-row {
+  position: absolute;
+  left: 50%;
+  top: 232px;
+  z-index: 320;
+  display: flex;
+  gap: 12px;
+  transform: translateX(-50%);
+}
+
+.craft-chain-cell {
+  margin: 0;
+  width: 234px;
+}
+
+.craft-chain-card {
+  width: 300px;
+  height: 420px;
+  transform: scale(0.78);
+  transform-origin: top left;
+}
+
+/* 手牌 6 张：0.72 缩放进一行，稀有度差异一眼可辨 */
+.craft-hand-row {
+  position: absolute;
+  left: 50%;
+  top: 250px;
+  z-index: 320;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+
+.craft-hand-cell {
+  margin: 0;
+  width: 216px;
+}
+
+.craft-hand-card {
+  width: 300px;
+  height: 420px;
+  transform: scale(0.72);
+  transform-origin: top left;
+}
+
+.craft-hand-cell figcaption {
+  margin-top: 4px;
+  color: rgba(244, 234, 214, 0.6);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+.craft-chain-cell figcaption {
+  margin-top: 6px;
+  color: rgba(244, 234, 214, 0.56);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+.craft-cell {
+  margin: 0;
+  width: 300px;
+}
+
+.craft-cell-card {
+  width: 300px;
+  height: 420px;
+}
+
+.craft-cell figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 12px;
+  color: rgba(244, 234, 214, 0.56);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.craft-cell figcaption b {
+  color: #ffdf9c;
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.craft-note {
+  position: absolute;
+  left: 46px;
+  bottom: 20px;
+  z-index: 700;
+  max-width: 640px;
+  color: rgba(255, 240, 210, 0.46);
+  font-family: var(--cc-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}

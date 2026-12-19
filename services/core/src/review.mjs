@@ -107,6 +107,29 @@ const INFER_HINT_COOLDOWN_SEC = { 1: 0, 2: 10, 3: 20 };
 /** 合成判定的六种结果；前三种免费，后两种扣体力，softfail 表示服务侧异常不计代价。 */
 const INFER_FREE_RESULTS = new Set(['dup', 'self', 'blocked']);
 
+/**
+ * 手牌稀有度分布（只影响卡面展示，不参与判分 / 难度 / 复习调度）。
+ * 可在 setting 表用 key = review.rarity.tuning 覆盖，值为 JSON：
+ * {"silverPerHand":1,"goldRate":0.15,"goldPerRoundMax":1,"rainbowPerGame":0}
+ * 默认值理由：
+ * - silverPerHand 1：6 张首批手牌里稳定有 1 张银，玩家一眼能看到「高稀有度常驻」，
+ *   又不至于整排发亮；手牌少于 4 张时不出银，避免小台面全高稀有度。
+ * - goldRate 0.15：约每 7 张给定卡出 1 张金（6 张手牌命中率 ~62%），比银再稀一档。
+ * - goldPerRoundMax 1：单轮最多 1 金，防止 AI 生成 10 张卡时满屏亮箔。
+ * - rainbowPerGame 0：手牌不出炫彩，炫彩只留给终局配方产出，保住「最稀」。
+ */
+export const INFER_RARITY_TUNING = {
+  silverPerHand: 1,
+  goldRate: 0.15,
+  goldPerRoundMax: 1,
+  rainbowPerGame: 0
+};
+
+/** 卡面文本硬上限：给定卡 120 字、合成结论 110 字（与生成侧 clean 保持一致）。 */
+const INFER_TEXT_MAX = 120;
+/** 合成链最大层数：超过后不再允许生成更深配方（validate 直接退回本地兜底）。 */
+const INFER_MAX_DEPTH = 5;
+
 export function dateKeyOf(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -2628,10 +2651,128 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   function inferNodesOf(taskId, roundIndex) {
     return db
       .prepare(
-        `SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ?
-         ORDER BY COALESCE(slot, 9999) ASC, id ASC`
+        `SELECT n.*, kp.title AS kp_title, kp.summary AS kp_summary, kp.points_json AS kp_points,
+                kp.code_text AS kp_code, kp.start_ms AS kp_start_ms
+           FROM review_infer_node n
+           LEFT JOIN knowledge_point kp ON kp.id = n.kp_id
+          WHERE n.task_id = ? AND n.round_index = ?
+          ORDER BY COALESCE(n.slot, 9999) ASC, n.id ASC`
       )
       .all(Number(taskId), Number(roundIndex));
+  }
+
+  /**
+   * 卡面属性：线索所属知识点的五型分型（与课程级判定同一套规则，只换输入粒度）。
+   * 纯本地正则、无模型调用；同一 kp 在一轮里只算一次。
+   */
+  function inferFormOf(course, row, cache) {
+    const fallback = guessKind(course);
+    if (!row || row.kp_id == null) return { form: fallback, formAlt: null, title: '' };
+    const key = Number(row.kp_id);
+    if (cache.has(key)) return cache.get(key);
+    const points = parseJson(row.kp_points, []);
+    const form = classifyCourseForm({
+      title: row.kp_title || '',
+      transcriptText: `${row.kp_summary || ''} ${Array.isArray(points) ? points.join(' ') : ''}`,
+      kps: [{ points: Array.isArray(points) ? points : [], codeText: row.kp_code || '' }],
+      hashSeed: `kp:${key}`
+    });
+    const payload = {
+      form: isFormType(form.primary) ? form.primary : fallback,
+      formAlt: isFormType(form.secondary) ? form.secondary : null,
+      title: clean(row.kp_title, 24)
+    };
+    cache.set(key, payload);
+    return payload;
+  }
+
+  /** 合成深度：给定卡 0；每合一次 +1；require 前置链也算一层。 */
+  function inferDepths(nodes, recipes, produced) {
+    const depth = new Map(nodes.map((node) => [String(node.node_key), 0]));
+    for (const recipe of recipes) {
+      const key = String(recipe.recipe_key);
+      if (!produced.has(key)) continue;
+      const a = depth.get(String(recipe.in_a)) ?? 0;
+      const b = depth.get(String(recipe.in_b)) ?? 0;
+      const req = recipe.require_key ? depth.get(String(recipe.require_key)) ?? 0 : 0;
+      depth.set(key, Math.max(a, b, req) + 1);
+    }
+    return depth;
+  }
+
+  /** 稀有度参数：默认值 + setting 覆盖（review.rarity.tuning，JSON）。 */
+  function inferRarityTuning() {
+    const raw = settingValue('review.rarity.tuning', '');
+    if (!raw) return INFER_RARITY_TUNING;
+    try {
+      const parsed = JSON.parse(String(raw));
+      const clamp = (value, min, max, fallback) => {
+        const num = Number(value);
+        return Number.isFinite(num) ? Math.min(max, Math.max(min, num)) : fallback;
+      };
+      return {
+        silverPerHand: clamp(parsed.silverPerHand, 0, 6, INFER_RARITY_TUNING.silverPerHand),
+        goldRate: clamp(parsed.goldRate, 0, 1, INFER_RARITY_TUNING.goldRate),
+        goldPerRoundMax: clamp(parsed.goldPerRoundMax, 0, 6, INFER_RARITY_TUNING.goldPerRoundMax),
+        rainbowPerGame: clamp(parsed.rainbowPerGame, 0, 1, INFER_RARITY_TUNING.rainbowPerGame)
+      };
+    } catch {
+      return INFER_RARITY_TUNING;
+    }
+  }
+
+  /** 稳定哈希：[0,1) 的确定性取值，保证同一局同一轮稀有度不随刷新变化。 */
+  function hashUnit(text) {
+    let hash = 2166136261;
+    const source = String(text);
+    for (let i = 0; i < source.length; i += 1) {
+      hash ^= source.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return ((hash >>> 0) % 100000) / 100000;
+  }
+
+  /** 展示文本截断：超长时保留 1 个省略号，避免卡面被撑破。 */
+  function clipDisplay(text, max = INFER_TEXT_MAX) {
+    const value = String(text || '').trim();
+    return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+  }
+
+  /**
+   * 给定卡的展示稀有度：确定性分布，只读不改库。
+   * 银固定名额 → 金按概率（单轮封顶）→ 炫彩默认不出（留给终局产出）。
+   */
+  function inferHandRarity(givenKeys, taskId, roundIndex, tuning) {
+    const rarity = new Map();
+    const keys = givenKeys.map(String);
+    if (keys.length < 4) return rarity;
+    const seed = `${taskId}:${roundIndex}`;
+    const shuffled = seededOrder(keys, Number(taskId) * 31 + Number(roundIndex) + 17);
+    const silverCount = Math.min(tuning.silverPerHand, keys.length - 2);
+    for (let i = 0; i < silverCount; i += 1) rarity.set(shuffled[i], 'silver');
+    let gold = 0;
+    for (const key of shuffled) {
+      if (gold >= tuning.goldPerRoundMax) break;
+      if (rarity.has(key)) continue;
+      if (hashUnit(`${seed}:gold:${key}`) < tuning.goldRate) {
+        rarity.set(key, 'gold');
+        gold += 1;
+      }
+    }
+    if (tuning.rainbowPerGame > 0 && hashUnit(`${seed}:rainbow`) < 0.2) {
+      const spare = shuffled.find((key) => !rarity.has(key));
+      if (spare) rarity.set(spare, 'rainbow');
+    }
+    return rarity;
+  }
+
+  /** 终局配方：必做配方里不再被其它必做配方 require 的那一条（按 id 取最后一条）。 */
+  function inferFinalKey(recipes) {
+    const required = recipes.filter((row) => !Number(row.optional));
+    if (!required.length) return null;
+    const asRequire = new Set(required.map((row) => String(row.require_key || '')).filter(Boolean));
+    const sinks = required.filter((row) => !asRequire.has(String(row.recipe_key)));
+    return String((sinks[sinks.length - 1] || required[required.length - 1]).recipe_key);
   }
 
   function inferEdgesOf(taskId, roundIndex) {
@@ -2694,6 +2835,21 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const produced = inferProducedKeys(task.id, current);
     const progress = inferProgressRow(task.id);
     const required = recipes.filter((row) => !Number(row.optional));
+    const course = courseRow(task.course_id);
+    const formCache = new Map();
+    const depths = inferDepths(nodes, recipes, produced);
+    const finalKey = inferFinalKey(recipes);
+    const givenKeys = nodes.filter((row) => row.origin !== 'derived').map((row) => String(row.node_key));
+    const handRarity = inferHandRarity(givenKeys, task.id, current, inferRarityTuning());
+    /** 已经参与过判定（打出去过）的给定卡：重进时仍在手牌里，避免补牌丢失。 */
+    const attemptedKeys = [
+      ...new Set(
+        db
+          .prepare('SELECT in_a, in_b FROM review_infer_attempt WHERE task_id = ? AND round_index = ?')
+          .all(task.id, current)
+          .flatMap((row) => [String(row.in_a), String(row.in_b)])
+      )
+    ].filter((key) => givenKeys.includes(key));
     const chainRows = db
       .prepare(
         `SELECT node_key, text, round_index FROM review_infer_node
@@ -2705,13 +2861,26 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       ok: true,
       roundIndex,
       roundTotal: totalRounds,
-      nodes: nodes.map((row) => ({
-        key: String(row.node_key),
-        kind: row.kind,
-        text: row.text,
-        slot: row.slot == null ? 0 : Number(row.slot),
-        state: row.state
-      })),
+      nodes: nodes.map((row) => {
+        const meta = inferFormOf(course, row, formCache);
+        const key = String(row.node_key);
+        return {
+          key,
+          kind: row.kind,
+          text: clipDisplay(row.text),
+          slot: row.slot == null ? 0 : Number(row.slot),
+          state: row.state,
+          title: clipDisplay(meta.title || (row.kp_id == null ? '' : clean(row.kp_title, 24)), 24),
+          form: meta.form,
+          formAlt: meta.formAlt,
+          at: row.kp_start_ms == null ? null : Math.round(Number(row.kp_start_ms) / 1000),
+          depth: depths.get(key) ?? 0,
+          final: finalKey != null && key === finalKey && produced.has(key),
+          /** 展示用稀有度：给定卡按分布下发，合成卡为 null（前端按 depth 推导）。 */
+          rarity: handRarity.get(key) || null
+        };
+      }),
+      attemptedKeys,
       edges: edges.map((row) => ({ from: row.from_key, to: row.to_key, relation: row.relation })),
       stamina: Number(progress?.stamina ?? INFER_STAMINA_MAX),
       staminaMax: Number(progress?.stamina_max ?? INFER_STAMINA_MAX),
@@ -2795,6 +2964,18 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       }
     }
     if (!plan.conclusionKey || !order.has(plan.conclusionKey)) return 'conclusion';
+    // 合成链层数上限：沿 require 链最多 INFER_MAX_DEPTH 层，过深直接退回本地兜底。
+    const chainDepth = new Map();
+    const depthAt = (key) => {
+      if (chainDepth.has(key)) return chainDepth.get(key);
+      const item = plan.recipes.find((recipe) => recipe.key === key);
+      const value = item?.require ? depthAt(item.require) + 1 : 1;
+      chainDepth.set(key, value);
+      return value;
+    };
+    for (const recipe of plan.recipes) {
+      if (depthAt(recipe.key) > INFER_MAX_DEPTH) return 'too-deep';
+    }
     // 主干必须可达结论（沿 require 链全部是 required）
     let cursor = plan.recipes.find((item) => item.key === plan.conclusionKey);
     const seen = new Set();

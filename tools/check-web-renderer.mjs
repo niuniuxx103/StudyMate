@@ -55,12 +55,15 @@ function bundleText(dir) {
 
 const desktopBundle = bundleText(path.join(DESKTOP_OUT, 'assets'));
 const webBundle = bundleText(path.join(DIST, 'app', 'assets'));
-check('桌面构建包含固定卡位 / 卡面原因 / 成功连线',
-  desktopBundle.includes('infer-card-well') &&
-    desktopBundle.includes('infer-card-reason') &&
-    desktopBundle.includes('infer-trace-path'));
-check('Web 构建复用同一套合成台样式（不白屏）',
-  webBundle.includes('infer-card-well') && webBundle.includes('infer-card-reason'));
+check('桌面构建包含卡牌工坊：扇形牌列 / 双槽 / 成功金线 / 失败墨迹',
+  desktopBundle.includes('cg-card-pos') &&
+    desktopBundle.includes('cg-slot-layer') &&
+    desktopBundle.includes('cg-gold-trace') &&
+    desktopBundle.includes('cg-ink'));
+check('Web 构建复用同一套卡牌工坊样式（不白屏）',
+  webBundle.includes('cg-card') && webBundle.includes('cg-slot') && webBundle.includes('cg-desk'));
+check('旧固定卡位合成台已下线',
+  !desktopBundle.includes('infer-card-well') && !webBundle.includes('infer-card-well'));
 check('构建产物不再包含死键 review.inference.mode',
   !desktopBundle.includes('review.inference.mode') && !webBundle.includes('review.inference.mode'));
 

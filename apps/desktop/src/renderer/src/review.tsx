@@ -5,7 +5,7 @@ import { readStoredCodeLang, writeStoredCodeLang, type CodeLang } from '@cc/shar
 import { MindMapView } from './mindmap/MindMapView';
 import type { MindMapSource } from './mindmap/types';
 import { ParticleEdge } from './particle-edge';
-import { InferenceStage } from './review/inference/InferenceStage';
+import { CardGameStage } from './review/cardgame/CardGameStage';
 import type { InferBoard } from './review/inference/types';
 import {
   BugHuntQuestion,
@@ -2268,7 +2268,7 @@ function Runner({
           {busy && !data ? <p className="muted">正在准备内容…</p> : null}
           {!data || !activeTask ? null : activeTask.kind === 'inference' ? (
             data.inferMode === 'synthesis' && data.infer ? (
-              <InferenceStage
+              <CardGameStage
                 key={`${data.task.id}-${data.infer.roundIndex}`}
                 taskId={data.task.id}
                 initial={data.infer}

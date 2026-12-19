@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 /**
  * B · 夜航墨星：整帧表情状态机。
  *
- * 正式资产在 src/renderer/src/assets/momo/feynman/（v3.3，0.5× 原生）。
+ * 正式资产在 src/renderer/src/assets/momo/feynman/（v3.5，0.5× 原生）。
  * 本版只有 expr-0.5x/ 五帧；dpr ≥ 2 也直接用 0.5× 由浏览器放大，不再找 1×。
  * 用 import.meta.glob 在构建期扫帧，不写死文件名、也不引入占位图。
  */
@@ -11,8 +11,8 @@ export const FEYNMAN_EXPRESSIONS = ['calm', 'curious', 'think', 'confused', 'enc
 export type FeynmanExpression = (typeof FEYNMAN_EXPRESSIONS)[number];
 
 const TRANSITION_MS = 100;
-const CANVAS_W = 1640;
-const CANVAS_H = 2048;
+const CANVAS_W = 820;
+const CANVAS_H = 1024;
 const FRAME_DIR = 'assets/momo/feynman/expr-0.5x';
 
 type UrlMap = Record<string, string>;

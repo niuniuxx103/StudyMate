@@ -9,6 +9,7 @@ import { FORM_TYPE_LABELS, FORM_TYPES, QUESTION_SUBTYPES } from '@cc/shared';
 import { buildReviewContext, pickReviewKps, REVIEW_CONTEXT_VERSION } from './review-context.mjs';
 import { tokenize } from './retrieval.mjs';
 import {
+  COURSE_FORM_VERSION,
   classifyCourseForm,
   coarseKindOf,
   formFromLegacyKind,
@@ -410,7 +411,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       confidence: 1,
       scores: Object.fromEntries(Object.values(FORM_TYPES).map((type) => [type, type === formType ? 1 : 0])),
       signals: [{ key: 'manual', text: `人工设定为${FORM_TYPE_LABELS[formType] || formType}`, weight: 1 }],
-      version: 'form-v2',
+      version: COURSE_FORM_VERSION,
       inputHash: null
     };
   }
@@ -434,7 +435,15 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     }
     const hash = formHashOf(course);
     const stored = parseJson(course.form_signals_json, null);
-    if (!force && stored && stored.inputHash === hash && isFormType(course.form_type)) return stored;
+    if (
+      !force &&
+      stored &&
+      stored.inputHash === hash &&
+      stored.version === COURSE_FORM_VERSION &&
+      isFormType(course.form_type)
+    ) {
+      return stored;
+    }
     const result = classifyCourseForm(formInputOf(course, hash));
     db.prepare(
       "UPDATE course SET form_type = ?, form_confidence = ?, form_signals_json = ?, form_source = 'auto' WHERE id = ?"
@@ -2654,22 +2663,39 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   /**
    * 卡面属性：线索所属知识点的五型分型（与课程级判定同一套规则，只换输入粒度）。
    * 纯本地正则、无模型调用；同一 kp 在一轮里只算一次。
+   * 非代码课程里，只有知识点自身带可信代码材料或真实代码语法时才允许出“码”；
+   * 泛化的“参数/对象/函数/模块”等词不能把卡片顶成代码型。
    */
-  function inferFormOf(course, row, cache) {
-    const fallback = guessKind(course);
+  function inferFormOf(course, row, cache, courseFormHint = null) {
+    const fallback = isFormType(courseFormHint) ? courseFormHint : guessKind(course);
     if (!row || row.kp_id == null) return { form: fallback, formAlt: null, title: '' };
     const key = Number(row.kp_id);
     if (cache.has(key)) return cache.get(key);
     const points = parseJson(row.kp_points, []);
-    const form = classifyCourseForm({
+    const kpCode = String(row.kp_code || '').trim();
+    const classified = classifyCourseForm({
       title: row.kp_title || '',
-      transcriptText: `${row.kp_summary || ''} ${Array.isArray(points) ? points.join(' ') : ''}`,
-      kps: [{ points: Array.isArray(points) ? points : [], codeText: row.kp_code || '' }],
+      courseTitle: course?.title || '',
+      transcriptText: `${row.kp_summary || ''} ${Array.isArray(points) ? points.join(' ') : ''}`.trim(),
+      kps: [{ points: Array.isArray(points) ? points : [], codeText: kpCode }],
       hashSeed: `kp:${key}`
     });
+    let form = isFormType(classified.primary) ? classified.primary : fallback;
+    let formAlt = isFormType(classified.secondary) ? classified.secondary : null;
+    const codeAllowed = Boolean(kpCode) || fallback === FORM_TYPES.CODE || Boolean(classified.codeEvidence?.actual);
+    if (form === FORM_TYPES.CODE && !codeAllowed) {
+      form =
+        formAlt && formAlt !== FORM_TYPES.CODE
+          ? formAlt
+          : fallback !== FORM_TYPES.CODE
+            ? fallback
+            : FORM_TYPES.CONCEPT;
+    }
+    if (formAlt === FORM_TYPES.CODE && !codeAllowed) formAlt = null;
+    if (formAlt === form) formAlt = null;
     const payload = {
-      form: isFormType(form.primary) ? form.primary : fallback,
-      formAlt: isFormType(form.secondary) ? form.secondary : null,
+      form: isFormType(form) ? form : fallback,
+      formAlt: isFormType(formAlt) ? formAlt : null,
       title: clean(row.kp_title, 24)
     };
     cache.set(key, payload);
@@ -2844,6 +2870,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const state = inferRoundState(task.id, current);
     const required = recipes.filter((row) => !Number(row.optional));
     const course = courseRow(task.course_id);
+    const courseForm = ensureCourseForm(course)?.primary || guessKind(course);
     const formCache = new Map();
     const depths = inferDepths(nodes, recipes, produced);
     const finalKey = inferFinalKey(recipes);
@@ -2871,7 +2898,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       roundIndex,
       roundTotal: totalRounds,
       nodes: nodes.map((row) => {
-        const meta = inferFormOf(course, row, formCache);
+        const meta = inferFormOf(course, row, formCache, courseForm);
         const key = String(row.node_key);
         return {
           key,

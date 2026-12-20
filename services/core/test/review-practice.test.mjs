@@ -253,8 +253,8 @@ test('代码补全：无代码 / 行数不足 / 括号不配对 / OCR 噪声都�
 
 test('迁移 21/22：只加列、幂等、可回滚再升级', () => {
   const { db } = openDatabase({ file: ':memory:' });
-  assert.equal(SCHEMA_VERSION, 23);
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
+  assert.equal(SCHEMA_VERSION, 24);
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   for (const column of ['form_type', 'form_confidence', 'form_signals_json', 'form_source', 'form_decided_at', 'form_prompted_at']) {
     assert.ok(columnsOf(db, 'course').includes(column), `course 缺列 ${column}`);
   }
@@ -304,7 +304,7 @@ test('迁移 21/22：只加列、幂等、可回滚再升级', () => {
   const redone = migrate(db);
   assert.ok(redone.applied.includes('course-form-practice-questions'));
   assert.ok(redone.applied.includes('artifact-review-kinds'));
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   db.close();
 });
 

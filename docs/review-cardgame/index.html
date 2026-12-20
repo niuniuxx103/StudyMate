@@ -400,7 +400,7 @@
           <li>配方改为深度 3 的满二叉树（4 银 → 2 金 → 1 炫彩），<code>inferDepths</code> 按输入层数推导；配方与 <code>valid/reason</code> 仍不下发。</li>
           <li>删除 <code>INFER_RARITY_TUNING</code> 与手牌分布；<code>setting.review.rarity.tuning</code> 只读一次并给停机提示，不做静默失效。</li>
           <li>新增 <code>review.infer.discard</code> 与 <code>review.infer.restart</code>，shared 契约、core 分发、preload、main 同步。</li>
-          <li>迁移 v23：<code>review_infer_progress</code> 补 <code>round_index</code> / <code>ended</code>，旧体力升级时回满；历史 <code>review_infer_node</code> 照旧渲染，depth ≥3 仍显示炫彩。</li>
+          <li>迁移 v24：<code>review_infer_progress</code> 补 <code>round_index</code> / <code>ended</code>，旧体力升级时回满；v23 留给主线缓存，升级前自动 <code>.bak</code> 且可回滚；历史 <code>review_infer_node</code> 照旧渲染，depth ≥3 仍显示炫彩。</li>
           <li>性能同口径：忙时 p95 16.7ms、空闲 rAF 0、没有新增位图与常驻 rAF；合成粒子沿用 CardFx，峰值 2 draw/帧。</li>
         </ul>
       </section>

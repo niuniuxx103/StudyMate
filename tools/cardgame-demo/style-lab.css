@@ -1,0 +1,526 @@
+.lab-stage {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 46px 48px 40px;
+  color: #f2ead8;
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", sans-serif;
+  background:
+    radial-gradient(ellipse 52% 38% at 24% -4%, rgba(255, 214, 150, 0.12), transparent 66%),
+    radial-gradient(ellipse 42% 30% at 80% 0%, rgba(120, 170, 190, 0.05), transparent 72%),
+    #090d0e;
+}
+
+.lab-head {
+  max-width: 1000px;
+  margin: 0 auto 30px;
+}
+
+.lab-kicker {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 226, 170, 0.24);
+  border-radius: 999px;
+  color: rgba(255, 238, 199, 0.64);
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+
+.lab-head h1 {
+  margin: 14px 0 8px;
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.lab-head p {
+  max-width: 860px;
+  margin: 0;
+  color: rgba(242, 234, 216, 0.6);
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.lab-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+.lab-item {
+  width: 300px;
+  margin: 0;
+}
+
+.lab-item figcaption {
+  margin-bottom: 12px;
+}
+
+.lab-item figcaption b {
+  display: block;
+  color: #ffe6b4;
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.lab-item figcaption span {
+  display: block;
+  margin-top: 4px;
+  color: rgba(242, 234, 216, 0.42);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.lab-note {
+  max-width: 1000px;
+  margin: 30px auto 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 232, 186, 0.12);
+  color: rgba(242, 234, 216, 0.42);
+  font-size: 10.5px;
+  line-height: 1.8;
+}
+
+/* ---------- 共性：同一机位、同一尺寸 ---------- */
+
+.sl-card {
+  position: relative;
+  width: 300px;
+  height: 420px;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow:
+    0 30px 56px -30px rgba(0, 0, 0, 0.96),
+    0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+.sl-card > i,
+.sl-serial,
+.sl-etch,
+.sl-blind,
+.sl-seal,
+.sl-vert {
+  position: absolute;
+}
+
+.sl-frame {
+  inset: 9px;
+  z-index: 2;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.sl-inner {
+  inset: 14px;
+  z-index: 2;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.sl-info {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 18px;
+  z-index: 4;
+}
+
+.sl-info h3 {
+  margin: 0 0 8px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.26;
+  letter-spacing: 0.03em;
+}
+
+.sl-info p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.66;
+}
+
+.sl-attr-line {
+  display: block;
+  width: 44px;
+  height: 2px;
+  margin: 12px 0 10px;
+  background: var(--attr, #2f7f76);
+}
+
+.sl-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+/* ---------- S1：纸本档案 ---------- */
+
+.sl-paper {
+  background:
+    radial-gradient(90% 46% at 24% -6%, rgba(255, 255, 255, 0.5), transparent 62%),
+    linear-gradient(155deg, #f2e7d2 0%, #e4d4b9 58%, #d6c3a2 100%);
+  color: #2b2318;
+}
+
+.sl-paper-grain {
+  inset: 0;
+  z-index: 0;
+  background-image:
+    repeating-linear-gradient(91deg, rgba(95, 72, 42, 0.045) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(1deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 7px),
+    radial-gradient(rgba(95, 72, 42, 0.09) 0 0.6px, transparent 0.8px);
+  background-size: auto, auto, 5px 5px;
+  opacity: 0.75;
+}
+
+.sl-paper .sl-frame {
+  border: 1px solid rgba(62, 48, 30, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.sl-paper .sl-inner {
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(62, 48, 30, 0.08),
+    inset 0 1px 1px rgba(0, 0, 0, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.sl-foil-corner {
+  left: 9px;
+  top: 9px;
+  z-index: 3;
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(135deg, #f0d79a 0%, #c99b4e 46%, #8d6428 100%);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  opacity: 0.88;
+}
+
+.sl-paper .sl-serial {
+  right: 22px;
+  top: 20px;
+  z-index: 4;
+  color: rgba(60, 46, 28, 0.52);
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+
+.sl-blind {
+  left: 50%;
+  top: 68px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 136px;
+  height: 136px;
+  border: 1px solid rgba(75, 58, 36, 0.13);
+  border-radius: 50%;
+  transform: translateX(-50%);
+  color: rgba(75, 58, 36, 0.075);
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 82px;
+  line-height: 1;
+}
+
+.sl-paper .sl-info {
+  text-align: center;
+}
+
+.sl-paper .sl-attr {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: rgba(60, 46, 28, 0.7);
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+}
+
+.sl-paper .sl-attr i {
+  position: static;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--attr);
+  color: var(--attr);
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.sl-paper .sl-attr em {
+  font-style: normal;
+}
+
+.sl-paper .sl-attr-line {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.sl-paper .sl-meta {
+  color: rgba(60, 46, 28, 0.58);
+}
+
+.sl-paper .sl-info h3 {
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 23px;
+  letter-spacing: 0.04em;
+}
+
+.sl-paper .sl-info p {
+  color: rgba(43, 35, 24, 0.76);
+}
+
+/* ---------- S2：金属铭牌 ---------- */
+
+.sl-metal {
+  background:
+    radial-gradient(90% 44% at 22% -8%, rgba(255, 255, 255, 0.14), transparent 60%),
+    linear-gradient(150deg, #3a4144 0%, #1d2427 44%, #0c1012 100%);
+  color: #e9e3d5;
+}
+
+.sl-brush {
+  inset: 0;
+  z-index: 0;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px);
+  opacity: 0.6;
+}
+
+.sl-metal .sl-frame {
+  border: 1px solid rgba(214, 178, 112, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.sl-metal .sl-inner {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.16),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.72);
+}
+
+.sl-screw {
+  z-index: 3;
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgba(0, 0, 0, 0.46);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #f2dda8 0%, #c09a55 38%, #6e5223 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
+}
+
+.sl-screw::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 3px;
+  height: 1px;
+  background: rgba(40, 28, 10, 0.7);
+  transform: rotate(-24deg);
+}
+
+.sl-screw.is-tl {
+  left: 18px;
+  top: 18px;
+}
+.sl-screw.is-tr {
+  right: 18px;
+  top: 18px;
+}
+.sl-screw.is-bl {
+  left: 18px;
+  bottom: 18px;
+}
+.sl-screw.is-br {
+  right: 18px;
+  bottom: 18px;
+}
+
+.sl-metal .sl-serial {
+  right: 30px;
+  top: 20px;
+  z-index: 4;
+  color: rgba(230, 216, 180, 0.55);
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+}
+
+.sl-etch {
+  left: 20px;
+  top: 84px;
+  z-index: 1;
+  color: rgba(255, 255, 255, 0.045);
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 72px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.sl-metal .sl-info {
+  left: 26px;
+  right: 24px;
+  bottom: 22px;
+}
+
+.sl-kicker {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--attr);
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+}
+
+.sl-metal .sl-info h3 {
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-size: 21px;
+  letter-spacing: 0.06em;
+}
+
+.sl-metal .sl-info p {
+  color: rgba(233, 227, 213, 0.72);
+}
+
+.sl-metal .sl-meta {
+  color: rgba(230, 216, 180, 0.55);
+}
+
+/* ---------- S3：朱砂索引 ---------- */
+
+.sl-index {
+  background:
+    radial-gradient(80% 42% at 18% -4%, rgba(255, 255, 255, 0.52), transparent 60%),
+    linear-gradient(158deg, #f5ecd9 0%, #e9dcc4 58%, #ddcdb0 100%);
+  color: #2a2118;
+}
+
+.sl-index .sl-frame {
+  border: 1px solid rgba(138, 52, 38, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.sl-index .sl-inner {
+  border: 1px solid rgba(90, 64, 38, 0.22);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.34),
+    inset 0 1px 1px rgba(0, 0, 0, 0.1);
+}
+
+.sl-dots {
+  left: 28px;
+  top: 28px;
+  z-index: 0;
+  width: 196px;
+  height: 228px;
+  background-image: radial-gradient(rgba(60, 50, 35, 0.36) 0 0.7px, transparent 0.85px);
+  background-size: 14px 14px;
+  opacity: 0.34;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 62%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 62%, transparent 100%);
+}
+
+.sl-seal {
+  left: 26px;
+  top: 24px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid rgba(142, 59, 46, 0.78);
+  color: rgba(142, 59, 46, 0.82);
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 15px;
+  transform: rotate(-4deg);
+}
+
+.sl-vert {
+  right: 10px;
+  top: 18px;
+  bottom: 18px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 38px;
+  border-left: 1px solid rgba(138, 52, 38, 0.32);
+}
+
+.sl-vert b,
+.sl-vert em {
+  writing-mode: vertical-rl;
+  font-style: normal;
+}
+
+.sl-vert b {
+  color: var(--attr);
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.sl-vert em {
+  color: rgba(60, 46, 28, 0.56);
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.2em;
+}
+
+.sl-index .sl-info {
+  right: 64px;
+}
+
+.sl-index .sl-info h3 {
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 23px;
+}
+
+.sl-index .sl-info p {
+  color: rgba(42, 33, 24, 0.76);
+}
+
+.sl-index .sl-meta {
+  color: rgba(60, 46, 28, 0.56);
+}
+
+.sl-gold-corner {
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  background: linear-gradient(135deg, transparent 47%, #d8b46a 49%, #f0d79a 62%, #a87b39 100%);
+  opacity: 0.9;
+}
+
+@media (max-width: 1100px) {
+  .lab-stage {
+    padding: 32px 20px;
+  }
+  .lab-row {
+    gap: 22px;
+  }
+  .lab-item,
+  .sl-card {
+    width: 280px;
+  }
+  .sl-card {
+    height: 392px;
+  }
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles/molab.css';
-import type { MolingExpression, MolingForm, MolingHandle } from './moling/types';
+import type { MolingExpression, MolingForm, MolingHandle, MolingInteractionTrigger, MolingTriggerOptions } from './moling/types';
 export type MolingActionName = 'hello' | 'hop' | 'think' | 'nap' | 'cheer' | 'shy' | 'oops' | 'pat';
 
 const FITS: Record<MolingForm, { scale: number; x: number; y: number }> = {
@@ -33,6 +33,10 @@ const talkMs = Number(params.get('ms') ?? '4200') || 4200;
 const renderMode: 'legacy' | 'v2' = params.get('mode') === 'v2' ? 'v2' : 'legacy';
 /** 贴图开关：v2 默认用 2K albedo/AO，tex=0 强制纯程序化（A/B 的「程序化」列与降级预览） */
 const useTextures = params.get('tex') !== '0';
+/** 身体着色档：b 轻度（默认）/ a 现行基准 / c 明显去杂；只影响着色常量，不动几何 */
+const bodyParam = (params.get('body') ?? 'b').toUpperCase();
+const bodyLevel: 'A' | 'B' | 'C' =
+  (['A', 'B', 'C'] as const).find((v) => v === bodyParam) ?? 'B';
 /** 基准脚本用：把 117px 球精确渲染到 size 像素（128/256/512） */
 const outSize = Number(params.get('size') ?? '0') || 0;
 const pixelRatio = outSize > 0 ? outSize / 117 : undefined;
@@ -62,6 +66,21 @@ const handStyle = handParam === 'v3' ? 'v3' : handParam === 'v2' ? 'v2' : 'curre
 // 只剩线上这一颗模型：历史实验 GLB（v26/v29/v30/v32/v33/m/书候选）已归档到 p3\archive-glb
 const glbUrl = undefined;
 
+/** 交互验证：move=1 关闭 still（否则 reduced-motion 会拦掉摆动/粒子），pose 直接进入指定交互状态 */
+const move = params.get('move') === '1';
+const pose = params.get('pose') as MolingInteractionTrigger | null;
+const poseFrames = Math.min(120, Math.max(0, Math.round(Number(params.get('frames') ?? '12') || 12)));
+const triggerOptions: MolingTriggerOptions = {
+  mood: (params.get('mood') as MolingTriggerOptions['mood']) ?? undefined,
+  reaction: params.get('reaction') ?? undefined,
+  speed: Number(params.get('speed') ?? '1600') || 1600,
+  dirX: Number(params.get('dx') ?? '0.7') || 0.7,
+  dirY: Number(params.get('dy') ?? '-0.7') || -0.7,
+  edge: (params.get('edge') as MolingTriggerOptions['edge']) ?? 'left',
+  depth: Number(params.get('depth') ?? '0.9') || 0.9,
+  elapsedMs: Number(params.get('elapsed') ?? '0') || 0
+};
+
 function Single() {
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -79,13 +98,14 @@ function Single() {
           form,
           silhouette,
           fit: FITS[form] || FITS.sphere,
-          still: true,
+          still: !move,
           faceStyle,
           handStyle,
           glbUrl,
           faceOverride,
           renderMode,
           useTextures,
+          bodyLevel,
           pixelRatio
         });
         handle.setExpression((expression as MolingExpression) || 'idle');
@@ -102,7 +122,13 @@ function Single() {
           handle.setExpression((expression as MolingExpression) || 'idle');
           handle.talk?.(true, { text: talkText, durationMs: talkMs });
         }
+        if (pose) {
+          // 交互状态抓帧：先切到目标状态，再按固定步长推进，保证同一 URL 每次得到同一帧
+          handle.trigger?.(pose, triggerOptions);
+          for (let i = 0; i < poseFrames; i += 1) handle.step(1000 / 24);
+        }
         (window as unknown as { __molabReady?: boolean }).__molabReady = true;
+        (window as unknown as { __molabInteraction?: unknown }).__molabInteraction = handle.interactionState?.();
       })
       .catch((error) => {
         console.warn('[molab] 初始化失败', form, error);

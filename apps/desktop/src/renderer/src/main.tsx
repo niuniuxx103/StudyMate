@@ -4,6 +4,7 @@ import './styles/pond-skin.css';
 import './styles/basic-skin.css';
 import './styles/course.css';
 import './styles/settings.css';
+import './styles/cardgame.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';

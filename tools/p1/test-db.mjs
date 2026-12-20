@@ -31,8 +31,11 @@ let db;
 console.log(`\n[1/4] 迁移与幂等  (${file})`);
 const first = openDatabase({ file });
 db = first.db;
-check('首次迁移到版本 1', () => assert.equal(first.migration.to, SCHEMA_VERSION));
-check('user_version = 1', () => assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 1));
+// 版本号只认 db.mjs 的 SCHEMA_VERSION，迁移顺延后这里自动跟随，不再写死数字
+check(`首次迁移到版本 ${SCHEMA_VERSION}`, () => assert.equal(first.migration.to, SCHEMA_VERSION));
+check(`user_version = ${SCHEMA_VERSION}`, () =>
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION)
+);
 check('WAL 已启用', () => assert.equal(String(db.prepare('PRAGMA journal_mode').get().journal_mode).toLowerCase(), 'wal'));
 
 db.close();

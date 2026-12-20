@@ -95,6 +95,17 @@ const templateHtml = (n) => `<!doctype html><html><head><meta charset="utf-8"><s
   <body><div class="page"><h1>课堂练习</h1><h2>第 ${n} 题</h2>
   <div class="box">已知函数在区间上连续，求参数取值范围。</div></div></body></html>`;
 
+/** 裁剪框包进了窗口 UI：白色网页顶栏 + 底部播放条，中间是暗色视频画面 */
+const CHROME_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;height:100%;background:#0d1b14;color:#dfe9e3;font-family:"Microsoft YaHei",sans-serif}
+  .bar{height:64px;box-sizing:border-box;background:#fff;color:#3a4a42;display:flex;align-items:center;padding:0 18px;font-size:14px}
+  .stage{position:absolute;top:64px;left:0;right:0;bottom:52px;box-sizing:border-box;padding:26px 40px;font-size:17px;line-height:1.8}
+  .ctrl{position:absolute;left:0;right:0;bottom:0;height:52px;box-sizing:border-box;background:#f4f4f4;color:#444;display:flex;align-items:center;padding:0 18px;font-size:13px}
+  </style></head><body><div class="bar">哔哩哔哩 · 高等数学 · 第 3 讲</div>
+  <div class="stage"><div style="font-size:32px;margin-bottom:14px">三、数列敛散性</div>
+    <div>单调有界数列一定收敛；有界不保证收敛。</div><div>反例：(−1)ⁿ 有界但发散。</div></div>
+  <div class="ctrl">▶ 03:12 / 48:20 · 1080P</div></body></html>`;
+
 async function shoot(page, html, { shift = 0 } = {}) {
   await page.setContent(html, { waitUntil: 'load' });
   if (shift) {
@@ -127,10 +138,17 @@ async function main() {
   shots.blur = await shoot(page, BLUR_HTML);
   shots.tplA = await shoot(page, templateHtml(1));
   shots.tplB = await shoot(page, templateHtml(2));
+  shots.chrome = await shoot(page, CHROME_HTML);
+  // 真实抓帧尺寸：同一版式在不同 DPI 下的像素密度（1920×1080@150%、2560×1600@175%）
+  await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1.5 });
+  shots.fhd = await shoot(page, slideHtml(1));
+  await page.setViewport({ width: 1463, height: 914, deviceScaleFactor: 1.75 });
+  shots.hidpi = await shoot(page, slideHtml(1));
+  await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
   for (const [key, buf] of Object.entries(shots)) {
     fs.writeFileSync(path.join(OUT, `fixture-${key}.png`), buf);
   }
-  console.log(`  已生成 ${Object.keys(shots).length} 张 1280×720 截图 → ${OUT}`);
+  console.log(`  已生成 ${Object.keys(shots).length} 张截图（1280×720 起，含 2560×1600 / 1920×1080 / 175% DPI）→ ${OUT}`);
   await browser.close();
 
   console.log('\n[2/5] PNG 编解码与像素');
@@ -195,8 +213,40 @@ async function main() {
   });
   check('正常课件通过质量门', () => {
     const g = qualityGate(decoded);
-    console.log(`    课件页 laplacian=${g.metrics.laplacian} unique=${g.metrics.uniqueColors} dominant=${g.metrics.dominantRatio.toFixed(3)}`);
+    console.log(
+      `    课件页 laplacian=${g.metrics.laplacian} unique=${g.metrics.uniqueColors} dominant=${g.metrics.dominantRatio.toFixed(3)} ` +
+        `edgeBands=${JSON.stringify(g.metrics.integrity?.edgeBands)} light=${g.metrics.integrity?.lightRatio}`
+    );
     assert.equal(g.ok, true);
+  });
+  check('白底课件页的贴边留白不被判成窗口边框（crop-chrome）', () => {
+    const g = qualityGate(decoded);
+    const bands = g.metrics.integrity?.edgeBands;
+    console.log(`    edgeBands=${JSON.stringify(bands)} 带宽=${g.metrics.integrity?.edgeBandWidth}px`);
+    assert.deepEqual(bands, []);
+    assert.ok(g.metrics.integrity?.lightRatio >= 0.25, `亮底占比 ${g.metrics.integrity?.lightRatio}`);
+  });
+  check('裁剪框混入窗口 UI 时仍判 crop-chrome（门没有被放空）', () => {
+    const g = qualityGate(decodePng(shots.chrome));
+    console.log(
+      `    混入窗口栏 laplacian=${g.metrics.laplacian} dominant=${g.metrics.dominantRatio.toFixed(3)} ` +
+        `edgeBands=${JSON.stringify(g.metrics.integrity?.edgeBands)} light=${g.metrics.integrity?.lightRatio}`
+    );
+    assert.equal(g.ok, false);
+    assert.equal(g.reason, 'crop-chrome');
+  });
+  check('2560×1600 / 1920×1080 / 175% DPI 白底课件不被误杀', () => {
+    for (const key of ['fhd', 'hidpi']) {
+      const bitmap = decodePng(shots[key]);
+      const g = qualityGate(bitmap);
+      console.log(
+        `    ${key} ${bitmap.width}×${bitmap.height} 带宽=${g.metrics.integrity?.edgeBandWidth ?? '-'}px ` +
+          `edgeBands=${JSON.stringify(g.metrics.integrity?.edgeBands ?? null)} → ${g.reason}`
+      );
+      assert.equal(g.ok, true, `${key} 被判 ${g.reason}`);
+    }
+    assert.equal(decodePng(shots.fhd).width, 1920);
+    assert.equal(decodePng(shots.hidpi).width, 2560);
   });
 
   console.log('\n[4/5] 流水线：去重 / 多帧确认 / 落盘');

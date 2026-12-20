@@ -6,16 +6,16 @@ import type { ActorView, MolingActor } from './actor';
 import type { MolingExpression } from './types';
 import type { MolingPalette } from './theme';
 
-import glbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_toon.glb?url';
+import glbUrl from '../../../../resources/brand/momo/MoMo_v5_2mat_toon.glb?url';
 /**
  * 无贴图的旧 GLB：legacy 模式的唯一依赖，同时是「带贴图 GLB 加载失败」时的白模兜底。
  * 几何与新 GLB 逐点一致、且不依赖任何 KTX2 解码器，所以 legacy 与降级都靠它 —— 不要当历史文件删掉。
  */
 import legacyGlbUrl from '../../../../resources/brand/momo/MoMo_v2_2mat_sub_mc.glb?url';
 /** 2K albedo 主路径是 KTX2（154 KB），PNG 只在解码失败时兜底；两者由 3D 侧同批交付 */
-import albedoKtx2Url from '../../../../resources/brand/momo/v2/albedo_2k.ktx2?url';
-import albedoPngUrl from '../../../../resources/brand/momo/v2/albedo_2k.png?url';
-import aoPngUrl from '../../../../resources/brand/momo/v2/ao_1k.png?url';
+import albedoKtx2Url from '../../../../resources/brand/momo/v3/albedo_2k.ktx2?url';
+import albedoPngUrl from '../../../../resources/brand/momo/v3/albedo_2k.png?url';
+import aoPngUrl from '../../../../resources/brand/momo/v3/ao_1k.png?url';
 import face3Url from '../../../../resources/brand/momo/face3_nomouth.png';
 import face4Url from '../../../../resources/brand/momo/face4_nomouth.png';
 import face5Url from '../../../../resources/brand/momo/face5_nomouth.png';
@@ -68,6 +68,19 @@ const FACE_URL: Record<string, string> = {
 };
 /** 脸层可选键（3/4/5 为原始三张，6 弯眼笑 / 7 困倦半闭 / 8 星星眼 / 9 弯眼笑+腮红） */
 const FACE_KEYS = ['3', '4', '5', '6', '7', '8', '9'];
+
+/**
+ * 身体着色档（v5）：A = v4 现行基准，B = 轻度去杂，C = 明显去杂。
+ * 三档只动四个数：toon 过渡宽度（band 单位）、程序化噪声幅度、星点亮度、手写高光权重。
+ * 几何用的是 v5 GLB（位置/UV/索引不变，只把 42 处双法线焊接 + 法线场平滑），
+ * 材质槽、锚点、剪影一律不参与调档。
+ */
+export type MomoBodyLevel = 'A' | 'B' | 'C';
+const BODY_LEVEL: Record<MomoBodyLevel, { soft: number; noise: number; star: number; spec: number }> = {
+  A: { soft: 0, noise: 0.2, star: 1, spec: 1 },
+  B: { soft: 0.16, noise: 0.07, star: 0.25, spec: 0.55 },
+  C: { soft: 0.28, noise: 0.03, star: 0, spec: 0.28 }
+};
 
 const NOISE_GLSL = /* glsl */ `
 float hash31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0;
@@ -126,6 +139,10 @@ interface MomoUniforms {
   /** 0 = legacy（线上现状），1 = v2 toon */
   uV2: THREE.IUniform<number>;
   uRampSteps: THREE.IUniform<number>;
+  /** toon 分档的过渡宽度（band 单位，0 = 现行 fwidth 1.9 像素方案；>0 = 固定宽度软过渡） */
+  uRampSoft: THREE.IUniform<number>;
+  /** 手写高光权重（1 = 现行 pow26 高光；越低越不显低模三角的高光形状） */
+  uSpecW: THREE.IUniform<number>;
   uRim2Color: THREE.IUniform<THREE.Color>;
   uRim2: THREE.IUniform<number>;
   uV2Gain: THREE.IUniform<number>;
@@ -199,6 +216,8 @@ function makeUniforms(): MomoUniforms {
     uV2: { value: 0 },
     // 三档 toon：暗部 / 中间调 / 亮部；数值即分界处的档位数
     uRampSteps: { value: 3 },
+    uRampSoft: { value: 0 },
+    uSpecW: { value: 1 },
     uRim2Color: { value: new THREE.Color('#bfeefc') },
     uRim2: { value: 1.15 },
     uV2Gain: { value: 0.94 },
@@ -261,6 +280,7 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture
       'uniform float uBlueY0; uniform float uBlueY1; uniform float uBlueGlow; uniform float uHandPrim;\n' +
       'uniform vec3 uHandCol; uniform vec3 uHandSeam; uniform vec3 uHandEdge; uniform float uTone; uniform float uHandV2; uniform float uHandV3; uniform float uHandFix;\n' +
       'uniform float uV2; uniform float uRampSteps; uniform vec3 uRim2Color; uniform float uRim2; uniform float uV2Gain;\n' +
+      'uniform float uRampSoft; uniform float uSpecW;\n' +
       'uniform sampler2D uAlbedo; uniform float uAlbedoOn; uniform sampler2D uAO; uniform float uAOOn;\n' +
       NOISE_GLSL +
       sh.fragmentShader
@@ -449,14 +469,22 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture
           vec3 Lk = normalize(vec3(-0.59, 0.56, 0.53));
           float ndl = clamp(dot(Nw, Lk), 0.0, 1.0);
           float x = ndl * uRampSteps;
-          float rw = clamp(fwidth(x) * 1.9, 0.03, 0.38);
-          float band = (floor(x) + smoothstep(1.0 - rw, 1.0 + rw, fract(x))) / uRampSteps;
+          // 过渡窗口原本以「每档末尾」为中心（1-rw..1+rw），smoothstep 在 fract=1 只到 0.5，
+          // 进到下一档又从头 0 起步 → 每 1/3 处留一次 1/6 的硬跳变（低模大面上就是一片片硬边）。
+          // 改成以「每档中点」为中心且 rw 收敛到 0.5：相邻档在交界处取值都等于 n/3，连续且单调。
+          // uRampSoft > 0 时改用固定宽度软过渡：低模大面上法线是逐顶点线性插值的，分档等值线
+          // 会在每个三角边折一下（234px 下就是锯齿台阶），把过渡做宽比加细网格便宜得多。
+          float rw = uRampSoft > 0.001
+            ? clamp(uRampSoft, 0.05, 0.5)
+            : clamp(fwidth(x) * 1.9, 0.05, 0.5);
+          float band = (floor(x) + smoothstep(0.5 - rw, 0.5 + rw, fract(x))) / uRampSteps;
           vec3 base = diffuseColor.rgb;
-          // 3 档硬分色：把连续 ramp 收成 0 / 0.5 / 1 三档，暗部偏冷、亮部回正
-          float lv = clamp(floor(band * uRampSteps + 0.5) / (uRampSteps - 1.0), 0.0, 1.0);
+          // 不再对 band 做二次 floor 量化：那一步会在球面上留下沿三角形边的锯齿硬边
+          // （就是 v2 看起来「有褶皱/碎面」的来源）。三档的冷暖端点保留，中间连续过渡。
+          float lv = clamp(band, 0.0, 1.0);
           vec3 v2Col = base * mix(vec3(0.34, 0.44, 0.62), vec3(0.99, 0.98, 0.96), lv);
           float spec = pow(clamp(dot(Nw, normalize(Lk + vec3(0.25, 0.15, 1.0))), 0.0, 1.0), 26.0);
-          v2Col += vec3(0.20, 0.26, 0.30) * spec * smoothstep(0.55, 1.0, band);
+          v2Col += vec3(0.20, 0.26, 0.30) * spec * smoothstep(0.55, 1.0, band) * uSpecW;
           // 背光边缘光：从右后上方来的冷光，只出现在轮廓内侧
           float rimF = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
           float back = clamp(dot(Nw, normalize(vec3(0.52, 0.38, -0.76))), 0.0, 1.0);
@@ -553,6 +581,87 @@ function buildOutlineHull(
     write(slice.geo, start);
     return { geo: slice.geo, start };
   });
+
+  /**
+   * 轮廓外壳的顶点是沿索引展开的，UV 缝/折边两侧同位置会有多份不同法线。
+   * 直接按这些分裂法线外扩，会在腹部凹陷处把外壳推到正面，形成黑缝。
+   * 这里按位置焊接法线并做两轮邻域平滑，让外扩方向连续。
+   */
+  const smoothHullNormals = (start: number, count: number) => {
+    const ids = new Map<string, number>();
+    const idOf = new Int32Array(count);
+    const acc: number[][][] = [];
+    for (let i = 0; i < count; i += 1) {
+      const o = (start + i) * 3;
+      const key = `${positions[o].toFixed(5)},${positions[o + 1].toFixed(5)},${positions[o + 2].toFixed(5)}`;
+      let id = ids.get(key);
+      if (id === undefined) {
+        id = acc.length;
+        ids.set(key, id);
+        acc.push([]);
+      }
+      idOf[i] = id;
+      acc[id].push([normals[o], normals[o + 1], normals[o + 2]]);
+    }
+    const norm = (a: number[]) => {
+      const l = Math.hypot(a[0], a[1], a[2]);
+      return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : null;
+    };
+    // 同一位置若是正反两层面，取数量占优的一簇，避免相加抵消成零向量
+    const dirs = acc.map((list) => {
+      const clusters: { dir: number[]; n: number }[] = [];
+      for (const v of list) {
+        let best = clusters.find((c) => c.dir[0] * v[0] + c.dir[1] * v[1] + c.dir[2] * v[2] > 0.5);
+        if (!best) {
+          best = { dir: v.slice(), n: 0 };
+          clusters.push(best);
+        }
+        best.dir[0] += v[0];
+        best.dir[1] += v[1];
+        best.dir[2] += v[2];
+        best.n += 1;
+      }
+      clusters.sort((a, b) => b.n - a.n);
+      return norm(clusters[0].dir) || [0, 1, 0];
+    });
+    const adj: Set<number>[] = dirs.map(() => new Set<number>());
+    for (let t = 0; t + 2 < count; t += 3) {
+      const a = idOf[t];
+      const b = idOf[t + 1];
+      const c = idOf[t + 2];
+      adj[a].add(b);
+      adj[a].add(c);
+      adj[b].add(a);
+      adj[b].add(c);
+      adj[c].add(a);
+      adj[c].add(b);
+    }
+    let cur = dirs;
+    for (let iter = 0; iter < 2; iter += 1) {
+      const next = cur.map((a, id) => {
+        const sum = [a[0] * 0.6, a[1] * 0.6, a[2] * 0.6];
+        const nb = adj[id];
+        if (nb.size) {
+          const w = 0.4 / nb.size;
+          for (const j of nb) {
+            sum[0] += cur[j][0] * w;
+            sum[1] += cur[j][1] * w;
+            sum[2] += cur[j][2] * w;
+          }
+        }
+        return norm(sum) || a;
+      });
+      cur = next;
+    }
+    for (let i = 0; i < count; i += 1) {
+      const n = cur[idOf[i]];
+      const o = (start + i) * 3;
+      normals[o] = n[0];
+      normals[o + 1] = n[1];
+      normals[o + 2] = n[2];
+    }
+  };
+  for (const range of ranges) smoothHullNormals(range.start, range.geo.index ? range.geo.index.count : 0);
 
   const geo = new THREE.BufferGeometry();
   const posAttr = new THREE.BufferAttribute(positions, 3);
@@ -665,6 +774,9 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       Math.max(1e-4, (b[2] - b[0]) / 2) * 1.06,
       Math.max(1e-4, (b[3] - b[1]) / 2) * 1.06
     );
+  const eyeH = Math.max(1e-4, Math.max(ea[0][3] - ea[0][1], (ea[1] || ea[0])[3] - (ea[1] || ea[0])[1]));
+  // 睁眼程度：闭眼/困倦脸（6/9）眼眶高度约 0.33，不画程序化瞳孔
+  const eyeOpen = Math.min(1, Math.max(0, (eyeH - 0.34) / 0.05));
   const u = {
     uBlinkL: MU.lidL,
     uBlinkR: MU.lidR,
@@ -673,6 +785,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
     uLash: { value: new THREE.Color(0x080b0f) },
     uEyeL: { value: eyeUV(ea[0]) },
     uEyeR: { value: eyeUV(ea[1] || ea[0]) },
+    uEyeOpen: { value: eyeOpen },
+    uV2: MU.uV2,
     uEyeGlow: MU.uEyeGlow,
     uGrain: MU.uGrain,
     uGrainTex: MU.uGrainTex,
@@ -701,6 +815,8 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       uniform float uGoldLo; uniform float uGoldHi; uniform float uGoldGlow; uniform float uGoldEmit;
       uniform float uRing;
       uniform float uEyeHi;
+      uniform float uEyeOpen;
+      uniform float uV2;
     ` +
       sh.fragmentShader.replace(
         '#include <map_fragment>',
@@ -741,7 +857,7 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
         } else {
           texel.rgb = mix(inkCol, texel.rgb, smoothstep(0.45, 0.80, lum));
         }
-        if (uRing > 0.5) {
+        if (uRing > 0.5 && (uV2 < 0.5 || uEyeOpen < 0.5)) {
           // 暖金眼白 + 金色虹膜：眼白保留贴图明暗，叠一层低饱和香槟金；虹膜单独染金。
           vec2 dLr = (vLidUv - uEyeL.xy) / uEyeL.zw;
           vec2 dRr = (vLidUv - uEyeR.xy) / uEyeR.zw;
@@ -769,6 +885,67 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
           float iris = irisMask * eyeMask * (1.0 - lidClose);
           texel.rgb = mix(texel.rgb, uGold * 0.80, iris * 0.80);
           totalEmissiveRadiance += uGold * iris * 0.14;
+        }
+        // v2 睁眼：按眼眶归一化坐标重画眼白 / 虹膜层次 / 瞳孔 / 高光，
+        // 不再依赖贴图里那层灰网纹，128px 下也能读出「金虹膜 + 深瞳 + 高光」。
+        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.01 && lidClose < 0.5) {
+          vec2 dLp = (vLidUv - uEyeL.xy) / uEyeL.zw;
+          vec2 dRp = (vLidUv - uEyeR.xy) / uEyeR.zw;
+          float rLp = length(dLp);
+          float rRp = length(dRp);
+          float rr = min(rLp, rRp);
+          vec2 d = rLp < rRp ? dLp : dRp;
+          float inside = 1.0 - smoothstep(0.93, 1.04, rr);
+          if (inside > 0.001) {
+            vec2 q = d - vec2(0.0, -0.04);
+            float ir = length(q);
+            float ang = atan(q.y, q.x);
+            vec3 deep = vec3(0.30, 0.12, 0.010);
+            vec3 gold = vec3(0.98, 0.62, 0.08);
+            vec3 bright = vec3(1.0, 0.82, 0.32);
+            // 虹膜底：外深内亮，保留金色饱和度；radial striation 给手绘感
+            vec3 irisCol = mix(deep, gold, smoothstep(0.14, 0.66, ir));
+            irisCol = mix(irisCol, bright, smoothstep(0.52, 0.16, ir) * 0.50);
+            float stri = 0.5 + 0.5 * sin(ang * 24.0 + 3.0 * sin(ang * 5.0));
+            irisCol *= 0.90 + 0.20 * stri;
+            // 上暗下亮，虹膜有球面感
+            irisCol *= 1.0 + 0.14 * smoothstep(0.25, -0.55, q.y);
+            // 内圈亮环（collarette）
+            float ringIn = smoothstep(0.52, 0.58, ir) * (1.0 - smoothstep(0.62, 0.69, ir));
+            irisCol = mix(irisCol, bright, ringIn * 0.55);
+            // 外缘暗环（limbal）
+            float limbal = smoothstep(0.76, 0.84, ir) * (1.0 - smoothstep(0.87, 0.94, ir));
+            irisCol = mix(irisCol, vec3(0.12, 0.05, 0.006), limbal * 0.85);
+            // 瞳孔边
+            float pupEdge = smoothstep(0.21, 0.25, ir) * (1.0 - smoothstep(0.29, 0.34, ir));
+            irisCol = mix(irisCol, vec3(0.05, 0.03, 0.012), pupEdge * 0.75);
+            // 眼白：暖白，上眼睑略压暗
+            vec3 sclera = vec3(1.0, 0.985, 0.95);
+            sclera *= 1.0 - 0.14 * smoothstep(-0.10, 1.0, d.y);
+            float irisMaskP = 1.0 - smoothstep(0.84, 0.93, ir);
+            vec3 col = mix(sclera, irisCol, irisMaskP);
+            float pupil = 1.0 - smoothstep(0.23, 0.27, ir);
+            vec3 pupilCol = mix(vec3(0.012, 0.015, 0.022), vec3(0.06, 0.035, 0.012), smoothstep(0.15, 0.0, ir));
+            col = mix(col, pupilCol, pupil);
+            // 高光：左上软光 + 硬核，右下小反光；位置固定，不随贴图漂移
+            vec2 hl = vec2(-0.34, 0.36);
+            float soft = 1.0 - smoothstep(0.0, 0.40, length(q - hl));
+            float core = 1.0 - smoothstep(0.105, 0.145, length(q - hl));
+            col = mix(col, vec3(1.0, 0.995, 0.97), clamp(soft * 0.30 + core, 0.0, 0.99));
+            float glint = 1.0 - smoothstep(0.0, 0.075, length(q - vec2(0.30, -0.34)));
+            col = mix(col, vec3(1.0, 0.96, 0.88), glint * 0.75);
+            // 上眼睑投影
+            col *= 1.0 - smoothstep(0.35, 0.95, d.y) * 0.20;
+            // 眼眶墨线：在贴图 lash 之外再压一圈清晰暗边，128px 也读得出眼形
+            float outline = smoothstep(0.86, 0.97, rr) * (1.0 - smoothstep(1.00, 1.10, rr));
+            float rim = smoothstep(0.72, 0.95, rr) * (1.0 - smoothstep(0.97, 1.06, rr));
+            float ink = 1.0 - smoothstep(0.08, 0.22, lum);
+            col = mix(col, vec3(0.05, 0.03, 0.02), rim * ink * 0.55 + outline * 0.85);
+            texel.rgb = mix(texel.rgb, col, inside);
+            // 眼白与金虹膜各自补一点自发光，避免被脸层光照压灰
+            totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (1.0 - irisMaskP) * inside * 0.28;
+            totalEmissiveRadiance += vec3(1.0, 0.62, 0.08) * irisMaskP * (1.0 - pupil) * inside * 0.16;
+          }
         }
         diffuseColor *= texel;
       }
@@ -801,8 +978,16 @@ function faceMaterial(MU: MomoUniforms, tex: THREE.Texture, spec: FaceSpec) {
       {
         vec4 ft = texture2D(map, vMapUv);
         float fl = max(max(ft.r, ft.g), ft.b);
+        float eyeProc = 0.0;
+        if (uRing > 0.5 && uV2 > 0.5 && uEyeOpen > 0.5) {
+          vec2 dLq = (vLidUv - uEyeL.xy) / uEyeL.zw;
+          vec2 dRq = (vLidUv - uEyeR.xy) / uEyeR.zw;
+          float rrq = min(length(dLq), length(dRq));
+          eyeProc = 1.0 - smoothstep(0.96, 1.10, rrq);
+        }
         if (uDuo <= 0.5) {
-          totalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * smoothstep(0.55, 0.92, fl) * uEyeGlow;
+          // v2 程序化眼睛已重画，贴图高光不再二次叠暖光，避免眼白泛黄
+          totalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * smoothstep(0.55, 0.92, fl) * uEyeGlow * (1.0 - eyeProc);
         }
       }
       float ndvF = abs(dot(normalize(vNormal), normalize(vViewPosition)));
@@ -884,6 +1069,8 @@ interface DeformTarget {
   wT2: Float32Array;
   wArmL: Float32Array;
   wArmR: Float32Array;
+  /** 交互层「手脚外张」权重：只有真实手臂/手有值，书本等道具恒为 0 */
+  wSpread: Float32Array;
 }
 
 function smoothstep(a: number, b: number, x: number) {
@@ -898,6 +1085,7 @@ function prepareRest(geo: THREE.BufferGeometry): DeformTarget {
   const wT2 = new Float32Array(pos.count);
   const wArmL = new Float32Array(pos.count);
   const wArmR = new Float32Array(pos.count);
+  const wSpread = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
     const y = pos.getY(i);
@@ -912,8 +1100,9 @@ function prepareRest(geo: THREE.BufferGeometry): DeformTarget {
     const wA = 1 - smoothstep(0.055, 0.15, dl);
     wArmL[i] = x < 0 ? wA : 0;
     wArmR[i] = x > 0 ? wA : 0;
+    wSpread[i] = wA;
   }
-  return { geo, rest, wT1, wT2, wArmL, wArmR };
+  return { geo, rest, wT1, wT2, wArmL, wArmR, wSpread };
 }
 
 function bakeTransforms(root: THREE.Object3D) {
@@ -1215,7 +1404,9 @@ export function createMomoActor(
   /** 着色模式：legacy = 线上现状（默认），v2 = toon 分色 + 描边 + 接触阴影 */
   renderMode: MomoRenderMode = 'legacy',
   /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
-  useTextures = true
+  useTextures = true,
+  /** 身体着色档：A 现行基准 / B 轻度去杂（默认）/ C 明显去杂 */
+  bodyLevel: MomoBodyLevel = 'B'
 ): MolingActor {
   const MU = makeUniforms();
   // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
@@ -1227,6 +1418,9 @@ export function createMomoActor(
   MU.uHandV2.value = handStyle === 'v2' || handStyle === 'm' || handStyle === 'm2' ? 1 : 0;
   MU.uHandV3.value = handStyle === 'v3' ? 1 : 0;
   MU.uHandFix.value = handStyle === 'm2' ? 1 : 0;
+  /** 当前身体着色档（只改四个着色常量，几何与锚点不动） */
+  let bodyLevelNow: MomoBodyLevel = bodyLevel;
+  applyBodyLevel(bodyLevel);
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   bodyGroup.position.y = -0.5;
@@ -1289,6 +1483,8 @@ export function createMomoActor(
   let idleT = 0;
   let armSpring = 0;
   let armVel = 0;
+  /** 交互层手脚外张的平滑值：0 = 基础姿态 */
+  let spreadNow = 0;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
@@ -1657,6 +1853,8 @@ export function createMomoActor(
           const wMean = propTarget.wArmL.length ? wSum / propTarget.wArmL.length : 0;
           propTarget.wArmL.fill(0);
           propTarget.wArmR.fill(wMean);
+          // 道具跟着臂摆整体平移，但不参与「手脚外张」，否则书会从手里飞出去
+          propTarget.wSpread.fill(0);
           deforms.push(propTarget);
           return;
         }
@@ -1685,8 +1883,9 @@ export function createMomoActor(
       bodyGroup.add(gltf);
       bodyGroup.updateMatrixWorld(true);
 
-      // v2 资源：描边外壳（Body+Hand 合成 1 份几何）与脚下接触阴影
-      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, handMesh, MU, canvas);
+      // v2 资源：描边外壳（只取 Body）与脚下接触阴影
+      // 手是开口薄壳，反向外壳在腕口/折痕处会穿到正面形成黑缝，故手不参与外壳描边
+      outline = buildOutlineHull(bodyOnly as unknown as THREE.Mesh, null, MU, canvas);
       bodyGroup.add(outline.mesh);
       contactShadow = buildContactShadow(MU);
       scene.add(contactShadow);
@@ -1731,7 +1930,15 @@ export function createMomoActor(
       for (let i = 0; i < pos.count; i += 1) {
         const i3 = i * 3;
         const w = d.wArmL[i] + d.wArmR[i];
-        pos.setXYZ(i, rest[i3] + armSpring * w * 0.5, rest[i3 + 1] + armSpring * w * 0.5, rest[i3 + 2]);
+        // 交互层：spread 让手臂/手向两侧外张（x 沿自身方向，y 略抬），legacy 下 spreadNow 恒 0
+        const sw = d.wSpread[i];
+        const out = sw > 0 ? (rest[i3] < 0 ? -1 : 1) * spreadNow * sw * 0.1 : 0;
+        pos.setXYZ(
+          i,
+          rest[i3] + armSpring * w * 0.5 + out,
+          rest[i3 + 1] + armSpring * w * 0.5 + sw * spreadNow * 0.05,
+          rest[i3 + 2]
+        );
       }
       pos.needsUpdate = true;
     }
@@ -1779,6 +1986,19 @@ export function createMomoActor(
     if (contactShadow) contactShadow.visible = on;
   }
 
+  /**
+   * 身体着色档：只覆盖四个常量（过渡宽度 / 噪声 / 星点 / 高光权重），
+   * 不动几何、材质槽、UV、贴图与锚点；A 档数值与 v4 完全一致。
+   */
+  function applyBodyLevel(level: MomoBodyLevel) {
+    const q = BODY_LEVEL[level];
+    bodyLevelNow = level;
+    MU.uRampSoft.value = q.soft;
+    MU.uNoiseAmp.value = q.noise;
+    MU.uStar.value = q.star;
+    MU.uSpecW.value = q.spec;
+  }
+
   function update(dt: number, t: number, view: ActorView) {
     idleT = t;
     MU.lidL.value = lid;
@@ -1819,6 +2039,7 @@ export function createMomoActor(
     bodyGroup.rotation.z = view.tiltZ * 0.9;
     bodyGroup.rotation.x = view.tiltX * 0.9;
     bodyGroup.rotation.y = -view.gazeX * 0.10 + (view.spin ?? 0);
+    spreadNow += ((view.spread ?? 0) - spreadNow) * Math.min(1, dt * 12);
     deform();
     stepMouth(dt);
     MU.uDuo.value = faceDuo;
@@ -1935,6 +2156,10 @@ export function createMomoActor(
       applyExpression(expr);
     },
     setTalking,
+    blink() {
+      // 与 update 里的随机眨眼共用同一段动画；reduced-motion 下由 update 的 !view.reduced 分支拦住
+      if (!disposed) blinkPhase = 0.0001;
+    },
     setRenderMode(next) {
       applyRenderMode(next);
     },
@@ -1945,6 +2170,10 @@ export function createMomoActor(
     setTextures(on: boolean) {
       setTextures(on);
     },
+    setBodyLevel(level: MomoBodyLevel) {
+      applyBodyLevel(level);
+    },
+    bodyLevel: () => bodyLevelNow,
     textureInfo() {
       return { albedo: albedoFrom, ao: aoAsset !== null, on: MU.uAlbedoOn.value > 0.5 };
     },

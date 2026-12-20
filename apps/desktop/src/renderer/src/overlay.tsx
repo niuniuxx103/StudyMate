@@ -1390,7 +1390,7 @@ function Overlay() {
       particleRef.current?.shift(stepX, stepY);
       particleRef.current?.trail(event.clientX, event.clientY, stepX, stepY);
     }
-    molingRef.current?.drag(stepX, stepY);
+    molingRef.current?.drag(stepX, stepY, { x: event.screenX, y: event.screenY });
     window.cc.petDragMove(dx, dy, {
       startScreenX: state.sx,
       startScreenY: state.sy,

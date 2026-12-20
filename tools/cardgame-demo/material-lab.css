@@ -1,0 +1,991 @@
+/**
+ * 卡面材质特写（评审用，不接生产 GameCard）。
+ * 纸张底 / 纤维 / 压凹 / 箔边 / 烫印 / 全息角 / 印刷字全部独立成层，便于逐层替换。
+ */
+
+.mat-stage {
+  --mc-serif: "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --mc-ink: #1b2a3a;
+  min-height: 100vh;
+  padding: 46px 48px 54px;
+  color: #f2e8d8;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% -6%, rgba(255, 206, 138, 0.12), transparent 70%),
+    #0b0d0c;
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+}
+
+.mat-head {
+  max-width: 1120px;
+  margin: 0 auto 34px;
+}
+
+.mat-kicker {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 226, 170, 0.24);
+  border-radius: 999px;
+  color: rgba(255, 238, 199, 0.66);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+
+.mat-head h1 {
+  margin: 14px 0 8px;
+  font-family: var(--mc-serif);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #fff2d6;
+}
+
+.mat-head p {
+  max-width: 940px;
+  margin: 0;
+  color: rgba(242, 232, 216, 0.6);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.mat-row {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 22px;
+  justify-content: center;
+  align-items: start;
+}
+
+.mat-row.is-pair {
+  grid-template-columns: repeat(2, auto);
+}
+
+.mat-item {
+  margin: 0;
+}
+
+.mat-shot {
+  padding: 26px 24px 30px;
+  border-radius: 6px;
+  background:
+    radial-gradient(ellipse 90% 70% at 40% 24%, #3f3021 0%, #2c2117 58%, #1d1610 100%);
+}
+
+.mat-shot.is-lifted {
+  padding-top: 34px;
+}
+
+.mat-item figcaption {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.mat-item figcaption b {
+  display: block;
+  color: #ffe6b4;
+  font-family: var(--mc-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.mat-item figcaption span {
+  display: block;
+  margin-top: 2px;
+  color: rgba(242, 232, 216, 0.45);
+  font-size: 10.5px;
+}
+
+.mat-shadow,
+.mat-sweep {
+  margin: 40px auto 0;
+  max-width: 760px;
+}
+
+.mat-shadow h2,
+.mat-sweep h2 {
+  margin: 0 0 16px;
+  text-align: center;
+  color: rgba(255, 238, 205, 0.8);
+  font-family: var(--mc-serif);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.mat-note {
+  max-width: 900px;
+  margin: 34px auto 0;
+  color: rgba(242, 232, 216, 0.4);
+  font-size: 10.5px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.mat-note code {
+  color: #ffe3a9;
+}
+
+/* ---------- 卡牌：300 × 420 ---------- */
+
+.mc-card {
+  --mx: 30%;
+  --my: 18%;
+  --sweep: 25%;
+  --light-angle: 24deg;
+  --glass: 0.38;
+  --sheen: 0.34;
+  --m1: #e6ebef;
+  --m2: #ffffff;
+  --m3: #c5ced5;
+  --m4: #a7b2ba;
+  --edge1: #d7dde1;
+  --edge2: #aab4bb;
+  position: relative;
+  width: 300px;
+  height: 420px;
+  border-radius: 14px;
+  /* 边材：整卡金属后，侧面也换成金属色 */
+  background: linear-gradient(160deg, var(--edge1) 0%, var(--edge2) 60%, #8d979e 100%);
+  box-shadow:
+    7px 10px 18px -5px rgba(26, 16, 5, 0.58),
+    2px 3px 5px rgba(26, 16, 5, 0.3),
+    0 0 0 1px rgba(120, 96, 62, 0.22);
+  transition: box-shadow 240ms ease, transform 240ms ease;
+}
+
+.mc-card.is-common {
+  --m1: #dfe6ea;
+  --m2: #ffffff;
+  --m3: #bcc6cd;
+  --m4: #9da8b0;
+  --edge1: #d5dbe0;
+  --edge2: #a8b2b9;
+  --glass: 0.38;
+  --sheen: 0.34;
+}
+
+.mc-card.is-silver {
+  --m1: #eef4f7;
+  --m2: #ffffff;
+  --m3: #c0cbd2;
+  --m4: #98a4ad;
+  --edge1: #e6edf1;
+  --edge2: #9faab2;
+  --glass: 0.5;
+  --sheen: 0.48;
+}
+
+.mc-card.is-gold {
+  --m1: #f0d495;
+  --m2: #fff7dc;
+  --m3: #d8a84e;
+  --m4: #b07f2c;
+  --edge1: #e8cd90;
+  --edge2: #a9792a;
+  --glass: 0.5;
+  --sheen: 0.56;
+}
+
+.mc-card.is-rainbow {
+  --m1: #e6eff6;
+  --m2: #ffffff;
+  --m3: #c9d6e1;
+  --m4: #b3c1ce;
+  --edge1: #e3ebf2;
+  --edge2: #9fadb9;
+  --glass: 0.55;
+  --sheen: 0.64;
+}
+
+.mat-shot.is-lifted .mc-card {
+  transform: translateY(-9px) rotate(-0.5deg);
+  box-shadow:
+    15px 25px 38px -14px rgba(22, 13, 4, 0.66),
+    4px 6px 10px rgba(22, 13, 4, 0.28),
+    0 0 0 1px rgba(120, 96, 62, 0.18);
+}
+
+/* 边材层：右 / 下多露 1.5–2px，像一张有厚度的纸 */
+.mc-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.mc-face {
+  position: absolute;
+  inset: 0 1.5px 2px 0;
+  overflow: hidden;
+  border-radius: 12.5px;
+  background: #f3ede3;
+}
+
+/* 1. 整卡金属底：中心偏亮、边缘压暗的坡度，四档换金属色 */
+.mc-base {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(125% 100% at 32% 20%, var(--m2) 0%, var(--m1) 28%, var(--m3) 68%, var(--m4) 100%),
+    linear-gradient(158deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 48%);
+}
+
+/* 2. 纸纹：金属之下保留一层极淡纤维，不退回白纸 */
+.mc-fiber {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+  background-size: 256px 256px;
+  mix-blend-mode: multiply;
+  opacity: 0.26;
+  pointer-events: none;
+}
+
+.mc-fiber.is-coarse {
+  background-size: 412px 412px;
+  opacity: 0.18;
+}
+
+/* 3. 压凹：浅台阶，边缘有内阴影 */
+.mc-deboss {
+  position: absolute;
+  inset: 8px;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 1.5px rgba(92, 72, 48, 0.16),
+    0 0 0 1px rgba(122, 100, 68, 0.2);
+}
+
+.mc-card.is-common .mc-deboss {
+  inset: 9px;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    0 0 0 1px rgba(122, 100, 68, 0.14);
+}
+
+/* 4. 箔边：只做 1.4px 的框，不做整卡染色 */
+.mc-foil {
+  position: absolute;
+  inset: 5px;
+  border-radius: 10px;
+  padding: 1.4px;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.mc-card.is-silver .mc-foil {
+  background: linear-gradient(
+    135deg,
+    #a9b2b8 0%,
+    #f6f8f9 20%,
+    #8b959b 42%,
+    #eef1f2 60%,
+    #9fa8ae 80%,
+    #d6dde1 100%
+  );
+}
+
+.mc-card.is-gold .mc-foil {
+  background: linear-gradient(
+    135deg,
+    #7c5314 0%,
+    #d9a94e 22%,
+    #fff0bf 42%,
+    #b8822c 60%,
+    #f0d089 80%,
+    #8a5d18 100%
+  );
+}
+
+/* 5. 局部压印（银）：纸面盲压，不加颜色 */
+.mc-emboss {
+  position: absolute;
+  left: 50%;
+  top: 86px;
+  width: 98px;
+  height: 98px;
+  margin-left: -49px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -1.5px 2px rgba(86, 68, 44, 0.32),
+    0 0 0 1px rgba(150, 122, 82, 0.1);
+}
+
+.mc-emboss::after {
+  content: "算";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--mc-serif);
+  font-size: 40px;
+  color: transparent;
+  text-shadow:
+    0 1.5px 1px rgba(255, 255, 255, 0.75),
+    0 -1.5px 1.5px rgba(86, 68, 44, 0.22);
+}
+
+/* 6. 烫印高光（金）：角度由 --light-angle 驱动 */
+.mc-hot {
+  position: absolute;
+  inset: 5px;
+  border-radius: 10px;
+  padding: 1.4px;
+  pointer-events: none;
+  opacity: 0.7;
+  background: linear-gradient(
+    var(--light-angle, 24deg),
+    rgba(255, 255, 255, 0) 22%,
+    rgba(255, 250, 220, 0.8) 43%,
+    rgba(255, 255, 255, 0.42) 51%,
+    rgba(255, 255, 255, 0) 68%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* 8. 玻璃：表面反射 + 内发光（铺满整卡） */
+.mc-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--glass, 0.5);
+  background:
+    linear-gradient(
+      112deg,
+      rgba(255, 255, 255, 0.6) 0 4%,
+      rgba(255, 255, 255, 0) 9% 21%,
+      rgba(255, 255, 255, 0.3) 30%,
+      rgba(255, 255, 255, 0) 40% 63%,
+      rgba(255, 255, 255, 0.34) 74%,
+      rgba(255, 255, 255, 0) 84%
+    ),
+    radial-gradient(120% 70% at 18% -8%, rgba(255, 255, 255, 0.6), transparent 58%);
+  mix-blend-mode: screen;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 2px rgba(70, 90, 110, 0.26);
+}
+
+.mc-card.is-gold .mc-glass {
+  background:
+    linear-gradient(
+      112deg,
+      rgba(255, 244, 208, 0.65) 0 4%,
+      rgba(255, 244, 208, 0) 9% 21%,
+      rgba(255, 236, 186, 0.34) 30%,
+      rgba(255, 236, 186, 0) 40% 63%,
+      rgba(255, 240, 200, 0.38) 74%,
+      rgba(255, 240, 200, 0) 84%
+    ),
+    radial-gradient(120% 70% at 18% -8%, rgba(255, 248, 220, 0.65), transparent 58%);
+}
+
+.mc-card.is-rainbow .mc-glass {
+  background:
+    radial-gradient(170px circle at var(--mx) var(--my), rgba(255, 190, 240, 0.32), rgba(160, 220, 255, 0.18) 42%, transparent 66%),
+    linear-gradient(
+      112deg,
+      rgba(255, 255, 255, 0.6) 0 4%,
+      rgba(255, 255, 255, 0) 9% 21%,
+      rgba(210, 240, 255, 0.32) 30%,
+      rgba(255, 255, 255, 0) 40% 63%,
+      rgba(255, 220, 245, 0.36) 74%,
+      rgba(255, 255, 255, 0) 84%
+    );
+}
+
+/* 9. 指针高光：整卡扫光 + 逐级增加的光带数量 */
+.mc-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--sheen, 0.45);
+  background:
+    radial-gradient(170px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.22) 46%, transparent 68%),
+    linear-gradient(
+      104deg,
+      transparent 38%,
+      rgba(255, 255, 255, 0.55) 46%,
+      rgba(255, 255, 255, 0.85) 50%,
+      rgba(205, 218, 228, 0.35) 54%,
+      rgba(70, 88, 100, 0.14) 58%,
+      transparent 66%
+    );
+  background-size: 100% 100%, 220% 100%;
+  background-position: 0 0, var(--sweep, 0%) 0;
+  mix-blend-mode: normal;
+}
+
+.mc-sheen::before,
+.mc-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(118deg, transparent 40%, rgba(255, 255, 255, 0.5) 48%, rgba(80, 95, 110, 0.12) 54%, transparent 62%);
+  background-size: 220% 100%;
+  background-position: calc(100% - var(--sweep, 0%)) 0;
+  mix-blend-mode: normal;
+  opacity: 0;
+}
+
+.mc-sheen::after {
+  background: linear-gradient(62deg, transparent 40%, rgba(255, 255, 255, 0.42) 50%, rgba(80, 95, 110, 0.1) 56%, transparent 64%);
+}
+
+.mc-card.is-silver .mc-sheen::before {
+  opacity: 0.5;
+}
+
+.mc-card.is-gold .mc-sheen::before {
+  opacity: 0.62;
+}
+
+.mc-card.is-gold .mc-sheen::after {
+  opacity: 0.42;
+}
+
+.mc-card.is-rainbow .mc-sheen::before {
+  opacity: 0.68;
+}
+
+.mc-card.is-rainbow .mc-sheen::after {
+  opacity: 0.52;
+}
+
+/* 9.1 彩色扫光带：四档逐级变暖 / 变彩 */
+.mc-card.is-common .mc-sheen::before {
+  opacity: 0.32;
+  background: linear-gradient(118deg, transparent 40%, rgba(176, 204, 232, 0.6) 48%, rgba(80, 95, 110, 0.14) 55%, transparent 64%);
+}
+
+.mc-card.is-silver .mc-sheen::before {
+  opacity: 0.46;
+  background: linear-gradient(118deg, transparent 40%, rgba(166, 214, 255, 0.66) 48%, rgba(70, 90, 110, 0.16) 55%, transparent 64%);
+}
+
+.mc-card.is-gold .mc-sheen::before {
+  opacity: 0.6;
+  background: linear-gradient(118deg, transparent 40%, rgba(255, 214, 128, 0.72) 48%, rgba(120, 80, 20, 0.14) 55%, transparent 64%);
+}
+
+.mc-card.is-gold .mc-sheen::after {
+  opacity: 0.4;
+  background: linear-gradient(62deg, transparent 42%, rgba(255, 240, 190, 0.55) 50%, transparent 60%);
+}
+
+.mc-card.is-rainbow .mc-sheen::before {
+  opacity: 0.55;
+  background: linear-gradient(
+    118deg,
+    transparent 38%,
+    rgba(255, 140, 210, 0.4) 44%,
+    rgba(255, 240, 150, 0.5) 48%,
+    rgba(140, 255, 220, 0.4) 52%,
+    rgba(140, 200, 255, 0.34) 56%,
+    transparent 66%
+  );
+}
+
+.mc-card.is-rainbow .mc-sheen::after {
+  opacity: 0.4;
+  background: conic-gradient(
+    from var(--light-angle, 24deg) at var(--mx) var(--my),
+    rgba(255, 140, 210, 0.5),
+    rgba(255, 240, 150, 0.5),
+    rgba(140, 255, 220, 0.5),
+    rgba(140, 200, 255, 0.5),
+    rgba(210, 160, 255, 0.5),
+    rgba(255, 140, 210, 0.5)
+  );
+  background-size: 100% 100%;
+  background-position: 0 0;
+}
+
+/* 10. 炫彩衍射：整卡极淡虹彩，四角再加全息 */
+.mc-diffract {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    112deg,
+    rgba(255, 160, 215, 0.5) 0 5%,
+    rgba(255, 235, 160, 0.5) 5% 10%,
+    rgba(160, 255, 215, 0.5) 10% 15%,
+    rgba(150, 215, 255, 0.5) 15% 20%,
+    rgba(210, 175, 255, 0.5) 20% 25%
+  );
+  background-size: 200% 100%;
+  background-position: var(--sweep, 0%) 0;
+  opacity: 0.18;
+  mix-blend-mode: normal;
+  filter: saturate(1.45);
+}
+
+/* 11. 全息（炫彩）：只在四角的小面积 */
+.mc-holo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    112deg,
+    #ffb7d5 0 5%,
+    #ffe9a8 5% 10%,
+    #b6f0cf 10% 15%,
+    #a9dcff 15% 20%,
+    #d9c4ff 20% 25%
+  );
+  opacity: 0.72;
+  mix-blend-mode: normal;
+  filter: saturate(1.35) contrast(1.04);
+  -webkit-mask:
+    radial-gradient(circle at 0 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 0 100%, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 100%, #000 0 30px, transparent 31px);
+  mask:
+    radial-gradient(circle at 0 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 0, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 0 100%, #000 0 30px, transparent 31px),
+    radial-gradient(circle at 100% 100%, #000 0 30px, transparent 31px);
+  mask-composite: add;
+}
+
+/* 8. 印刷字：深墨蓝、油墨微扩散、数值轻微套色偏移 */
+.mc-serial {
+  position: absolute;
+  right: 24px;
+  top: 22px;
+  color: rgba(92, 78, 58, 0.52);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.22em;
+  text-shadow:
+    0 0.5px 0 rgba(255, 255, 255, 0.65),
+    0 -0.5px 0 rgba(92, 72, 45, 0.16);
+}
+
+.mc-print {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 22px;
+  color: var(--mc-ink);
+}
+
+.mc-attr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #33506a;
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-shadow: 0 0 0.4px rgba(51, 80, 106, 0.3);
+}
+
+.mc-attr b {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(47, 127, 118, 0.46);
+  border-radius: 3px;
+  background: rgba(47, 127, 118, 0.08);
+  color: #2f7f76;
+  font-family: var(--mc-serif);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.mc-attr em {
+  font-style: normal;
+  color: rgba(51, 80, 106, 0.82);
+}
+
+.mc-title {
+  margin: 9px 0 5px;
+  color: var(--mc-ink);
+  font-family: var(--mc-serif);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  text-shadow:
+    0 0.4px 0 rgba(27, 42, 58, 0.16),
+    0 0 0.55px rgba(27, 42, 58, 0.4);
+}
+
+.mc-text {
+  margin: 0;
+  color: rgba(35, 48, 62, 0.76);
+  font-size: 10.5px;
+  line-height: 1.62;
+  text-shadow: 0 0 0.4px rgba(35, 48, 62, 0.26);
+}
+
+.mc-rule {
+  display: block;
+  width: 34px;
+  height: 1.5px;
+  margin: 10px 0 8px;
+  background: linear-gradient(90deg, rgba(47, 127, 118, 0.9), rgba(47, 127, 118, 0));
+}
+
+.mc-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: #2b3a4a;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+
+.mc-anchor,
+.mc-no {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 11.5px;
+  text-shadow: 0 0 0.4px rgba(43, 58, 74, 0.3);
+}
+
+/* 套色偏移 0.3px：只给数值，颜色极淡 */
+.mc-anchor::after,
+.mc-no::after {
+  content: attr(data-reg);
+  position: absolute;
+  left: 0.35px;
+  top: 0.25px;
+  white-space: nowrap;
+  line-height: inherit;
+  color: rgba(190, 64, 58, 0.34);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+@media (max-width: 1400px) {
+  .mat-stage {
+    padding: 40px 24px 48px;
+  }
+  .mat-row {
+    gap: 14px;
+  }
+}
+
+/* =====================================================================
+ * v26：镜面高光 + 玻璃厚度 / 边缘折射 + 宽扫光带（四档再上一档）
+ * 全部程序化，无 rAF、无常驻动画；高光只跟 --mx / --my / --sweep。
+ * ===================================================================== */
+
+.mc-window,
+.mc-spec,
+.mc-rim,
+.mc-refract,
+.mc-scrim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* 宽高光带：一条宽 60–70px 的走向光带 + 一条细锐反光，随指针横向移动 */
+.mc-window {
+  background-image:
+    linear-gradient(
+      104deg,
+      transparent 0 33%,
+      rgba(255, 255, 255, 0.1) 38%,
+      rgba(255, 255, 255, 0.52) 44.5%,
+      #ffffff 47.4%,
+      rgba(255, 255, 255, 0.6) 50%,
+      rgba(28, 38, 48, 0.2) 53%,
+      transparent 59%
+    ),
+    linear-gradient(104deg, transparent 0 42%, rgba(255, 255, 255, 0.55) 47.2%, rgba(255, 255, 255, 0.05) 48.6%, transparent 52%);
+  background-size: 235% 100%, 235% 100%;
+  background-position: var(--sweep, 0%) 0, calc(100% - var(--sweep, 0%)) 0;
+  opacity: var(--band-o, 0.4);
+}
+
+/* 镜面高光：锐利聚光 + 一条带暗边的镜面条 */
+.mc-spec {
+  background-image:
+    radial-gradient(72px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.32) 38%, transparent 72%),
+    linear-gradient(
+      100deg,
+      transparent 44%,
+      rgba(255, 255, 255, 0.82) 48.6%,
+      rgba(255, 255, 255, 0.95) 49.6%,
+      rgba(26, 36, 44, 0.22) 51.2%,
+      transparent 55%
+    );
+  opacity: var(--spec, 0.55);
+  mix-blend-mode: normal;
+}
+
+/* 玻璃厚度：上缘亮边、下缘暗边、内圈反光 */
+.mc-rim {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
+    inset 0 2px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 3px rgba(26, 36, 48, 0.3),
+    inset 0 0 16px rgba(255, 255, 255, 0.3);
+  opacity: var(--rim, 0.6);
+}
+
+/* 边缘折射：5px 环上的色散，越往上越明显 */
+.mc-refract {
+  padding: 5px;
+  background: linear-gradient(
+    150deg,
+    rgba(120, 200, 255, 0.9),
+    rgba(255, 168, 224, 0.7) 40%,
+    rgba(150, 255, 224, 0.85) 68%,
+    rgba(255, 232, 156, 0.75)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--refract-o, 0.22);
+  filter: blur(0.3px);
+}
+
+/* 下三分之一压一层极淡墨，保证扫光经过时标题与数值仍可读 */
+.mc-scrim {
+  background: linear-gradient(0deg, rgba(24, 30, 38, 0.2) 0%, rgba(24, 30, 38, 0.08) 22%, transparent 42%);
+  opacity: 0.9;
+}
+
+/* ---- 四档参数：光泽层次 / 高光强度 / 光带宽度 / 折射 逐级推高 ---- */
+
+.mc-card.is-common {
+  --spec: 0.5;
+  --rim: 0.55;
+  --refract-o: 0.18;
+  --band-o: 0.4;
+  --glass: 0.52;
+}
+
+.mc-card.is-silver {
+  --spec: 0.68;
+  --rim: 0.72;
+  --refract-o: 0.34;
+  --band-o: 0.52;
+  --glass: 0.58;
+}
+
+.mc-card.is-gold {
+  --spec: 0.84;
+  --rim: 0.8;
+  --refract-o: 0.46;
+  --band-o: 0.62;
+  --glass: 0.62;
+}
+
+.mc-card.is-rainbow {
+  --spec: 1;
+  --rim: 0.92;
+  --refract-o: 0.78;
+  --band-o: 0.72;
+  --glass: 0.7;
+}
+
+/* ---- 再加一组反向宽光带（银起）与第二组（金起），拉开光带数量 ---- */
+
+.mc-card.is-silver .mc-window,
+.mc-card.is-gold .mc-window,
+.mc-card.is-rainbow .mc-window {
+  background-image:
+    linear-gradient(
+      104deg,
+      transparent 0 31%,
+      rgba(255, 255, 255, 0.12) 36.5%,
+      rgba(255, 255, 255, 0.58) 44%,
+      #ffffff 47.2%,
+      rgba(255, 255, 255, 0.66) 49.8%,
+      rgba(24, 34, 44, 0.24) 53%,
+      transparent 60%
+    ),
+    linear-gradient(104deg, transparent 0 40%, rgba(255, 255, 255, 0.6) 46.8%, rgba(255, 255, 255, 0.06) 48.4%, transparent 52%),
+    linear-gradient(104deg, transparent 0 58%, rgba(255, 255, 255, 0.34) 63%, rgba(255, 255, 255, 0.06) 64.4%, transparent 68%);
+  background-size: 235% 100%, 235% 100%, 235% 100%;
+  background-position: var(--sweep, 0%) 0, calc(100% - var(--sweep, 0%)) 0, var(--sweep, 0%) 0;
+}
+
+.mc-card.is-gold .mc-window,
+.mc-card.is-rainbow .mc-window {
+  background-image:
+    linear-gradient(
+      104deg,
+      transparent 0 30%,
+      rgba(255, 255, 255, 0.14) 35.5%,
+      rgba(255, 255, 255, 0.62) 43.6%,
+      #ffffff 46.8%,
+      rgba(255, 255, 255, 0.7) 49.4%,
+      rgba(24, 34, 44, 0.26) 53%,
+      transparent 61%
+    ),
+    linear-gradient(104deg, transparent 0 39%, rgba(255, 255, 255, 0.64) 46.2%, rgba(255, 255, 255, 0.08) 47.8%, transparent 52%),
+    linear-gradient(104deg, transparent 0 55%, rgba(255, 255, 255, 0.38) 61%, rgba(255, 255, 255, 0.07) 62.6%, transparent 68%),
+    linear-gradient(104deg, transparent 0 70%, rgba(255, 255, 255, 0.26) 75%, transparent 80%);
+  background-size: 235% 100%, 235% 100%, 235% 100%, 235% 100%;
+  background-position: var(--sweep, 0%) 0, calc(100% - var(--sweep, 0%)) 0, var(--sweep, 0%) 0, calc(100% - var(--sweep, 0%)) 0;
+}
+
+/* ---- 副光带：加宽、加强与主带不同走向 ---- */
+
+.mc-sheen::before {
+  background: linear-gradient(
+    118deg,
+    transparent 36%,
+    rgba(255, 255, 255, 0.34) 44%,
+    rgba(255, 255, 255, 0.72) 48.4%,
+    #ffffff 49.8%,
+    rgba(60, 78, 94, 0.2) 53%,
+    transparent 60%
+  );
+  background-size: 235% 100%;
+}
+
+.mc-card.is-common .mc-sheen::before {
+  opacity: 0.52;
+  background: linear-gradient(
+    118deg,
+    transparent 36%,
+    rgba(190, 214, 240, 0.34) 44%,
+    rgba(226, 240, 255, 0.7) 48.4%,
+    rgba(255, 255, 255, 0.92) 49.8%,
+    rgba(64, 82, 98, 0.2) 53%,
+    transparent 60%
+  );
+}
+
+.mc-card.is-silver .mc-sheen::before {
+  opacity: 0.6;
+  background: linear-gradient(
+    118deg,
+    transparent 36%,
+    rgba(176, 220, 255, 0.36) 44%,
+    rgba(220, 242, 255, 0.74) 48.4%,
+    rgba(255, 255, 255, 0.96) 49.8%,
+    rgba(56, 76, 94, 0.22) 53%,
+    transparent 60%
+  );
+}
+
+.mc-card.is-silver .mc-sheen::after {
+  opacity: 0.5;
+}
+
+.mc-card.is-gold .mc-sheen::before {
+  opacity: 0.68;
+  background: linear-gradient(
+    118deg,
+    transparent 36%,
+    rgba(255, 214, 130, 0.36) 44%,
+    rgba(255, 238, 190, 0.76) 48.4%,
+    rgba(255, 252, 236, 0.98) 49.8%,
+    rgba(120, 82, 26, 0.18) 53%,
+    transparent 60%
+  );
+}
+
+.mc-card.is-gold .mc-sheen::after {
+  opacity: 0.6;
+}
+
+.mc-card.is-rainbow .mc-sheen::before {
+  opacity: 0.74;
+  background: linear-gradient(
+    118deg,
+    transparent 34%,
+    rgba(255, 150, 214, 0.3) 42%,
+    rgba(255, 242, 160, 0.42) 46%,
+    rgba(255, 255, 255, 0.94) 49.6%,
+    rgba(150, 255, 224, 0.4) 52.4%,
+    rgba(150, 205, 255, 0.32) 55.6%,
+    transparent 63%
+  );
+}
+
+.mc-card.is-rainbow .mc-sheen::after {
+  opacity: 0.7;
+}
+
+/* ---- 炫彩：可辨的虹彩色阶 + 更强的衍射 ---- */
+
+.mc-card.is-rainbow .mc-refract {
+  opacity: 0.86;
+}
+
+.mc-card.is-gold .mc-refract {
+  opacity: 0.5;
+}
+
+.mc-card.is-silver .mc-base {
+  filter: contrast(1.05);
+}
+
+.mc-card.is-silver .mc-window {
+  opacity: 0.56;
+}
+
+.mc-card.is-rainbow .mc-diffract {
+  opacity: 0.62;
+  background:
+    linear-gradient(
+      128deg,
+      rgba(255, 210, 240, 0.68) 0 9%,
+      rgba(255, 246, 190, 0.62) 13% 22%,
+      rgba(190, 255, 230, 0.6) 26% 35%,
+      rgba(198, 226, 255, 0.62) 39% 48%,
+      rgba(226, 204, 255, 0.6) 52% 61%,
+      rgba(255, 210, 240, 0.55) 65% 74%,
+      rgba(255, 246, 190, 0.4) 78%
+    ),
+    repeating-linear-gradient(118deg, rgba(255, 255, 255, 0.14) 0 2px, transparent 2px 9px);
+}
+
+.mc-card.is-rainbow .mc-glass {
+  background:
+    radial-gradient(190px circle at var(--mx) var(--my), rgba(255, 190, 240, 0.34), rgba(160, 220, 255, 0.2) 42%, transparent 68%),
+    linear-gradient(
+      112deg,
+      rgba(255, 255, 255, 0.7) 0 4%,
+      rgba(255, 255, 255, 0) 9% 21%,
+      rgba(210, 240, 255, 0.36) 30%,
+      rgba(255, 255, 255, 0) 40% 63%,
+      rgba(255, 220, 245, 0.4) 74%,
+      rgba(255, 255, 255, 0) 84%
+    );
+}
+
+/* 金卡的扫光带偏暖，别把金色洗成白色 */
+.mc-card.is-gold {
+  --band-o: 0.56;
+}
+
+.mc-card.is-gold .mc-window {
+  filter: sepia(0.3) saturate(1.14);
+}
+
+.mc-card.is-gold .mc-spec {
+  filter: sepia(0.24);
+}

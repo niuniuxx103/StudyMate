@@ -11,10 +11,12 @@ import crypto from 'node:crypto';
 import PptxGenJS from 'pptxgenjs';
 import sharp from 'sharp';
 import { BRAND } from './brand.mjs';
+import { DEDUPE_DEFAULTS } from '@cc/shared';
 
 const DECK_KIND = 'slides_pptx';
 const BLUR_THRESHOLD = 100;
-const DUP_THRESHOLD = 10;
+/** 与采集 / slide.report 共用同一套判重阈值，避免组卷与采集各判一套 */
+const DUP_THRESHOLD = DEDUPE_DEFAULTS.sameThreshold;
 /** 内容包围盒判据：与背景差 > 18 视为内容像素 */
 const CONTENT_THRESHOLD = 18;
 /** 包围盒右/下边界同时不到该比例，说明只截到了画面左上角一块，判为废页 */

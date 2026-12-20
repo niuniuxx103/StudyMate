@@ -9,14 +9,15 @@
  */
 import { dhash, hammingDistance, qualityGate, contentStats, laplacianVariance } from './hash.js';
 import { analyzePage } from './page-signals.js';
+import { DEDUPE_DEFAULTS } from '@cc/shared';
 
 export const PIPELINE_DEFAULTS = {
-  /** 旧路径：256 位 dHash（17×16）下的同页阈值，约 4% 位差 */
-  sameThreshold: 10,
-  changeThreshold: 20,
-  confirmMin: 2,
-  confirmMaxFrames: 3,
-  pendingWindowMs: 6000,
+  /** 旧路径：256 位 dHash（17×16）下的同页阈值，与全仓判重口径共用 DEDUPE_DEFAULTS */
+  sameThreshold: DEDUPE_DEFAULTS.sameThreshold,
+  changeThreshold: DEDUPE_DEFAULTS.changeThreshold,
+  confirmMin: DEDUPE_DEFAULTS.confirmMin,
+  confirmMaxFrames: DEDUPE_DEFAULTS.confirmMaxFrames,
+  pendingWindowMs: DEDUPE_DEFAULTS.pendingWindowMs,
   /** dHash 采样尺寸 */
   hashCols: 17,
   hashRows: 16

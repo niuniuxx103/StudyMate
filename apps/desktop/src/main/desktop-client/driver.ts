@@ -800,6 +800,8 @@ export class DesktopCaptureDriver {
     }
     this.courseId = Number(result.courseId) || null;
     this.sessionId = Number(result.sessionId) || null;
+    // 页键按会话命名空间隔离：新一集首页从 p1 重新开始，不会命中上一集的 p1
+    this.tracker.setNamespace(this.sessionId ? `s${this.sessionId}` : '');
     this.hwnd = hwnd;
     await this.loadCues();
     this.applySubtitleSnapshot(result.subtitle);
@@ -1480,6 +1482,7 @@ export class DesktopCaptureDriver {
         width: entry?.width || bitmap.width,
         height: entry?.height || bitmap.height,
         quality: 'ok',
+        metrics: this.slideMetrics(result),
         timeMs
       });
       log('capture', '桌面客户端新增课件页', { pageNo: result.pageNo, file: absolute });
@@ -1497,6 +1500,7 @@ export class DesktopCaptureDriver {
         imagePath: absolute,
         width: entry?.width || bitmap.width,
         height: entry?.height || bitmap.height,
+        metrics: this.slideMetrics(result),
         timeMs
       });
       log('capture', '同页书写更完整，已替换课件图', { pageNo: result.pageNo, ink: result.inkScore });
@@ -1536,6 +1540,23 @@ export class DesktopCaptureDriver {
     } else if (result.action === 'dropped') {
       await this.report({ action: 'dropped', reason: result.reason || 'quality', timeMs });
     }
+  }
+
+  /** 截图指标随帧上报：本机服务据此解释“为什么这张图被判废”，也是阈值回归的依据 */
+  private slideMetrics(result: PipelineResult) {
+    const metrics = result.metrics;
+    if (!metrics) return undefined;
+    const signals = result.signals;
+    const bbox = signals?.bbox;
+    return {
+      laplacian: metrics.laplacian,
+      uniqueColors: metrics.uniqueColors,
+      dominantRatio: metrics.dominantRatio,
+      edgeCount: signals?.edgeCount ?? null,
+      contentBbox: bbox
+        ? { width: bbox.width, height: bbox.height, coverage: signals?.coverage ?? null }
+        : null
+    };
   }
 
   private async report(payload: Record<string, unknown>) {

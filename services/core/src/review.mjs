@@ -5,8 +5,32 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { FORM_TYPE_LABELS, FORM_TYPES, QUESTION_SUBTYPES } from '@cc/shared';
 import { buildReviewContext, pickReviewKps, REVIEW_CONTEXT_VERSION } from './review-context.mjs';
 import { tokenize } from './retrieval.mjs';
+import {
+  classifyCourseForm,
+  coarseKindOf,
+  formFromLegacyKind,
+  isFormType,
+  sampleTranscriptText,
+  titleOnlyForm
+} from './course-form.mjs';
+import {
+  analyzeCodeMaterial,
+  buildCodeCloze,
+  buildStepOrder,
+  gradeCodeCloze,
+  gradeStepOrder,
+  stepCandidates
+} from './review-practice.mjs';
+import {
+  DESIRED_RETENTION,
+  FSRS_VERSION,
+  parseParamsJson,
+  ratingFromScore,
+  schedule as fsrsSchedule
+} from './fsrs.mjs';
 
 const DAY_MS = 86400000;
 /** 提示词/上下文版本：参与 review_ai_cache 签名，升级后旧缓存自动失效。 */
@@ -61,6 +85,33 @@ const WRONG_CLUE_HINTS = [
   '这条线索有点飘，看看它和本节核心是不是同一件事。',
   '慢一点，成立与否要看它能不能被本节内容直接支撑。'
 ];
+
+/**
+ * 线索推理合成玩法（M1，v35 牌堆规则）：
+ * - 合成台是默认且唯一的用户路径，没有全局开关；已完成任务只保留经典只读回放；
+ * - 每轮固定 10 张普卡：8 张属于正确链（4 组配对）+ 2 张干扰卡，干扰卡绝不顶替正确卡；
+ * - 严格分级合成：普+普→银，银+银→金，金+金→炫彩，共 7 次，炫彩出现即本轮结束；
+ * - 体力上限 5，判断性错误 −1，扣到 0 当轮立即结束、不再回血；结构性错误与断链免费。
+ */
+const INFER_MODES = { CLASSIC: 'classic', SYNTHESIS: 'synthesis' };
+const INFER_STAMINA_MAX = 5;
+const INFER_HINT_COST = { 1: 1, 2: 2, 3: 3 };
+const INFER_HINT_COOLDOWN_SEC = { 1: 0, 2: 10, 3: 20 };
+/** 合成判定的结果；前三类与断链免费，invalid/foreign 扣体力，softfail 表示服务侧异常不计代价。 */
+const INFER_FREE_RESULTS = new Set(['dup', 'self', 'blocked', 'broken']);
+/** 牌堆构成：8 张基卡 + 2 张干扰卡，手牌 6 张、牌库 4 张。 */
+const INFER_BASE_CARDS = 8;
+const INFER_DISTRACTORS = 2;
+const INFER_DECK_SIZE = INFER_BASE_CARDS + INFER_DISTRACTORS;
+const INFER_HAND_SIZE = 6;
+/** 正确链是深度 3 的满二叉树：4 银 → 2 金 → 1 炫彩，共 7 次合成。 */
+const INFER_TREE_DEPTH = 3;
+const INFER_RECIPE_COUNT = 7;
+
+/** 卡面文本硬上限：给定卡 120 字、合成结论 110 字（与生成侧 clean 保持一致）。 */
+const INFER_TEXT_MAX = 120;
+/** 合成链最大层数：新牌堆固定 3 层，保留上限用于校验与历史数据。 */
+const INFER_MAX_DEPTH = 3;
 
 export function dateKeyOf(date = new Date()) {
   const y = date.getFullYear();
@@ -137,13 +188,16 @@ function normalizeText(text) {
     .replace(/[\s，。；、：！？,.;:!?（）()"'“”‘’《》<>\[\]{}`~|/\\_-]+/g, '');
 }
 
+/**
+ * 课程形态（五型）投影。优先读课程级判定缓存；旧人工值 memory/skill 与标题
+ * 冷启动都映射到五型。未命中任何标题强信号时默认概念理解型，不再默认记忆型。
+ */
 function guessKind(course) {
-  const explicit = course?.reviewKind || course?.review_kind;
-  if (explicit === 'memory' || explicit === 'skill') return explicit;
-  const title = String(course?.title || '');
-  return /代码|编程|实战|项目|手写|调试|框架|部署|Python|Java|Spring|前端|后端|数据库|算法实现|开发/i.test(title)
-    ? 'skill'
-    : 'memory';
+  if (isFormType(course?.form_type)) return course.form_type;
+  if (isFormType(course?.formType)) return course.formType;
+  const legacy = formFromLegacyKind(course?.reviewKind || course?.review_kind);
+  if (legacy) return legacy;
+  return titleOnlyForm(course?.title);
 }
 
 /** 纯函数：进入条件只看 notes；D8 的存量白名单在 syncEnrollment 里叠加。 */
@@ -151,8 +205,11 @@ export function isReviewEligible({ hasNotesArtifact, activeKpCount = 0 }) {
   return { eligible: Boolean(hasNotesArtifact), canGenerate: Number(activeKpCount) > 0 };
 }
 
-export function createReview({ store, pack, llm, log = () => {} }) {
+export function createReview({ store, pack, llm, weekly = null, log = () => {} }) {
   const db = store.db;
+
+  // v2 起玩法开关废弃：启动时清掉老版本留下的配置行，避免库里躺着一个永远不生效的死键。
+  db.prepare("DELETE FROM setting WHERE key = 'review.inference.mode'").run();
 
   function tx(fn) {
     db.exec('BEGIN');
@@ -173,6 +230,19 @@ export function createReview({ store, pack, llm, log = () => {} }) {
 
   function enrollAfter() {
     return Number(settingValue('review.enroll_after', 0)) || 0;
+  }
+
+  /**
+   * 任务级模式：
+   * - 已有台面节点的任务（含完成态）留在合成台，完成后镜像写 review_clue 也不会翻回经典；
+   * - 其余未完成任务一律走合成台（升级前已点过经典线索的老任务也在这里升级）；
+   * - 只有「没有台面节点的已完成任务」保留经典只读回放；台面生成不出来时由 taskGet 回退经典。
+   */
+  function inferModeForTask(task) {
+    if (!task) return INFER_MODES.CLASSIC;
+    const infer = db.prepare('SELECT 1 AS hit FROM review_infer_node WHERE task_id = ? LIMIT 1').get(task.id);
+    if (infer) return INFER_MODES.SYNTHESIS;
+    return task.status === 'done' ? INFER_MODES.CLASSIC : INFER_MODES.SYNTHESIS;
   }
 
   function llmModel() {
@@ -221,6 +291,409 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     return db.prepare('SELECT * FROM course WHERE id = ? AND deleted_at IS NULL').get(courseId) || null;
   }
 
+  // ---------------------------------------------------------------------------
+  // 课程五型分型（v21）：课程级、纯本地正则，结果缓存进 course.form_*。
+  // 人工值优先；自动值只在内容签名变化时重算；低置信默认概念理解型。
+  // ---------------------------------------------------------------------------
+
+  function formHashOf(course) {
+    const kp = db
+      .prepare(
+        "SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS t FROM knowledge_point WHERE course_id = ? AND state = 'active'"
+      )
+      .get(course.id);
+    const tr = db
+      .prepare('SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS t FROM transcript_segment WHERE course_id = ?')
+      .get(course.id);
+    const board = db
+      .prepare('SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS t FROM board_frame WHERE course_id = ?')
+      .get(course.id);
+    const slide = db
+      .prepare('SELECT COUNT(*) AS n, COALESCE(MAX(created_at), 0) AS t FROM slide WHERE course_id = ?')
+      .get(course.id);
+    const note = db
+      .prepare('SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS t FROM kp_note WHERE course_id = ?')
+      .get(course.id);
+    return [
+      String(course.rev || 0),
+      `${kp.n}:${kp.t}`,
+      `${tr.n}:${tr.t}`,
+      `${board.n}:${board.t}`,
+      `${slide.n}:${slide.t}`,
+      `${note.n}:${note.t}`,
+      String(course.title || '')
+    ].join('|');
+  }
+
+  /** 每个知识点取一版最深的 kp_note：detailed > concise > seed；failed 不参与出题 */
+  function kpNoteMap(courseId) {
+    const map = new Map();
+    const weight = { seed: 1, concise: 2, detailed: 3 };
+    for (const template of ['seed', 'concise', 'detailed']) {
+      let list = [];
+      try {
+        list = typeof store.listKpNotes === 'function' ? store.listKpNotes(courseId, template) : [];
+      } catch {
+        list = [];
+      }
+      for (const note of list) {
+        const prev = map.get(note.kpId);
+        if (!prev || (weight[note.template] || 0) >= (weight[prev.template] || 0)) map.set(note.kpId, note);
+      }
+    }
+    return map;
+  }
+
+  function formInputOf(course, hash) {
+    const kps = activeKps(course.id);
+    const notes = [...kpNoteMap(course.id).values()];
+    let transcript = [];
+    try {
+      transcript = typeof store.allTranscript === 'function' ? store.allTranscript(course.id) : [];
+    } catch {
+      transcript = [];
+    }
+    let boards = [];
+    try {
+      boards = typeof store.listBoardFrames === 'function' ? store.listBoardFrames(course.id) : [];
+    } catch {
+      boards = [];
+    }
+    let slides = [];
+    try {
+      slides = typeof store.listSlidePages === 'function' ? store.listSlidePages(course.id) : [];
+    } catch {
+      slides = [];
+    }
+    return {
+      title: course.title,
+      transcriptText: sampleTranscriptText(transcript),
+      boards: boards.filter((board) => String(board.ocrText || '').trim()).slice(0, 10),
+      slides: slides.filter((slide) => String(slide.titleText || '').trim()).slice(0, 20),
+      kps,
+      notes,
+      hashSeed: hash
+    };
+  }
+
+  function manualFormPayload(course, formType) {
+    const stored = parseJson(course.form_signals_json, null);
+    if (stored && typeof stored === 'object') {
+      return {
+        ...stored,
+        primary: formType,
+        autoPrimary: stored.autoPrimary || formType,
+        confidence: 1,
+        manual: true,
+        lowConfidence: false,
+        signals: [
+          { key: 'manual', text: `人工设定为${FORM_TYPE_LABELS[formType] || formType}`, weight: 1 },
+          ...(Array.isArray(stored.signals) ? stored.signals.slice(0, 4) : [])
+        ]
+      };
+    }
+    return {
+      primary: formType,
+      secondary: null,
+      autoPrimary: formType,
+      lowConfidence: false,
+      manual: true,
+      confidence: 1,
+      scores: Object.fromEntries(Object.values(FORM_TYPES).map((type) => [type, type === formType ? 1 : 0])),
+      signals: [{ key: 'manual', text: `人工设定为${FORM_TYPE_LABELS[formType] || formType}`, weight: 1 }],
+      version: 'form-v2',
+      inputHash: null
+    };
+  }
+
+  /** 人工值优先；否则按内容签名缓存；签名变化才重算。 */
+  function ensureCourseForm(course, { force = false } = {}) {
+    if (!course?.id) return null;
+    if (isFormType(course.form_type) && course.form_source === 'manual') {
+      return manualFormPayload(course, course.form_type);
+    }
+    // 旧版 setKind 只写 course.review_kind；非空即人工值，按五型投影后视为人工。
+    if (!isFormType(course.form_type)) {
+      const legacy = formFromLegacyKind(course.review_kind);
+      if (legacy) {
+        const payload = manualFormPayload(course, legacy);
+        db.prepare(
+          "UPDATE course SET form_type = ?, form_confidence = 1, form_signals_json = ?, form_source = 'manual', form_decided_at = COALESCE(form_decided_at, ?), review_kind = ? WHERE id = ?"
+        ).run(legacy, JSON.stringify(payload), nowSec(), coarseKindOf(legacy), course.id);
+        return payload;
+      }
+    }
+    const hash = formHashOf(course);
+    const stored = parseJson(course.form_signals_json, null);
+    if (!force && stored && stored.inputHash === hash && isFormType(course.form_type)) return stored;
+    const result = classifyCourseForm(formInputOf(course, hash));
+    db.prepare(
+      "UPDATE course SET form_type = ?, form_confidence = ?, form_signals_json = ?, form_source = 'auto' WHERE id = ?"
+    ).run(result.primary, result.confidence, JSON.stringify(result), course.id);
+    return result;
+  }
+
+  function saveManualForm(course, formType) {
+    const payload = manualFormPayload(course, formType);
+    const coarse = coarseKindOf(formType);
+    db.prepare(
+      "UPDATE course SET form_type = ?, form_confidence = 1, form_signals_json = ?, form_source = 'manual', form_decided_at = ?, review_kind = ? WHERE id = ?"
+    ).run(formType, JSON.stringify(payload), nowSec(), coarse, course.id);
+    db.prepare("UPDATE review_plan SET kind = ?, updated_at = ? WHERE course_id = ? AND status = 'active'").run(
+      coarse,
+      nowSec(),
+      course.id
+    );
+    return { ...payload, inputHash: payload.inputHash || null };
+  }
+
+  function mapForm(form) {
+    if (!form) return null;
+    return {
+      primary: form.primary,
+      secondary: form.secondary || null,
+      autoPrimary: form.autoPrimary || form.primary,
+      label: FORM_TYPE_LABELS[form.primary] || form.primary,
+      secondaryLabel: form.secondary ? FORM_TYPE_LABELS[form.secondary] || form.secondary : null,
+      confidence: form.confidence == null ? null : Number(form.confidence),
+      lowConfidence: Boolean(form.lowConfidence),
+      manual: Boolean(form.manual),
+      scores: form.scores || null,
+      signals: Array.isArray(form.signals) ? form.signals : [],
+      version: form.version || 'form-v2'
+    };
+  }
+
+  function courseInfo(course) {
+    const form = ensureCourseForm(course);
+    const formType = form?.primary || guessKind(course);
+    return {
+      id: Number(course.id),
+      title: course.title,
+      reviewKind: coarseKindOf(formType),
+      formType,
+      form: mapForm(form),
+      kpCount: activeKpCount(course.id)
+    };
+  }
+
+  function syncPlanKinds() {
+    const plans = db.prepare("SELECT * FROM review_plan WHERE status = 'active'").all();
+    for (const plan of plans) {
+      const course = courseRow(plan.course_id);
+      if (!course) continue;
+      const form = ensureCourseForm(course);
+      const coarse = coarseKindOf(form?.primary || guessKind(course));
+      if (plan.kind !== coarse) {
+        db.prepare('UPDATE review_plan SET kind = ?, updated_at = ? WHERE id = ?').run(coarse, nowSec(), plan.id);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // FSRS 影子排程（v19）：只算“今天到期哪些卡、建议复习什么”，供与四轮对照。
+  // 线程纪律：不读也不写 review_plan/review_round/review_task 的排期字段，
+  // 不改变打卡口径与清理语义；卡片与日志只挂 course/kp，第 4 轮清理后仍在。
+  // ---------------------------------------------------------------------------
+
+  /** 权重从 fsrs_param 读（固定版本），缺失或损坏时退回 FSRS-4.5 默认值 */
+  function fsrsParams() {
+    const row = db.prepare('SELECT params_json FROM fsrs_param WHERE version = ?').get(FSRS_VERSION);
+    return parseParamsJson(row?.params_json);
+  }
+
+  function fsrsCard(courseId, kpId) {
+    return (
+      db
+        .prepare('SELECT * FROM review_card WHERE course_id = ? AND kp_id = ?')
+        .get(Number(courseId), Number(kpId)) || null
+    );
+  }
+
+  function ensureCard(courseId, kpId, seededFrom = 'plan') {
+    const existing = fsrsCard(courseId, kpId);
+    if (existing) return existing;
+    const ts = nowSec();
+    db.prepare(
+      `INSERT OR IGNORE INTO review_card
+         (course_id, kp_id, state, due_at, reps, lapses, elapsed_days, scheduled_days, seeded_from, created_at, updated_at)
+       VALUES (?, ?, 'new', ?, 0, 0, 0, 0, ?, ?, ?)`
+    ).run(Number(courseId), Number(kpId), ts, seededFrom, ts, ts);
+    return fsrsCard(courseId, kpId);
+  }
+
+  /** 补齐一门课的卡片：只补 active 知识点，已有卡不动（幂等） */
+  function seedCards(courseId, seededFrom = 'plan') {
+    const kps = db
+      .prepare("SELECT id FROM knowledge_point WHERE course_id = ? AND state = 'active'")
+      .all(Number(courseId));
+    for (const kp of kps) ensureCard(courseId, kp.id, seededFrom);
+    return kps.length;
+  }
+
+  /**
+   * 记一次评分：同一事务写 review_card + review_log，只更新记忆状态。
+   * 返回本次排程结果；知识点不存在/已删时返回 null。
+   */
+  function rateCard({
+    courseId,
+    kpId,
+    rating,
+    source = 'task',
+    roundId = null,
+    taskId = null,
+    durationMs = null,
+    subtype = null,
+    questionId = null,
+    metaJson = null,
+    now = nowSec()
+  }) {
+    const kp = db
+      .prepare("SELECT id FROM knowledge_point WHERE id = ? AND course_id = ? AND state = 'active'")
+      .get(Number(kpId), Number(courseId));
+    if (!kp || rating == null) return null;
+    return tx(() => {
+      const before = ensureCard(courseId, kpId, source === 'seed' ? 'seed' : 'task');
+      const next = fsrsSchedule({ card: before, rating, now, params: fsrsParams() });
+      db.prepare(
+        `UPDATE review_card
+            SET state = ?, stability = ?, difficulty = ?, due_at = ?, last_review_at = ?,
+                reps = ?, lapses = ?, elapsed_days = ?, scheduled_days = ?, retrievability = ?, updated_at = ?
+          WHERE id = ?`
+      ).run(
+        next.state,
+        next.stability,
+        next.difficulty,
+        next.dueAt,
+        now,
+        next.reps,
+        next.lapses,
+        next.elapsedDays,
+        next.scheduledDays,
+        next.retrievability,
+        now,
+        before.id
+      );
+      db.prepare(
+        `INSERT INTO review_log
+           (card_id, course_id, kp_id, rating, state_before, stability_before, difficulty_before,
+            stability_after, difficulty_after, due_before, due_after, reviewed_at, duration_ms,
+            source, round_id, task_id, subtype, question_id, meta_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        before.id,
+        Number(courseId),
+        Number(kpId),
+        next.rating,
+        before.state,
+        before.stability,
+        before.difficulty,
+        next.stability,
+        next.difficulty,
+        before.due_at,
+        next.dueAt,
+        now,
+        durationMs == null ? null : Number(durationMs),
+        source,
+        roundId == null ? null : Number(roundId),
+        taskId == null ? null : Number(taskId),
+        subtype || null,
+        questionId == null ? null : Number(questionId),
+        metaJson || null,
+        now
+      );
+      return next;
+    });
+  }
+
+  /** 题目判分后写影子评分；kp_id 为空或判分失败直接跳过，任何异常都不影响作答 */
+  function shadowRateQuestion(question, task, graded, durationMs = null) {
+    if (!question?.kp_id || graded?.score == null) return null;
+    const rating = ratingFromScore(graded.score);
+    if (rating == null) return null;
+    try {
+      return rateCard({
+        courseId: question.course_id,
+        kpId: question.kp_id,
+        rating,
+        source: 'task',
+        roundId: task?.round_id ?? null,
+        taskId: task?.id ?? null,
+        durationMs,
+        subtype: question.subtype || null,
+        questionId: question.id,
+        metaJson:
+          question.subtype === QUESTION_SUBTYPES.STEP_ORDER && graded.correctPairs != null
+            ? JSON.stringify({ correctPairs: graded.correctPairs, totalPairs: graded.totalPairs })
+            : question.subtype === QUESTION_SUBTYPES.CODE_CLOZE && graded.blankTotal
+              ? JSON.stringify({ blankHit: graded.blankHit, blankTotal: graded.blankTotal })
+              : null
+      });
+    } catch (err) {
+      log('review', 'FSRS 影子评分失败（不影响作答）', {
+        questionId: question.id,
+        message: clean(err.message, 120)
+      });
+      return null;
+    }
+  }
+
+  /** 活跃计划课程的卡片补齐；已有卡片的课程跳过，避免每次 bootstrap 全表写 */
+  function seedShadowCards() {
+    const rows = db.prepare("SELECT DISTINCT course_id FROM review_plan WHERE status = 'active'").all();
+    for (const row of rows) {
+      const courseId = Number(row.course_id);
+      const hit = db.prepare('SELECT 1 AS hit FROM review_card WHERE course_id = ? LIMIT 1').get(courseId);
+      if (hit) continue;
+      try {
+        seedCards(courseId, 'plan');
+      } catch (err) {
+        log('review', 'FSRS 补卡失败（不阻断复习）', { courseId, message: clean(err.message, 120) });
+      }
+    }
+  }
+
+  /** 今天到期哪些卡：按 due_at 升序，只统计未暂停且知识点仍 active 的卡 */
+  function fsrsSnapshot(today) {
+    const dueBefore = Math.floor(utcOf(today) / 1000) + 86399;
+    const rows = db
+      .prepare(
+        `SELECT rc.id AS card_id, rc.course_id, rc.kp_id, rc.state, rc.due_at, rc.stability, rc.difficulty,
+                kp.title AS kp_title, c.title AS course_title
+           FROM review_card rc
+           JOIN knowledge_point kp ON kp.id = rc.kp_id AND kp.state = 'active'
+           JOIN course c ON c.id = rc.course_id AND c.deleted_at IS NULL
+          WHERE rc.state <> 'suspended' AND rc.due_at IS NOT NULL AND rc.due_at <= ?
+          ORDER BY rc.due_at ASC, rc.id ASC`
+      )
+      .all(dueBefore);
+    const dueItems = rows.slice(0, 5).map((row) => ({
+      cardId: Number(row.card_id),
+      courseId: Number(row.course_id),
+      courseTitle: row.course_title,
+      kpId: Number(row.kp_id),
+      title: clean(row.kp_title, 80),
+      state: row.state,
+      dueAt: Number(row.due_at),
+      overdueDays: Math.max(0, diffDays(dateKeyOf(new Date(Number(row.due_at) * 1000)), today)),
+      stability: row.stability == null ? null : Number(row.stability),
+      difficulty: row.difficulty == null ? null : Number(row.difficulty)
+    }));
+    const counts = { new: 0, learning: 0, review: 0, relearning: 0, suspended: 0 };
+    for (const row of db.prepare('SELECT state, COUNT(*) AS n FROM review_card GROUP BY state').all()) {
+      if (row.state in counts) counts[row.state] = Number(row.n);
+    }
+    return {
+      version: FSRS_VERSION,
+      mode: 'shadow',
+      desiredRetention: DESIRED_RETENTION,
+      dueCount: rows.length,
+      dueItems,
+      suggestedKps: dueItems.map((item) => ({ kpId: item.kpId, courseId: item.courseId, title: item.title })),
+      counts
+    };
+  }
+
   function activePlan(courseId) {
     return db.prepare("SELECT * FROM review_plan WHERE course_id = ? AND status = 'active'").get(courseId) || null;
   }
@@ -244,6 +717,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       status: row.status,
       required: Boolean(row.required),
       completedAt: row.completed_at == null ? null : Number(row.completed_at),
+      score: row.score == null ? null : Number(row.score),
       progress: parseJson(row.progress_json, null)
     };
   }
@@ -298,7 +772,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     const cutoff = enrollAfter();
     const rows = db
       .prepare(
-        `SELECT c.id, c.title, c.review_kind,
+        `SELECT c.*,
                 (SELECT MAX(a.generated_at) FROM artifact a
                   WHERE a.course_id = c.id AND a.kind = 'notes' AND a.state <> 'failed') AS notes_at
          FROM course c
@@ -338,7 +812,8 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         db.prepare('SELECT COALESCE(MAX(generation), 0) AS n FROM review_plan WHERE course_id = ?').get(courseId).n || 0
       ) + 1;
       const ts = nowSec();
-      const kind = guessKind({ title: row.title, reviewKind: row.review_kind });
+      const form = ensureCourseForm(row);
+      const kind = coarseKindOf(form?.primary || guessKind(row));
       const firstDue = addDaysKey(anchor, 1);
       const info = db
         .prepare(
@@ -360,7 +835,22 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         insertRound.run(planId, courseId, index + 1, offset, due, status, ts, ts);
       });
       created += 1;
-      log('review', '课程进入复习计划', { courseId, planId, anchor, firstDue, kind, generation });
+      // FSRS 影子：课程进入复习时补齐新卡（幂等，不覆盖已有记忆状态，不影响排期）。
+      try {
+        seedCards(courseId, 'plan');
+      } catch (err) {
+        log('review', 'FSRS 补卡失败（不阻断入组）', { courseId, message: clean(err.message, 120) });
+      }
+      log('review', '课程进入复习计划', {
+        courseId,
+        planId,
+        anchor,
+        firstDue,
+        kind,
+        formType: form?.primary || null,
+        formConfidence: form?.confidence ?? null,
+        generation
+      });
     }
     return created;
   }
@@ -378,7 +868,14 @@ export function createReview({ store, pack, llm, log = () => {} }) {
   }
 
   function purgeOldCheckins(today) {
-    db.prepare('DELETE FROM review_checkin WHERE day < ?').run(monthStartKey(today));
+    const before = monthStartKey(today);
+    // 周报要跨月复算打卡率：删除前先把即将消失的打卡日写进 append-only 归档。
+    try {
+      weekly?.archiveCheckinsBefore?.(before);
+    } catch (err) {
+      log('review', '打卡归档失败（不阻断清理）', { message: clean(err.message, 120) });
+    }
+    db.prepare('DELETE FROM review_checkin WHERE day < ?').run(before);
   }
 
   function monthCalendar(today) {
@@ -472,7 +969,19 @@ export function createReview({ store, pack, llm, log = () => {} }) {
          WHERE t.round_id = ?`
       )
       .get(roundId);
-    return row?.score == null ? null : Math.round(Number(row.score) * 10) / 10;
+    const practice = row?.score == null ? null : Number(row.score);
+    // 线索推理也要计分：练习 60% + 推理 40%，任一缺失时只取存在的那一项。
+    const infer = db
+      .prepare(
+        `SELECT AVG(score) AS score FROM review_task
+         WHERE round_id = ? AND kind = 'inference' AND score IS NOT NULL`
+      )
+      .get(roundId);
+    const reasoning = infer?.score == null ? null : Number(infer.score);
+    if (practice == null && reasoning == null) return null;
+    if (practice == null) return Math.round(reasoning * 10) / 10;
+    if (reasoning == null) return Math.round(practice * 10) / 10;
+    return Math.round((practice * 0.6 + reasoning * 0.4) * 10) / 10;
   }
 
   function finalizePlan(planId, roundId, score, today) {
@@ -492,7 +1001,15 @@ export function createReview({ store, pack, llm, log = () => {} }) {
          completed_at = excluded.completed_at, rounds = 4, last_score = excluded.last_score,
          mindmap_path = excluded.mindmap_path, note_path = excluded.note_path, created_at = excluded.created_at`
     ).run(plan.course_id, ts, score, mind?.path || null, note?.path || null, ts);
+    // 第 4 轮清理会级联删除任务、薄弱点与低分作答：周报在删除前先归档，跨周后仍能复算。
+    try {
+      weekly?.archivePlan?.(planId);
+    } catch (err) {
+      log('review', '复习明细归档失败（不阻断清理）', { planId, message: clean(err.message, 120) });
+    }
     db.prepare('DELETE FROM review_weak_point WHERE course_id = ?').run(plan.course_id);
+    // FSRS 卡片与日志不随计划清理：它们只挂 course/kp，review_log.round_id/task_id 走 SET NULL，
+    // 这样第 4 轮之后长期记忆状态不断档，后续共存/切换才有依据（本版只影子对照）。
     db.prepare('DELETE FROM review_plan WHERE id = ?').run(planId);
     log('review', '第 4 轮完成，复习数据已清理', { courseId: plan.course_id, title: course?.title, score });
     return db.prepare('SELECT * FROM review_completion WHERE course_id = ?').get(plan.course_id);
@@ -505,6 +1022,19 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       return { ok: true, replayed: true, task: mapTask(task) };
     }
     const ts = nowSec();
+    // 推理台任务：先结算本轮得分并把结论链镜像回 review_clue，再走原有完成任务流程。
+    let inferScore = null;
+    if (task.kind === 'inference' && inferModeForTask(task) === INFER_MODES.SYNTHESIS) {
+      inferScore = inferScoreOf(task.id);
+      try {
+        mirrorInferChain(task);
+      } catch (err) {
+        log('review', '结论链镜像失败（不影响完成）', { taskId: task.id, message: clean(err.message, 120) });
+      }
+      if (inferScore != null) {
+        db.prepare('UPDATE review_task SET score = ?, updated_at = ? WHERE id = ?').run(inferScore, ts, taskId);
+      }
+    }
     db.prepare(
       "UPDATE review_task SET status = 'done', completed_at = ?, updated_at = ?, last_error = NULL WHERE id = ?"
     ).run(ts, ts, taskId);
@@ -561,8 +1091,12 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       id: Number(row.id),
       seq: Number(row.seq),
       type: row.type,
+      subtype: row.subtype || null,
       stem: row.stem,
       options: parseJson(row.options_json, []),
+      // payload 只含渲染安全数据（模板、乱序步骤、语言、空位提示），绝不含答案。
+      payload: row.payload_json ? parseJson(row.payload_json, null) : null,
+      codeLang: row.code_lang || null,
       difficulty: row.difficulty || null
     };
   }
@@ -598,6 +1132,13 @@ export function createReview({ store, pack, llm, log = () => {} }) {
    * 失败或离线时退回关键词规则，保证不阻塞复习。
    */
   async function gradeQuestion(row, answer, courseId) {
+    // 新题型先用确定性规则判分，不调模型、不执行代码。
+    if (row.subtype === QUESTION_SUBTYPES.CODE_CLOZE) {
+      return { ...gradeCodeCloze(row.answer_json, answer), source: 'local' };
+    }
+    if (row.subtype === QUESTION_SUBTYPES.STEP_ORDER) {
+      return { ...gradeStepOrder(row.answer_json, answer), source: 'local' };
+    }
     const local = localGrade(row, answer);
     if (row.type === 'single' || row.type === 'multi') return { ...local, source: 'local' };
     const student = clean(typeof answer === 'string' ? answer : answer?.text, 1200);
@@ -648,7 +1189,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     return { ...local, source: 'local' };
   }
 
-  async function submitAnswer({ questionId, answer, today = dateKeyOf() }) {
+  async function submitAnswer({ questionId, answer, today = dateKeyOf(), durationMs = null, pasted = false }) {
     const question = db.prepare('SELECT * FROM review_question WHERE id = ?').get(Number(questionId));
     if (!question) return { ok: false, message: '题目不存在' };
     const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(question.task_id);
@@ -656,6 +1197,7 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     log('review', '作答判定', {
       questionId: question.id,
       type: question.type,
+      subtype: question.subtype || null,
       source: graded.source || 'local',
       isCorrect: graded.isCorrect,
       score: graded.score,
@@ -665,10 +1207,25 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     const attempt = Number(
       db.prepare('SELECT COALESCE(MAX(attempt), 0) AS n FROM review_answer WHERE question_id = ?').get(question.id).n || 0
     ) + 1;
+    const elapsed = durationMs == null ? null : Math.max(0, Math.min(30 * 60 * 1000, Number(durationMs) || 0));
     db.prepare(
-      `INSERT INTO review_answer (question_id, attempt, answer_json, is_correct, score, feedback, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(question.id, attempt, JSON.stringify(answer ?? null), graded.isCorrect ? 1 : 0, graded.score, graded.feedback || null, nowSec());
+      `INSERT INTO review_answer
+         (question_id, attempt, answer_json, is_correct, score, feedback, created_at, duration_ms, judge_source, pasted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      question.id,
+      attempt,
+      JSON.stringify(answer ?? null),
+      graded.isCorrect ? 1 : 0,
+      graded.score,
+      graded.feedback || null,
+      nowSec(),
+      elapsed,
+      graded.source || 'local',
+      pasted ? 1 : 0
+    );
+    // FSRS 影子：判分后顺手记一次评分；只写卡片/日志，不影响题目、任务与四轮排期。
+    shadowRateQuestion(question, task, graded, elapsed);
     const total = Number(db.prepare('SELECT COUNT(*) AS n FROM review_question WHERE task_id = ?').get(task.id).n || 0);
     const answered = Number(
       db
@@ -696,9 +1253,10 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     const kps = db
       .prepare("SELECT id, updated_at FROM knowledge_point WHERE course_id = ? AND state = 'active' ORDER BY id")
       .all(courseId);
+    const form = guessKind(courseRow(courseId));
     return crypto
       .createHash('sha256')
-      .update(`${REVIEW_PROMPT_VERSION}|${REVIEW_CONTEXT_VERSION}|${courseId}|${roundNo}|${kind}|${kps.map((kp) => `${kp.id}:${kp.updated_at}`).join(',')}`)
+      .update(`${REVIEW_PROMPT_VERSION}|${REVIEW_CONTEXT_VERSION}|${form}|${courseId}|${roundNo}|${kind}|${kps.map((kp) => `${kp.id}:${kp.updated_at}`).join(',')}`)
       .digest('hex')
       .slice(0, 40);
   }
@@ -778,6 +1336,116 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     return Math.round((hit / q.size) * 1000) / 1000;
   }
 
+  // ---------------------------------------------------------------------------
+  // 实践题型（v21）：步骤排序 + 代码补全。素材只读 kp_note / knowledge_point，
+  // 不执行用户代码；没有素材就返回空态，不硬造。
+  // ---------------------------------------------------------------------------
+
+  function codeMaterialOf(kp, note) {
+    if (note && note.state !== 'failed' && note.exampleKind === 'code' && String(note.exampleText || '').trim()) {
+      return {
+        codeText: note.exampleText,
+        source: note.template === 'detailed' ? 'kp_note_detailed' : 'kp_note_draft',
+        sourceLabel: '通用标准实现，非课上原话'
+      };
+    }
+    if (String(kp?.codeText || '').trim()) {
+      return { codeText: kp.codeText, source: 'kp_code', sourceLabel: '知识点代码（已过健全性检查）' };
+    }
+    return null;
+  }
+
+  function practiceInventory(course, roundNo) {
+    const kps = activeKps(course.id);
+    const notes = kpNoteMap(course.id);
+    const stepSlots = [];
+    const codeSlots = [];
+    let codeMaterialCount = 0;
+    const codeReasons = new Set();
+    for (const kp of kps) {
+      const note = notes.get(kp.id) || null;
+      const steps = stepCandidates({
+        points: kp.points,
+        explanations: note && note.state !== 'failed' ? [note.explanation] : []
+      });
+      if (steps.length >= 3) stepSlots.push({ kp, steps });
+      const material = codeMaterialOf(kp, note);
+      if (!material) continue;
+      codeMaterialCount += 1;
+      const built = buildCodeCloze({
+        kpId: kp.id,
+        kpTitle: kp.title,
+        codeText: material.codeText,
+        source: material.source,
+        sourceLabel: material.sourceLabel,
+        seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(kp.id),
+        roundNo
+      });
+      if (built.question) codeSlots.push(built.question);
+      else if (built.reason) codeReasons.add(built.reason);
+    }
+    return { kps, notes, stepSlots, codeSlots, codeMaterialCount, codeReasons };
+  }
+
+  function practiceAvailabilityOf(inventory) {
+    const stepAvailable = inventory.stepSlots.length > 0;
+    const codeAvailable = inventory.codeSlots.length > 0;
+    return {
+      stepOrder: {
+        available: stepAvailable,
+        candidates: inventory.stepSlots.length,
+        reason: stepAvailable ? null : 'too_few_steps'
+      },
+      codeCloze: {
+        available: codeAvailable,
+        candidates: inventory.codeSlots.length,
+        reason: codeAvailable ? null : inventory.codeMaterialCount ? 'code_not_reliable' : 'no_code_material'
+      }
+    };
+  }
+
+  /** 第 2 轮 步骤 2–3 + 代码 1；第 3 轮 代码 2 + 步骤 1；第 4 轮 各 1。 */
+  function buildPracticeQuestions(course, roundNo) {
+    const inventory = practiceInventory(course, roundNo);
+    const stepLimit = roundNo === 2 ? 3 : 1;
+    const codeLimit = roundNo === 2 ? 1 : roundNo === 3 ? 2 : 1;
+    const stepQuestions = [];
+    for (const slot of inventory.stepSlots.slice(0, stepLimit)) {
+      const built = buildStepOrder({
+        kpId: slot.kp.id,
+        kpTitle: slot.kp.title,
+        steps: slot.steps,
+        seed: Number(course.id) * 1009 + Number(roundNo) * 37 + Number(slot.kp.id),
+        roundNo
+      });
+      if (built.question) stepQuestions.push(built.question);
+    }
+    const codeQuestions = inventory.codeSlots.slice(0, codeLimit);
+    const questions = roundNo === 3 ? [...codeQuestions, ...stepQuestions] : [...stepQuestions, ...codeQuestions];
+    return { questions: questions.slice(0, 5), availability: practiceAvailabilityOf(inventory), inventory };
+  }
+
+  function emptyPracticeState(course, roundNo) {
+    const inventory = practiceInventory(course, roundNo);
+    const availability = practiceAvailabilityOf(inventory);
+    const reasons = [];
+    if (!availability.stepOrder.available) reasons.push('步骤不足 3 条');
+    if (!availability.codeCloze.available) {
+      reasons.push(
+        availability.codeCloze.reason === 'no_code_material'
+          ? '没有可信代码行'
+          : '代码素材未通过健全性检查'
+      );
+    }
+    return {
+      availability,
+      emptyState: {
+        code: 'NO_PRACTICE_MATERIAL',
+        message: `本课暂未生成实践题：${reasons.join('；') || '缺少可用素材'}。补充笔记或深度讲解后再试。`
+      }
+    };
+  }
+
   function fallbackQuestions(course, roundNo, kind) {
     const kps = activeKps(course.id);
     const questions = [];
@@ -832,7 +1500,11 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     for (let i = 0; i < limit; i += 1) {
       const kp = kps[i % kps.length];
       const point = kp.points[0] || kp.summary || kp.title;
-      const isCode = Boolean(kp.codeText) && guessKind(course) === 'skill';
+      const form = guessKind(course);
+      const isCode =
+        Boolean(kp.codeText) &&
+        (form === FORM_TYPES.CODE || form === FORM_TYPES.PRACTICE) &&
+        analyzeCodeMaterial(kp.codeText, kp.title).ok;
       questions.push({
         kpId: kp.id,
         type: isCode ? 'code' : 'short',
@@ -1030,33 +1702,15 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     }
   }
 
-  async function ensureQuestions(task) {
-    const existing = db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
-    if (existing.length) return existing;
-    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
-    const plan = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
-    const course = courseRow(task.course_id);
-    if (!course) return [];
-    const sig = signatureOf(course.id, round.round_no, task.kind);
-    let payload = cachedPayload(plan.id, round.round_no, task.kind, sig);
-    let model = payload?.model || null;
-    if (!payload?.payload) {
-      const ai = await aiQuestions(course, Number(round.round_no), task.kind);
-      payload = {
-        payload: ai || fallbackQuestions(course, Number(round.round_no), task.kind),
-        model: ai ? llmModel() : 'local'
-      };
-      model = payload.model;
-      saveCache(plan.id, course.id, round.round_no, task.kind, sig, payload.payload, model);
-    }
-    const list = Array.isArray(payload.payload) ? payload.payload : [];
-    const ts = nowSec();
+  function insertQuestionList(task, course, list, model, ts) {
+    const stmt = db.prepare(
+      `INSERT OR IGNORE INTO review_question
+         (task_id, course_id, kp_id, seq, type, stem, options_json, answer_json, explanation, difficulty,
+          source_model, subtype, payload_json, rubric_json, variant_seed, code_lang, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
     list.forEach((item, index) => {
-      db.prepare(
-        `INSERT OR IGNORE INTO review_question
-           (task_id, course_id, kp_id, seq, type, stem, options_json, answer_json, explanation, difficulty, source_model, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
+      stmt.run(
         task.id,
         course.id,
         item.kpId || null,
@@ -1068,9 +1722,52 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         item.explanation || null,
         item.difficulty || null,
         model,
+        item.subtype || null,
+        item.payload ? JSON.stringify(item.payload) : null,
+        item.rubric ? JSON.stringify(item.rubric) : null,
+        item.variantSeed == null ? null : Number(item.variantSeed),
+        item.codeLang || null,
         ts
       );
     });
+  }
+
+  async function ensureQuestions(task) {
+    const existing = db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
+    if (existing.length) return existing;
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    const plan = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
+    const course = courseRow(task.course_id);
+    if (!course) return [];
+    const form = ensureCourseForm(course);
+    // ensureCourseForm 可能刚写入缓存；让后面的 fallback / AI 分支看到最新形态
+    if (form?.primary) course.form_type = form.primary;
+    const roundNo = Number(round.round_no);
+    // 实践类课程（计算推导 / 实践操作 / 代码实现）的专项练习由本地确定性生成，
+    // 不再回落到「请写出关键代码步骤」这类无法验证的作文题。
+    if (task.kind === 'exercise' && [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary)) {
+      const built = buildPracticeQuestions(course, roundNo);
+      if (built.questions.length) {
+        insertQuestionList(task, course, built.questions, 'local-practice', nowSec());
+        return db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
+      }
+      // 没有足够步骤 / 可信代码时，代码补全与步骤排序都不硬造；退回概念型简答（弱题型），
+      // taskGet 仍会返回 practice 空态说明哪一族素材缺失。
+    }
+    const sig = signatureOf(course.id, roundNo, task.kind);
+    let payload = cachedPayload(plan.id, roundNo, task.kind, sig);
+    let model = payload?.model || null;
+    if (!payload?.payload) {
+      const ai = await aiQuestions(course, roundNo, task.kind);
+      payload = {
+        payload: ai || fallbackQuestions(course, roundNo, task.kind),
+        model: ai ? llmModel() : 'local'
+      };
+      model = payload.model;
+      saveCache(plan.id, course.id, roundNo, task.kind, sig, payload.payload, model);
+    }
+    const list = Array.isArray(payload.payload) ? payload.payload : [];
+    insertQuestionList(task, course, list, model, nowSec());
     return db.prepare('SELECT * FROM review_question WHERE task_id = ? ORDER BY seq').all(task.id);
   }
 
@@ -1415,6 +2112,1062 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         index
       );
     });
+  }
+
+  /* ---------- 线索推理合成（M1）：推理台底座 ---------- */
+
+  function inferProgressRow(taskId, { create = true } = {}) {
+    const id = Number(taskId);
+    let row = db.prepare('SELECT * FROM review_infer_progress WHERE task_id = ?').get(id);
+    if (!row && create) {
+      const ts = nowSec();
+      db.prepare(
+        `INSERT OR IGNORE INTO review_infer_progress
+           (task_id, stamina, stamina_max, hints_used, wrong_count, last_hint_at, score, updated_at)
+         VALUES (?, ?, ?, 0, 0, NULL, NULL, ?)`
+      ).run(id, INFER_STAMINA_MAX, INFER_STAMINA_MAX, ts);
+      row = db.prepare('SELECT * FROM review_infer_progress WHERE task_id = ?').get(id);
+    }
+    return row || null;
+  }
+
+  function inferRecipesOf(taskId, roundIndex) {
+    return db
+      .prepare('SELECT * FROM review_infer_recipe WHERE task_id = ? AND round_index = ? ORDER BY id ASC')
+      .all(Number(taskId), Number(roundIndex));
+  }
+
+  function inferNodesOf(taskId, roundIndex) {
+    return db
+      .prepare(
+        `SELECT n.*, kp.title AS kp_title, kp.summary AS kp_summary, kp.points_json AS kp_points,
+                kp.code_text AS kp_code, kp.start_ms AS kp_start_ms
+           FROM review_infer_node n
+           LEFT JOIN knowledge_point kp ON kp.id = n.kp_id
+          WHERE n.task_id = ? AND n.round_index = ?
+          ORDER BY COALESCE(n.slot, 9999) ASC, n.id ASC`
+      )
+      .all(Number(taskId), Number(roundIndex));
+  }
+
+  /**
+   * 卡面属性：线索所属知识点的五型分型（与课程级判定同一套规则，只换输入粒度）。
+   * 纯本地正则、无模型调用；同一 kp 在一轮里只算一次。
+   */
+  function inferFormOf(course, row, cache) {
+    const fallback = guessKind(course);
+    if (!row || row.kp_id == null) return { form: fallback, formAlt: null, title: '' };
+    const key = Number(row.kp_id);
+    if (cache.has(key)) return cache.get(key);
+    const points = parseJson(row.kp_points, []);
+    const form = classifyCourseForm({
+      title: row.kp_title || '',
+      transcriptText: `${row.kp_summary || ''} ${Array.isArray(points) ? points.join(' ') : ''}`,
+      kps: [{ points: Array.isArray(points) ? points : [], codeText: row.kp_code || '' }],
+      hashSeed: `kp:${key}`
+    });
+    const payload = {
+      form: isFormType(form.primary) ? form.primary : fallback,
+      formAlt: isFormType(form.secondary) ? form.secondary : null,
+      title: clean(row.kp_title, 24)
+    };
+    cache.set(key, payload);
+    return payload;
+  }
+
+  /**
+   * 合成深度：给定卡 0，每合一次 +1。
+   * 新牌堆是严格分级的满二叉树（8 普 → 4 银 → 2 金 → 1 炫彩），
+   * 因此深度只由两条输入决定；require 仅用于兼容历史配方，取最大值兜底。
+   */
+  function inferDepths(nodes, recipes, produced) {
+    const depth = new Map(nodes.map((node) => [String(node.node_key), 0]));
+    for (const recipe of recipes) {
+      const key = String(recipe.recipe_key);
+      if (!produced.has(key)) continue;
+      const a = depth.get(String(recipe.in_a)) ?? 0;
+      const b = depth.get(String(recipe.in_b)) ?? 0;
+      const req = recipe.require_key ? depth.get(String(recipe.require_key)) ?? 0 : 0;
+      depth.set(key, Math.max(a, b, req) + 1);
+    }
+    return depth;
+  }
+
+  /**
+   * 旧的稀有度分布配置（review.rarity.tuning）已下线：稀有度只由合成层级产生。
+   * 老配置继续可读但不生效，首次读到时回传一次提示并落一个已提示标记，不做静默失效。
+   * 由 taskGet / inferGet 在请求入口取一次，避免同一次请求多次构建台面把提示吞掉。
+   */
+  function takeTuningNotice() {
+    const raw = settingValue('review.rarity.tuning', '');
+    if (!raw) return null;
+    if (settingValue('review.rarity.tuning.ignored', '')) return null;
+    const ts = nowSec();
+    db.prepare(
+      "INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.rarity.tuning.ignored', '1', ?)"
+    ).run(ts);
+    return '旧的手牌稀有度配置已停用：现在稀有度只由合成产生（普→银→金→炫彩），开局全部是普卡。';
+  }
+
+  /** 展示文本截断：超长时保留 1 个省略号，避免卡面被撑破。 */
+  function clipDisplay(text, max = INFER_TEXT_MAX) {
+    const value = String(text || '').trim();
+    return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+  }
+
+  /** 终局配方：必做配方里不再被其它必做配方 require 的那一条（按 id 取最后一条）。 */
+  function inferFinalKey(recipes) {
+    const required = recipes.filter((row) => !Number(row.optional));
+    if (!required.length) return null;
+    const asRequire = new Set(required.map((row) => String(row.require_key || '')).filter(Boolean));
+    const sinks = required.filter((row) => !asRequire.has(String(row.recipe_key)));
+    return String((sinks[sinks.length - 1] || required[required.length - 1]).recipe_key);
+  }
+
+  function inferEdgesOf(taskId, roundIndex) {
+    return db
+      .prepare('SELECT * FROM review_infer_edge WHERE task_id = ? AND round_index = ? ORDER BY id ASC')
+      .all(Number(taskId), Number(roundIndex));
+  }
+
+  function inferProducedKeys(taskId, roundIndex) {
+    return new Set(
+      db
+        .prepare("SELECT node_key FROM review_infer_node WHERE task_id = ? AND round_index = ? AND origin = 'derived'")
+        .all(Number(taskId), Number(roundIndex))
+        .map((row) => String(row.node_key))
+    );
+  }
+
+  /** 本轮「必做配方」是否都已产出；没有配方视为未完成（等待生成）。 */
+  function inferRoundReady(taskId, roundIndex) {
+    const recipes = inferRecipesOf(taskId, roundIndex);
+    if (!recipes.length) return false;
+    const required = recipes.filter((row) => !Number(row.optional));
+    if (!required.length) return false;
+    const produced = inferProducedKeys(taskId, roundIndex);
+    return required.every((row) => produced.has(String(row.recipe_key)));
+  }
+
+  function inferScoreOf(taskId) {
+    const recipes = db.prepare('SELECT recipe_key, optional FROM review_infer_recipe WHERE task_id = ?').all(Number(taskId));
+    if (!recipes.length) return null;
+    const produced = new Set(
+      db
+        .prepare("SELECT node_key FROM review_infer_node WHERE task_id = ? AND origin = 'derived'")
+        .all(Number(taskId))
+        .map((row) => String(row.node_key))
+    );
+    const done = recipes.filter((row) => produced.has(String(row.recipe_key))).length;
+    const progress = inferProgressRow(taskId, { create: false });
+    const wrong = Number(progress?.wrong_count || 0);
+    const hints = Number(progress?.hints_used || 0);
+    const raw = Math.round((100 * done) / recipes.length) - 6 * Math.max(0, wrong - 1) - 5 * hints;
+    return Math.max(0, Math.min(100, raw));
+  }
+
+  /**
+   * 本轮体力状态：体力按轮结算。
+   * - progress.round_index 与当前轮不一致 → 进入新一轮，体力回满、ending 清零；
+   * - 同一轮内保留 stamina；ended = 1 表示体力耗尽、当轮已经结束，绝不再自动回血。
+   */
+  function inferRoundState(taskId, roundIndex) {
+    const row = inferProgressRow(taskId);
+    if (!row) return { stamina: INFER_STAMINA_MAX, staminaMax: INFER_STAMINA_MAX, ended: false };
+    const stored = Number(row.round_index ?? 0);
+    if (stored !== Number(roundIndex)) {
+      db.prepare(
+        'UPDATE review_infer_progress SET stamina = ?, round_index = ?, ended = 0, updated_at = ? WHERE task_id = ?'
+      ).run(INFER_STAMINA_MAX, Number(roundIndex), nowSec(), Number(taskId));
+      return {
+        stamina: INFER_STAMINA_MAX,
+        staminaMax: Number(row.stamina_max || INFER_STAMINA_MAX),
+        ended: false
+      };
+    }
+    return {
+      stamina: Math.max(0, Number(row.stamina ?? INFER_STAMINA_MAX)),
+      staminaMax: Number(row.stamina_max ?? INFER_STAMINA_MAX),
+      ended: Number(row.ended || 0) === 1
+    };
+  }
+
+  /** 银 / 金 / 炫彩三档的产出进度：总量按配方结构层数统计，未产出的配方也算进分母。 */
+  function inferLevelProgress(recipes, produced) {
+    const totals = { silver: 0, gold: 0, rainbow: 0 };
+    const done = { silver: 0, gold: 0, rainbow: 0 };
+    const levelMap = new Map();
+    const levelOf = (key, guard = 0) => {
+      if (levelMap.has(key)) return levelMap.get(key);
+      if (guard > 8) return 0;
+      const recipe = recipes.find((row) => String(row.recipe_key) === String(key));
+      if (!recipe) return 0;
+      const a = levelOf(recipe.in_a, guard + 1);
+      const b = levelOf(recipe.in_b, guard + 1);
+      const req = recipe.require_key ? levelOf(recipe.require_key, guard + 1) : 0;
+      const level = Math.max(a, b, req) + 1;
+      levelMap.set(key, level);
+      return level;
+    };
+    for (const recipe of recipes) {
+      const depth = levelOf(recipe.recipe_key);
+      const tier = depth >= 3 ? 'rainbow' : depth === 2 ? 'gold' : depth === 1 ? 'silver' : null;
+      if (!tier) continue;
+      totals[tier] += 1;
+      if (produced.has(String(recipe.recipe_key))) done[tier] += 1;
+    }
+    return { totals, done };
+  }
+
+  function inferBoard(taskId, tuningNotice = null) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    const totalRounds = clueRoundTotal(activeKpCount(task.course_id));
+    let roundIndex = 0;
+    while (roundIndex < totalRounds) {
+      const recipes = inferRecipesOf(task.id, roundIndex);
+      if (!recipes.length) break;
+      if (!inferRoundReady(task.id, roundIndex)) break;
+      roundIndex += 1;
+    }
+    const current = roundIndex < totalRounds ? roundIndex : totalRounds - 1;
+    const nodes = inferNodesOf(task.id, current);
+    const edges = inferEdgesOf(task.id, current);
+    const recipes = inferRecipesOf(task.id, current);
+    const produced = inferProducedKeys(task.id, current);
+    const progress = inferProgressRow(task.id);
+    const state = inferRoundState(task.id, current);
+    const required = recipes.filter((row) => !Number(row.optional));
+    const course = courseRow(task.course_id);
+    const formCache = new Map();
+    const depths = inferDepths(nodes, recipes, produced);
+    const finalKey = inferFinalKey(recipes);
+    const givenKeys = nodes.filter((row) => row.origin !== 'derived').map((row) => String(row.node_key));
+    const usedKeys = new Set(nodes.filter((row) => row.state === 'used').map((row) => String(row.node_key)));
+    /** 已经参与过判定（打出去过）且未被消耗的给定卡：重进时仍留在手牌里。 */
+    const attemptedKeys = [
+      ...new Set(
+        db
+          .prepare('SELECT in_a, in_b FROM review_infer_attempt WHERE task_id = ? AND round_index = ?')
+          .all(task.id, current)
+          .flatMap((row) => [String(row.in_a), String(row.in_b)])
+      )
+    ].filter((key) => givenKeys.includes(key) && !usedKeys.has(key));
+    const levelProgress = inferLevelProgress(recipes, produced);
+    const chainRows = db
+      .prepare(
+        `SELECT node_key, text, round_index FROM review_infer_node
+         WHERE task_id = ? AND origin = 'derived'
+         ORDER BY round_index ASC, COALESCE(slot, 9999) ASC, id ASC`
+      )
+      .all(task.id);
+    return {
+      ok: true,
+      roundIndex,
+      roundTotal: totalRounds,
+      nodes: nodes.map((row) => {
+        const meta = inferFormOf(course, row, formCache);
+        const key = String(row.node_key);
+        return {
+          key,
+          kind: row.kind,
+          text: clipDisplay(row.text),
+          slot: row.slot == null ? 0 : Number(row.slot),
+          state: row.state,
+          title: clipDisplay(meta.title || (row.kp_id == null ? '' : clean(row.kp_title, 24)), 24),
+          form: meta.form,
+          formAlt: meta.formAlt,
+          at: row.kp_start_ms == null ? null : Math.round(Number(row.kp_start_ms) / 1000),
+          depth: depths.get(key) ?? 0,
+          final: finalKey != null && key === finalKey && produced.has(key),
+          /** 断链卡：由干扰卡合成而来，可免费弃置，不占死手牌。 */
+          broken: String(row.source || '') === 'broken',
+          /** 稀有度只由合成层级产生：给定卡一律普卡，合成卡由前端按 depth 推导。 */
+          rarity: null
+        };
+      }),
+      attemptedKeys,
+      edges: edges.map((row) => ({ from: row.from_key, to: row.to_key, relation: row.relation })),
+      stamina: state.stamina,
+      staminaMax: state.staminaMax,
+      ended: state.ended,
+      hintsUsed: Number(progress?.hints_used || 0),
+      wrongCount: Number(progress?.wrong_count || 0),
+      lastHintAt: progress?.last_hint_at == null ? null : Number(progress.last_hint_at),
+      score: progress?.score == null ? null : Number(progress.score),
+      discovered: recipes.filter((row) => produced.has(String(row.recipe_key))).length,
+      total: recipes.length,
+      requiredTotal: required.length,
+      requiredDone: required.filter((row) => produced.has(String(row.recipe_key))).length,
+      roundDone: roundIndex >= totalRounds,
+      deckTotal: givenKeys.length,
+      handSize: Math.min(INFER_HAND_SIZE, givenKeys.length),
+      deckSeed: `${task.id}:${current}`,
+      tuningNotice,
+      /** 银 / 金 / 炫彩三档进度：收口面板与体力结算共用。 */
+      levels: {
+        silver: { done: levelProgress.done.silver, total: levelProgress.totals.silver },
+        gold: { done: levelProgress.done.gold, total: levelProgress.totals.gold },
+        rainbow: { done: levelProgress.done.rainbow, total: levelProgress.totals.rainbow }
+      },
+      settlement: state.ended
+        ? {
+            roundIndex: current,
+            roundTotal: totalRounds,
+            score: progress?.score == null ? null : Number(progress.score),
+            wrongCount: Number(progress?.wrong_count || 0),
+            silver: { done: levelProgress.done.silver, total: levelProgress.totals.silver },
+            gold: { done: levelProgress.done.gold, total: levelProgress.totals.gold },
+            rainbow: { done: levelProgress.done.rainbow, total: levelProgress.totals.rainbow }
+          }
+        : null,
+      chain: chainRows.map((row) => ({ key: String(row.node_key), text: row.text, roundIndex: Number(row.round_index) }))
+    };
+  }
+
+  function inferKpTitle(kpId) {
+    if (kpId == null) return '';
+    return clean(db.prepare('SELECT title FROM knowledge_point WHERE id = ?').get(Number(kpId))?.title, 40);
+  }
+
+  /* ----- 生成：AI 主路径 + 本地兜底 ----- */
+
+  function normalizeInferPlan(raw) {
+    const nodes = Array.isArray(raw?.nodes) ? raw.nodes : [];
+    const recipes = Array.isArray(raw?.recipes) ? raw.recipes : [];
+    return {
+      nodes: nodes
+        .map((item, index) => ({
+          key: clean(item?.key, 12) || `c${index + 1}`,
+          kind: ['fact', 'condition', 'claim', 'distractor'].includes(item?.kind) ? item.kind : 'fact',
+          text: clean(item?.text, 120),
+          kpId: Number(item?.kpId) || null
+        }))
+        .filter((item) => item.text),
+      recipes: recipes
+        .map((item, index) => ({
+          key: clean(item?.key, 12) || `r${index + 1}`,
+          in: Array.isArray(item?.in) && item.in.length >= 2 ? [clean(item.in[0], 12), clean(item.in[1], 12)] : [],
+          outKind: item?.outKind === 'claim' ? 'claim' : 'derived',
+          outText: clean(item?.outText, 120),
+          require: clean(item?.require, 12) || null,
+          reason: clean(item?.reason, 80),
+          evidence: clean(item?.evidence, 80),
+          optional: Boolean(item?.optional)
+        }))
+        .filter((item) => item.in.length === 2 && item.outText),
+      conclusionKey: clean(raw?.conclusionKey, 12) || null
+    };
+  }
+
+  /**
+   * 牌堆校验：严格分级满二叉树。
+   * - 10 张给定卡 = 8 基卡 + 2 干扰；干扰卡不得来自本轮知识点，也不得进配方；
+   * - 7 条配方分 4 / 2 / 1 三层，每条两条输入必须同层，产出高一档；
+   * - 不设 optional / require：唯一的第 3 层配方就是本轮结论（炫彩）。
+   * 任何一条不过就整体退回本地兜底，绝不下发半成品。
+   */
+  function validateInferPlan(plan, kps, contextText) {
+    if (!plan || !plan.nodes.length || !plan.recipes.length) return 'empty';
+    if (plan.nodes.length !== INFER_DECK_SIZE) return 'node-count';
+    if (plan.recipes.length !== INFER_RECIPE_COUNT) return 'recipe-count';
+    const allowed = new Set(kps.map((kp) => Number(kp.id)));
+    const keys = plan.nodes.map((item) => item.key);
+    if (new Set(keys).size !== keys.length) return 'dup-key';
+    const keySet = new Set(keys);
+    const base = plan.nodes.filter((node) => node.kind !== 'distractor');
+    const distractors = plan.nodes.filter((node) => node.kind === 'distractor');
+    if (base.length !== INFER_BASE_CARDS || distractors.length !== INFER_DISTRACTORS) return 'deck-mix';
+    for (const node of plan.nodes) {
+      if (node.text.length < 6) return 'node-text';
+      if (node.kind === 'distractor') {
+        if (node.kpId && allowed.has(node.kpId)) return 'distractor-inside';
+        continue;
+      }
+      if (!node.kpId || !allowed.has(node.kpId)) return 'node-kp';
+    }
+    const order = new Map(plan.recipes.map((item, index) => [item.key, index]));
+    if (order.size !== plan.recipes.length) return 'dup-recipe';
+    const distractorKeys = new Set(distractors.map((node) => node.key));
+    const levels = new Map(base.map((node) => [node.key, 0]));
+    for (const recipe of plan.recipes) {
+      if (!keySet.has(recipe.in[0]) || !keySet.has(recipe.in[1])) return 'recipe-input';
+      if (recipe.in[0] === recipe.in[1]) return 'recipe-self';
+      if (distractorKeys.has(recipe.in[0]) || distractorKeys.has(recipe.in[1])) return 'distractor-input';
+      if (recipe.reason.length < 6) return 'recipe-reason';
+      if (recipe.optional) return 'recipe-optional';
+      if (recipe.require) return 'recipe-require';
+      const levelA = levels.get(recipe.in[0]);
+      const levelB = levels.get(recipe.in[1]);
+      if (levelA == null || levelB == null) return 'recipe-order';
+      if (levelA !== levelB) return 'recipe-tier';
+      levels.set(recipe.key, levelA + 1);
+    }
+    const buckets = { 1: 0, 2: 0, 3: 0 };
+    for (const recipe of plan.recipes) {
+      const level = levels.get(recipe.key);
+      if (level < 1 || level > INFER_TREE_DEPTH) return 'too-deep';
+      buckets[level] += 1;
+    }
+    if (buckets[1] !== 4 || buckets[2] !== 2 || buckets[3] !== 1) return 'recipe-shape';
+    if (!plan.conclusionKey || levels.get(plan.conclusionKey) !== INFER_TREE_DEPTH) return 'conclusion';
+    // 证据重合：产出文本必须能在材料里找到落点
+    for (const recipe of plan.recipes) {
+      const node = plan.nodes.find((item) => item.key === recipe.in[0]);
+      const kp = kps.find((item) => Number(item.id) === Number(node?.kpId));
+      const source = `${kp?.title || ''} ${kp?.summary || ''} ${(kp?.points || []).join(' ')} ${contextText}`;
+      if (groundedRatio(recipe.outText, source) < 0.15) return 'ungrounded';
+      if (recipe.outText.length > 80) return 'too-long';
+    }
+    return null;
+  }
+
+  /**
+   * 本地兜底：按知识点两两成对，凑出 8 基卡 + 2 干扰 + 7 条严格分级配方。
+   * 配对只发生在同一知识点内部，玩家能从内容判断「哪两张是一对」；零成本、零幻觉。
+   */
+  function fallbackInfer(course, roundIndex, kps) {
+    if (!kps.length) return null;
+    const seed = Number(roundIndex) * 613 + 7919;
+    const groups = [];
+    for (const kp of kps) {
+      const texts = [];
+      const pushText = (text) => {
+        const value = clean(text, 100);
+        if (value && !texts.includes(value)) texts.push(value);
+      };
+      (kp.points || []).forEach(pushText);
+      pushText(kp.summary);
+      pushText(kp.title);
+      while (texts.length < 4) pushText(`${clean(kp.title, 18)} · 要点 ${texts.length + 1}`);
+      groups.push({ kp, texts });
+    }
+    const pairs = [];
+    for (const group of groups) {
+      for (let i = 0; i + 1 < group.texts.length && pairs.length < 4; i += 2) {
+        pairs.push({ kp: group.kp, a: group.texts[i], b: group.texts[i + 1] });
+      }
+    }
+    if (pairs.length < 4) return null;
+    const ordered = seededOrder(pairs, seed);
+    const nodes = [];
+    const recipes = [];
+    const base = ordered.map((pair, index) => {
+      const keyA = `b${index * 2 + 1}`;
+      const keyB = `b${index * 2 + 2}`;
+      nodes.push({ key: keyA, kind: 'fact', text: pair.a, kpId: pair.kp.id });
+      nodes.push({ key: keyB, kind: 'condition', text: pair.b, kpId: pair.kp.id });
+      return { keyA, keyB, pair };
+    });
+    base.forEach((item, index) => {
+      recipes.push({
+        key: `r${index + 1}`,
+        in: [item.keyA, item.keyB],
+        outKind: 'derived',
+        outText: clean(
+          `「${item.pair.kp.title}」这一层：${clean(item.pair.a, 14)} 与 ${clean(item.pair.b, 14)} 相互支撑。`,
+          80
+        ),
+        require: null,
+        reason: `这一节把「${clean(item.pair.a, 16)}」和「${clean(item.pair.b, 16)}」放在一起才成立。`,
+        evidence: clean(item.pair.a, 40),
+        optional: false
+      });
+    });
+    const titleAt = (index) => base[index]?.pair.kp.title || '本节';
+    recipes.push({
+      key: 'r5',
+      in: ['r1', 'r2'],
+      outKind: 'claim',
+      outText: clean(`「${titleAt(0)}」与「${titleAt(1)}」的两条银层结论并成同一条主线。`, 80),
+      require: null,
+      reason: '两条同层结论相互支撑，可以并成更高一层的判断。',
+      evidence: clean(`${titleAt(0)} ${titleAt(1)}`, 40),
+      optional: false
+    });
+    recipes.push({
+      key: 'r6',
+      in: ['r3', 'r4'],
+      outKind: 'claim',
+      outText: clean(`「${titleAt(2)}」与「${titleAt(3)}」的两条银层结论也能接到同一条线上。`, 80),
+      require: null,
+      reason: '后两条同层结论并起来，才够推出整节结论。',
+      evidence: clean(`${titleAt(2)} ${titleAt(3)}`, 40),
+      optional: false
+    });
+    recipes.push({
+      key: 'r7',
+      in: ['r5', 'r6'],
+      outKind: 'claim',
+      outText: clean(`本节结论：${kps.slice(0, 3).map((kp) => kp.title).join('、')} 串成一条完整推理。`, 80),
+      require: null,
+      reason: '两组主线同时成立，本节结论才真正收束。',
+      evidence: clean(kps.map((kp) => kp.title).join(' '), 60),
+      optional: false
+    });
+    const roundIds = new Set(kps.map((kp) => Number(kp.id)));
+    const others = activeKps(course.id).filter((kp) => !roundIds.has(Number(kp.id)));
+    const distractorPool = [];
+    for (const kp of others) {
+      for (const point of kp.points.length ? kp.points : [kp.summary || kp.title]) {
+        const text = clean(point, 100);
+        if (text) distractorPool.push({ kp, text });
+      }
+      if (distractorPool.length >= INFER_DISTRACTORS) break;
+    }
+    while (distractorPool.length < INFER_DISTRACTORS) {
+      const kp = kps[distractorPool.length % kps.length];
+      distractorPool.push({
+        kp: null,
+        text: `${clean(kp.summary, 44) || clean(kp.points[0], 44) || clean(kp.title, 28)}（相近说法，实际不在本轮主线）`
+      });
+    }
+    distractorPool.slice(0, INFER_DISTRACTORS).forEach((item, index) => {
+      nodes.push({
+        key: `d${index + 1}`,
+        kind: 'distractor',
+        text: clean(`「${item.kp ? item.kp.title : '其他小节'}」的要点：${item.text}`, 100),
+        kpId: item.kp ? item.kp.id : null
+      });
+    });
+    return { nodes, recipes, conclusionKey: 'r7' };
+  }
+
+  async function aiInfer(course, reviewRoundNo, roundIndex, totalRounds, kps) {
+    if (!llm?.keyInfo?.().ready) return null;
+    if (!kps.length) return null;
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: MAX_CLUE_KPS,
+      budgetChars: 1500,
+      quotesPerKp: 1,
+      includeAdjacent: true
+    });
+    const system =
+      '你是课程复习的线索推理出题器，负责把本节材料拆成一套「严格分级的卡牌合成图」。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '材料是唯一依据；原文是 ASR 转写，可能有同音错字，以知识点摘要/要点为准。\n' +
+      '规则：\n' +
+      '1. 给定卡正好 10 张：8 张基卡（kind=fact/condition/claim，每条 16–60 字，kpId 必须来自本轮知识点）+ 2 张干扰卡（kind=distractor，kpId 必须来自本轮之外的同课程知识点）。\n' +
+      '2. 8 张基卡两两配成 4 对，只允许同一知识点内部配对；玩家要能靠内容判断哪两张是一对。\n' +
+      '3. 配方正好 7 条：r1–r4 各吃掉一对基卡（普+普→银）；r5=(r1,r2)、r6=(r3,r4)（银+银→金）；r7=(r5,r6)（金+金→炫彩，同时是 conclusionKey）。\n' +
+      '4. 每条配方的两条输入必须同层；禁止 optional、禁止 require；derived/claim 的 outText 必须能在材料里找到依据，且不超过 80 字。\n' +
+      '5. 干扰卡永远不能出现在任何配方里，也不能顶替任何一张基卡。\n' +
+      'JSON 形状：{"nodes":[{"key":"b1","kind":"fact","text":"...","kpId":1},{"key":"d1","kind":"distractor","text":"...","kpId":9}],"recipes":[{"key":"r1","in":["b1","b2"],"outKind":"derived","outText":"...","require":null,"reason":"...","evidence":"...","optional":false},{"key":"r5","in":["r1","r2"],"outKind":"claim","outText":"...","reason":"...","evidence":"...","optional":false},{"key":"r7","in":["r5","r6"],"outKind":"claim","outText":"...","reason":"...","evidence":"...","optional":false}],"conclusionKey":"r7"}';
+    try {
+      const result = await llm.jsonChat({
+        messages: [
+          { role: 'system', content: system },
+          {
+            role: 'user',
+            content:
+              JSON.stringify({
+                course: course.title,
+                round: Number(reviewRoundNo),
+                roundIndex: Number(roundIndex) + 1,
+                totalRounds,
+                knowledgePoints: kps
+              }) + `\n\n【本轮原始材料】\n${context?.context || '（暂无原文，只能依据知识点）'}\n\n只输出 JSON。`
+          }
+        ],
+        maxTokens: 2400,
+        temperature: 0.3
+      });
+      recordUsage(course.id, 'pack_gen', result);
+      const plan = normalizeInferPlan(parseJson(result.content, null));
+      const problem = validateInferPlan(plan, kps, context?.context || '');
+      log('review', 'AI 合成图校验', {
+        courseId: course.id,
+        round: reviewRoundNo,
+        roundIndex,
+        problem: problem || 'ok',
+        nodes: plan.nodes.length,
+        recipes: plan.recipes.length,
+        promptTokens: result.usage?.promptTokens,
+        ms: result.ms
+      });
+      return problem ? null : plan;
+    } catch (err) {
+      log('review', 'AI 合成图失败，使用本地配方', { courseId: course.id, message: clean(err.message, 120) });
+      return null;
+    }
+  }
+
+  function insertInferPlan(task, roundIndex, plan, source) {
+    const ts = nowSec();
+    const keys = plan.nodes.map((item) => item.key);
+    const dealt = seededOrder(keys, Number(task.id) * 7919 + Number(roundIndex) * 613);
+    const slotOf = new Map(dealt.map((key, index) => [key, index]));
+    const insertNode = db.prepare(
+      `INSERT OR IGNORE INTO review_infer_node
+         (task_id, round_index, node_key, kind, text, kp_id, origin, state, slot, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'given', 'raw', ?, ?, ?)`
+    );
+    for (const node of plan.nodes) {
+      insertNode.run(
+        task.id,
+        Number(roundIndex),
+        node.key,
+        node.kind,
+        node.text,
+        node.kpId == null ? null : Number(node.kpId),
+        slotOf.get(node.key) ?? 0,
+        source,
+        ts
+      );
+    }
+    const insertRecipe = db.prepare(
+      `INSERT OR IGNORE INTO review_infer_recipe
+         (task_id, round_index, recipe_key, in_a, in_b, out_kind, out_text, require_key, reason, evidence, optional, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const recipe of plan.recipes) {
+      insertRecipe.run(
+        task.id,
+        Number(roundIndex),
+        recipe.key,
+        recipe.in[0],
+        recipe.in[1],
+        recipe.outKind,
+        recipe.outText,
+        recipe.require || null,
+        recipe.reason || '这一步由两条线索共同支撑。',
+        recipe.evidence || null,
+        recipe.optional ? 1 : 0,
+        source
+      );
+    }
+    inferProgressRow(task.id);
+  }
+
+  /** 只生成当前轮；进入下一页时再按需生成下一轮（与经典线索一致）。 */
+  async function ensureInferRound(task, roundIndex) {
+    const index = Math.max(0, Number(roundIndex) || 0);
+    const existing = db
+      .prepare('SELECT id FROM review_infer_node WHERE task_id = ? AND round_index = ? LIMIT 1')
+      .get(task.id, index);
+    if (existing) return;
+    const round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(task.round_id);
+    if (!round) return;
+    const planRow = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
+    if (!planRow) return;
+    const course = courseRow(task.course_id);
+    if (!course) return;
+    const totalRounds = clueRoundTotal(activeKpCount(course.id));
+    const kps = kpsForRound(course, index, totalRounds);
+    const kind = `infer-v3-r${index}`;
+    const sig = signatureOf(course.id, round.round_no, kind);
+    const cached = cachedPayload(planRow.id, round.round_no, kind, sig);
+    let plan = cached?.payload && Array.isArray(cached.payload.nodes) ? cached.payload : null;
+    let model = cached?.model || null;
+    if (!plan) {
+      plan = await aiInfer(course, Number(round.round_no), index, totalRounds, kps);
+      if (!plan) {
+        plan = fallbackInfer(course, index, kps);
+        model = 'local';
+      } else {
+        model = llmModel();
+      }
+      if (plan) saveCache(planRow.id, course.id, round.round_no, kind, sig, plan, model);
+    }
+    if (!plan?.nodes?.length || !plan?.recipes?.length) return;
+    insertInferPlan(task, index, plan, model || 'local');
+  }
+
+  /* ----- 判定：六种结果 ----- */
+
+  function inferMessageFor(kind, nodeA, nodeB, recipe) {
+    if (kind === 'dup') return '这一对已经合成过了，直接用台面上的新线索继续。';
+    if (kind === 'self') return '同一张依据不能证明它自己，换一条线索试试。';
+    if (kind === 'blocked') {
+      const need = recipe?.require_key ? inferNodeText(nodeA.task_id, nodeA.round_index, recipe.require_key) : '';
+      return need ? `还缺一条中间结论：「${clean(need, 16)}」。` : '还缺一条中间结论，先把更基础的线索合成出来。';
+    }
+    if (kind === 'foreign') {
+      const source = nodeA.kind === 'distractor' ? nodeA : nodeB;
+      const title = inferKpTitle(source.kp_id);
+      return title
+        ? `「${clean(source.text, 14)}」属于「${title}」，不在本节推理范围内。`
+        : `「${clean(source.text, 14)}」不是本节材料里的依据。`;
+    }
+    if (kind === 'invalid') {
+      const sameKp = nodeA.kp_id != null && nodeA.kp_id === nodeB.kp_id;
+      if (sameKp) {
+        const title = inferKpTitle(nodeA.kp_id);
+        return `「${title}」里的这两条依据之间没有推导关系，再找一条能接上的。`;
+      }
+      const titleA = inferKpTitle(nodeA.kp_id);
+      const titleB = inferKpTitle(nodeB.kp_id);
+      return titleA && titleB
+        ? `「${titleA}」和「${titleB}」之间没有可成立的推理，先找同一节里的两条。`
+        : '这两条线索之间没有可成立的推理，先找同一节里的两条。';
+    }
+    return '这一步还不成立。';
+  }
+
+  function inferNodeText(taskId, roundIndex, key) {
+    return db
+      .prepare('SELECT text FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(Number(taskId), Number(roundIndex), String(key))?.text || '';
+  }
+
+  function inferCombine({ taskId, a, b }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.kind !== 'inference') return { ok: false, message: '该任务不是线索推理' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const before = inferBoard(task.id);
+    if (task.status === 'done' || before.roundDone) {
+      return { ok: true, result: 'ok', alreadyDone: true, message: '本轮已完成', ...before };
+    }
+    // 体力归零后当轮已经结束：不再接受合成，也不回血，只能重开本轮或返回复习。
+    if (before.ended) {
+      return {
+        ...before,
+        ok: true,
+        result: 'blocked',
+        ended: true,
+        message: '本轮体力已经耗尽，重开本轮或返回复习。'
+      };
+    }
+    const round = before.roundIndex;
+    const keyA = String(a || '');
+    const keyB = String(b || '');
+    const nodeA = db
+      .prepare('SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(task.id, round, keyA);
+    const nodeB = db
+      .prepare('SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(task.id, round, keyB);
+    if (!nodeA || !nodeB) return { ...before, ok: false, message: '线索不存在或不属于本轮' };
+
+    const progress = inferProgressRow(task.id);
+    const recipes = inferRecipesOf(task.id, round);
+    const produced = inferProducedKeys(task.id, round);
+    const recipe =
+      recipes.find((row) => (row.in_a === keyA && row.in_b === keyB) || (row.in_a === keyB && row.in_b === keyA)) ||
+      null;
+    const brokenA = String(nodeA.source || '') === 'broken';
+    const brokenB = String(nodeB.source || '') === 'broken';
+    const distractorA = nodeA.kind === 'distractor';
+    const distractorB = nodeB.kind === 'distractor';
+    const sameText =
+      nodeA.kp_id != null && nodeA.kp_id === nodeB.kp_id && normalizeText(nodeA.text) === normalizeText(nodeB.text);
+    const depthOf = (key) => {
+      const node = before.nodes.find((item) => item.key === key);
+      return Math.max(0, Number(node?.depth) || 0);
+    };
+    const levelName = (depth) => (depth >= 3 ? '炫彩' : depth === 2 ? '金' : depth === 1 ? '银' : '普');
+
+    let result = null;
+    let message = '';
+    let recipeKey = null;
+    let nearMiss = false;
+    let brokenKey = null;
+
+    if (brokenA || brokenB) {
+      // 断链卡已经断了，只能免费弃置；不扣体力、也不产出新卡。
+      result = 'blocked';
+      message = '这是断链卡，已经接不回主线了，点「弃置断链卡」免费清掉。';
+    } else if (keyA === keyB || sameText) {
+      result = 'self';
+    } else if (distractorA || distractorB) {
+      // 干扰卡与任何卡合成 → 断链卡；干扰卡自己在台面上变成断链卡，另一张不受影响。
+      result = 'broken';
+      const target = distractorA ? nodeA : nodeB;
+      brokenKey = String(target.node_key);
+      db.prepare(
+        "UPDATE review_infer_node SET source = 'broken' WHERE task_id = ? AND round_index = ? AND node_key = ?"
+      ).run(task.id, round, brokenKey);
+      message = '这两张接不出主线，干扰卡变成了断链卡；断链卡可以免费弃置。';
+    } else if (recipe) {
+      recipeKey = String(recipe.recipe_key);
+      if (produced.has(recipeKey)) {
+        result = 'dup';
+      } else if (recipe.require_key && !produced.has(String(recipe.require_key))) {
+        result = 'blocked';
+      } else {
+        result = 'ok';
+      }
+    } else {
+      result = 'invalid';
+      const depthA = depthOf(keyA);
+      const depthB = depthOf(keyB);
+      if (depthA !== depthB) {
+        message = `只有同一级的卡才能合成：${levelName(depthA)}卡 + ${levelName(depthB)}卡接不上（普+普→银，银+银→金，金+金→炫彩）。`;
+      }
+      nearMiss = recipes.some(
+        (row) =>
+          !produced.has(String(row.recipe_key)) &&
+          (row.in_a === keyA || row.in_b === keyA || row.in_a === keyB || row.in_b === keyB)
+      );
+    }
+    if (!message && result !== 'ok') message = inferMessageFor(result, nodeA, nodeB, recipe);
+
+    const ts = nowSec();
+    let stamina = Number(before.stamina ?? INFER_STAMINA_MAX);
+    const staminaMax = Number(before.staminaMax ?? INFER_STAMINA_MAX);
+    let wrong = Number(progress?.wrong_count || 0);
+    const hints = Number(progress?.hints_used || 0);
+    let ended = false;
+
+    if (result === 'ok') {
+      const nextSlot = Number(
+        db
+          .prepare('SELECT COUNT(*) AS n FROM review_infer_node WHERE task_id = ? AND round_index = ?')
+          .get(task.id, round).n || 0
+      );
+      db.prepare(
+        `INSERT OR IGNORE INTO review_infer_node
+           (task_id, round_index, node_key, kind, text, kp_id, origin, state, slot, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'derived', 'derived', ?, 'recipe', ?)`
+      ).run(
+        task.id,
+        round,
+        recipeKey,
+        recipe.out_kind,
+        recipe.out_text,
+        nodeA.kp_id ?? nodeB.kp_id ?? null,
+        nextSlot,
+        ts
+      );
+      const insertEdge = db.prepare(
+        `INSERT OR IGNORE INTO review_infer_edge
+           (task_id, round_index, from_key, to_key, relation, recipe_key, created_at)
+         VALUES (?, ?, ?, ?, 'combine', ?, ?)`
+      );
+      insertEdge.run(task.id, round, keyA, recipeKey, recipeKey, ts);
+      insertEdge.run(task.id, round, keyB, recipeKey, recipeKey, ts);
+      db.prepare(
+        `UPDATE review_infer_node SET state = 'used'
+         WHERE task_id = ? AND round_index = ? AND node_key IN (?, ?)`
+      ).run(task.id, round, keyA, keyB);
+    } else if (!INFER_FREE_RESULTS.has(result)) {
+      // 判断性错误扣 1 点；扣到 0 当轮立即结束，绝不自动回血。
+      stamina = Math.max(0, stamina - 1);
+      wrong += 1;
+      ended = stamina <= 0;
+    }
+
+    // attempt.result 的 CHECK 仍按历史六值收口：断链卡在库里记为 foreign，对外返回 broken。
+    const storedResult = result === 'broken' ? 'foreign' : result;
+    db.prepare(
+      `INSERT INTO review_infer_attempt
+         (task_id, round_index, in_a, in_b, result, recipe_key, stamina_after, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(task.id, round, keyA, keyB, storedResult, recipeKey, stamina, ts);
+
+    const liveScore = inferScoreOf(task.id);
+    db.prepare(
+      `UPDATE review_infer_progress
+         SET stamina = ?, round_index = ?, ended = ?, wrong_count = ?, hints_used = ?, score = ?, updated_at = ?
+       WHERE task_id = ?`
+    ).run(stamina, round, ended ? 1 : 0, wrong, hints, liveScore, ts, task.id);
+
+    let completion = null;
+    let roundAdvanced = false;
+    if (result === 'ok') {
+      const ready = inferRoundReady(task.id, round);
+      const next = inferBoard(task.id);
+      roundAdvanced = ready && next.roundIndex > round;
+      if (ready && next.roundIndex >= next.roundTotal) {
+        completion = completeTask(task.id);
+      }
+    }
+    const after = inferBoard(task.id);
+    return {
+      ok: true,
+      result,
+      message,
+      nearMiss,
+      recipeKey,
+      brokenKey,
+      staminaDelta: result === 'ok' ? 0 : INFER_FREE_RESULTS.has(result) ? 0 : -1,
+      ended,
+      roundAdvanced,
+      taskCompleted: Boolean(completion),
+      completion,
+      score: liveScore,
+      ...after
+    };
+  }
+
+  /** 断链卡免费弃置：删除这张卡，不扣体力、不记错误，手牌立刻空出一格。 */
+  function inferDiscard({ taskId, key }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.kind !== 'inference') return { ok: false, message: '该任务不是线索推理' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const before = inferBoard(task.id);
+    const round = before.roundIndex;
+    const nodeKey = String(key || '');
+    const node = db
+      .prepare('SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(task.id, round, nodeKey);
+    if (!node) return { ...before, ok: false, message: '这张卡不在当前台面上' };
+    if (String(node.source || '') !== 'broken') {
+      return { ...before, ok: false, message: '只有断链卡可以免费弃置。' };
+    }
+    db.prepare('DELETE FROM review_infer_edge WHERE task_id = ? AND round_index = ? AND (from_key = ? OR to_key = ?)').run(
+      task.id,
+      round,
+      nodeKey,
+      nodeKey
+    );
+    db.prepare('DELETE FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?').run(
+      task.id,
+      round,
+      nodeKey
+    );
+    return { ...inferBoard(task.id), ok: true, discarded: true, message: '断链卡已弃置，不消耗体力。' };
+  }
+
+  /** 重开本轮：删掉本轮台面与尝试记录，按同一 taskId + 轮次种子重新发牌，体力回满。 */
+  async function inferRestart({ taskId }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.kind !== 'inference') return { ok: false, message: '该任务不是线索推理' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const board = inferBoard(task.id);
+    if (task.status === 'done' || board.roundDone) {
+      return { ...board, ok: false, message: '本轮已经完成，不需要重开' };
+    }
+    const round = board.roundIndex;
+    const ts = nowSec();
+    tx(() => {
+      db.prepare('DELETE FROM review_infer_edge WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare('DELETE FROM review_infer_attempt WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare('DELETE FROM review_infer_recipe WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare('DELETE FROM review_infer_node WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare(
+        `UPDATE review_infer_progress
+           SET stamina = ?, stamina_max = ?, ended = 0, round_index = ?, score = 0, updated_at = ?
+         WHERE task_id = ?`
+      ).run(INFER_STAMINA_MAX, INFER_STAMINA_MAX, round, ts, task.id);
+    });
+    await ensureInferRound(task, round);
+    return { ...inferBoard(task.id), ok: true, restarted: true, message: '本轮已重置：牌堆与体力回到初始状态。' };
+  }
+
+  /* ----- 提示与回看原文 ----- */
+
+  function inferHint({ taskId, level = 1 }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const board = inferBoard(task.id);
+    if (board.roundDone) return { ok: true, hint: '本轮已经推完了。', ...board };
+    if (board.ended) return { ...board, ok: false, message: '本轮体力已经耗尽，重开本轮后再要提示。' };
+    const lv = Math.min(3, Math.max(1, Number(level) || 1));
+    const progress = inferProgressRow(task.id);
+    const now = nowSec();
+    const last = progress?.last_hint_at == null ? 0 : Number(progress.last_hint_at);
+    const cooldown = INFER_HINT_COOLDOWN_SEC[lv] || 0;
+    if (cooldown && now - last < cooldown) {
+      return { ...board, ok: false, message: `提示还在冷却，${cooldown - (now - last)} 秒后再用` };
+    }
+    const stamina = Number(progress?.stamina ?? INFER_STAMINA_MAX);
+    const cost = INFER_HINT_COST[lv] || 1;
+    if (stamina < cost) {
+      return { ...board, ok: false, message: '推演力不够了，先回看原文（免费）再继续' };
+    }
+    const recipes = inferRecipesOf(task.id, board.roundIndex);
+    const produced = inferProducedKeys(task.id, board.roundIndex);
+    const pending = recipes.filter((row) => !produced.has(String(row.recipe_key)));
+    const main = pending.find((row) => !Number(row.optional)) || pending[0] || null;
+    if (!main) return { ok: true, hint: '本轮已经推完了。', ...board };
+    const textA = inferNodeText(task.id, board.roundIndex, main.in_a);
+    const textB = inferNodeText(task.id, board.roundIndex, main.in_b);
+    const hint =
+      lv === 1
+        ? `本轮还要做 ${pending.filter((row) => !Number(row.optional)).length} 次合成，先把同一知识点里的两条依据放在一起。`
+        : lv === 2
+          ? `「${clean(textA, 18)}」还能和台面上另一张卡合成，优先找和它同一节的。`
+          : `试试把「${clean(textA, 20)}」和「${clean(textB, 20)}」放进合成槽。`;
+    const nextStamina = stamina - cost;
+    db.prepare(
+      `UPDATE review_infer_progress SET stamina = ?, hints_used = ?, last_hint_at = ?, updated_at = ? WHERE task_id = ?`
+    ).run(nextStamina, Number(progress?.hints_used || 0) + 1, now, now, task.id);
+    return {
+      ok: true,
+      level: lv,
+      hint,
+      cost,
+      ...inferBoard(task.id)
+    };
+  }
+
+  function inferSource({ taskId }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    const course = courseRow(task.course_id);
+    if (!course) return { ok: false, message: '课程不存在' };
+    const board = inferBoard(task.id);
+    const totalRounds = clueRoundTotal(activeKpCount(course.id));
+    const kps = kpsForRound(course, Math.min(board.roundIndex, totalRounds - 1), totalRounds);
+    const context = buildReviewContext(store, course.id, {
+      kpIds: kps.map((kp) => kp.id),
+      kpLimit: MAX_CLUE_KPS,
+      budgetChars: 1600,
+      quotesPerKp: 2,
+      includeAdjacent: true
+    });
+    const produced = inferProducedKeys(task.id, board.roundIndex);
+    const derived = inferRecipesOf(task.id, board.roundIndex)
+      .filter((row) => produced.has(String(row.recipe_key)))
+      .map((row) => ({ text: row.out_text, reason: row.reason || '', evidence: row.evidence || '' }));
+    return {
+      ok: true,
+      context: context?.context || '',
+      kpTitles: kps.map((kp) => kp.title),
+      derived
+    };
+  }
+
+  /** 推理台的结论链镜像回 review_clue，导图「线索链」与费曼上下文零改动即可复用。 */
+  function mirrorInferChain(task) {
+    const rows = db
+      .prepare(
+        `SELECT n.node_key, n.text, n.round_index, r.reason, n.source
+         FROM review_infer_node n
+         LEFT JOIN review_infer_recipe r
+           ON r.task_id = n.task_id AND r.round_index = n.round_index AND r.recipe_key = n.node_key
+         WHERE n.task_id = ? AND n.origin = 'derived'
+         ORDER BY n.round_index ASC, COALESCE(n.slot, 9999) ASC, n.id ASC`
+      )
+      .all(task.id);
+    if (!rows.length) return 0;
+    const seen = new Set(
+      db
+        .prepare('SELECT text FROM review_clue WHERE task_id = ?')
+        .all(task.id)
+        .map((row) => normalizeText(row.text))
+    );
+    const ts = nowSec();
+    let chain = Number(db.prepare('SELECT COUNT(*) AS n FROM review_clue WHERE task_id = ?').get(task.id).n || 0);
+    let added = 0;
+    for (const row of rows) {
+      const key = normalizeText(row.text);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      chain += 1;
+      db.prepare(
+        `INSERT OR IGNORE INTO review_clue
+           (task_id, course_id, kp_id, seq, chain_index, text, is_valid, reason, source_model, created_at, round_index)
+         VALUES (?, ?, NULL, ?, ?, ?, 1, ?, ?, ?, ?)`
+      ).run(
+        task.id,
+        task.course_id,
+        8000 + chain,
+        chain,
+        clean(row.text, 220),
+        clean(row.reason, 220) || '由两条线索合成',
+        row.source || 'recipe',
+        ts,
+        Number(row.round_index || 0)
+      );
+      added += 1;
+    }
+    return added;
   }
 
   function submitClue({ clueId, today = dateKeyOf() }) {
@@ -2361,16 +4114,27 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       ok: true,
       task: mapTask(task),
       round: mapRound(round, taskRows(round.id)),
-      course: { id: course.id, title: course.title, reviewKind: guessKind(course), kpCount: activeKpCount(course.id) },
+      course: courseInfo(course),
+      inferMode: inferModeForTask(task),
       startedAt: task.started_at == null ? null : Number(task.started_at) * 1000
     };
     if (task.kind === 'inference') {
+      const tuningNotice = takeTuningNotice();
+      if (base.inferMode === INFER_MODES.SYNTHESIS) {
+        let board = inferBoard(task.id, tuningNotice);
+        if (task.status !== 'done' && !board.roundDone) {
+          await ensureInferRound(task, board.roundIndex);
+          board = inferBoard(task.id, tuningNotice);
+        }
+        // 老数据 / 知识点不足时合成台可能为空：回退经典只读盘面，不让用户卡在空白页。
+        if (board.nodes.length > 0 && board.total > 0) return { ...base, infer: board };
+      }
       let state = clueState(task.id);
       if (task.status !== 'done' && state.roundIndex < state.roundTotal) {
         await ensureClueRound(task, state.roundIndex);
         state = clueState(task.id);
       }
-      return { ...base, ...state };
+      return { ...base, inferMode: INFER_MODES.CLASSIC, ...state };
     }
     if (task.kind === 'mindmap') {
       const map = await ensureMindmap(task);
@@ -2425,6 +4189,9 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       )
       .all(task.id);
     const latest = new Map(latestRows.map((row) => [Number(row.question_id), row]));
+    const form = ensureCourseForm(course);
+    const practiceForm = [FORM_TYPES.DERIVATION, FORM_TYPES.PRACTICE, FORM_TYPES.CODE].includes(form?.primary);
+    const practiceInfo = task.kind === 'exercise' && practiceForm ? emptyPracticeState(course, round.round_no) : null;
     return {
       ...base,
       questions: rows.map((row) => {
@@ -2438,7 +4205,9 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         };
       }),
       questionTotal: rows.length,
-      answered: latest.size
+      answered: latest.size,
+      ...(practiceInfo ? { practice: practiceInfo.availability } : {}),
+      ...(practiceInfo && !rows.length ? { emptyState: practiceInfo.emptyState } : {})
     };
   }
 
@@ -2459,12 +4228,9 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       }
     }
     if (!round) return { ok: false, message: '没有可开始的复习轮次' };
-    const courseInfo = () => {
-      const course = courseRow(round.course_id);
-      return { id: course.id, title: course.title, reviewKind: guessKind(course), kpCount: activeKpCount(course.id) };
-    };
+    const courseBrief = () => courseInfo(courseRow(round.course_id));
     if (round.status === 'completed') {
-      return { ok: true, completed: true, round: mapRound(round, taskRows(round.id)), course: courseInfo() };
+      return { ok: true, completed: true, round: mapRound(round, taskRows(round.id)), course: courseBrief() };
     }
     const plan = db.prepare('SELECT * FROM review_plan WHERE id = ?').get(round.plan_id);
     if (!plan || plan.status !== 'active') return { ok: false, message: '复习计划已结束' };
@@ -2495,13 +4261,26 @@ export function createReview({ store, pack, llm, log = () => {} }) {
         round = db.prepare('SELECT * FROM review_round WHERE id = ?').get(round.id);
       }
     }
-    return { ok: true, round: mapRound(round, tasks), currentTaskId, course: courseInfo() };
+    return { ok: true, round: mapRound(round, tasks), currentTaskId, course: courseBrief() };
   }
 
   function bootstrap({ today = dateKeyOf() } = {}) {
     const created = syncEnrollment(today);
     purgeOldCheckins(today);
     refreshAll(today);
+    // 五型分型：自动值变化时同步旧界面的粗粒度 kind；人工值不回写。
+    try {
+      syncPlanKinds();
+    } catch (err) {
+      log('review', '课程分型同步失败（不影响复习）', { message: clean(err.message, 120) });
+    }
+    // FSRS 影子：只补卡与统计，不参与上面的四轮刷新与今日计划。
+    try {
+      seedShadowCards();
+    } catch (err) {
+      log('review', 'FSRS 影子补卡失败（不阻断 bootstrap）', { message: clean(err.message, 120) });
+    }
+    const fsrs = fsrsSnapshot(today);
     const calendar = monthCalendar(today);
     const plans = db.prepare("SELECT * FROM review_plan WHERE status = 'active' ORDER BY updated_at DESC").all();
     const todayPlan = [];
@@ -2512,10 +4291,15 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       const rounds = planRounds(plan.id);
       const mapped = rounds.map((round) => mapRound(round, taskRows(round.id)));
       const kpCount = activeKpCount(course.id);
+      const form = mapForm(ensureCourseForm(course));
       fullPlan.push({
         courseId: Number(course.id),
         title: course.title,
         kind: plan.kind,
+        formType: form?.primary || null,
+        formConfidence: form?.confidence ?? null,
+        lowConfidence: Boolean(form?.lowConfidence),
+        form,
         anchorDate: plan.anchor_date,
         kpCount,
         canGenerate: kpCount > 0,
@@ -2529,6 +4313,10 @@ export function createReview({ store, pack, llm, log = () => {} }) {
           courseId: Number(course.id),
           title: course.title,
           kind: plan.kind,
+          formType: form?.primary || null,
+          formConfidence: form?.confidence ?? null,
+          lowConfidence: Boolean(form?.lowConfidence),
+          form,
           kpCount,
           canGenerate: kpCount > 0,
           planId: Number(plan.id),
@@ -2569,6 +4357,10 @@ export function createReview({ store, pack, llm, log = () => {} }) {
       todayPlan,
       fullPlan,
       completions,
+      // FSRS 影子：仅供对照，四轮计划与打卡口径不受影响。
+      fsrs,
+      fsrsDue: { count: fsrs.dueCount, items: fsrs.dueItems },
+      fsrsSuggestedKps: fsrs.suggestedKps,
       canGenerateAny: todayPlan.some((item) => item.canGenerate)
     };
   }
@@ -2596,16 +4388,21 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     return { ok: true, cleared };
   }
 
-  function setKind({ courseId, kind }) {
-    const want = kind === 'skill' ? 'skill' : 'memory';
-    if (!courseRow(Number(courseId))) return { ok: false, message: '课程不存在' };
-    db.prepare('UPDATE course SET review_kind = ? WHERE id = ?').run(want, Number(courseId));
-    db.prepare("UPDATE review_plan SET kind = ?, updated_at = ? WHERE course_id = ? AND status = 'active'").run(
-      want,
-      nowSec(),
-      Number(courseId)
-    );
-    return { ok: true, kind: want };
+  /** 人工改型：五型；保留旧 memory / skill 别名，plan.kind 同步为粗粒度投影。 */
+  function setKind({ courseId, kind, formType }) {
+    const course = courseRow(Number(courseId));
+    if (!course) return { ok: false, message: '课程不存在' };
+    const raw = String(formType || kind || '');
+    const want = isFormType(raw) ? raw : formFromLegacyKind(raw);
+    if (!want) return { ok: false, message: '未知课程形态' };
+    const form = saveManualForm(course, want);
+    return {
+      ok: true,
+      kind: coarseKindOf(want),
+      formType: want,
+      formLabel: FORM_TYPE_LABELS[want] || want,
+      form: mapForm(form)
+    };
   }
 
   function pause({ taskId }) {
@@ -2634,6 +4431,12 @@ export function createReview({ store, pack, llm, log = () => {} }) {
     taskGet,
     answerSubmit: submitAnswer,
     clueSubmit: submitClue,
+    inferGet: ({ taskId }) => inferBoard(Number(taskId), takeTuningNotice()),
+    inferCombine,
+    inferDiscard,
+    inferRestart,
+    inferHint,
+    inferSource,
     pause,
     taskComplete: complete,
     feynmanStart: async ({ taskId }) => {

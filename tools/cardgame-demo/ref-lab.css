@@ -1,0 +1,1049 @@
+/**
+ * 卡面修订 v29：收色 / 放字 / 装饰让位。
+ * 全部材质层为程序化渐变 + 内联 SVG；无贴图动画、无常驻 rAF。
+ */
+
+.rl-card {
+  position: relative;
+  width: 300px;
+  height: 420px;
+  border-radius: 11px;
+  background: linear-gradient(156deg, var(--edge1) 0%, var(--edge2) 46%, var(--edge3) 100%);
+  box-shadow:
+    6px 10px 18px -3px rgba(26, 13, 3, 0.6),
+    -6px 8px 15px -7px rgba(26, 13, 3, 0.45),
+    2px 3px 6px rgba(26, 13, 3, 0.38),
+    0 0 0 1px rgba(58, 37, 14, 0.5);
+  transition: box-shadow 220ms ease;
+}
+
+/* 边材：右侧 / 下侧露 1.8px，像一张有厚度的实体卡 */
+.rl-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 244, 214, 0.42),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.rl-face {
+  position: absolute;
+  inset: 0 1.8px 2.4px 0;
+  overflow: hidden;
+  border-radius: 9.6px;
+  background: var(--d0);
+}
+
+.rl-ground,
+.rl-glass,
+.rl-sheen,
+.rl-rim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- 底：一个主题色，顶亮下沉 ---------- */
+
+.rl-r1 .rl-ground {
+  background: radial-gradient(88% 40% at 50% 6%, var(--d2) 0%, var(--d1) 54%, var(--d0) 100%);
+}
+
+.rl-r2 .rl-ground {
+  background:
+    linear-gradient(158deg, var(--d1) 0%, var(--d0) 78%),
+    radial-gradient(78% 34% at 50% 8%, var(--d2) 0%, transparent 72%);
+}
+
+/* ---------- 方向一：只剩顶部 112px 的细线雕花 ---------- */
+
+.rl-orn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.76;
+}
+
+/* ---------- 方向二：照片窗内的聚光 / 斜束 / 半调，全部降对比 ---------- */
+
+.rl-court {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rl-court > i {
+  position: absolute;
+  inset: 0;
+}
+
+.rl-beams {
+  background:
+    repeating-linear-gradient(101deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 19px),
+    linear-gradient(101deg, transparent 8%, rgba(255, 255, 255, 0.07) 36%, transparent 56%);
+  opacity: 0.7;
+}
+
+.rl-halftone {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.2) 0.7px, transparent 0.8px);
+  background-size: 6px 6px;
+  opacity: 0.38;
+  -webkit-mask-image: radial-gradient(64% 50% at 26% 86%, #000, transparent 74%);
+  mask-image: radial-gradient(64% 50% at 26% 86%, #000, transparent 74%);
+}
+
+.rl-spot {
+  background: radial-gradient(56% 42% at 50% 32%, rgba(255, 255, 255, 0.1), transparent 70%);
+}
+
+.rl-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 34px 34px;
+  opacity: 0.55;
+  -webkit-mask-image: linear-gradient(180deg, transparent 6%, #000 52%, transparent 98%);
+  mask-image: linear-gradient(180deg, transparent 6%, #000 52%, transparent 98%);
+}
+
+/* ---------- 材质：玻璃 + 扫光，只压在顶部主题区 ---------- */
+
+.rl-glass {
+  background:
+    linear-gradient(
+      112deg,
+      rgba(255, 255, 255, 0.24) 0 3%,
+      rgba(255, 255, 255, 0) 8% 20%,
+      rgba(255, 255, 255, 0.1) 29%,
+      rgba(255, 255, 255, 0) 38% 62%,
+      rgba(255, 255, 255, 0.09) 72%,
+      rgba(255, 255, 255, 0) 82%
+    ),
+    radial-gradient(120% 58% at 18% -6%, rgba(255, 255, 255, 0.22), transparent 62%);
+  mix-blend-mode: screen;
+  opacity: 0.26;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* 反光只停在主题区 / 照片窗里，切口正好被纸面与照片窗边框盖住 */
+.rl-r1 .rl-glass,
+.rl-r1 .rl-sheen {
+  clip-path: inset(0 0 73.3% 0);
+}
+
+.rl-r2 .rl-glass,
+.rl-r2 .rl-sheen {
+  clip-path: inset(0 0 55.2% 0);
+}
+
+.rl-sheen {
+  background:
+    radial-gradient(
+      170px circle at var(--mx, 32%) var(--my, 14%),
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.03) 46%,
+      transparent 70%
+    ),
+    linear-gradient(
+      104deg,
+      transparent 0 34%,
+      rgba(255, 255, 255, 0.07) 40%,
+      rgba(255, 255, 255, 0.2) 46%,
+      rgba(255, 255, 255, 0.36) 48.4%,
+      rgba(255, 255, 255, 0.09) 51%,
+      transparent 58%
+    );
+  background-size: 100% 100%, 250% 100%;
+  background-position: 0 0, var(--sweep, 42%) 0;
+  opacity: 0.4;
+}
+
+.rl-rim {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* 装饰框：0.5–1px 双线 + 四角短切，卡的身份 */
+.rl-frame {
+  position: absolute;
+  inset: 7px;
+  border: 1px solid var(--frame, rgba(233, 200, 126, 0.3));
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+}
+
+.rl-frame::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 0.5px solid var(--frame2, rgba(255, 238, 198, 0.14));
+  border-radius: 3px;
+}
+
+.rl-frame::before {
+  content: "";
+  position: absolute;
+  inset: -0.5px;
+  background:
+    linear-gradient(90deg, var(--frame) 0 8px, transparent 8px) 0 0 / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--frame) 0 8px, transparent 8px) 0 0 / 1px 100% no-repeat,
+    linear-gradient(270deg, var(--frame) 0 8px, transparent 8px) 100% 0 / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--frame) 0 8px, transparent 8px) 100% 0 / 1px 100% no-repeat,
+    linear-gradient(90deg, var(--frame) 0 8px, transparent 8px) 0 100% / 100% 1px no-repeat,
+    linear-gradient(0deg, var(--frame) 0 8px, transparent 8px) 0 100% / 1px 100% no-repeat,
+    linear-gradient(270deg, var(--frame) 0 8px, transparent 8px) 100% 100% / 100% 1px no-repeat,
+    linear-gradient(0deg, var(--frame) 0 8px, transparent 8px) 100% 100% / 1px 100% no-repeat;
+}
+
+/* ---------- 四档：只换框线与 26px 印章的箔面 ---------- */
+
+.rl-r1 {
+  --frame: rgba(232, 203, 144, 0.24);
+  --frame2: rgba(252, 238, 204, 0.1);
+}
+
+.rl-r1.is-l2 {
+  --frame: rgba(236, 210, 158, 0.38);
+}
+
+.rl-r1.is-l3 {
+  --frame: rgba(244, 214, 148, 0.56);
+  --frame2: rgba(255, 244, 214, 0.18);
+}
+
+.rl-r1.is-l4 {
+  --frame: rgba(246, 226, 178, 0.5);
+  --frame2: rgba(255, 246, 222, 0.2);
+}
+
+.rl-r2 {
+  --frame: rgba(214, 228, 240, 0.22);
+  --frame2: rgba(255, 255, 255, 0.1);
+}
+
+.rl-r2.is-l2 {
+  --frame: rgba(224, 238, 250, 0.36);
+}
+
+.rl-r2.is-l3 {
+  --frame: rgba(240, 248, 255, 0.58);
+  --frame2: rgba(255, 255, 255, 0.2);
+}
+
+.rl-r2.is-l4 {
+  --frame: rgba(236, 244, 252, 0.54);
+  --frame2: rgba(255, 255, 255, 0.22);
+}
+
+/* 印章：全卡唯一的金属箔，26px，只做点缀 */
+.rl-seal {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  z-index: 8;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.rl-seal b {
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.rl-r2 .rl-seal {
+  width: 24px;
+  height: 24px;
+  top: 8px;
+}
+
+.rl-r2 .rl-seal b {
+  font-size: 9px;
+}
+
+.is-l1 .rl-seal {
+  border: 1px solid rgba(236, 214, 168, 0.26);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.is-l1 .rl-seal b {
+  color: rgba(240, 222, 186, 0.46);
+}
+
+.rl-r2.is-l1 .rl-seal {
+  border-color: rgba(220, 234, 246, 0.22);
+}
+
+.rl-r2.is-l1 .rl-seal b {
+  color: rgba(226, 238, 248, 0.42);
+}
+
+.is-l2 .rl-seal {
+  background: linear-gradient(150deg, #cdb287 0%, #a6895a 52%, #8a6f42 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 220, 0.36),
+    0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.is-l2 .rl-seal b {
+  color: #241a0c;
+  opacity: 0.8;
+}
+
+.rl-r2.is-l2 .rl-seal {
+  background: linear-gradient(150deg, #cfd9e2 0%, #98a6b2 52%, #7c8b97 100%);
+}
+
+.rl-r2.is-l2 .rl-seal b {
+  color: #10161c;
+}
+
+.is-l3 .rl-seal {
+  background: linear-gradient(118deg, #fff3cf 0%, #e3c07a 30%, #8d6526 52%, #fff2c8 68%, #c9a258 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 251, 232, 0.8),
+    inset 0 -1px 1px rgba(70, 48, 12, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.36);
+}
+
+.is-l3 .rl-seal b {
+  color: #241a0c;
+  text-shadow: 0 1px 0 rgba(255, 248, 220, 0.45);
+}
+
+.rl-r2.is-l3 .rl-seal {
+  background: linear-gradient(118deg, #ffffff 0%, #cfdbe6 30%, #6f8496 52%, #f6fbff 68%, #a9b8c6 100%);
+}
+
+.rl-r2.is-l3 .rl-seal b {
+  color: #0b1016;
+}
+
+.is-l4 .rl-seal {
+  background: conic-gradient(from 210deg, #ffb7d5, #ffe9a8, #b6f0cf, #a9dcff, #d9c4ff, #ffb7d5);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 0 6px rgba(255, 220, 180, 0.28);
+}
+
+.is-l4 .rl-seal b {
+  color: #1b2026;
+}
+
+/* ---------- 印刷层 ---------- */
+
+.rl-print {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.rl-print-r1 {
+  font-family: "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", serif;
+}
+
+.rl-print-r2 {
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+}
+
+/* ---------- 方向一：裱纸牌 ---------- */
+
+.rl-r1 .rl-brand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9px;
+  color: rgba(255, 240, 208, 0.46);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 5.8px;
+  letter-spacing: 0.44em;
+  text-align: center;
+  text-indent: 0.44em;
+}
+
+.rl-r1 .rl-brand span {
+  color: rgba(240, 207, 141, 0.9);
+}
+
+.rl-r1 .rl-emblem {
+  position: absolute;
+  left: 122px;
+  top: 22px;
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 32%, rgba(255, 255, 255, 0.1), transparent 64%);
+  box-shadow:
+    0 0 0 1px rgba(233, 200, 126, 0.4),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 4px rgba(233, 200, 126, 0.2);
+}
+
+.rl-r1 .rl-emblem b {
+  color: #f6e5b6;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow:
+    0 1px 0 rgba(42, 24, 4, 0.7),
+    0 -1px 0 rgba(255, 250, 226, 0.45);
+}
+
+/* 米白纸面：文字区 65% */
+.rl-r1 .rl-paper {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  top: 112px;
+  bottom: 11px;
+  overflow: hidden;
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(94deg, rgba(120, 96, 56, 0.035) 0 1px, transparent 1px 4px),
+    linear-gradient(168deg, #f0e7d4 0%, var(--paper) 46%, #e2d6ba 100%);
+  box-shadow:
+    0 2px 7px rgba(30, 14, 2, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.46),
+    inset 0 0 0 1.4px rgba(150, 118, 60, 0.2);
+  color: var(--ink);
+}
+
+.rl-r1 .rl-title {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 20px;
+  margin: 0;
+  color: #1e160c;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.24;
+}
+
+.rl-r1 .rl-rule {
+  position: absolute;
+  left: 18px;
+  top: 66px;
+  width: 26px;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(150, 108, 40, 0.9), rgba(196, 158, 84, 0.35));
+}
+
+.rl-r1 .rl-abstract {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 80px;
+  margin: 0;
+  color: rgba(32, 24, 14, 0.9);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  line-height: 1.85;
+}
+
+.rl-r1 .rl-meta {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 148px;
+  display: flex;
+  justify-content: space-between;
+  color: rgba(48, 36, 20, 0.74);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+/* 轮次行：把摘要与韵脚条之间的空档收成一条信息，而不是拿花纹填 */
+.rl-r1 .rl-round {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 198px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(48, 36, 20, 0.52);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+}
+
+.rl-r1 .rl-round i {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(140, 108, 52, 0.28), rgba(140, 108, 52, 0.06));
+}
+
+.rl-r1 .rl-plate {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 14px;
+  display: flex;
+  height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-top: 1px solid rgba(140, 108, 52, 0.4);
+  border-bottom: 1px solid rgba(140, 108, 52, 0.18);
+  background: linear-gradient(180deg, rgba(120, 92, 44, 0.1), rgba(120, 92, 44, 0.16));
+}
+
+.rl-r1 .rl-anchor {
+  color: #2a1d0b;
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.rl-r1 .rl-serial {
+  color: rgba(60, 44, 22, 0.75);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+/* ---------- 方向二：收藏体育卡 ---------- */
+
+.rl-r2 .rl-brand {
+  position: absolute;
+  left: 14px;
+  top: 10px;
+  color: rgba(255, 255, 255, 0.8);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 6px;
+  letter-spacing: 0.3em;
+}
+
+.rl-r2 .rl-brand span {
+  color: rgba(221, 233, 244, 0.92);
+}
+
+/* 照片窗：压到 148px，占卡面 35%，退成背景 */
+.rl-r2 .rl-photo {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 40px;
+  height: 148px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+  background: radial-gradient(92% 76% at 48% 26%, var(--d2) 0%, var(--d1) 56%, var(--d0) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.32),
+    0 3px 8px rgba(0, 0, 0, 0.28);
+}
+
+.rl-r2 .rl-photo::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--team), rgba(255, 255, 255, 0.4));
+}
+
+.rl-r2 .rl-hero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 36px;
+  display: grid;
+  place-items: center;
+}
+
+.rl-r2 .rl-hero b {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(166deg, #ffffff 0%, #dfe8f1 32%, #93a2af 64%, #f2f7fc 100%);
+  background-clip: text;
+  color: transparent;
+  font-size: 64px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 0.9;
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.5));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.rl-r2 .rl-hero-ring {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 22px rgba(255, 255, 255, 0.05);
+}
+
+/* 名牌：27px 粗标题压在深底上，队色只留 4px 竖条 */
+.rl-r2 .rl-name {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 196px;
+  display: flex;
+  height: 46px;
+  align-items: center;
+  padding-left: 12px;
+  border-left: 4px solid var(--team);
+  background: linear-gradient(96deg, rgba(6, 8, 10, 0.94) 0%, rgba(6, 8, 10, 0.56) 58%, rgba(6, 8, 10, 0.9) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.rl-r2 .rl-name b {
+  color: #ffffff;
+  font-size: 27px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.rl-r2 .rl-abstract {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 250px;
+  margin: 0;
+  color: rgba(238, 244, 250, 0.88);
+  font-size: 11.5px;
+  line-height: 1.72;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.rl-r2 .rl-meta {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 298px;
+  display: flex;
+  justify-content: space-between;
+  color: rgba(226, 236, 246, 0.76);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+}
+
+.rl-r2 .rl-round-mark {
+  color: rgba(226, 236, 246, 0.46);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+}
+
+/* 数据条：锚点 / 编号 / 置信，值 15px */
+.rl-stats {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: grid;
+  height: 56px;
+  grid-template-columns: repeat(3, 1fr);
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(6, 9, 12, 0.94), rgba(3, 5, 7, 0.97));
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.rl-stats span {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.rl-stats span:first-child {
+  border-left: 0;
+}
+
+.rl-stats i {
+  color: rgba(255, 255, 255, 0.4);
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  font-size: 8.5px;
+  font-style: normal;
+  letter-spacing: 0.22em;
+}
+
+.rl-stats b {
+  color: rgba(255, 255, 255, 0.94);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 场景：1440 × 880 ---------- */
+
+.rl-scene {
+  position: relative;
+  width: 1440px;
+  height: 880px;
+  overflow: hidden;
+  background: #120a04;
+}
+
+.rl-scene-desk {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+}
+
+.rl-scene-light {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(62% 46% at 30% 4%, rgba(255, 216, 156, 0.16), transparent 68%),
+    radial-gradient(80% 60% at 78% 96%, rgba(20, 8, 2, 0.35), transparent 70%);
+  pointer-events: none;
+}
+
+.rl-scene-grain {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(96deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+
+.rl-fan {
+  position: absolute;
+  left: 50%;
+  top: 396px;
+  width: 0;
+  height: 0;
+  transform-origin: 0 210px;
+}
+
+.rl-fan-pos {
+  position: absolute;
+  left: -150px;
+  top: 0;
+  transition: transform 260ms cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+
+.rl-fan-pos:hover .rl-card {
+  box-shadow:
+    10px 18px 30px -6px rgba(24, 11, 2, 0.66),
+    -8px 10px 18px -8px rgba(24, 11, 2, 0.48),
+    0 0 0 1px rgba(255, 236, 200, 0.2);
+}
+
+.rl-scene-grade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 54% at 40% 30%, rgba(255, 196, 120, 0.09), transparent 70%),
+    radial-gradient(120% 100% at 50% 46%, transparent 46%, rgba(16, 6, 2, 0.44) 100%);
+  pointer-events: none;
+}
+
+/* ---------- 字号实测图：1060 × 740 ---------- */
+
+.rl-typespec {
+  position: relative;
+  width: 1060px;
+  height: 740px;
+  overflow: hidden;
+  background: #080b0a;
+  color: #f2e8d4;
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+}
+
+.rl-typespec-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 540px;
+  height: 740px;
+  overflow: hidden;
+  background: #160d05;
+}
+
+.rl-typespec-desk {
+  position: absolute;
+  inset: 0;
+  background-position: 34% 36%;
+  background-size: cover;
+  filter: saturate(0.9) brightness(0.78);
+}
+
+.rl-typespec-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 54% at 38% 24%, rgba(255, 190, 120, 0.1), transparent 70%),
+    radial-gradient(120% 100% at 46% 50%, transparent 40%, rgba(12, 5, 1, 0.48) 100%);
+}
+
+.rl-typespec-card {
+  position: absolute;
+  left: 45px;
+  top: 55px;
+  transform: scale(1.5);
+  transform-origin: top left;
+}
+
+.rl-typespec-cap {
+  position: absolute;
+  left: 45px;
+  top: 700px;
+  color: rgba(255, 238, 205, 0.5);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.rl-typespec-panel {
+  position: absolute;
+  left: 540px;
+  top: 0;
+  width: 520px;
+  height: 100%;
+  border-left: 1px solid rgba(255, 232, 186, 0.12);
+  background:
+    radial-gradient(ellipse 80% 40% at 0% 10%, rgba(255, 206, 138, 0.06), transparent 70%),
+    #080b0a;
+}
+
+.rl-typespec-head {
+  position: absolute;
+  left: 574px;
+  top: 28px;
+  width: 452px;
+}
+
+.rl-typespec-head .rl-kicker {
+  display: inline-block;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 226, 170, 0.22);
+  border-radius: 999px;
+  color: rgba(255, 238, 199, 0.62);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+}
+
+.rl-typespec-head h4 {
+  margin: 12px 0 6px;
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.rl-typespec-head p {
+  margin: 0;
+  color: rgba(242, 232, 216, 0.52);
+  font-size: 11.5px;
+  line-height: 1.8;
+}
+
+.rl-typespec-notes {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rl-typespec-notes li {
+  position: absolute;
+  left: 586px;
+  display: grid;
+  width: 430px;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 10px;
+}
+
+.rl-typespec-notes b {
+  color: #f2e8d4;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.rl-typespec-notes em {
+  color: #f0c878;
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.rl-typespec-notes span {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: rgba(242, 232, 216, 0.46);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+/* 引导线只落在卡外到标注之间，不压卡面文字 */
+.rl-typespec-guide {
+  position: absolute;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(240, 200, 120, 0.7), rgba(240, 200, 120, 0.2));
+}
+
+.rl-typespec-guide::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(240, 200, 120, 0.85);
+}
+
+.rl-typespec-share {
+  position: absolute;
+  left: 586px;
+  bottom: 34px;
+  padding: 4px 10px;
+  border: 1px solid rgba(240, 200, 120, 0.24);
+  border-radius: 999px;
+  color: rgba(240, 200, 120, 0.8);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+}
+
+/* ---------- 实验室整页 ---------- */
+
+.rl-page {
+  min-height: 100vh;
+  padding: 44px 44px 60px;
+  color: #f3e8d4;
+  background:
+    radial-gradient(ellipse 70% 36% at 50% -6%, rgba(255, 206, 138, 0.12), transparent 70%),
+    #080b0a;
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+}
+
+.rl-page-head {
+  max-width: 1100px;
+}
+
+.rl-page-head .rl-kicker {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 226, 170, 0.24);
+  border-radius: 999px;
+  color: rgba(255, 238, 199, 0.66);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+
+.rl-page-head h1 {
+  margin: 14px 0 8px;
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.rl-page-head p {
+  max-width: 880px;
+  margin: 0;
+  color: rgba(243, 232, 212, 0.6);
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+
+.rl-page section {
+  margin-top: 34px;
+}
+
+.rl-page h2 {
+  margin: 0 0 14px;
+  color: rgba(255, 238, 205, 0.82);
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.rl-scene-wrap {
+  width: 1100px;
+  height: 672px;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 232, 186, 0.14);
+}
+
+.rl-scene-wrap .rl-scene {
+  transform: scale(0.7639);
+  transform-origin: top left;
+}
+
+.rl-spec-row {
+  display: flex;
+  gap: 18px;
+}
+
+.rl-spec-row .rl-typespec {
+  transform: scale(0.5);
+  transform-origin: top left;
+  margin-right: -530px;
+  margin-bottom: -370px;
+  border: 1px solid rgba(255, 232, 186, 0.14);
+  border-radius: 6px;
+}
+
+.rl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.rl-table th,
+.rl-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(255, 232, 186, 0.1);
+  text-align: left;
+  vertical-align: top;
+}
+
+.rl-table th {
+  color: rgba(255, 232, 186, 0.55);
+  font-family: "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.rl-table td {
+  color: rgba(243, 232, 212, 0.78);
+}

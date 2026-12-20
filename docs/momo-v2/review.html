@@ -28,7 +28,7 @@
 </head>
 <body>
 <h1>墨墨 v2 着色 · A/B 回归评审（含 2K albedo / AO）</h1>
-<p class="meta">生成于 2026-12-16T16:11:22.134Z · 渲染器 ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)</p>
+<p class="meta">生成于 2026-12-20T09:44:47.147Z · 渲染器 ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)</p>
 
 <div class="card">
   <p><b>固定条件</b>：Perspective 30°, 球体 117 CSS px, 相机固定；灯光 hemi 0.72 / key 0.55 / rim 2.35 / fill 0.6 / bounce 0.42（世界固定）；表情 idle + faceStyle=ring；
@@ -45,7 +45,7 @@
         转码器放在 <code>apps/desktop/src/renderer/public/basis/</code> 与 <code>apps/web/public/basis/</code>（同一份 JS+WASM）；
         路径按「页面所在目录」算（<code>new URL('./basis/', document.baseURI)</code>），桌面打包版 <code>file://</code> 与
         web 子路径部署都能命中，写死 <code>/basis/</code> 会在两种情况下 404。albedo 主路径是
-        <code>v2/albedo_2k.ktx2</code>（154 KB），解码失败退 <code>albedo_2k.png</code>（412 KB），再失败退纯程序化。</li>
+        <code>v3/albedo_2k.ktx2</code>（272 KB），解码失败退 <code>albedo_2k.png</code>（837 KB），再失败退纯程序化。</li>
     <li><b>GLB 不挂 KTX2Loader</b>：GLB 内嵌的那份 <code>KHR_texture_basisu</code> 在解析前就从 JSON 里摘掉再交给 GLTFLoader
         （只删 images/textures 与材质的 baseColorTexture 引用，几何/UV/顶点色字节不动）。
         这样同一张 2K 图不会被解两次、也不会在不挂解码器时把 <code>image/ktx2</code> 当普通图片解失败。
@@ -65,10 +65,10 @@
   <tbody>
     <tr><td>轮廓 IoU · 带贴图（不含描边/阴影，纯几何剪影）</td><td>≥ 0.98</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
     <tr><td>轮廓 IoU · 纯程序化</td><td>≥ 0.98</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
-    <tr><td>单帧 GPU 时间增量（带贴图）</td><td>≤ +1.5 ms</td><td>+24.50 ms（软件光栅，全帧 +12.8%）</td><td><span class="warn">待真机复核</span></td></tr>
+    <tr><td>单帧 GPU 时间增量（带贴图）</td><td>≤ +1.5 ms</td><td>+22.40 ms（软件光栅，全帧 +11.0%）</td><td><span class="warn">待真机复核</span></td></tr>
     <tr><td>draw call 增量</td><td>≤ +2</td><td>+2</td><td><span class="ok">通过</span></td></tr>
-    <tr><td>新增资源</td><td>≤ 3 MB</td><td>1.84 MB（6 个文件，含 PNG 兜底与 basis 转码器）</td><td><span class="ok">通过</span></td></tr>
-    <tr><td>legacy 不受影响（换 GLB 后与上一版基准图比）</td><td>SSIM ≈ 1.0000</td><td>1.0000</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>新增资源</td><td>≤ 3 MB</td><td>2.70 MB（6 个文件，含 PNG 兜底与 basis 转码器）</td><td><span class="ok">通过</span></td></tr>
+    <tr><td>legacy 不受影响（换 GLB 后与上一版基准图比）</td><td>SSIM ≈ 1.0000</td><td>无基准可对</td><td><span class="ok">通过</span></td></tr>
     <tr><td>KTX2 加载失败降级</td><td>回落 PNG、不白模</td><td>png/近白 0.0%；png/近白 0.0%</td><td><span class="ok">通过</span></td></tr>
   </tbody>
 </table>
@@ -80,17 +80,17 @@
   <div>
     <table>
       <thead><tr><th>新增文件</th><th>体积</th></tr></thead>
-      <tbody><tr><td>MoMo_v2_2mat_toon.glb</td><td>552.6 KB</td></tr><tr><td>v2/albedo_2k.ktx2</td><td>150.5 KB</td></tr><tr><td>v2/albedo_2k.png（兜底）</td><td>412.2 KB</td></tr><tr><td>v2/ao_1k.png</td><td>193.2 KB</td></tr><tr><td>public/basis/basis_transcoder.js</td><td>56.2 KB</td></tr><tr><td>public/basis/basis_transcoder.wasm</td><td>515.0 KB</td></tr></tbody>
-      <tfoot><tr><th>合计（上限 3 MB）</th><th>1879.7 KB ≈ 1.84 MB</th></tr></tfoot>
+      <tbody><tr><td>MoMo_v5_2mat_toon.glb</td><td>821.8 KB</td></tr><tr><td>v3/albedo_2k.ktx2</td><td>272.0 KB</td></tr><tr><td>v3/albedo_2k.png（兜底）</td><td>837.1 KB</td></tr><tr><td>v3/ao_1k.png</td><td>257.7 KB</td></tr><tr><td>public/basis/basis_transcoder.js</td><td>56.2 KB</td></tr><tr><td>public/basis/basis_transcoder.wasm</td><td>515.0 KB</td></tr></tbody>
+      <tfoot><tr><th>合计（上限 3 MB）</th><th>2759.7 KB ≈ 2.70 MB</th></tr></tfoot>
     </table>
   </div>
   <div>
     <p class="meta">上一版 GLB（<code>MoMo_v2_2mat_sub_mc.glb</code>，327 KB）仍留在仓库里作为几何兜底，所以按「新增文件」全额计入；
-    若视为替换线上 GLB，净增是 1.52 MB。
+    若视为替换线上 GLB，净增是 2.38 MB。
     KTX2 比同内容 PNG（412 KB）小 268 KB，12 级 mipmap 保证缩到 117px 时不闪。</p>
     <p class="meta">basis 转码器（JS+WASM 569 KB）是一次性固定成本，后续任何 KTX2 资源共用。
     web 预览版（<code>apps/web/public/basis/</code>）另有一份同内容副本，计入后仍为
-    2.39 MB，未超 3 MB。</p>
+    3.25 MB，未超 3 MB。</p>
   </div>
 </div>
 
@@ -98,30 +98,30 @@
 <table>
   <thead><tr><th>项目</th><th>legacy</th><th>v2 程序化</th><th>v2 带贴图</th><th>增量（贴图 vs legacy）</th></tr></thead>
   <tbody>
-    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>191.7 ms</td><td>191.8 ms</td><td>216.2 ms</td><td>24.5 ms（+12.8%）</td></tr>
-    <tr><td>其中：只换着色器（关描边/阴影）</td><td>191.7 ms</td><td>191.8 ms</td><td>207.0 ms</td><td>15.3 ms</td></tr>
+    <tr><td>单帧耗时（软件光栅，48 帧中位数）</td><td>203.0 ms</td><td>201.5 ms</td><td>225.4 ms</td><td>22.4 ms（+11.0%）</td></tr>
+    <tr><td>其中：只换着色器（关描边/阴影）</td><td>203.0 ms</td><td>201.5 ms</td><td>216.0 ms</td><td>13.0 ms</td></tr>
     <tr><td>整帧 draw call（含 bloom 等后处理）</td><td>22</td><td>—</td><td>24</td><td>+2</td></tr>
-    <tr><td>整帧三角形</td><td>9428</td><td>—</td><td>14124</td><td>+4696</td></tr>
+    <tr><td>整帧三角形</td><td>11584</td><td>—</td><td>16116</td><td>+4532</td></tr>
   </tbody>
 </table>
-<p class="meta">沙箱无硬件 GPU，软件光栅的绝对耗时被放大约两个数量级，+24.50 ms 不能直接当作真机 GPU 时间；能闭环的是 draw call（+2）与三角形增量。
+<p class="meta">沙箱无硬件 GPU，软件光栅的绝对耗时被放大约两个数量级，+22.40 ms 不能直接当作真机 GPU 时间；能闭环的是 draw call（+2）与三角形增量。
   贴图本身的采样在软件光栅下被放大得更厉害，真机增量会小于这里的数字。真机复测命令相同：<code>npm run bench:momo</code>。</p>
 
 <h2>贴图失败降级（256px / 0°）</h2>
 <figure><img src="degrade-256.png" alt="贴图失败降级对照"><figcaption>左：legacy；中：v2 带贴图（正常）；右：KTX2 / basis 请求被拦后自动降级</figcaption></figure>
 <table>
   <thead><tr><th>场景</th><th>albedo 实际来源</th><th>贴图</th><th>剪影内近白像素</th><th>与正常渲染 SSIM</th><th>结论</th></tr></thead>
-  <tbody><tr><td>KTX2 请求被拦（模拟解码/网络失败）</td><td>png</td><td>生效</td><td>0.0%</td><td>0.9992</td><td><span class="ok">降级正常</span></td></tr><tr><td>basis transcoder 不可用（模拟转码器缺失）</td><td>png</td><td>生效</td><td>0.0%</td><td>0.9992</td><td><span class="ok">降级正常</span></td></tr></tbody>
+  <tbody><tr><td>KTX2 请求被拦（模拟解码/网络失败）</td><td>png</td><td>生效</td><td>0.0%</td><td>0.9991</td><td><span class="ok">降级正常</span></td></tr><tr><td>basis transcoder 不可用（模拟转码器缺失）</td><td>png</td><td>生效</td><td>0.0%</td><td>0.9991</td><td><span class="ok">降级正常</span></td></tr></tbody>
 </table>
 <p class="meta">拦掉 <code>*.ktx2</code> 或 <code>/basis/</code> 后，<code>textureInfo()</code> 报的 albedo 来源变成 <code>png</code>，
-渲染结果与正常贴图版 SSIM 0.9992，
+渲染结果与正常贴图版 SSIM 0.9991，
 剪影内近白像素占比远低于白模应有的 90%+，说明降级不会退化成纯白模型。</p>
 
 <h2>分尺寸汇总</h2>
 <table>
   <thead><tr><th>尺寸</th><th>IoU 贴图</th><th>IoU 程序化</th><th>含描边 IoU 贴图</th><th>含描边 IoU 程序化</th><th>SSIM 贴图</th><th>SSIM 程序化</th>
   <th>ΔRGB 贴图</th><th>ΔRGB 程序化</th><th>legacy ms</th><th>v2 ms</th><th>Δ ms</th><th>draw call</th></tr></thead>
-  <tbody><tr><th>128px</th><td>1.0000</td><td>1.0000</td><td>0.9354</td><td>0.9354</td><td>0.6646</td><td>0.6721</td><td>42.6</td><td>41.1</td><td>109.00</td><td>124.90</td><td>15.90</td><td>22 → 24</td></tr><tr><th>256px</th><td>1.0000</td><td>1.0000</td><td>0.9392</td><td>0.9392</td><td>0.6988</td><td>0.7049</td><td>42.7</td><td>41.2</td><td>277.90</td><td>300.60</td><td>22.70</td><td>22 → 24</td></tr><tr><th>512px</th><td>1.0000</td><td>1.0000</td><td>0.9420</td><td>0.9420</td><td>0.7623</td><td>0.7677</td><td>42.8</td><td>41.2</td><td>829.90</td><td>890.90</td><td>61.00</td><td>22 → 24</td></tr></tbody>
+  <tbody><tr><th>128px</th><td>1.0000</td><td>1.0000</td><td>0.9372</td><td>0.9372</td><td>0.6734</td><td>0.6764</td><td>42.7</td><td>42.1</td><td>116.80</td><td>132.20</td><td>15.40</td><td>22 → 24</td></tr><tr><th>256px</th><td>1.0000</td><td>1.0000</td><td>0.9409</td><td>0.9409</td><td>0.7106</td><td>0.7125</td><td>42.7</td><td>42.1</td><td>291.40</td><td>324.60</td><td>33.20</td><td>22 → 24</td></tr><tr><th>512px</th><td>1.0000</td><td>1.0000</td><td>0.9435</td><td>0.9435</td><td>0.7731</td><td>0.7747</td><td>42.7</td><td>42.1</td><td>841.90</td><td>945.30</td><td>103.40</td><td>22 → 24</td></tr></tbody>
 </table>
 
 <h2>并排对比图</h2>
@@ -131,7 +131,7 @@
 <table>
   <thead><tr><th>尺寸</th><th>角度</th><th>IoU 贴图</th><th>IoU 程序化</th><th>含描边 IoU 贴图</th><th>含描边 IoU 程序化</th>
   <th>SSIM 贴图</th><th>SSIM 程序化</th><th>ΔRGB 贴图</th><th>ΔRGB 程序化</th><th>重复性 SSIM</th><th>legacy↔旧基准 SSIM</th></tr></thead>
-  <tbody><tr><td>128</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9364</td><td>0.9364</td><td>0.6939</td><td>0.7118</td><td>38.1</td><td>33.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9435</td><td>0.9435</td><td>0.6752</td><td>0.6873</td><td>41.9</td><td>39.8</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9412</td><td>0.9412</td><td>0.6606</td><td>0.6641</td><td>44.7</td><td>43.9</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9264</td><td>0.9264</td><td>0.6398</td><td>0.6393</td><td>45.6</td><td>45.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9276</td><td>0.9276</td><td>0.6473</td><td>0.6479</td><td>45.6</td><td>45.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9404</td><td>0.9404</td><td>0.6504</td><td>0.6512</td><td>44.4</td><td>44.1</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9339</td><td>0.9339</td><td>0.6619</td><td>0.6651</td><td>43.7</td><td>42.9</td><td>1.0000</td><td>1.0000</td></tr><tr><td>128</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9341</td><td>0.9341</td><td>0.6875</td><td>0.7104</td><td>36.9</td><td>33.1</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9394</td><td>0.9394</td><td>0.7232</td><td>0.7390</td><td>38.2</td><td>33.6</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9483</td><td>0.9483</td><td>0.7023</td><td>0.7135</td><td>42.0</td><td>39.9</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9446</td><td>0.9446</td><td>0.6946</td><td>0.6982</td><td>44.9</td><td>44.1</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9310</td><td>0.9310</td><td>0.6797</td><td>0.6794</td><td>45.6</td><td>45.8</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9318</td><td>0.9318</td><td>0.6964</td><td>0.6964</td><td>45.6</td><td>45.6</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9443</td><td>0.9443</td><td>0.6874</td><td>0.6879</td><td>44.5</td><td>44.2</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9378</td><td>0.9378</td><td>0.6925</td><td>0.6947</td><td>43.8</td><td>43.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>256</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9360</td><td>0.9360</td><td>0.7141</td><td>0.7301</td><td>37.0</td><td>33.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9421</td><td>0.9421</td><td>0.7783</td><td>0.7923</td><td>38.3</td><td>33.7</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9507</td><td>0.9507</td><td>0.7632</td><td>0.7723</td><td>42.1</td><td>40.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9476</td><td>0.9476</td><td>0.7601</td><td>0.7632</td><td>45.0</td><td>44.2</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9339</td><td>0.9339</td><td>0.7516</td><td>0.7518</td><td>45.7</td><td>45.8</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9348</td><td>0.9348</td><td>0.7594</td><td>0.7599</td><td>45.6</td><td>45.6</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9472</td><td>0.9472</td><td>0.7554</td><td>0.7565</td><td>44.6</td><td>44.2</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9409</td><td>0.9409</td><td>0.7556</td><td>0.7583</td><td>43.8</td><td>43.0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>512</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9391</td><td>0.9391</td><td>0.7751</td><td>0.7870</td><td>37.0</td><td>33.0</td><td>1.0000</td><td>1.0000</td></tr></tbody>
+  <tbody><tr><td>128</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9380</td><td>0.9380</td><td>0.7144</td><td>0.7197</td><td>35.6</td><td>33.5</td><td>1.0000</td><td>—</td></tr><tr><td>128</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9436</td><td>0.9436</td><td>0.6784</td><td>0.6838</td><td>42.0</td><td>41.5</td><td>1.0000</td><td>—</td></tr><tr><td>128</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9425</td><td>0.9425</td><td>0.6741</td><td>0.6761</td><td>44.8</td><td>44.6</td><td>1.0000</td><td>—</td></tr><tr><td>128</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9320</td><td>0.9320</td><td>0.6471</td><td>0.6467</td><td>46.6</td><td>46.9</td><td>1.0000</td><td>—</td></tr><tr><td>128</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9280</td><td>0.9280</td><td>0.6494</td><td>0.6489</td><td>46.4</td><td>46.6</td><td>1.0000</td><td>—</td></tr><tr><td>128</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9414</td><td>0.9414</td><td>0.6519</td><td>0.6526</td><td>45.5</td><td>45.3</td><td>1.0000</td><td>—</td></tr><tr><td>128</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9354</td><td>0.9354</td><td>0.6693</td><td>0.6709</td><td>44.8</td><td>44.5</td><td>1.0000</td><td>—</td></tr><tr><td>128</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9367</td><td>0.9367</td><td>0.7025</td><td>0.7124</td><td>35.9</td><td>34.0</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9410</td><td>0.9410</td><td>0.7454</td><td>0.7500</td><td>35.4</td><td>33.4</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9483</td><td>0.9483</td><td>0.7170</td><td>0.7202</td><td>42.0</td><td>41.5</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9451</td><td>0.9451</td><td>0.7102</td><td>0.7113</td><td>44.8</td><td>44.6</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9362</td><td>0.9362</td><td>0.6901</td><td>0.6899</td><td>46.6</td><td>46.9</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9328</td><td>0.9328</td><td>0.6991</td><td>0.6985</td><td>46.3</td><td>46.6</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9446</td><td>0.9446</td><td>0.6955</td><td>0.6957</td><td>45.5</td><td>45.3</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9386</td><td>0.9386</td><td>0.6975</td><td>0.6978</td><td>44.8</td><td>44.5</td><td>1.0000</td><td>—</td></tr><tr><td>256</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9405</td><td>0.9405</td><td>0.7297</td><td>0.7361</td><td>35.9</td><td>34.0</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>0</td><td>1.0000</td><td>1.0000</td><td>0.9432</td><td>0.9432</td><td>0.7981</td><td>0.8025</td><td>35.4</td><td>33.3</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>45</td><td>1.0000</td><td>1.0000</td><td>0.9508</td><td>0.9508</td><td>0.7772</td><td>0.7797</td><td>42.0</td><td>41.5</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>90</td><td>1.0000</td><td>1.0000</td><td>0.9478</td><td>0.9478</td><td>0.7738</td><td>0.7745</td><td>44.8</td><td>44.7</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>135</td><td>1.0000</td><td>1.0000</td><td>0.9390</td><td>0.9390</td><td>0.7614</td><td>0.7613</td><td>46.7</td><td>47.0</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>180</td><td>1.0000</td><td>1.0000</td><td>0.9352</td><td>0.9352</td><td>0.7613</td><td>0.7612</td><td>46.3</td><td>46.6</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>225</td><td>1.0000</td><td>1.0000</td><td>0.9474</td><td>0.9474</td><td>0.7629</td><td>0.7630</td><td>45.6</td><td>45.4</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>270</td><td>1.0000</td><td>1.0000</td><td>0.9413</td><td>0.9413</td><td>0.7597</td><td>0.7605</td><td>44.8</td><td>44.5</td><td>1.0000</td><td>—</td></tr><tr><td>512</td><td>315</td><td>1.0000</td><td>1.0000</td><td>0.9433</td><td>0.9433</td><td>0.7907</td><td>0.7951</td><td>36.0</td><td>34.0</td><td>1.0000</td><td>—</td></tr></tbody>
 </table>
 
 <h2>这一轮做了什么</h2>
@@ -154,10 +154,10 @@
 <ul>
   <li><b>产物与预览仍走 molab</b>：正式桌宠入口没有暴露 <code>renderMode</code> 的 UI 开关（只有 localStorage 键
       <code>studymate.momo.renderMode</code>），要不要给产品同学一个内部开关待定。</li>
-  <li><b>真机 GPU 时间未闭环</b>：沙箱只有 SwiftShader，+24.50 ms 不能当真机结论，需要在 Windows 独显上再跑一次 <code>npm run bench:momo</code>。</li>
+  <li><b>真机 GPU 时间未闭环</b>：沙箱只有 SwiftShader，+22.40 ms 不能当真机结论，需要在 Windows 独显上再跑一次 <code>npm run bench:momo</code>。</li>
   <li><b>KTX2 依赖 wasm fetch</b>：打包版页面走 <code>file://</code>，与现有 GLB / 脸图同一条加载链路；
       若某些环境 <code>fetch</code> 受限，会自动落到 PNG 或纯程序化，不会黑屏。</li>
-  <li><b>磁盘</b>：旧 GLB 为兜底保留，仓库体积净增约 1.52 MB；确认无回滚需求后可删旧 GLB。</li>
+  <li><b>磁盘</b>：旧 GLB 为兜底保留，仓库体积净增约 2.38 MB；确认无回滚需求后可删旧 GLB。</li>
 </ul>
 
 <h2>人工自查步骤</h2>

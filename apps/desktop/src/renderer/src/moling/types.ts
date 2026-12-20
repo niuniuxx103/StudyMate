@@ -43,14 +43,44 @@ export type MolingExpression =
   | 'surprised'
   | 'confused';
 
+/** 交互层手动触发类型（验证/录制用，v2 专属） */
+export type MolingInteractionTrigger = 'hover' | 'drag' | 'fling' | 'click' | 'edge' | 'reset';
+
+export interface MolingTriggerOptions {
+  /** hover 用：指定情绪，不传则按导演随机 */
+  mood?: 'curious' | 'happy' | 'sleepy';
+  /** click 用：指定动作库里的动作名 */
+  reaction?: string;
+  /** drag / fling 用：屏幕速度 px/s 与方向 */
+  speed?: number;
+  dirX?: number;
+  dirY?: number;
+  /** edge 用 */
+  edge?: 'left' | 'right' | 'top' | 'bottom';
+  depth?: number;
+  /** fling 用：已经过去的时间，便于抓 0..2000ms 中任意一帧 */
+  elapsedMs?: number;
+}
+
+export interface MolingInteractionState {
+  enabled: boolean;
+  mode: 'legacy' | 'v2';
+  hoverMood: 'curious' | 'happy' | 'sleepy' | null;
+  dizzy: boolean;
+  edge: 'left' | 'right' | 'top' | 'bottom' | null;
+  dragSpeed: number;
+  lastReaction: string | null;
+}
+
 /** 墨墨渲染层对外的极薄门面：overlay 只认这几个动作，不关心 WebGL / 2D 回退 */
 export interface MolingHandle {
   /** 指针按下：球体压扁，记录点击落点，不触发粒子 */
   press(clientX: number, clientY: number): void;
   /** 指针抬起且未拖动：回弹 + 墨花 + 冲击环 */
   release(): void;
-  /** 拖动中：step 为本次窗口位移（CSS px），用于反向补偿与倾斜 */
-  drag(stepX: number, stepY: number): void;
+  /** 拖动中：step 为本次窗口位移（CSS px），用于反向补偿与倾斜；
+   *  screen 为指针的屏幕坐标（可选），交互层用它判断是否拖到了屏幕边缘 */
+  drag(stepX: number, stepY: number, screen?: { x: number; y: number }): void;
   /** 拖动结束：保留惯性回弹 */
   dragEnd(): void;
   /** 面板开合等一次性事件 */
@@ -71,6 +101,14 @@ export interface MolingHandle {
   ): void;
   /** 气泡说话：true 开始按音节开合嘴型，false 立即收口（只影响嘴，不改表情） */
   talk?(on: boolean, opts?: { text?: string; durationMs?: number }): void;
+  /** 交互层开关（v2 专属）：false 立即回滚到基础姿态与表情；legacy 下始终不生效 */
+  setInteraction?(on: boolean): void;
+  /** 交互层当前状态（验证/录制用） */
+  interactionState?(): MolingInteractionState;
+  /** 验证/录制用：直接进入某条交互状态；legacy 或已关闭交互层时不做任何事 */
+  trigger?(kind: MolingInteractionTrigger, options?: MolingTriggerOptions): void;
+  /** 交互层触发一次眨眼（v2 专属） */
+  blink?(): void;
   /** 录制脚本用：暂停实时循环，之后由 step() 逐帧推进 */
   pause(value: boolean): void;
   /** 录制脚本用：按固定步长推进一帧并渲染（不受真实帧率影响） */
@@ -90,6 +128,9 @@ export interface MolingHandle {
   setEffects?(on: boolean): void;
   /** 贴图开关：关掉即纯程序化 v2（legacy 永远不用贴图），贴图出问题可一键回退 */
   setTextures?(on: boolean): void;
+  /** 身体着色档：A 现行基准 / B 轻度去杂 / C 明显去杂（只改四个着色常量，不动几何与锚点） */
+  setBodyLevel?(level: 'A' | 'B' | 'C'): void;
+  bodyLevel?(): 'A' | 'B' | 'C';
   /** 诊断用：albedo 实际走的路径（ktx2 / png 兜底 / 无）与 AO 是否就绪 */
   textureInfo?(): { albedo: 'ktx2' | 'png' | 'none'; ao: boolean; on: boolean };
   /** 基准用：绕 Y/X 轴转模型，灯光与相机保持不动（8 角度回归） */

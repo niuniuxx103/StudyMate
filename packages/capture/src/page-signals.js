@@ -634,6 +634,11 @@ export function pageTextRelation(current, pageText) {
 export function createPageTracker(options = {}) {
   const opts = { ...PAGE_SIGNAL_DEFAULTS, ...options };
   const state = {
+    /**
+     * 页键命名空间：同一次采集会话一个值（桌面端用 s<sessionId>），
+     * 保证新一集从 p1 重新开始，不会和上一集的 p1 命中同一条记录。
+     */
+    namespace: String(options.namespace || ''),
     pages: [],
     current: null,
     pending: null,
@@ -644,6 +649,10 @@ export function createPageTracker(options = {}) {
     lastConflict: false,
     seq: 0
   };
+
+  function keyPrefix() {
+    return state.namespace ? `${state.namespace}:` : '';
+  }
 
   function qualityOf(sig) {
     return sig.inkScore - (sig.selection || 0) * 0.6;
@@ -722,7 +731,7 @@ export function createPageTracker(options = {}) {
 
   function createPage(sig, timeMs) {
     const page = {
-      key: `p${state.pages.length + 1}`,
+      key: `${keyPrefix()}p${state.pages.length + 1}`,
       text: normalizeText(sig.titleText),
       rawText: sig.titleText,
       example: exampleKey(sig.titleText),
@@ -905,6 +914,7 @@ export function createPageTracker(options = {}) {
     return { mode: 'slide', action: 'pending', inkScore: sig.inkScore, signals: sig };
   }
 
+  /** 只清空页面状态，保留当前命名空间（停会时用） */
   function reset() {
     state.pages = [];
     state.current = null;
@@ -914,6 +924,15 @@ export function createPageTracker(options = {}) {
     state.blankRun = 0;
     state.lastMode = null;
     state.seq = 0;
+  }
+
+  /**
+   * 切到新的采集会话命名空间：页面计数同时归零，新一集首页重新从 p1 开始。
+   * 传空串回到旧的全局 p1 口径（仅自测/兼容用）。
+   */
+  function setNamespace(namespace) {
+    state.namespace = String(namespace || '');
+    reset();
   }
 
   function debug() {
@@ -932,5 +951,5 @@ export function createPageTracker(options = {}) {
     };
   }
 
-  return { push, reset, debug, options: opts, state };
+  return { push, reset, setNamespace, debug, options: opts, state };
 }

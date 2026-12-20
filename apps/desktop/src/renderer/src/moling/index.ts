@@ -86,6 +86,8 @@ export function mountMoling(
     renderMode?: 'legacy' | 'v2';
     /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
     useTextures?: boolean;
+    /** 身体着色档：A 现行基准 / B 轻度去杂（默认）/ C 明显去杂 */
+    bodyLevel?: 'A' | 'B' | 'C';
     /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */
     pixelRatio?: number;
   } = {}
@@ -132,7 +134,8 @@ export function mountMoling(
             options.glbUrl,
             options.faceOverride,
             resolveRenderMode(options.renderMode),
-            options.useTextures ?? true
+            options.useTextures ?? true,
+            options.bodyLevel ?? 'B'
           );
     if (options.fit) {
       const scale = options.fit.scale ?? 1;
@@ -783,6 +786,12 @@ export function mountMoling(
     },
     setTextures(on) {
       actor.setTextures?.(on);
+    },
+    setBodyLevel(level) {
+      actor.setBodyLevel?.(level);
+    },
+    bodyLevel() {
+      return actor.bodyLevel?.() ?? 'B';
     },
     textureInfo() {
       return actor.textureInfo?.() ?? { albedo: 'none', ao: false, on: false };

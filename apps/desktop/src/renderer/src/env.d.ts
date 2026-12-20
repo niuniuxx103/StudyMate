@@ -666,6 +666,8 @@ export interface CcApi {
   reviewClueSubmit(payload: { clueId: number }): Promise<any>;
   reviewInferGet(payload: { taskId: number }): Promise<any>;
   reviewInferCombine(payload: { taskId: number; a: string; b: string }): Promise<any>;
+  reviewInferDiscard(payload: { taskId: number; key: string }): Promise<any>;
+  reviewInferRestart(payload: { taskId: number }): Promise<any>;
   reviewInferHint(payload: { taskId: number; level?: number }): Promise<any>;
   reviewInferSource(payload: { taskId: number }): Promise<any>;
   reviewPause(payload: { taskId: number }): Promise<any>;

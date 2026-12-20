@@ -1,4 +1,8 @@
-/** 线索合成台（M1）：模式开关隔离、六种判定、体力回血、提示/原文、完成镜像与计分。 */
+/**
+ * 线索合成台（v35 牌堆规则）：
+ * 10 张普卡（8 基卡 + 2 干扰）、严格分级合成（普→银→金→炫彩）、
+ * 干扰卡产断链卡、体力归零当轮结束、重开复位与历史数据兼容。
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db.mjs';
@@ -64,31 +68,37 @@ function recipesOf(db, taskId, roundIndex) {
     .all(taskId, roundIndex);
 }
 
+function nodesOf(db, taskId, roundIndex) {
+  return db
+    .prepare('SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ? ORDER BY id ASC')
+    .all(taskId, roundIndex);
+}
+
 function recipeNamed(list, key) {
   const found = list.find((item) => item.recipe_key === key);
   assert.ok(found, `缺少配方 ${key}`);
   return found;
 }
 
-/** 按配方表顺序把当前任务所有轮次推完（含支线），返回最后一次响应。 */
+/** 按 4 银 → 2 金 → 1 炫彩 的顺序推完一轮。 */
+function finishCurrentRound(review, db, taskId, roundIndex) {
+  let last = null;
+  for (const key of ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']) {
+    const recipe = recipeNamed(recipesOf(db, taskId, roundIndex), key);
+    last = review.inferCombine({ taskId, a: recipe.in_a, b: recipe.in_b });
+    assert.equal(last.result, 'ok', `${key} 应该成立：${last.message}`);
+  }
+  return last;
+}
+
 async function finishInference(review, db, taskId) {
   let last = null;
   for (let guard = 0; guard < 12; guard += 1) {
     const data = await review.taskGet({ taskId });
     const board = data.infer;
     if (!board || board.roundDone) return last;
-    const produced = new Set(
-      db
-        .prepare("SELECT node_key FROM review_infer_node WHERE task_id = ? AND round_index = ? AND origin = 'derived'")
-        .all(taskId, board.roundIndex)
-        .map((row) => String(row.node_key))
-    );
-    for (const recipe of recipesOf(db, taskId, board.roundIndex)) {
-      if (produced.has(String(recipe.recipe_key))) continue;
-      last = review.inferCombine({ taskId, a: recipe.in_a, b: recipe.in_b });
-      assert.equal(last.result, 'ok', `${recipe.recipe_key} 应该成立：${last.message}`);
-      if (last.taskCompleted) return last;
-    }
+    last = finishCurrentRound(review, db, taskId, board.roundIndex);
+    if (last.taskCompleted) return last;
   }
   throw new Error('推理台没有在预期步数内完成');
 }
@@ -113,126 +123,307 @@ test('老版本玩法开关行启动即清理，避免死键留在库里', () =>
   db.close();
 });
 
-test('打开 synthesis：台面只下发节点/边，不下发配方与真假', async () => {
+test('台面只下发节点/边，不下发配方与真假', async () => {
   const { db, review } = fresh();
   const { task, data } = await startInference(review, db);
   assert.equal(data.inferMode, 'synthesis');
   assert.equal(data.clues, undefined, '合成模式不再下发经典线索');
   const board = data.infer;
   assert.ok(board && Array.isArray(board.nodes), '要返回台面');
-  assert.ok(board.nodes.length >= 5, '台面至少有 5 张卡');
-  assert.ok(board.total >= 2, '本轮至少两条配方');
-  assert.ok(board.stamina === board.staminaMax, '初始推演力满格');
+  assert.equal(board.nodes.length, 10, '本轮台面固定 10 张');
+  assert.equal(board.total, 7, '一轮固定 7 条配方');
+  assert.ok(board.stamina === board.staminaMax, '初始体力满格');
   for (const node of board.nodes) {
     assert.equal('is_valid' in node, false);
     assert.equal('valid' in node, false);
     assert.equal('reason' in node, false, '节点不能带答案理由');
   }
   assert.equal('recipes' in board, false, '配方绝不下发');
-  assert.ok(recipesOf(db, task.id, 0).length >= 2);
-  db.close();
-});
-
-test('卡面元数据：五型属性、时间锚点、合成深度与终局标记', async () => {
-  const { db, review } = fresh();
-  const { task, data } = await startInference(review, db);
-  const forms = new Set(['memory', 'concept', 'derivation', 'practice', 'code']);
-  for (const node of data.infer.nodes) {
-    assert.ok(forms.has(node.form), `属性必须落在课程五型里：${node.form}`);
-    assert.equal(typeof node.title, 'string');
-    assert.equal(node.depth, 0, '给定卡初始深度为 0（普卡）');
-    assert.equal(node.final, false);
-    assert.ok(node.at === null || typeof node.at === 'number', '时间锚点要么为空要么是秒');
-    assert.equal('valid' in node, false);
-    assert.equal('reason' in node, false, '卡面元数据不能夹带答案');
-  }
-
-  const r0 = recipeNamed(recipesOf(db, task.id, 0), 'r0');
-  const first = review.inferCombine({ taskId: task.id, a: r0.in_a, b: r0.in_b });
-  assert.equal(first.result, 'ok');
-  const silver = first.nodes.find((node) => node.key === r0.recipe_key);
-  assert.equal(silver.depth, 1, '一次合成 = 银卡深度');
-  assert.equal(silver.final, false);
-
-  const rm = recipeNamed(recipesOf(db, task.id, 0), 'rm');
-  const second = review.inferCombine({ taskId: task.id, a: rm.in_a, b: rm.in_b });
-  assert.equal(second.result, 'ok');
-  const finalNode = second.nodes.find((node) => node.key === rm.recipe_key);
-  assert.equal(finalNode.depth, 2, 'require 前置链也计入深度');
-  assert.equal(finalNode.final, true, '终局配方产出要标记 final（炫彩）');
-  assert.equal('recipes' in second, false, '仍然不下发配方');
-  db.close();
-});
-
-test('六种判定：blocked/self/dup 免费，invalid/foreign 扣体力', async () => {
-  const { db, review } = fresh();
-  const { task, data } = await startInference(review, db);
-  const taskId = task.id;
-  const recipes = recipesOf(db, taskId, 0);
-  const r0 = recipeNamed(recipes, 'r0');
-  const rm = recipeNamed(recipes, 'rm');
-  const nodes = data.infer.nodes;
-  const distractor = nodes.find((node) => node.kind === 'distractor');
-  assert.ok(distractor, '本地兜底也要给干扰项');
-
-  // blocked：输入还在台面，但前置结论没产出
-  const blocked = review.inferCombine({ taskId, a: rm.in_a, b: rm.in_b });
-  assert.equal(blocked.result, 'blocked');
-  assert.equal(blocked.stamina, 5, '结构性错误不扣体力');
-  assert.ok(blocked.message.includes('还缺'), blocked.message);
-
-  // self：同一张卡不能自我证明
-  const self = review.inferCombine({ taskId, a: r0.in_a, b: r0.in_a });
-  assert.equal(self.result, 'self');
-  assert.equal(self.stamina, 5);
-
-  // invalid：两条依据之间没有推导
-  const invalid = review.inferCombine({ taskId, a: r0.in_a, b: 'c1b' });
-  assert.equal(invalid.result, 'invalid');
-  assert.equal(invalid.stamina, 4, '判断性错误扣 1 点');
-  assert.ok(invalid.message.includes('知识点') || invalid.message.includes('推导'), invalid.message);
-
-  // foreign：干扰项来自别的知识点
-  const foreign = review.inferCombine({ taskId, a: distractor.key, b: r0.in_a });
-  assert.equal(foreign.result, 'foreign');
-  assert.equal(foreign.stamina, 3);
-  assert.ok(foreign.message.includes('不在本节') || foreign.message.includes('不是本节'), foreign.message);
-
-  // ok：成立组合产出新线索、两条边、体力回满
-  const ok = review.inferCombine({ taskId, a: r0.in_a, b: r0.in_b });
-  assert.equal(ok.result, 'ok');
-  assert.equal(ok.stamina, 4, '体力 +1（上限 5，此前 3）');
-  assert.equal(ok.discovered, 1);
-  assert.ok(ok.nodes.some((node) => node.key === r0.recipe_key && node.state === 'derived'));
-  assert.equal(ok.edges.filter((edge) => edge.to === r0.recipe_key).length, 2);
-
-  // dup：同一对再合成一次
-  const dup = review.inferCombine({ taskId, a: r0.in_a, b: r0.in_b });
-  assert.equal(dup.result, 'dup');
-  assert.equal(dup.stamina, 4, '重复合成免费');
-  assert.equal(dup.wrongCount, 2, '只有 invalid/foreign 计入错误');
-
-  const attempts = db.prepare('SELECT result FROM review_infer_attempt WHERE task_id = ? ORDER BY id').all(taskId);
+  assert.equal(recipesOf(db, task.id, 0).length, 7);
   assert.deepEqual(
-    attempts.map((row) => row.result),
-    ['blocked', 'self', 'invalid', 'foreign', 'ok', 'dup']
+    board.levels,
+    { silver: { done: 0, total: 4 }, gold: { done: 0, total: 2 }, rainbow: { done: 0, total: 1 } },
+    '结算进度按三档初始化'
   );
   db.close();
 });
 
-test('体力归零自动回血，任何情况下不死路', async () => {
+test('牌堆构成：8 张基卡 + 2 张干扰，基卡只在本轮知识点内成对', async () => {
+  const { db, review } = fresh();
+  const { task, data } = await startInference(review, db);
+  const board = data.infer;
+  const given = board.nodes.filter((node) => node.state !== 'derived');
+  const base = given.filter((node) => node.kind !== 'distractor');
+  const distractors = given.filter((node) => node.kind === 'distractor');
+  assert.equal(given.length, 10, '每轮固定 10 张普卡');
+  assert.equal(base.length, 8, '8 张正确链基卡');
+  assert.equal(distractors.length, 2, '2 张干扰卡');
+  assert.equal(board.deckTotal, 10);
+  assert.equal(board.handSize, 6);
+  assert.equal(board.deckSeed, `${task.id}:0`, '按 taskId + 轮次做确定性种子');
+  for (const node of base) assert.equal(node.depth, 0, '开局全部普卡');
+  for (const node of given) assert.equal(node.rarity, null, '稀有度不再由发牌产生');
+  for (const node of distractors) assert.equal(node.broken, false);
+
+  const recipes = recipesOf(db, task.id, 0);
+  const distractorKeys = new Set(distractors.map((node) => node.key));
+  for (const recipe of recipes) {
+    assert.equal(distractorKeys.has(recipe.in_a), false, '干扰卡不参与任何配方');
+    assert.equal(distractorKeys.has(recipe.in_b), false, '干扰卡不参与任何配方');
+    assert.equal(Number(recipe.optional), 0, '不再有可选支线');
+    assert.equal(recipe.require_key, null, '不再有前置 require');
+  }
+  db.close();
+});
+
+test('必然可解：按 4 银 → 2 金 → 1 炫彩 七步走完，任务完成、结论镜像', async () => {
   const { db, review } = fresh();
   const { task } = await startInference(review, db);
   const taskId = task.id;
-  let last = null;
-  for (let guard = 0; guard < 8; guard += 1) {
-    last = review.inferCombine({ taskId, a: 'c0a', b: 'c1b' });
-    if (last.refilled) break;
+  const recipes = recipesOf(db, taskId, 0);
+  const levels = new Map();
+  for (const recipe of recipes) {
+    const levelA = levels.get(recipe.in_a) ?? 0;
+    const levelB = levels.get(recipe.in_b) ?? 0;
+    assert.equal(levelA, levelB, `${recipe.recipe_key} 必须同级合成`);
+    levels.set(recipe.recipe_key, levelA + 1);
   }
-  assert.ok(last?.refilled, '体力耗尽要触发回血');
-  assert.equal(last.stamina, 2, '回血到 2 点');
-  assert.equal(last.hintsUsed, 1, '回血记一次提示用量');
-  assert.ok(last.result === 'invalid');
+  const byLevel = [1, 2, 3].map(
+    (level) => [...levels.entries()].filter(([, value]) => value === level).length
+  );
+  assert.deepEqual(byLevel, [4, 2, 1], '配方严格 4 / 2 / 1 分层');
+
+  const first = finishCurrentRound(review, db, taskId, 0);
+  assert.equal(first.stamina, 5, '正确合成不消耗体力');
+  const rainbow = recipesOf(db, taskId, 0).find((row) => row.recipe_key === 'r7');
+  const finalNode = db
+    .prepare('SELECT node_key FROM review_infer_node WHERE task_id = ? AND round_index = 0 AND origin = ?')
+    .get(taskId, 'derived');
+  assert.ok(finalNode, '产出了合成卡');
+  assert.ok(rainbow, '终局配方存在');
+
+  // 把剩余轮次也推完
+  for (let guard = 0; guard < 8; guard += 1) {
+    const data = await review.taskGet({ taskId });
+    if (data.infer?.roundDone) break;
+    finishCurrentRound(review, db, taskId, data.infer.roundIndex);
+  }
+  const taskRow = db.prepare('SELECT status FROM review_task WHERE id = ?').get(taskId);
+  assert.equal(taskRow.status, 'done', '炫彩出现并走完全部轮次后任务完成');
+  const mirrored = db.prepare('SELECT COUNT(*) AS n FROM review_clue WHERE task_id = ?').get(taskId);
+  assert.ok(Number(mirrored.n) >= 7, '每轮 7 条结论都要镜像');
+  db.close();
+});
+
+test('严格分级：普+银、不同知识点普卡、金+银都不成立，只有同级配对才成功', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  const r1 = recipeNamed(recipesOf(db, taskId, 0), 'r1');
+  const r2 = recipeNamed(recipesOf(db, taskId, 0), 'r2');
+  const r5 = recipeNamed(recipesOf(db, taskId, 0), 'r5');
+
+  // 先合出第一张银
+  const silver = review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
+  assert.equal(silver.result, 'ok');
+  assert.equal(silver.stamina, 5, '正确合成不加体力也不扣');
+
+  // 银 + 普：不同级，不成立且扣 1
+  const mixed = review.inferCombine({ taskId, a: r1.recipe_key, b: r2.in_a });
+  assert.equal(mixed.result, 'invalid');
+  assert.equal(mixed.stamina, 4, '判断性错误扣 1 点');
+  assert.ok(mixed.message.includes('同一级'), mixed.message);
+
+  // 跨知识点两张普卡：也不成立
+  const cross = review.inferCombine({ taskId, a: r1.in_a, b: r2.in_a });
+  assert.equal(cross.result, 'invalid');
+  assert.equal(cross.stamina, 3);
+
+  // 第二张银 + 第一张银：同级，成立
+  const silver2 = review.inferCombine({ taskId, a: r2.in_a, b: r2.in_b });
+  assert.equal(silver2.result, 'ok');
+  const gold = review.inferCombine({ taskId, a: r1.recipe_key, b: r2.recipe_key });
+  assert.equal(gold.result, 'ok', gold.message);
+  assert.equal(gold.stamina, 3, '正确合成不回复体力');
+
+  // 金 + 银：不同级
+  const wrongTier = review.inferCombine({ taskId, a: r5.recipe_key, b: r1.recipe_key });
+  assert.equal(wrongTier.result, 'invalid');
+  assert.equal(wrongTier.stamina, 2);
+
+  // 同一对再合一次：dup 免费
+  const dup = review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
+  assert.equal(dup.result, 'dup');
+  assert.equal(dup.stamina, 2, '重复合成免费');
+  db.close();
+});
+
+test('干扰卡合成产出断链卡：不扣体力，断链卡免费弃置，断链卡不能再合成', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  const r1 = recipeNamed(recipesOf(db, taskId, 0), 'r1');
+  const distractor = nodesOf(db, taskId, 0).find((row) => row.kind === 'distractor');
+  assert.ok(distractor, '牌堆里必须有干扰卡');
+
+  const broken = review.inferCombine({ taskId, a: distractor.node_key, b: r1.in_a });
+  assert.equal(broken.result, 'broken');
+  assert.equal(broken.staminaDelta, 0);
+  assert.equal(broken.stamina, 5, '断链不扣体力');
+  assert.equal(broken.brokenKey, distractor.node_key);
+  const brokenNode = broken.nodes.find((node) => node.key === distractor.node_key);
+  assert.equal(brokenNode.broken, true, '干扰卡变成断链卡');
+
+  // 断链卡再参与合成：免费 blocked，不产出新卡
+  const blocked = review.inferCombine({ taskId, a: distractor.node_key, b: r1.in_b });
+  assert.equal(blocked.result, 'blocked');
+  assert.equal(blocked.stamina, 5);
+
+  // 免费弃置：卡消失、体力不变
+  const discarded = review.inferDiscard({ taskId, key: distractor.node_key });
+  assert.equal(discarded.ok, true);
+  assert.equal(discarded.discarded, true);
+  assert.equal(discarded.stamina, 5, '弃置不耗体力');
+  assert.equal(
+    discarded.nodes.some((node) => node.key === distractor.node_key),
+    false,
+    '弃置后卡不在台面'
+  );
+
+  // 普通卡不能弃置
+  const refuse = review.inferDiscard({ taskId, key: r1.in_a });
+  assert.equal(refuse.ok, false);
+  assert.ok(refuse.message.includes('断链'), refuse.message);
+  db.close();
+});
+
+test('体力归零：当轮立即结束、不回血，后续合成被挡在结算里', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  const r1 = recipeNamed(recipesOf(db, taskId, 0), 'r1');
+  const r2 = recipeNamed(recipesOf(db, taskId, 0), 'r2');
+  let last = null;
+  for (let i = 0; i < 5; i += 1) {
+    last = review.inferCombine({ taskId, a: r1.in_a, b: r2.in_a });
+    assert.equal(last.result, 'invalid');
+  }
+  assert.equal(last.stamina, 0, '扣到 0 就停在 0');
+  assert.equal(last.ended, true, '体力归零当轮结束');
+  assert.equal(last.settlement?.silver?.total, 4, '结算要给三档进度');
+  assert.equal(last.settlement?.rainbow?.done, 0);
+  assert.equal(last.staminaDelta, -1);
+
+  const again = review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
+  assert.equal(again.ok, true);
+  assert.equal(again.result, 'blocked');
+  assert.equal(again.ended, true);
+  assert.equal(again.stamina, 0, '不会回血到 2');
+  assert.equal(
+    again.nodes.some((node) => node.state === 'derived'),
+    false,
+    '结束后不再产生新卡'
+  );
+
+  const reopened = await review.taskGet({ taskId });
+  assert.equal(reopened.infer.ended, true, '重进仍停在结算');
+  assert.equal(reopened.infer.stamina, 0);
+  db.close();
+});
+
+test('重开本轮：牌堆与体力复位，发牌种子不变，尝试记录清空', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  const r1 = recipeNamed(recipesOf(db, taskId, 0), 'r1');
+  const r2 = recipeNamed(recipesOf(db, taskId, 0), 'r2');
+  const beforeSlots = new Map(nodesOf(db, taskId, 0).map((row) => [row.node_key, row.slot]));
+
+  for (let i = 0; i < 5; i += 1) review.inferCombine({ taskId, a: r1.in_a, b: r2.in_a });
+  const ended = await review.taskGet({ taskId });
+  assert.equal(ended.infer.ended, true);
+
+  const restarted = await review.inferRestart({ taskId });
+  assert.equal(restarted.ok, true);
+  assert.equal(restarted.restarted, true);
+  assert.equal(restarted.stamina, 5, '体力回满');
+  assert.equal(restarted.ended, false);
+  assert.equal(restarted.nodes.filter((node) => node.state !== 'derived').length, 10, '牌堆恢复 10 张');
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM review_infer_attempt WHERE task_id = ?').get(taskId).n,
+    0,
+    '尝试记录清空'
+  );
+  const afterSlots = new Map(nodesOf(db, taskId, 0).map((row) => [row.node_key, row.slot]));
+  assert.deepEqual(afterSlots, beforeSlots, '同一 taskId + 轮次种子，重开不换牌位');
+  db.close();
+});
+
+test('历史数据兼容：旧配方与已打出的高深度卡照旧渲染，不吃新规则', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  const ts = Math.floor(Date.now() / 1000);
+  // 手工造一份旧格式台面：r0(depth1) → rm(depth2) → s0(depth3)，另留一条未完成配方
+  db.prepare('DELETE FROM review_infer_edge WHERE task_id = ? AND round_index = 0').run(taskId);
+  db.prepare('DELETE FROM review_infer_attempt WHERE task_id = ? AND round_index = 0').run(taskId);
+  db.prepare('DELETE FROM review_infer_recipe WHERE task_id = ? AND round_index = 0').run(taskId);
+  db.prepare('DELETE FROM review_infer_node WHERE task_id = ? AND round_index = 0').run(taskId);
+  const insertNode = db.prepare(
+    `INSERT INTO review_infer_node
+       (task_id, round_index, node_key, kind, text, kp_id, origin, state, slot, source, created_at)
+     VALUES (?, 0, ?, ?, ?, 1, ?, ?, ?, 'local', ?)`
+  );
+  insertNode.run(taskId, 'c0a', 'fact', '旧线索一', 'given', 'raw', 0, ts);
+  insertNode.run(taskId, 'c0b', 'condition', '旧线索二', 'given', 'raw', 1, ts);
+  insertNode.run(taskId, 'r0', 'derived', '旧版银结论', 'derived', 'derived', 2, ts);
+  insertNode.run(taskId, 'rm', 'derived', '旧版中间结论', 'derived', 'derived', 3, ts);
+  insertNode.run(taskId, 's0', 'claim', '旧版深层结论', 'derived', 'derived', 4, ts);
+  const insertRecipe = db.prepare(
+    `INSERT INTO review_infer_recipe
+       (task_id, round_index, recipe_key, in_a, in_b, out_kind, out_text, require_key, reason, evidence, optional, source)
+     VALUES (?, 0, ?, ?, ?, ?, ?, ?, '旧理由', NULL, 0, 'local')`
+  );
+  insertRecipe.run(taskId, 'r0', 'c0a', 'c0b', 'derived', '旧版银结论', null);
+  insertRecipe.run(taskId, 'rm', 'c0a', 'c0b', 'claim', '旧版金结论', 'r0');
+  insertRecipe.run(taskId, 's0', 'c0a', 'c0b', 'claim', '旧版炫彩结论', 'rm');
+  insertRecipe.run(taskId, 'rx', 'c0a', 'c0b', 'claim', '旧版未完成配方', 's0');
+
+  const data = await review.taskGet({ taskId });
+  const board = data.infer;
+  assert.equal(board.ok, true);
+  const deep = board.nodes.find((node) => node.key === 's0');
+  assert.ok(deep, '历史深层卡要照旧下发');
+  assert.ok(deep.depth >= 3, `深度按历史配方推导：${deep.depth}`);
+  assert.equal(deep.rarity, null, '历史卡也不凭空带稀有度');
+  assert.equal(deep.broken, false);
+  assert.equal(board.roundIndex, 0, '还有未完成配方时停在原轮');
+  db.close();
+});
+
+test('旧稀有度配置：读取但忽略，首次提示一次后不再重复', async () => {
+  const { db, review } = fresh();
+  db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.rarity.tuning', ?, 1)").run(
+    JSON.stringify({ silverPerHand: 3, goldRate: 1, goldPerRoundMax: 2, rainbowPerGame: 1 })
+  );
+  const { task, data } = await startInference(review, db);
+  const given = data.infer.nodes.filter((node) => node.state !== 'derived');
+  assert.ok(given.every((node) => node.rarity === null), '开局全部普卡，不再按旧配置发银/金');
+  assert.ok(data.infer.tuningNotice?.includes('停用'), '要给一次性提示');
+  const again = await review.taskGet({ taskId: task.id });
+  assert.equal(again.infer?.tuningNotice ?? null, null, '同一库只提示一次');
+  db.close();
+});
+
+test('卡面文本硬上限：超长节点截断并带省略号，不撑破卡面', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const long = '双向广搜'.repeat(60);
+  db.prepare('UPDATE review_infer_node SET text = ? WHERE task_id = ? AND node_key = ?').run(long, task.id, 'b1');
+  const again = await review.taskGet({ taskId: task.id });
+  const node = again.infer.nodes.find((item) => item.key === 'b1');
+  assert.ok(node.text.length <= 120, `文本要压到 120 字内：${node.text.length}`);
+  assert.ok(node.text.endsWith('…'), '截断要留标记');
   db.close();
 });
 
@@ -246,7 +437,6 @@ test('提示与回看原文可用；提示扣体力且高等级有冷却', async
   assert.equal(level3.stamina, 2, '三级提示扣 3 点');
   assert.equal(level3.hintsUsed, 1);
 
-  // 同一时间再要三级提示会被冷却挡住
   const cooled = review.inferHint({ taskId, level: 3 });
   assert.equal(cooled.ok, false);
   assert.ok(cooled.message.includes('冷却'), cooled.message);
@@ -262,52 +452,59 @@ test('提示与回看原文可用；提示扣体力且高等级有冷却', async
   db.close();
 });
 
-test('走完两轮：任务完成、结论链镜像回 review_clue、任务与轮次都有分', async () => {
+test('非最后一轮完成时回传 completedBoard：含炫彩 7/7，下一轮仍按需生成', async () => {
   const { db, review } = fresh();
-  const { task, data } = await startInference(review, db);
+  const { task } = await startInference(review, db);
   const taskId = task.id;
-  assert.ok(data.infer.roundTotal >= 2);
+  const first = await review.taskGet({ taskId });
+  assert.ok(first.infer.roundTotal >= 2, '测试用例应覆盖非最后一轮');
+  const last = finishCurrentRound(review, db, taskId, 0);
+  assert.equal(last.ok, true);
+  assert.equal(last.roundAdvanced, true, '第一轮完成后推进到下一轮');
+  assert.equal(last.taskCompleted, false);
+  assert.ok(last.completedBoard, '要回传刚收束的这一轮完整台面');
+  assert.equal(last.completedBoard.roundIndex, 0);
+  assert.equal(last.completedBoard.requiredDone, 7, '完成台面应是 7/7，而不是合成前的 6/7');
+  assert.equal(last.completedBoard.chain.filter((item) => item.roundIndex === 0).length, 7);
+  assert.equal(last.completedBoard.total, 7);
+  assert.ok(last.completedBoard.nodes.some((node) => node.key === 'r7' && node.depth >= 3), '炫彩结论卡要在完成台面里');
+  assert.equal(last.roundIndex, 1, '对外推进到下一轮索引');
+  const next = await review.taskGet({ taskId });
+  assert.equal(next.infer.roundIndex, 1);
+  assert.equal(next.infer.nodes.length, 10, '点下一轮时才生成下一轮 10 张牌');
+  db.close();
+});
 
-  // 第一轮：r0 → r1 → 支线 r2 → 主干 rm（把支线也做完，分数才满）
-  for (const key of ['r0', 'r1', 'r2', 'rm']) {
-    const recipe = recipeNamed(recipesOf(db, taskId, 0), key);
-    const res = review.inferCombine({ taskId, a: recipe.in_a, b: recipe.in_b });
-    assert.equal(res.result, 'ok', `${key} 应该成立：${res.message}`);
-  }
-  const afterRound0 = await review.taskGet({ taskId });
-  assert.equal(afterRound0.infer.roundIndex, 1, '本轮完成后推进到下一轮');
-  assert.ok(afterRound0.infer.nodes.length >= 5, '下一轮台面已按需生成');
+test('提示扣体力到 0 同样当轮结束，后续合成就被结算拦住', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  review.inferHint({ taskId, level: 3 }); // 5 → 2
+  review.inferHint({ taskId, level: 1 }); // 2 → 1
+  const last = review.inferHint({ taskId, level: 1 }); // 1 → 0
+  assert.equal(last.ok, true);
+  assert.equal(last.stamina, 0, '体力扣到 0');
+  assert.equal(last.ended, true, '提示扣到 0 也要结束本轮');
 
-  // 第二轮同样顺序
-  for (const key of ['r0', 'r1', 'rm']) {
-    const recipe = recipeNamed(recipesOf(db, taskId, 1), key);
-    const res = review.inferCombine({ taskId, a: recipe.in_a, b: recipe.in_b });
-    assert.equal(res.result, 'ok', `第二轮 ${key} 应该成立：${res.message}`);
-    if (key === 'rm') {
-      assert.equal(res.taskCompleted, true, '最后一轮主干完成即结束任务');
-      assert.ok(res.completion, '要返回完成任务的结果');
-    }
-  }
+  const r1 = recipeNamed(recipesOf(db, taskId, 0), 'r1');
+  const combined = review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
+  assert.equal(combined.ok, true);
+  assert.equal(combined.result, 'blocked');
+  assert.equal(combined.ended, true, '结束后不能再合成');
+  assert.equal(combined.nodes.some((node) => node.state === 'derived'), false);
+  const reopened = await review.taskGet({ taskId });
+  assert.equal(reopened.infer.ended, true, '重进仍是结束态');
+  db.close();
+});
 
-  const taskRow = db.prepare('SELECT status, score FROM review_task WHERE id = ?').get(taskId);
-  assert.equal(taskRow.status, 'done');
-  assert.equal(taskRow.score, 100, '无错误无提示时满分');
-
-  const mirrored = db
-    .prepare('SELECT text, chain_index, is_valid FROM review_clue WHERE task_id = ? ORDER BY chain_index')
-    .all(taskId);
-  assert.equal(mirrored.length, 7, '两轮共 7 条结论都要镜像（第一轮含支线）');
-  assert.ok(mirrored.every((row) => Number(row.is_valid) === 1 && row.chain_index != null));
-  assert.equal(mirrored[0].chain_index, 1);
-
-  // 把本轮其余任务也完成，轮次结算分数要包含推理得分
-  const siblings = db
-    .prepare("SELECT id FROM review_task WHERE round_id = ? AND kind <> 'inference'")
-    .all(task.roundId);
-  for (const row of siblings) review.taskComplete({ taskId: row.id, today: '2026-12-06' });
-  const round = db.prepare('SELECT status, score FROM review_round WHERE id = ?').get(task.roundId);
-  assert.equal(round.status, 'completed');
-  assert.equal(round.score, 100, '练习无作答时只取推理得分');
+test('已完成任务再提交合成直接返回 alreadyDone，不重复扣分', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  db.prepare("UPDATE review_task SET status = 'done' WHERE id = ?").run(taskId);
+  const res = review.inferCombine({ taskId, a: 'b1', b: 'b2' });
+  assert.equal(res.ok, true);
+  assert.equal(res.alreadyDone, true);
   db.close();
 });
 
@@ -322,104 +519,37 @@ test('老经典任务进入即升级合成台；已完成合成任务保持台�
   assert.equal(again.clues, undefined);
   a.db.close();
 
-  // B：升级前已经点过经典线索的老任务，再进入直接生成合成台，不再粘滞 classic
+  // B：升级前已经点过经典线索的老任务，再进入直接生成合成台
   const b = fresh();
   const startedB = await startInference(b.review, b.db);
   const taskId = startedB.task.id;
-  // 造出「老任务」形态：有 review_clue、没有 review_infer_*，状态为进行中
   b.db.prepare('DELETE FROM review_infer_attempt WHERE task_id = ?').run(taskId);
   b.db.prepare('DELETE FROM review_infer_edge WHERE task_id = ?').run(taskId);
   b.db.prepare('DELETE FROM review_infer_recipe WHERE task_id = ?').run(taskId);
   b.db.prepare('DELETE FROM review_infer_node WHERE task_id = ?').run(taskId);
   b.db.prepare('DELETE FROM review_infer_progress WHERE task_id = ?').run(taskId);
-  b.db
-    .prepare(
-      `INSERT INTO review_clue (task_id, course_id, kp_id, seq, chain_index, text, is_valid, reason, source_model, created_at, round_index)
-       VALUES (?, 19, NULL, 8001, 0, '经典流程点过的线索', 1, '旧理由', 'local', ?, 0)`
-    )
-    .run(taskId, Math.floor(Date.now() / 1000));
   b.db.prepare("UPDATE review_task SET status = 'in_progress' WHERE id = ?").run(taskId);
   const upgraded = await b.review.taskGet({ taskId });
   assert.equal(upgraded.inferMode, 'synthesis', '老任务进入即升级到合成台');
-  assert.ok(upgraded.infer?.nodes?.length, '要现场生成台面');
+  assert.equal(upgraded.infer?.nodes?.length, 10, '现场生成 10 张牌堆');
   assert.equal(upgraded.clues, undefined, '不再下发经典气泡');
   b.db.close();
 });
 
-test('已完成任务再提交合成直接返回 alreadyDone，不重复扣分', async () => {
+test('补到手并打过的卡重进仍在手牌：attemptedKeys 回传，且不含已消耗卡', async () => {
   const { db, review } = fresh();
   const { task } = await startInference(review, db);
   const taskId = task.id;
-  db.prepare("UPDATE review_task SET status = 'done' WHERE id = ?").run(taskId);
-  const res = review.inferCombine({ taskId, a: 'c0a', b: 'c0b' });
-  assert.equal(res.ok, true);
-  assert.equal(res.alreadyDone, true);
-  db.close();
-});
-
-test('手牌稀有度：给定卡 1 银、金封顶 1 张、手牌不出炫彩，深度与判分不受影响', async () => {
-  const { db, review } = fresh();
-  const { task, data } = await startInference(review, db);
-  const board = data.infer;
-  const given = board.nodes.filter((node) => node.state !== 'derived');
-  assert.ok(given.length >= 6, '首批手牌至少 6 张');
-  assert.equal(given.filter((node) => node.rarity === 'silver').length, 1, '默认固定 1 张银');
-  assert.ok(given.filter((node) => node.rarity === 'gold').length <= 1, '单轮金卡封顶 1 张');
-  assert.equal(given.filter((node) => node.rarity === 'rainbow').length, 0, '炫彩只留给终局产出');
-  for (const node of given) assert.equal(node.depth, 0, '展示稀有度不能改深度');
-
-  const r0 = recipeNamed(recipesOf(db, task.id, 0), 'r0');
-  const res = review.inferCombine({ taskId: task.id, a: r0.in_a, b: r0.in_b });
-  assert.equal(res.result, 'ok');
-  const derived = res.nodes.find((node) => node.key === r0.recipe_key);
-  assert.equal(derived.rarity, null, '合成卡不下发展示稀有度，仍按深度推导');
-  assert.equal(derived.depth, 1);
-  assert.equal(res.score, 25, '分数只按已产出配方比例计算，与稀有度无关');
-
-  // 同一局重复读取，分布必须完全一致（不能刷新一次换一批）
-  const again = await review.taskGet({ taskId: task.id });
-  const rarityMap = (list) =>
-    Object.fromEntries(list.filter((node) => node.state !== 'derived').map((node) => [node.key, node.rarity || '-']));
-  assert.deepEqual(rarityMap(again.infer.nodes), rarityMap(board.nodes), '稀有度按 task + 轮次确定性下发');
-  db.close();
-});
-
-test('稀有度比例可调：setting 覆盖后银/金分布随之变化', async () => {
-  const { db, review } = fresh();
-  db.prepare("INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.rarity.tuning', ?, 1)").run(
-    JSON.stringify({ silverPerHand: 0, goldRate: 1, goldPerRoundMax: 2, rainbowPerGame: 0 })
-  );
-  const { data } = await startInference(review, db);
-  const given = data.infer.nodes.filter((node) => node.state !== 'derived');
-  assert.equal(given.filter((node) => node.rarity === 'silver').length, 0, '银卡名额可关掉');
-  assert.ok(given.filter((node) => node.rarity === 'gold').length >= 1, '金卡概率拉满后至少 1 张');
-  assert.ok(given.filter((node) => node.rarity === 'gold').length <= 2, '金卡仍受单轮上限约束');
-  db.close();
-});
-
-test('卡面文本硬上限：超长节点截断并带省略号，不撑破卡面', async () => {
-  const { db, review } = fresh();
-  const { task } = await startInference(review, db);
-  const long = '双向广搜'.repeat(60);
-  db.prepare('UPDATE review_infer_node SET text = ? WHERE task_id = ? AND node_key = ?').run(long, task.id, 'c0a');
-  const again = await review.taskGet({ taskId: task.id });
-  const node = again.infer.nodes.find((item) => item.key === 'c0a');
-  assert.ok(node.text.length <= 120, `文本要压到 120 字内：${node.text.length}`);
-  assert.ok(node.text.endsWith('…'), '截断要留标记');
-  db.close();
-});
-
-test('补到手并打过的卡重进仍在手牌：attemptedKeys 回传', async () => {
-  const { db, review } = fresh();
-  const { task } = await startInference(review, db);
-  const taskId = task.id;
-  const given = db
-    .prepare("SELECT node_key, slot FROM review_infer_node WHERE task_id = ? AND round_index = 0 AND origin = 'given' ORDER BY slot")
-    .all(taskId);
-  const late = given.slice(6, 8).map((row) => String(row.node_key));
-  assert.equal(late.length, 2, '需要至少 8 张给定卡才能测补牌');
-  review.inferCombine({ taskId, a: late[0], b: late[1] });
+  const given = nodesOf(db, taskId, 0).filter((row) => row.origin === 'given');
+  assert.equal(given.length, 10);
+  const later = given.slice(8, 10).map((row) => String(row.node_key));
+  review.inferCombine({ taskId, a: later[0], b: later[1] });
   const again = await review.taskGet({ taskId });
-  for (const key of late) assert.ok(again.infer.attemptedKeys.includes(key), `${key} 应标记为已打过`);
+  for (const key of later) assert.ok(again.infer.attemptedKeys.includes(key), `${key} 应标记为已打过`);
+
+  const r1 = recipeNamed(recipesOf(db, taskId, 0), 'r1');
+  review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
+  const after = await review.taskGet({ taskId });
+  assert.equal(after.infer.attemptedKeys.includes(r1.in_a), false, '已消耗的卡不再回手牌');
   db.close();
 });

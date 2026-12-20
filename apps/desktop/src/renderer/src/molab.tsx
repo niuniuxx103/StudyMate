@@ -33,6 +33,10 @@ const talkMs = Number(params.get('ms') ?? '4200') || 4200;
 const renderMode: 'legacy' | 'v2' = params.get('mode') === 'v2' ? 'v2' : 'legacy';
 /** 贴图开关：v2 默认用 2K albedo/AO，tex=0 强制纯程序化（A/B 的「程序化」列与降级预览） */
 const useTextures = params.get('tex') !== '0';
+/** 身体着色档：b 轻度（默认）/ a 现行基准 / c 明显去杂；只影响着色常量，不动几何 */
+const bodyParam = (params.get('body') ?? 'b').toUpperCase();
+const bodyLevel: 'A' | 'B' | 'C' =
+  (['A', 'B', 'C'] as const).find((v) => v === bodyParam) ?? 'B';
 /** 基准脚本用：把 117px 球精确渲染到 size 像素（128/256/512） */
 const outSize = Number(params.get('size') ?? '0') || 0;
 const pixelRatio = outSize > 0 ? outSize / 117 : undefined;
@@ -101,6 +105,7 @@ function Single() {
           faceOverride,
           renderMode,
           useTextures,
+          bodyLevel,
           pixelRatio
         });
         handle.setExpression((expression as MolingExpression) || 'idle');

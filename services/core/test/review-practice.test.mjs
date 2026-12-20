@@ -806,10 +806,10 @@ test('未出题空态：概念型缺案例素材时说明缺哪种素材，不�
 
 // ── 4. 迁移 ────────────────────────────────────────────────────────────
 
-test('迁移 21/22/23：加列建缓存表、幂等、可回滚再升级', () => {
+test('迁移 21/22/23/24：加列建缓存表、幂等、可回滚再升级', () => {
   const { db } = openDatabase({ file: ':memory:' });
-  assert.equal(SCHEMA_VERSION, 23);
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
+  assert.equal(SCHEMA_VERSION, 24);
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 24);
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_code_lang_cache'").get());
   for (const column of ['form_type', 'form_confidence', 'form_signals_json', 'form_source', 'form_decided_at', 'form_prompted_at']) {
     assert.ok(columnsOf(db, 'course').includes(column), `course 缺列 ${column}`);
@@ -861,7 +861,8 @@ test('迁移 21/22/23：加列建缓存表、幂等、可回滚再升级', () =>
   assert.ok(redone.applied.includes('course-form-practice-questions'));
   assert.ok(redone.applied.includes('artifact-review-kinds'));
   assert.ok(redone.applied.includes('review-code-lang-cache'));
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
+  assert.ok(redone.applied.includes('review-infer-deck-rules'));
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   db.close();
 });
 

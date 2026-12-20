@@ -26,9 +26,10 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_VERSION } from '../services/core/src/db.mjs';
 
-const V_NOTE = SCHEMA_VERSION;
-const V_FSRS = SCHEMA_VERSION - 1;
-const V_FLOOR = SCHEMA_VERSION - 2;
+// 这两版在 v21 之后固定为 20 / 19；SCHEMA_VERSION 继续上涨（v24 牌堆规则）也不能跟着漂移。
+const V_NOTE = 20;
+const V_FSRS = 19;
+const V_FLOOR = 18;
 
 function argOf(name) {
   const index = process.argv.indexOf(name);

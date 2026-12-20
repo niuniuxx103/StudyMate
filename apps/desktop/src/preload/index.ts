@@ -153,6 +153,9 @@ const api = {
   reviewInferGet: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.get', payload),
   reviewInferCombine: (payload: { taskId: number; a: string; b: string }) =>
     ipcRenderer.invoke('cc:review.infer.combine', payload),
+  reviewInferDiscard: (payload: { taskId: number; key: string }) =>
+    ipcRenderer.invoke('cc:review.infer.discard', payload),
+  reviewInferRestart: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.restart', payload),
   reviewInferHint: (payload: { taskId: number; level?: number }) =>
     ipcRenderer.invoke('cc:review.infer.hint', payload),
   reviewInferSource: (payload: { taskId: number }) => ipcRenderer.invoke('cc:review.infer.source', payload),

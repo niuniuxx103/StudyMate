@@ -899,6 +899,12 @@ async function dispatch(ws, msg) {
     case METHODS.REVIEW_INFER_COMBINE:
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       return makeResponse(msg.id, review.inferCombine(params));
+    case METHODS.REVIEW_INFER_DISCARD:
+      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, review.inferDiscard(params));
+    case METHODS.REVIEW_INFER_RESTART:
+      if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
+      return makeResponse(msg.id, await review.inferRestart(params));
     case METHODS.REVIEW_INFER_HINT:
       if (!review) return makeResponse(msg.id, null, makeError('DB_UNAVAILABLE', '数据库未就绪'));
       return makeResponse(msg.id, review.inferHint(params));

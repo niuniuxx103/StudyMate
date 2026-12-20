@@ -92,6 +92,7 @@ export function GameCard({
     focused ? 'is-focused' : '',
     result ? 'is-result' : '',
     used ? 'is-used' : '',
+    node.broken ? 'is-broken' : '',
     derived ? 'is-derived' : ''
   ]
     .filter(Boolean)
@@ -108,9 +109,9 @@ export function GameCard({
         style={{ '--cg-phase': glowPhase } as CSSProperties}
         tabIndex={focused ? 0 : -1}
         disabled={disabled}
-        aria-label={`${meta.label}属性 ${rarityMeta.craft}卡：${nodeTitle(node)}。${node.text}${
+        aria-label={`${meta.label}属性 ${node.broken ? '断链' : rarityMeta.craft}卡：${nodeTitle(node)}。${node.text}${
           anchor ? `，时间锚点 ${anchor}` : ''
-        }${used ? '（已参与合成，仍可继续使用）' : ''}`}
+        }${used ? '（已参与合成）' : ''}${node.broken ? '（断链卡，可免费弃置）' : ''}`}
         title={node.text}
         onClick={() => onPlay(node.key)}
         onFocus={() => onFocus(node.key)}
@@ -193,6 +194,11 @@ export function GameCard({
           {used ? (
             <span className="cg-used" aria-hidden>
               已参与
+            </span>
+          ) : null}
+          {node.broken ? (
+            <span className="cg-broken" aria-hidden>
+              断链
             </span>
           ) : null}
         </span>

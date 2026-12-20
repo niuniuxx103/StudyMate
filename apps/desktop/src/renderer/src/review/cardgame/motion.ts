@@ -22,9 +22,9 @@ export const EASE = {
   spring: 'cubic-bezier(.34,1.24,.64,1)'
 } as const;
 
-/** 发牌：6 张首批，之后每次补 3 张。 */
+/** 发牌：首批 6 张手牌，牌库 4 张；补牌时一次补满到 6。 */
 export const DEAL_SIZE = 6;
-export const DEAL_BATCH = 3;
+export const DECK_SIZE = 10;
 
 export function prefersReducedMotion() {
   if (typeof window === 'undefined') return false;

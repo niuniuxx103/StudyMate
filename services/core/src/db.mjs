@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -1240,12 +1240,43 @@ function applyArtifactReviewKinds(db) {
   db.exec(ARTIFACT_V4);
 }
 
+/**
+ * v24：合成台牌堆规则定稿。
+ * - 体力按轮结算：progress 补 round_index 与 ended，扣到 0 当轮立即结束，不再回血；
+ * - 只加列不重建表，老库升级后历史体力值继续可用（首轮读到时按当前轮次归位）；
+ * - 幂等：列已存在时不动数据，二次 migrate 返回空；
+ * - 回滚见 rollbackV24：删两列并退回 v23，行数与历史任务不受影响。
+ *
+ * 注意：v23 已被主线批次 1 的 review_code_lang_cache 占用，触达真实用户库的
+ * 迁移必须顺延为 v24；挂在 v23 上的话，已是 v23 的库不会重跑，装到真机就缺列。
+ */
+function applyInferDeckRulesV24(db) {
+  const columns = new Set(db.prepare('PRAGMA table_info(review_infer_progress)').all().map((row) => row.name));
+  if (!columns.size) return;
+  let upgraded = false;
+  if (!columns.has('round_index')) {
+    db.exec('ALTER TABLE review_infer_progress ADD COLUMN round_index INTEGER NOT NULL DEFAULT 0');
+    upgraded = true;
+  }
+  if (!columns.has('ended')) {
+    db.exec('ALTER TABLE review_infer_progress ADD COLUMN ended INTEGER NOT NULL DEFAULT 0');
+    upgraded = true;
+  }
+  // 旧版体力跨轮共用且归零回血；升级时统一回到满格，避免新规则下带着残血进轮。
+  if (upgraded) db.exec('UPDATE review_infer_progress SET stamina = stamina_max, ended = 0, round_index = 0');
+}
+
 function applyRollbackV22(db) {
   if (!artifactAcceptsReviewKinds(db)) {
     db.exec("DELETE FROM artifact WHERE kind IN ('review_apkg','review_markdown')");
     return;
   }
   db.exec(ARTIFACT_V3_ROLLBACK);
+}
+
+/** v24 回滚：只删两列，历史 progress 行与体力保留。 */
+function applyRollbackV24(db) {
+  dropColumnsIfExists(db, 'review_infer_progress', ['ended', 'round_index']);
 }
 
 /** v23：代码补全按「知识点 + 语言」缓存模型生成结果，切换语言命中后不重复调用。 */
@@ -1292,7 +1323,8 @@ const MIGRATIONS = [
   { version: 20, name: 'kp-note-depth', sql: NOTE_DEPTH_V20 },
   { version: 21, name: 'course-form-practice-questions', apply: applyCourseFormV21 },
   { version: 22, name: 'artifact-review-kinds', apply: applyArtifactReviewKinds },
-  { version: 23, name: 'review-code-lang-cache', sql: CODE_LANG_CACHE_V23 }
+  { version: 23, name: 'review-code-lang-cache', sql: CODE_LANG_CACHE_V23 },
+  { version: 24, name: 'review-infer-deck-rules', apply: applyInferDeckRulesV24 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */
@@ -1383,13 +1415,38 @@ export function rollbackV20(db, log = () => {}) {
 }
 
 /**
+ * 回滚 v24：只删合成台体力按轮结算的两列（round_index / ended），退回 v23。
+ * 任务、节点、配方与 progress 行（含当前体力）都保留；重复调用是空操作。
+ */
+export function rollbackV24(db, log = () => {}) {
+  const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
+  if (current < 24) return { from: current, to: current, rolledBack: false };
+  if (current > SCHEMA_VERSION) throw new Error(`rollbackV24: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  const countsBefore = tableRowCounts(db);
+  db.exec('BEGIN');
+  try {
+    applyRollbackV24(db);
+    db.exec('PRAGMA user_version = 23');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  const countsAfter = tableRowCounts(db);
+  log('db', '已回滚牌堆规则到 v23', { countsBefore, countsAfter });
+  return { from: current, to: 23, rolledBack: true, countsBefore, countsAfter };
+}
+
+/**
  * 回滚 v22：只删除题产物 kind，把 artifact 表恢复成 v17 的 CHECK。
  * 复习题产物行会被删除，笔记 / Word / 计划产物保持原样；重复调用是空操作。
+ * 库在 v24 时先回滚 v24，避免把版本号倒回 21 却留着体力列。
  */
 export function rollbackV22(db, log = () => {}) {
   const current = Number(db.prepare('PRAGMA user_version').get().user_version || 0);
   if (current < 22) return { from: current, to: current, rolledBack: false };
   if (current > SCHEMA_VERSION) throw new Error(`rollbackV22: 当前版本 ${current}，超出本程序支持的 ${SCHEMA_VERSION}`);
+  if (current > 23) rollbackV24(db, log);
   const countsBefore = tableRowCounts(db);
   db.exec('BEGIN');
   try {

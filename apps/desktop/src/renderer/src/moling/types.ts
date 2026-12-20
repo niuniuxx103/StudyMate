@@ -128,6 +128,9 @@ export interface MolingHandle {
   setEffects?(on: boolean): void;
   /** 贴图开关：关掉即纯程序化 v2（legacy 永远不用贴图），贴图出问题可一键回退 */
   setTextures?(on: boolean): void;
+  /** 身体着色档：A 现行基准 / B 轻度去杂 / C 明显去杂（只改四个着色常量，不动几何与锚点） */
+  setBodyLevel?(level: 'A' | 'B' | 'C'): void;
+  bodyLevel?(): 'A' | 'B' | 'C';
   /** 诊断用：albedo 实际走的路径（ktx2 / png 兜底 / 无）与 AO 是否就绪 */
   textureInfo?(): { albedo: 'ktx2' | 'png' | 'none'; ao: boolean; on: boolean };
   /** 基准用：绕 Y/X 轴转模型，灯光与相机保持不动（8 角度回归） */

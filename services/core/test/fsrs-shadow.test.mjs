@@ -75,8 +75,8 @@ function completeRound(review, courseId, today) {
 
 test('v19 迁移：建表与默认权重行；重复执行幂等；可回滚到 v18 再升级', () => {
   const { db } = openDatabase({ file: ':memory:' });
-  assert.equal(SCHEMA_VERSION, 23);
-  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 23);
+  assert.equal(SCHEMA_VERSION, 24);
+  assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   const tables = tableNames(db);
   for (const name of ['review_card', 'review_log', 'fsrs_param']) assert.ok(tables.has(name), `缺表 ${name}`);
 

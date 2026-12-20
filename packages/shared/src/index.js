@@ -188,6 +188,8 @@ export const METHODS = {
   /** 线索推理合成（M1）：台面、合成、提示与原文 */
   REVIEW_INFER_GET: 'review.infer.get',
   REVIEW_INFER_COMBINE: 'review.infer.combine',
+  REVIEW_INFER_DISCARD: 'review.infer.discard',
+  REVIEW_INFER_RESTART: 'review.infer.restart',
   REVIEW_INFER_HINT: 'review.infer.hint',
   REVIEW_INFER_SOURCE: 'review.infer.source',
   REVIEW_PAUSE: 'review.pause',

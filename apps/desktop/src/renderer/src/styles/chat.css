@@ -688,6 +688,10 @@
 }
 
 /* 只有空态时，让会话区撑满滚动视口，图标 + 标题 + 说明三者在水平、垂直方向都居中 */
+.chat-scroll:has(> .chat-thread > .chat-empty) {
+  overflow-y: hidden;
+}
+
 .chat-scroll:has(> .chat-thread > .chat-empty) .chat-thread {
   min-height: 100%;
   justify-content: center;

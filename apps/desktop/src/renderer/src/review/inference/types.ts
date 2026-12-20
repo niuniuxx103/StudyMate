@@ -24,8 +24,10 @@ export type InferNode = {
   depth?: number;
   /** 是否为终局配方产出。 */
   final?: boolean;
-  /** 展示用稀有度：给定卡由 core 按分布下发，合成卡为空时按 depth 推导。 */
+  /** 展示用稀有度：现在只由合成层级产生，给定卡一律普卡。 */
   rarity?: InferRarity | null;
+  /** 断链卡：由干扰卡合成而来，可免费弃置。 */
+  broken?: boolean;
 };
 
 export type InferEdgeRelation = 'combine' | 'support' | 'refute' | 'precede';
@@ -36,6 +38,19 @@ export type InferEdge = {
   relation: InferEdgeRelation;
 };
 
+export type InferRoundLevel = { done: number; total: number };
+
+/** 体力耗尽后的本轮结算：银 / 金 / 炫彩三档进度。 */
+export type InferSettlement = {
+  roundIndex: number;
+  roundTotal: number;
+  score: number | null;
+  wrongCount: number;
+  silver: InferRoundLevel;
+  gold: InferRoundLevel;
+  rainbow: InferRoundLevel;
+};
+
 export type InferBoard = {
   roundIndex: number;
   roundTotal: number;
@@ -43,6 +58,9 @@ export type InferBoard = {
   edges: InferEdge[];
   stamina: number;
   staminaMax: number;
+  /** 体力扣到 0：本轮立即结束，不再回血，只能重开或返回复习。 */
+  ended?: boolean;
+  settlement?: InferSettlement | null;
   hintsUsed: number;
   wrongCount: number;
   lastHintAt: number | null;
@@ -52,12 +70,25 @@ export type InferBoard = {
   requiredTotal: number;
   requiredDone: number;
   roundDone: boolean;
-  /** 已打过（参与过判定）的给定卡；重进页面时并入首批手牌，补牌不会丢。 */
+  /** 牌堆总张数（固定 10）与首批手牌上限（固定 6）。 */
+  deckTotal?: number;
+  handSize?: number;
+  /** 每轮确定性种子：taskId + 轮次，刷新不换牌。 */
+  deckSeed?: string;
+  /** 银 / 金 / 炫彩三档进度：收口面板与体力结算共用。 */
+  levels?: {
+    silver: InferRoundLevel;
+    gold: InferRoundLevel;
+    rainbow: InferRoundLevel;
+  };
+  /** 旧稀有度配置的一次性提示。 */
+  tuningNotice?: string | null;
+  /** 已打过（参与过判定且未被消耗）的给定卡；重进页面时并入首批手牌。 */
   attemptedKeys?: string[];
   chain: { key: string; text: string; roundIndex: number }[];
 };
 
-export type InferResult = 'ok' | 'invalid' | 'blocked' | 'dup' | 'self' | 'foreign' | 'softfail';
+export type InferResult = 'ok' | 'invalid' | 'blocked' | 'dup' | 'self' | 'foreign' | 'broken' | 'softfail';
 
 export type InferCombineResponse = Partial<InferBoard> & {
   ok: boolean;
@@ -65,11 +96,15 @@ export type InferCombineResponse = Partial<InferBoard> & {
   message?: string;
   nearMiss?: boolean;
   recipeKey?: string | null;
+  /** 断链卡对应的节点 key（干扰卡合成时返回）。 */
+  brokenKey?: string | null;
   staminaDelta?: number;
-  refilled?: boolean;
+  ended?: boolean;
   roundAdvanced?: boolean;
   taskCompleted?: boolean;
   alreadyDone?: boolean;
+  discarded?: boolean;
+  restarted?: boolean;
   completion?: {
     roundCompleted?: boolean;
     score?: number | null;

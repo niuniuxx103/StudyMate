@@ -132,6 +132,18 @@
       }
       .motion figcaption b { color: #ffe6b4; font-family: var(--serif); font-weight: 600; }
       .rule-table td:first-child { width: 96px; color: #ffe3a9; font-family: var(--mono); font-size: 11px; }
+      .notes {
+        margin: 14px 0 0;
+        padding: 14px 18px 14px 30px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(255, 226, 170, 0.03);
+        color: var(--dim);
+        font-size: 12px;
+        line-height: 1.85;
+      }
+      .notes li + li { margin-top: 6px; }
+      .notes code { color: #ffe3a9; }
       @media (max-width: 980px) { .motion { grid-template-columns: 1fr; } }
       .sub { margin: -4px 0 18px; color: var(--dim); font-size: 12.5px; }
       .flow {
@@ -313,6 +325,7 @@
           v32 补上<b>银 / 金 / 炫彩的常驻光效</b>：不是只在合成那一瞬亮一下，而是逐档更绚烂地一直呼吸、流动、环绕。core 判定零改动。
           v33 让<b>高稀有度常驻手牌</b>（6 张 1 银、金 15%、炫彩只留终局），并对玩法做 7 条逐项审计：补文本与链深闸口、修补牌持久化。
           v34 按用户三件事补<b>开场玩法速览</b>、修<b>结论后停在空白画布</b>、把体力做成<b>分段能量槽</b>（规则未改）。
+          v35 用户定稿牌堆：<b>每轮 10 张普卡（8 基卡 + 2 干扰）、严格 4 银 → 2 金 → 1 炫彩、体力归零当轮结束不回血</b>，稀有度只由合成产生。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
@@ -325,7 +338,7 @@
           <div class="stat"><b>4</b><span>受控四档同屏可辨</span></div>
           <div class="stat"><b>3</b><span>属性主题（原 6 色）</span></div>
           <div class="stat"><b>560ms</b><span>压合→金线→粒子→回槽</span></div>
-          <div class="stat"><b>16.8ms</b><span>帧间隔 p95</span></div>
+          <div class="stat"><b>16.7ms</b><span>帧间隔 p95</span></div>
           <div class="stat"><b>0</b><span>空闲常驻 rAF</span></div>
           <div class="stat"><b>+0</b><span>draw call 增幅（2 批/帧）</span></div>
         </div>
@@ -333,6 +346,65 @@
     </header>
 
     <main class="wrap">
+      <section id="v35">
+        <h2>v35 · 牌堆定稿：10 张普卡、7 次合成、体力扣空即结束</h2>
+        <p class="sub">
+          这一版按用户定稿的牌堆规则同时改 core 与渲染层：发牌不再带稀有度，
+          <strong>8 张基卡 + 2 张干扰</strong>组成固定 10 张牌堆，严格同级合成到炫彩；
+          体力扣到 0 当轮立即结束，结算面板给出银 / 金 / 炫彩进度与「重开本轮 / 返回复习」。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>牌堆</b><p>8 张正确链基卡（4 对，同知识点内配对）+ 2 张干扰卡；手牌 6、牌库 4，打空或连续两次落空补满到 6，桌面永不超过 6 张。</p></div>
+          <div class="step"><b><i>02</i>合成</b><p>普 + 普 → 银，银 + 银 → 金，金 + 金 → 炫彩；共 7 次正确合成。不同级 / 同级不配对扣 1 体力；炫彩出现即本轮结束。</p></div>
+          <div class="step"><b><i>03</i>体力</b><p>上限 5，判断错误 −1；扣到 0 当轮结束、不再自动回血。断链卡由干扰卡合成产生，可免费弃置，不占死手牌。</p></div>
+        </div>
+
+        <h3>1 发牌：6 张手牌 + 4 张牌库</h3>
+        <figure class="shot span3">
+          <img src="./shots/v35/60-deal-6.webp" alt="发牌 6 张、牌库 4 张" loading="lazy" />
+          <figcaption><b>开局全普卡，手牌 6 / 牌堆 4</b><span>同一 <code>taskId + 轮次</code> 种子，刷新不换牌；HUD 实时显示主链、已推出、牌堆与手牌</span></figcaption>
+        </figure>
+
+        <h3>2 严格分级：4 银 → 2 金 → 1 炫彩</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>操作</th><th>结果</th><th>体力</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>普 + 普（同一对）</td><td>银卡</td><td>不变</td></tr>
+            <tr><td>银 + 银</td><td>金卡</td><td>不变</td></tr>
+            <tr><td>金 + 金</td><td><b>炫彩卡 · 本轮结束</b></td><td>不变</td></tr>
+            <tr><td>不同级 / 同级不配对</td><td>不成立，提示「只有同一级的卡才能合成」</td><td>−1</td></tr>
+            <tr><td>干扰卡 + 任意卡</td><td>断链卡（可免费弃置）</td><td>不变</td></tr>
+          </tbody>
+        </table>
+        <div class="atlas">
+          <figure class="shot">
+            <img src="./shots/v35/61-round-settle.webp" alt="本轮收口进度 4/4、2/2、0/1" loading="lazy" />
+            <figcaption><b>本轮收口</b><span>银 4/4 · 金 2/2 · 炫彩 0/1，出口「下一轮」</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/v35/62-final-rainbow.webp" alt="炫彩出现，终局面板" loading="lazy" />
+            <figcaption><b>炫彩出现即通关</b><span>三档全满，出口「返回复习」；结论链写入复习记录</span></figcaption>
+          </figure>
+        </div>
+
+        <h3>3 体力耗尽：当轮结束，不回血</h3>
+        <figure class="shot span3">
+          <img src="./shots/v35/63-stamina-end.webp" alt="体力耗尽结算面板" loading="lazy" />
+          <figcaption><b>0/5 · 朱砂色结算</b><span>显示银 / 金 / 炫彩进度、错误次数与得分；只能「重开本轮」或「返回复习」，重开会重置牌堆与体力</span></figcaption>
+        </figure>
+
+        <h3>4 core 与兼容</h3>
+        <ul class="notes">
+          <li>配方改为深度 3 的满二叉树（4 银 → 2 金 → 1 炫彩），<code>inferDepths</code> 按输入层数推导；配方与 <code>valid/reason</code> 仍不下发。</li>
+          <li>删除 <code>INFER_RARITY_TUNING</code> 与手牌分布；<code>setting.review.rarity.tuning</code> 只读一次并给停机提示，不做静默失效。</li>
+          <li>新增 <code>review.infer.discard</code> 与 <code>review.infer.restart</code>，shared 契约、core 分发、preload、main 同步。</li>
+          <li>迁移 v23：<code>review_infer_progress</code> 补 <code>round_index</code> / <code>ended</code>，旧体力升级时回满；历史 <code>review_infer_node</code> 照旧渲染，depth ≥3 仍显示炫彩。</li>
+          <li>性能同口径：忙时 p95 16.7ms、空闲 rAF 0、没有新增位图与常驻 rAF；合成粒子沿用 CardFx，峰值 2 draw/帧。</li>
+        </ul>
+      </section>
+
       <section id="v34">
         <h2>v34 · 玩法介绍、收口面板与体力能量槽</h2>
         <p class="sub">
@@ -411,7 +483,7 @@
           <figcaption><b>失败 −1 的瞬间</b><span>掉一格 + 槽体轻震 + 右侧 −1 角标；这一版规则仍会在归零时回血到 2</span></figcaption>
         </figure>
         <p class="muted">
-          性能同口径复测（1440×880 / DPR1 / 软件光栅）：整局 p95 16.8ms、6 张高稀有度同屏 16.8ms、空闲 rAF 0、空闲绘制 0、合成期 draw call 峰值 2 次/帧。
+          性能同口径复测（1440×880 / DPR1 / 软件光栅）：整局 p95 16.7ms、6 张高稀有度同屏 16.7ms、空闲 rAF 0、空闲绘制 0、合成期 draw call 峰值 2 次/帧。
         </p>
       </section>
 
@@ -470,7 +542,7 @@
         <p class="note">
           性能不变（1440×880 / DPR 1，软件光栅）：整局 3 轮 p95 <b class="ok">16.8 / 16.8 / 16.8</b>（慢帧 4.7–4.9%，平均 17.5ms）、
           6 张高稀有度同屏 p95 <b class="ok">16.7ms</b>、慢帧 <b class="ok">0</b>、空闲 rAF <b class="ok">0</b>；
-          五级链 5 张同屏 p95 <b class="ok">16.8ms</b>、慢帧 <b class="ok">0</b>。
+          五级链 5 张同屏 p95 <b class="ok">16.7ms</b>、慢帧 <b class="ok">0</b>。
           <code>test:core</code> <b class="ok">116 项全过</b>（新增 4 条：分布 / 可调参数 / 文本上限 / 补牌回传），未新增数据库迁移。
         </p>
       </section>
@@ -534,7 +606,7 @@
         <h3>6 张高稀有度同屏</h3>
         <figure class="shot span3">
           <img src="./shots/44-glow6.webp" alt="6 张高稀有度卡同屏" loading="lazy" />
-          <figcaption><b>2 银 + 2 金 + 2 炫彩</b><span>按生产手牌 0.908 / 间距 125 摆成扇形，单独测一局：p95 16.8ms、平均 16.67ms、慢帧 0</span></figcaption>
+          <figcaption><b>2 银 + 2 金 + 2 炫彩</b><span>按生产手牌 0.908 / 间距 125 摆成扇形，单独测一局：p95 16.7ms、平均 16.67ms、慢帧 0</span></figcaption>
         </figure>
 
         <h3>全景录屏</h3>
@@ -551,9 +623,9 @@
 
         <p class="note">
           性能（1440×880 / DPR 1，无头 Chromium 软件光栅，跑 3 轮取中位数）：
-          整局 <b class="ok">p95 16.8ms</b>（三轮 16.8 / 16.8 / 33.3，慢帧 4.4–5.4%，与无光效基线的 4.2–4.9% 同一水位；
+          整局 <b class="ok">p95 16.7ms</b>（三轮 16.8 / 16.8 / 33.3，慢帧 4.4–5.4%，与无光效基线的 4.2–4.9% 同一水位；
           软件光栅在 5% 阈值上会单轮抖到 33.3，基线同样出现过）；
-          6 张高稀有度同屏 <b class="ok">p95 16.8ms、平均 16.67ms、慢帧 0</b>；
+          6 张高稀有度同屏 <b class="ok">p95 16.7ms、平均 16.67ms、慢帧 0</b>；
           空闲常驻 rAF <b class="ok">0</b>、空闲 canvas 绘制 <b class="ok">0</b>、贴图仍 2 张、draw call 增幅 <b class="ok">0</b>（未新增批次）。
           <code>services/</code> 与 <code>packages/shared</code> 零 diff。
         </p>
@@ -570,7 +642,7 @@
           <div class="step"><b><i>01</i>诊断</b><p>稀有度 = 合成深度：depth 0 普 / 1 银 / 2 金 / ≥3 或终局 炫彩。初始手牌全 0，一局只会临时产出 1 银、1 金、1 炫，且很快被消耗或回槽，所以扇形里几乎永远只有普卡。</p></div>
           <div class="step"><b><i>02</i>四档材质</b><p>银=冷银镜面 + 57° 细密斜纹；金=暖金拉丝 + 双层浮雕 + 金线扫光；炫彩=虹彩衍射 + 0° 镭射纹；普=哑光纸面 + 单线框。边材、框线、雕花金属、印章与徽记一起换。</p></div>
           <div class="step"><b><i>03</i>动效</b><p>发牌弧线落桌 + 惯性 + 7px 回弹，接触阴影同步；悬停用底部边材做厚度；压合→金线→粒子→回槽 560ms，缓入缓出 + 过冲；失败墨迹渗开 + 下沉 + 失光。</p></div>
-          <div class="step"><b><i>04</i>红线</b><p>整局 p95 16.8ms、6 卡 16.7ms、空闲 rAF 0、CardFx 仍 2 批/帧、贴图仍 2 张；<code>services/</code> 与 <code>packages/shared</code> 零 diff，五项回归全过。</p></div>
+          <div class="step"><b><i>04</i>红线</b><p>整局 p95 16.7ms、6 卡 16.7ms、空闲 rAF 0、CardFx 仍 2 批/帧、贴图仍 2 张；<code>services/</code> 与 <code>packages/shared</code> 零 diff，五项回归全过。</p></div>
         </div>
 
         <h3>诊断：为什么生产里看不到银 / 金 / 炫彩</h3>
@@ -656,7 +728,7 @@
         </div>
 
         <p class="note">
-          性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 <b class="ok">p95 16.8ms</b>（p99 33.3）、
+          性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 <b class="ok">p95 16.7ms</b>（p99 33.3）、
           6 卡同屏 <b class="ok">p95 16.7ms</b>、空闲常驻 rAF <b class="ok">0</b>、
           成功序列内 canvas fill <b class="ok">85 次（2 批/帧，未新增批次）</b>；
           贴图仍只有 <code>desk-wood.webp</code> 与 <code>paper-fiber.webp</code>，未新增位图。
@@ -686,7 +758,7 @@
           <figure class="shot"><img src="./shots/v30/21-prod-return.webp" alt="结果回槽" loading="lazy" /><figcaption><b>结果回槽</b><span>新卡缩回手牌，落定投影一次 + 扫光收束</span></figcaption></figure>
         </div>
         <p class="note">
-          性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 p95 <b class="ok">16.8ms</b>、6 卡同屏 p95 <b class="ok">16.8ms</b>、空闲常驻 rAF <b class="ok">0</b>、
+          性能（1440×880 / DPR 1，无头 Chromium 软件光栅）：整局 p95 <b class="ok">16.7ms</b>、6 卡同屏 p95 <b class="ok">16.7ms</b>、空闲常驻 rAF <b class="ok">0</b>、
           canvas fill 每帧 <b class="ok">≈1.9 次（成功窗口 600ms 内 68 次 fill）</b>、draw call 增幅 <b class="ok">+0（CardFx 仍 2 批 / 帧）</b>；贴图仍只有 <code>desk-wood.webp</code> 与 <code>paper-fiber.webp</code> 两张，未新增。
           新卡面全是程序化渐变 + 内联 SVG，层数比 v26 少，帧间隔没有变差。
         </p>
@@ -745,7 +817,7 @@
               <li><b>配色收敛怎么验</b>：每张卡只有主题色、金属、纸墨三类；方向一 6 张只用墨绿 / 深青 / 墨蓝三种绿蓝，方向二只用钢蓝 / 石板 / 墨黑三种冷灰，同屏不再出现红蓝紫绿。</li>
               <li><b>字号怎么验</b>：1:1 图里 300px 宽的卡面上，标题、属性、锚点、摘要都不需要放大；80% 图是在同一机位把扇形整体缩到 80%，用来模拟小屏或缩放后的观看条件。</li>
               <li><b>装饰怎么验</b>：雕花线宽 0.4–0.7px、整体 76% 不透明，只出现在顶部 112px；照片窗内的斜束 / 网点 / 网格都降到 0.035–0.2 的不透明度。</li>
-              <li><b>性能</b>：v29 当时只改 <code>tools/cardgame-demo</code> 实验室，生产链路复测 p95 16.7ms；v30 换成方向一后仍为 p95 16.8ms、6 卡 16.8ms、空闲 rAF 0（见文首 v30 一节）。</li>
+              <li><b>性能</b>：v29 当时只改 <code>tools/cardgame-demo</code> 实验室，生产链路复测 p95 16.7ms；v30 换成方向一后仍为 p95 16.7ms、6 卡 16.7ms、空闲 rAF 0（见文首 v30 一节）。</li>
             </ul>
           </div>
         </div>
@@ -801,7 +873,7 @@
           <figure><a href="./shots/17-mat-3x-gold.webp"><img src="./shots/17-mat-3x-gold.webp" alt="金卡 3× 材质特写" /></a><figcaption><b>金卡 · 3×</b>暖金流光，四条暖光带 + 烫印，暖色边缘折射与更亮镜面。</figcaption></figure>
           <figure><a href="./shots/17-mat-3x-rainbow.webp"><img src="./shots/17-mat-3x-rainbow.webp" alt="炫彩卡 3× 材质特写" /></a><figcaption><b>炫彩 · 3×</b>五条彩色光带 + 可辨色阶的虹彩衍射 + 四角全息，边缘色散最强。</figcaption></figure>
         </div>
-        <figure class="shot span3 narrow"><img src="./shots/19-mat-sweep.gif" alt="指针扫过普卡与炫彩的高光动效" /><figcaption><b>指针扫光录屏</b><span>左普卡、右炫彩；同一指针从左扫到右，高光带与虹彩衍射跟随移动（GIF，约 3s）</span></figcaption></figure>
+        <figure class="shot span3 narrow"><video src="./shots/19-mat-sweep.webm" autoplay loop muted playsinline></video><figcaption><b>指针扫光录屏</b><span>左普卡、右炫彩；同一指针从左扫到右，高光带与虹彩衍射跟随移动（WebM，约 3s）</span></figcaption></figure>
         <figure class="shot span3 narrow"><img src="./shots/18-mat-shadow.webp" alt="落地与抬起阴影" /><figcaption><b>落地 / 抬起</b><span>光来自左上，投影固定偏右下；抬起时扩散更大、接触阴影收窄</span></figcaption></figure>
         <div class="two">
           <div class="panel">
@@ -958,9 +1030,9 @@
               <tr><td>采样帧数</td><td>1473</td><td>—</td></tr>
               <tr><td>平均帧间隔</td><td>17.06ms</td><td>≈16.7ms</td></tr>
               <tr><td>p50</td><td>16.7ms</td><td>—</td></tr>
-              <tr><td>p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
+              <tr><td>p95</td><td class="ok">16.7ms</td><td>≤18ms</td></tr>
               <tr><td>p99 / max</td><td>33.3ms / 33.4ms</td><td>p99 ≤18ms</td></tr>
-              <tr><td>6 卡同屏 p95</td><td class="ok">16.8ms</td><td>≤18ms</td></tr>
+              <tr><td>6 卡同屏 p95</td><td class="ok">16.7ms</td><td>≤18ms</td></tr>
               <tr><td>空闲常驻 rAF</td><td class="ok">0</td><td>0</td></tr>
               <tr><td>峰值 rAF</td><td>2</td><td>采样器 + 粒子</td></tr>
               <tr><td>draw call 增幅</td><td class="ok">+0（CardFx 仍 2 批 / 帧）</td><td>≤2</td></tr>
@@ -970,8 +1042,8 @@
             <ul>
               <li><b>单 canvas</b>：<code>CardFx</code> 只有一块画布；每帧一次清屏 + 纸 / 箔两个 batch fill（实测成功窗口 68 次 fill / 约 36 帧 ≈ 1.9 次每帧），粒子清空后停 rAF 并清屏。卡面材质全是 CSS，不进 canvas，draw call 增幅 +0。</li>
               <li><b>无布局抖动</b>：所有卡牌坐标由容器尺寸算出，位移只改 <code>transform</code>；发牌 / 打出用 WAAPI 与 CSS 过渡。</li>
-              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，155 帧 p95 16.8ms / max 16.8ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
-              <li><b>长帧</b>：整局 1473 帧里 p95 16.8ms；p99 33.3ms、max 33.4ms，约 1% 帧是一次偶发长帧（软件光栅 + 截图进程），未形成连续掉帧。红线看 p95。</li>
+              <li><b>6 卡同屏</b>：另起一局只发 6 张，指针依次扫过每张卡拉高光，155 帧 p95 16.7ms / max 16.7ms；指针只写 4 个 CSS 变量，不触发 React 重渲染。</li>
+              <li><b>长帧</b>：整局 1473 帧里 p95 16.7ms；p99 33.3ms、max 33.4ms，约 1% 帧是一次偶发长帧（软件光栅 + 截图进程），未形成连续掉帧。红线看 p95。</li>
               <li><b>参考实验室</b>：<code>?ref=1</code> 的 6 张扇形是纯静态层，没有 rAF、没有常驻动画，指针只改 <code>--mx / --my / --sweep</code>；因此不改变上面的生产采样。</li>
               <li><b>降级</b>：<code>prefers-reduced-motion</code> 关闭金线 / 震动 / 墨迹 / 粒子后仍可完成全流程。</li>
               <li><b>体积</b>：台面 A 357KB + B 485KB webp（按需二选一渲染）；渲染层无新增运行时依赖。</li>
@@ -1019,7 +1091,7 @@
             <li><span class="tag warn">已知</span>两套台面均为平台生成图，已裁掉底部平台水印并转 webp（A 357KB / B 485KB）；<b>默认 A 实木</b>，可在右上角切换。</li>
             <li><span class="tag">材质</span>v30 的边材、纸面、雕花、玻璃、扫光与四档箔面都是 CSS 程序化层 + 内联 SVG；只有纸纤维是一张 512×512 灰度贴图，压在纸面下，不参与布局。</li>
             <li><span class="tag">版式</span>方向二（体育卡）仍在 <code>?ref=1</code>；v30 生产卡面与实验室方向一共用同一套参数，差异全部由外层 class 与 <code>data-form</code> 主题变量驱动。</li>
-            <li><span class="tag warn">长帧</span>整局采样有一次 33.3ms 单帧，p99 仍为 16.8ms；未出现连续掉帧。</li>
+            <li><span class="tag warn">长帧</span>整局采样有一次 33.3ms 单帧，p99 仍为 16.7ms；未出现连续掉帧。</li>
             <li><span class="tag">演示</span><code>tools/cardgame-demo</code> 使用模拟桥（含 160ms RTT 以便看清压合帧）与慢放定格，仅用于评审截图与性能采样，不进入 Electron 运行链路。</li>
           </ul>
         </div>

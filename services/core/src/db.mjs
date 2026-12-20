@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 const BASE_SCHEMA = `
 -- 元信息
@@ -1240,6 +1240,28 @@ function applyArtifactReviewKinds(db) {
   db.exec(ARTIFACT_V4);
 }
 
+/**
+ * v23：合成台牌堆规则定稿。
+ * - 体力按轮结算：progress 补 round_index 与 ended，扣到 0 当轮立即结束，不再回血；
+ * - 只加列不重建表，老库升级后历史体力值继续可用（首轮读到时按当前轮次归位）；
+ * - 回滚：ALTER TABLE review_infer_progress DROP COLUMN ended / round_index；PRAGMA user_version = 22。
+ */
+function applyInferDeckRulesV23(db) {
+  const columns = new Set(db.prepare('PRAGMA table_info(review_infer_progress)').all().map((row) => row.name));
+  if (!columns.size) return;
+  let upgraded = false;
+  if (!columns.has('round_index')) {
+    db.exec('ALTER TABLE review_infer_progress ADD COLUMN round_index INTEGER NOT NULL DEFAULT 0');
+    upgraded = true;
+  }
+  if (!columns.has('ended')) {
+    db.exec('ALTER TABLE review_infer_progress ADD COLUMN ended INTEGER NOT NULL DEFAULT 0');
+    upgraded = true;
+  }
+  // 旧版体力跨轮共用且归零回血；升级时统一回到满格，避免新规则下带着残血进轮。
+  if (upgraded) db.exec('UPDATE review_infer_progress SET stamina = stamina_max, ended = 0, round_index = 0');
+}
+
 function applyRollbackV22(db) {
   if (!artifactAcceptsReviewKinds(db)) {
     db.exec("DELETE FROM artifact WHERE kind IN ('review_apkg','review_markdown')");
@@ -1276,7 +1298,8 @@ const MIGRATIONS = [
   // 笔记深度分支原本占用 18（与周报撞号），合入 merge/final-main 后顺延为 20。
   { version: 20, name: 'kp-note-depth', sql: NOTE_DEPTH_V20 },
   { version: 21, name: 'course-form-practice-questions', apply: applyCourseFormV21 },
-  { version: 22, name: 'artifact-review-kinds', apply: applyArtifactReviewKinds }
+  { version: 22, name: 'artifact-review-kinds', apply: applyArtifactReviewKinds },
+  { version: 23, name: 'review-infer-deck-rules', apply: applyInferDeckRulesV23 }
 ];
 
 /** 升级前后要核对的关键表；表不存在时记 null（很旧的库还没有这些表） */

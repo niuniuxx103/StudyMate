@@ -25,6 +25,13 @@ export function normalizeBoard(source: Partial<InferBoard> | null | undefined): 
     requiredTotal: Number(source.requiredTotal) || 0,
     requiredDone: Number(source.requiredDone) || 0,
     roundDone: Boolean(source.roundDone),
+    ended: Boolean(source.ended),
+    settlement: source.settlement || null,
+    deckTotal: Number(source.deckTotal) || 0,
+    handSize: Number(source.handSize) || 6,
+    deckSeed: source.deckSeed || '',
+    tuningNotice: source.tuningNotice || null,
+    levels: source.levels || undefined,
     chain: Array.isArray(source.chain) ? source.chain : []
   };
 }

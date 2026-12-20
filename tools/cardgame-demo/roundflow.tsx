@@ -3,115 +3,153 @@ import type { InferBoard, InferNode, InferResult } from '@renderer/review/infere
 import './demo.css';
 
 /**
- * 收口链路复现台：两轮、每轮 2 条必做配方。
- * 关键点：第一轮推进时，combine 故意只回一张「下一轮还没生成」的空台面
- * （这正是线上空白画布的来源），随后 reviewTaskGet 才补出第二轮。
- * 用来验证「本轮结果 / 下一轮 / 返回复习」三个出口，以及体力 0 与低值显示。
+ * 收口链路复现台（v35 牌堆规则）：
+ * - 每轮固定 10 张普卡：8 张基卡 + 2 张干扰；严格 4 银 → 2 金 → 1 炫彩；
+ * - 干扰卡合成出断链卡，可免费弃置；体力扣到 0 当轮结束、不再回血；
+ * - 第一轮推进时故意只回一张「下一轮还没生成」的空台面，用来复现线上空白画布。
  */
 
-type Round = { nodes: InferNode[]; recipes: Array<{ key: string; in: [string, string]; text: string; require?: string }> };
+type Recipe = { key: string; in: [string, string]; text: string; depth: 1 | 2 | 3 };
 
-const ROUNDS: Round[] = [
-  {
-    nodes: [
-      ['g1', '起点与终点同时入队，搜索空间从 b^d 压到 b^(d/2)。'],
-      ['g2', '两个队列必须交替扩展，否则一边先跑完，深度不再平衡。'],
-      ['g3', '用哈希表记录已访问状态，两个方向共用同一份去重记录。'],
-      ['g4', '同一状态不能重复入队，否则队列膨胀、复杂度退化。'],
-      ['g5', '两端在中间第一次相遇时，拼起来就是最短路径。'],
-      ['g6', '剪枝能降低常数，但不改变渐进复杂度。']
-    ].map(([key, text], index) => ({
+const TEXT = [
+  '双向广搜让起点和终点同时入队，搜索空间从 b^d 压到 b^(d/2)。',
+  '两个队列必须交替扩展，否则一边先跑完，深度不再平衡。',
+  '用哈希表记录已访问状态，两个方向共用同一份去重记录。',
+  '同一状态不能重复入队，否则队列膨胀、复杂度退化。',
+  '两端在中间第一次相遇时，拼起来就是最短路径。',
+  '相遇判定要覆盖边界层，否则会漏掉最短路径。',
+  '路径拼装从相遇点向两侧回溯，得到完整路径。',
+  '带权图改用优先队列，普通队列不再够用。',
+  '递归写法直观，但把深度压进调用栈。',
+  '双向广搜的时间上界是 O(b^(d/2))。'
+];
+
+function roundNodes(prefix: string, base: number): InferNode[] {
+  return Array.from({ length: 10 }, (_, index) => {
+    const key = index < 8 ? `${prefix}b${index + 1}` : `${prefix}d${index - 7}`;
+    return {
       key,
-      kind: index === 5 ? 'distractor' : 'fact',
-      text,
+      kind: index < 8 ? (index % 3 === 0 ? 'fact' : index % 3 === 1 ? 'condition' : 'claim') : 'distractor',
+      text: TEXT[(index + base) % TEXT.length],
       slot: index,
       state: 'raw',
-      title: `第 1 轮 · ${key.toUpperCase()}`,
-      form: 'concept',
+      title: index < 8 ? `基卡 ${index + 1}` : `干扰 ${index - 7}`,
+      form: index % 2 === 0 ? 'concept' : 'derivation',
       formAlt: 'code',
-      at: 30 + index * 40,
+      at: 30 + index * 24,
       depth: 0,
       final: false,
-      rarity: index === 0 ? 'silver' : undefined
-    })) as InferNode[],
-    recipes: [
-      { key: 'a', in: ['g1', 'g2'], text: '双向广搜用双端队列交替扩展，把空间压到 b^(d/2)。' },
-      { key: 'b', in: ['g3', 'g4'], text: '哈希表去重是双向广搜正确性的前提。' }
-    ]
-  },
-  {
-    nodes: [
-      ['h1', '两端每层成对推进，步数才对齐。'],
-      ['h2', '相遇判定要覆盖边界层，否则会漏路径。'],
-      ['h3', '路径拼装从相遇点向两侧回溯。'],
-      ['h4', '带权图改用优先队列，普通队列不再够用。'],
-      ['h5', '递归写法直观，但把深度压进调用栈。'],
-      ['h6', '双向广搜的时间上界是 O(b^(d/2))。']
-    ].map(([key, text], index) => ({
-      key,
-      kind: index === 3 ? 'distractor' : 'fact',
-      text,
-      slot: index,
-      state: 'raw',
-      title: `第 2 轮 · ${key.toUpperCase()}`,
-      form: 'derivation',
-      formAlt: 'concept',
-      at: 200 + index * 40,
-      depth: 0,
-      final: false,
-      rarity: index === 1 ? 'gold' : undefined
-    })) as InferNode[],
-    recipes: [
-      { key: 'd', in: ['h1', 'h2'], text: '两端交替推进 + 边界层相遇判定，才能保证最短路径。' },
-      { key: 'e', in: ['d', 'h3'], text: '相遇点向两侧回溯拼装，得到完整最短路径。', require: 'd' }
-    ]
-  }
+      rarity: null
+    } as InferNode;
+  });
+}
+
+function roundRecipes(prefix: string): Recipe[] {
+  return [
+    { key: `${prefix}r1`, in: [`${prefix}b1`, `${prefix}b2`], text: '两条起点线索合起来，说明双向扩展的动机。', depth: 1 },
+    { key: `${prefix}r2`, in: [`${prefix}b3`, `${prefix}b4`], text: '交替扩展与共用去重，是正确性的两个前提。', depth: 1 },
+    { key: `${prefix}r3`, in: [`${prefix}b5`, `${prefix}b6`], text: '相遇与边界层判定合起来，才能保证最短路径。', depth: 1 },
+    { key: `${prefix}r4`, in: [`${prefix}b7`, `${prefix}b8`], text: '回溯拼装与复杂度上界，共同收束实现细节。', depth: 1 },
+    { key: `${prefix}r5`, in: [`${prefix}r1`, `${prefix}r2`], text: '把动机与正确性并成一条主线。', depth: 2 },
+    { key: `${prefix}r6`, in: [`${prefix}r3`, `${prefix}r4`], text: '把路径结论与复杂度并成另一条主线。', depth: 2 },
+    { key: `${prefix}r7`, in: [`${prefix}r5`, `${prefix}r6`], text: '本节结论：双向广搜用两端交替扩展与共用去重，把最短路径搜索压到 b^(d/2)。', depth: 3 }
+  ];
+}
+
+const ROUNDS = [
+  { prefix: 'a', nodes: roundNodes('a', 0), recipes: roundRecipes('a') },
+  { prefix: 'b', nodes: roundNodes('b', 3), recipes: roundRecipes('b') }
 ];
 
 const params = new URLSearchParams(location.search);
 const startStamina = Math.max(0, Math.min(5, Number(params.get('stamina') ?? 5)));
 
+type RoundState = {
+  produced: Set<string>;
+  derived: InferNode[];
+  broken: Set<string>;
+  discarded: Set<string>;
+  used: Set<string>;
+  stamina: number;
+  ended: boolean;
+};
+
 function makeGame() {
   let round = 0;
-  let stamina = startStamina;
   let hints = 0;
-  let wrong = 0;
-  const produced = [new Set<string>(), new Set<string>()];
-  const derived: InferNode[][] = [[], []];
+  const states: RoundState[] = ROUNDS.map(() => ({
+    produced: new Set<string>(),
+    derived: [],
+    broken: new Set<string>(),
+    discarded: new Set<string>(),
+    used: new Set<string>(),
+    stamina: startStamina,
+    ended: startStamina <= 0
+  }));
 
-  const depthOf = (index: number, key: string): number => {
-    const recipe = ROUNDS[index].recipes.find((item) => item.key === key);
-    if (!recipe) return 0;
-    const dep = recipe.require ? depthOf(index, recipe.require) : 0;
-    return Math.max(depthOf(index, recipe.in[0]), depthOf(index, recipe.in[1]), dep) + 1;
+  const ready = (index: number) => ROUNDS[index].recipes.every((item) => states[index].produced.has(item.key));
+
+  const levelsOf = (index: number) => {
+    const state = states[index];
+    const done = { silver: 0, gold: 0, rainbow: 0 };
+    for (const recipe of ROUNDS[index].recipes) {
+      if (!state.produced.has(recipe.key)) continue;
+      if (recipe.depth === 1) done.silver += 1;
+      else if (recipe.depth === 2) done.gold += 1;
+      else done.rainbow += 1;
+    }
+    return {
+      silver: { done: done.silver, total: 4 },
+      gold: { done: done.gold, total: 2 },
+      rainbow: { done: done.rainbow, total: 1 }
+    };
   };
 
-  const ready = (index: number) => ROUNDS[index].recipes.every((item) => produced[index].has(item.key));
-
   const board = (index = round): InferBoard => {
-    const roundNodes = ROUNDS[index];
-    const nodes: InferNode[] = [
-      ...roundNodes.nodes.map((node) => ({ ...node, state: node.state })),
-      ...derived[index]
-    ];
+    const state = states[index];
+    const nodes = [...ROUNDS[index].nodes, ...state.derived]
+      .filter((node) => !state.discarded.has(node.key))
+      .map((node) =>
+        state.broken.has(node.key)
+          ? { ...node, broken: true }
+          : { ...node, state: state.used.has(node.key) ? 'used' : node.state, broken: false }
+      );
+    const levels = levelsOf(index);
+    const readyNow = ready(index);
     return {
       roundIndex: index,
       roundTotal: ROUNDS.length,
       nodes,
       edges: [],
-      stamina,
+      stamina: state.stamina,
       staminaMax: 5,
+      ended: state.ended,
       hintsUsed: hints,
-      wrongCount: wrong,
+      wrongCount: 0,
       lastHintAt: null,
       score: null,
-      discovered: produced[index].size,
-      total: roundNodes.recipes.length,
-      requiredTotal: roundNodes.recipes.length,
-      requiredDone: produced[index].size,
-      roundDone: index === ROUNDS.length - 1 && ready(index),
-      chain: ROUNDS.flatMap((_, roundIndex) =>
-        derived[roundIndex].map((node) => ({ key: node.key, text: node.text, roundIndex }))
+      discovered: state.produced.size,
+      total: ROUNDS[index].recipes.length,
+      requiredTotal: ROUNDS[index].recipes.length,
+      requiredDone: state.produced.size,
+      roundDone: index === ROUNDS.length - 1 && readyNow,
+      deckTotal: 10,
+      handSize: 6,
+      deckSeed: `demo:${index}`,
+      levels,
+      settlement: state.ended
+        ? {
+            roundIndex: index,
+            roundTotal: ROUNDS.length,
+            score: null,
+            wrongCount: 0,
+            silver: levels.silver,
+            gold: levels.gold,
+            rainbow: levels.rainbow
+          }
+        : null,
+      chain: states.flatMap((item, roundIndex) =>
+        item.derived.map((node) => ({ key: node.key, text: node.text, roundIndex }))
       )
     };
   };
@@ -119,80 +157,110 @@ function makeGame() {
   return {
     board,
     combine(a: string, b: string) {
-      const roundRecipes = ROUNDS[round].recipes;
-      const recipe = roundRecipes.find(
+      const state = states[round];
+      const recipes = ROUNDS[round].recipes;
+      const recipe = recipes.find(
         (item) => (item.in[0] === a && item.in[1] === b) || (item.in[0] === b && item.in[1] === a)
       );
+      const isDistractor = (key: string) => ROUNDS[round].nodes.some((node) => node.key === key && node.kind === 'distractor');
       let result: InferResult = recipe ? 'ok' : 'invalid';
       let message = '';
-      if (a === b) {
+      let brokenKey: string | null = null;
+
+      if (state.ended) {
+        return { ...board(), ok: true, result: 'blocked', ended: true, message: '本轮体力已经耗尽，重开本轮或返回复习。' };
+      }
+      if (state.broken.has(a) || state.broken.has(b)) {
+        result = 'blocked';
+        message = '这是断链卡，点「弃置断链卡」免费清掉。';
+      } else if (a === b) {
         result = 'self';
         message = '同一张依据不能证明它自己。';
-      } else if (recipe && produced[round].has(recipe.key)) {
+      } else if (isDistractor(a) || isDistractor(b)) {
+        result = 'broken';
+        brokenKey = isDistractor(a) ? a : b;
+        state.broken.add(brokenKey);
+        message = '这两张接不出主线，干扰卡变成了断链卡；断链卡可以免费弃置。';
+      } else if (recipe && state.produced.has(recipe.key)) {
         result = 'dup';
         message = '这一对已经合成过了。';
-      } else if (recipe && recipe.require && !produced[round].has(recipe.require)) {
-        result = 'blocked';
-        message = '还缺一条中间结论。';
       } else if (!recipe) {
-        message = '这两条依据之间没有可成立的推理。';
-        if (!ROUNDS[round].recipes.some((item) => produced[round].has(item.key) === false && (item.in[0] === a || item.in[1] === a || item.in[0] === b || item.in[1] === b))) {
-          message = '这两条线索不属于同一节。';
-          result = 'foreign';
-        }
+        result = 'invalid';
+        message = '这两条线索之间没有可成立的推理，先找同一节里的配对。';
       }
-      let refilled = false;
+
+      let ended = false;
       if (recipe && result === 'ok') {
-        produced[round].add(recipe.key);
-        const depth = Math.max(depthOf(round, recipe.in[0]), depthOf(round, recipe.in[1])) + 1;
-        derived[round].push({
+        state.produced.add(recipe.key);
+        state.used.add(a);
+        state.used.add(b);
+        state.derived.push({
           key: recipe.key,
-          kind: 'derived',
+          kind: recipe.depth === 3 ? 'claim' : 'derived',
           text: recipe.text,
-          slot: 20 + derived[round].length,
+          slot: 20 + state.derived.length,
           state: 'derived',
-          title: `第 ${round + 1} 轮结论 · ${recipe.key.toUpperCase()}`,
+          title: `第 ${round + 1} 轮 · ${recipe.depth === 3 ? '结论' : '合成'}`,
           form: 'concept',
           formAlt: 'derivation',
-          at: 60 + derived[round].length * 30,
-          depth,
-          final: false
+          at: 60 + state.derived.length * 18,
+          depth: recipe.depth,
+          final: recipe.depth === 3,
+          rarity: null,
+          broken: false
         });
-        stamina = Math.min(5, stamina + 1);
-      } else if (result !== 'self' && result !== 'dup' && result !== 'blocked') {
-        stamina -= 1;
-        wrong += 1;
-        if (stamina <= 0) {
-          stamina = 2;
-          hints += 1;
-          refilled = true;
-        }
+      } else if (result === 'invalid') {
+        state.stamina = Math.max(0, state.stamina - 1);
+        ended = state.stamina <= 0;
+        if (ended) state.ended = true;
       }
 
       const advanced = recipe && ready(round) && round < ROUNDS.length - 1;
       const completed = recipe && ready(round) && round === ROUNDS.length - 1;
-      if (advanced) round += 1;
+      if (advanced) {
+        round += 1;
+        states[round].stamina = 5;
+        states[round].ended = false;
+      }
       // 复现线上：推进那一刻只回一张空台面，下一轮的配方要等 reviewTaskGet 才生成。
       const after: InferBoard = advanced
         ? { ...board(round), nodes: [], total: 0, requiredTotal: 0, requiredDone: 0 }
-        : board(advanced ? round - 1 : round);
+        : board();
       return {
         ok: true,
         result,
         message,
         nearMiss: false,
         recipeKey: recipe?.key ?? null,
-        staminaDelta: result === 'ok' ? 1 : result === 'self' || result === 'dup' || result === 'blocked' ? 0 : -1,
-        refilled,
+        brokenKey,
+        staminaDelta: result === 'invalid' ? -1 : 0,
+        ended,
         roundAdvanced: Boolean(advanced),
         taskCompleted: Boolean(completed),
         ...after
       };
     },
+    discard(key: string) {
+      const state = states[round];
+      state.discarded.add(key);
+      return { ...board(), ok: true, discarded: true, message: '断链卡已弃置，不消耗体力。' };
+    },
+    restart() {
+      const state = states[round];
+      state.produced.clear();
+      state.derived = [];
+      state.broken.clear();
+      state.discarded.clear();
+      state.used.clear();
+      state.stamina = 5;
+      state.ended = false;
+      return { ...board(), ok: true, restarted: true, message: '本轮已重置：牌堆与体力回到初始状态。' };
+    },
     hint(level: 1 | 2 | 3) {
-      stamina = Math.max(0, stamina - level);
+      const state = states[round];
+      state.stamina = Math.max(0, state.stamina - level);
       hints += 1;
-      return { ok: true, hint: `提示（等级 ${level}）：把同一对的线索放进双槽。`, stamina, ...board() };
+      return { ok: true, hint: `提示（等级 ${level}）：先找同一知识点里的两张基卡。`, stamina: state.stamina, ...board() };
     },
     source() {
       return { ok: true, context: '本节原文示例：双向广搜的材料片段。', kpTitles: [], derived: [] };
@@ -204,12 +272,13 @@ export function createRoundBridge() {
   const game = makeGame();
   return {
     uiSettings: async () => ({ pondMode: 'full', backgroundTheme: 'basic' }),
-    // 关键：下一轮真正取台面时才生成，和生产 core 的 ensureInferRound 行为一致。
     reviewTaskGet: async () => ({ ok: true, inferMode: 'synthesis', infer: game.board() }),
     reviewInferCombine: async ({ a, b }: { taskId: number; a: string; b: string }) => {
       await new Promise((resolve) => setTimeout(resolve, 120));
       return game.combine(a, b);
     },
+    reviewInferDiscard: async ({ key }: { taskId: number; key: string }) => game.discard(key),
+    reviewInferRestart: async () => game.restart(),
     reviewInferHint: async ({ level }: { taskId: number; level: 1 | 2 | 3 }) => game.hint(level),
     reviewInferSource: async () => game.source(),
     __board: () => game.board()

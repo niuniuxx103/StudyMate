@@ -87,41 +87,31 @@ const WRONG_CLUE_HINTS = [
 ];
 
 /**
- * 线索推理合成玩法（M1）：
+ * 线索推理合成玩法（M1，v35 牌堆规则）：
  * - 合成台是默认且唯一的用户路径，没有全局开关；已完成任务只保留经典只读回放；
- * - 判定分「结构性错误」（self/blocked/dup，免费）与「判断性错误」（invalid/foreign，扣体力）；
- * - 体力归零不结束游戏：自动回血 2 点并记一次提示，保证任何时候都有可行路径。
+ * - 每轮固定 10 张普卡：8 张属于正确链（4 组配对）+ 2 张干扰卡，干扰卡绝不顶替正确卡；
+ * - 严格分级合成：普+普→银，银+银→金，金+金→炫彩，共 7 次，炫彩出现即本轮结束；
+ * - 体力上限 5，判断性错误 −1，扣到 0 当轮立即结束、不再回血；结构性错误与断链免费。
  */
 const INFER_MODES = { CLASSIC: 'classic', SYNTHESIS: 'synthesis' };
 const INFER_STAMINA_MAX = 5;
-const INFER_STAMINA_REFILL = 2;
 const INFER_HINT_COST = { 1: 1, 2: 2, 3: 3 };
 const INFER_HINT_COOLDOWN_SEC = { 1: 0, 2: 10, 3: 20 };
-/** 合成判定的六种结果；前三种免费，后两种扣体力，softfail 表示服务侧异常不计代价。 */
-const INFER_FREE_RESULTS = new Set(['dup', 'self', 'blocked']);
-
-/**
- * 手牌稀有度分布（只影响卡面展示，不参与判分 / 难度 / 复习调度）。
- * 可在 setting 表用 key = review.rarity.tuning 覆盖，值为 JSON：
- * {"silverPerHand":1,"goldRate":0.15,"goldPerRoundMax":1,"rainbowPerGame":0}
- * 默认值理由：
- * - silverPerHand 1：6 张首批手牌里稳定有 1 张银，玩家一眼能看到「高稀有度常驻」，
- *   又不至于整排发亮；手牌少于 4 张时不出银，避免小台面全高稀有度。
- * - goldRate 0.15：约每 7 张给定卡出 1 张金（6 张手牌命中率 ~62%），比银再稀一档。
- * - goldPerRoundMax 1：单轮最多 1 金，防止 AI 生成 10 张卡时满屏亮箔。
- * - rainbowPerGame 0：手牌不出炫彩，炫彩只留给终局配方产出，保住「最稀」。
- */
-export const INFER_RARITY_TUNING = {
-  silverPerHand: 1,
-  goldRate: 0.15,
-  goldPerRoundMax: 1,
-  rainbowPerGame: 0
-};
+/** 合成判定的结果；前三类与断链免费，invalid/foreign 扣体力，softfail 表示服务侧异常不计代价。 */
+const INFER_FREE_RESULTS = new Set(['dup', 'self', 'blocked', 'broken']);
+/** 牌堆构成：8 张基卡 + 2 张干扰卡，手牌 6 张、牌库 4 张。 */
+const INFER_BASE_CARDS = 8;
+const INFER_DISTRACTORS = 2;
+const INFER_DECK_SIZE = INFER_BASE_CARDS + INFER_DISTRACTORS;
+const INFER_HAND_SIZE = 6;
+/** 正确链是深度 3 的满二叉树：4 银 → 2 金 → 1 炫彩，共 7 次合成。 */
+const INFER_TREE_DEPTH = 3;
+const INFER_RECIPE_COUNT = 7;
 
 /** 卡面文本硬上限：给定卡 120 字、合成结论 110 字（与生成侧 clean 保持一致）。 */
 const INFER_TEXT_MAX = 120;
-/** 合成链最大层数：超过后不再允许生成更深配方（validate 直接退回本地兜底）。 */
-const INFER_MAX_DEPTH = 5;
+/** 合成链最大层数：新牌堆固定 3 层，保留上限用于校验与历史数据。 */
+const INFER_MAX_DEPTH = 3;
 
 export function dateKeyOf(date = new Date()) {
   const y = date.getFullYear();
@@ -2185,7 +2175,11 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return payload;
   }
 
-  /** 合成深度：给定卡 0；每合一次 +1；require 前置链也算一层。 */
+  /**
+   * 合成深度：给定卡 0，每合一次 +1。
+   * 新牌堆是严格分级的满二叉树（8 普 → 4 银 → 2 金 → 1 炫彩），
+   * 因此深度只由两条输入决定；require 仅用于兼容历史配方，取最大值兜底。
+   */
   function inferDepths(nodes, recipes, produced) {
     const depth = new Map(nodes.map((node) => [String(node.node_key), 0]));
     for (const recipe of recipes) {
@@ -2199,70 +2193,26 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return depth;
   }
 
-  /** 稀有度参数：默认值 + setting 覆盖（review.rarity.tuning，JSON）。 */
-  function inferRarityTuning() {
+  /**
+   * 旧的稀有度分布配置（review.rarity.tuning）已下线：稀有度只由合成层级产生。
+   * 老配置继续可读但不生效，首次读到时回传一次提示并落一个已提示标记，不做静默失效。
+   * 由 taskGet / inferGet 在请求入口取一次，避免同一次请求多次构建台面把提示吞掉。
+   */
+  function takeTuningNotice() {
     const raw = settingValue('review.rarity.tuning', '');
-    if (!raw) return INFER_RARITY_TUNING;
-    try {
-      const parsed = JSON.parse(String(raw));
-      const clamp = (value, min, max, fallback) => {
-        const num = Number(value);
-        return Number.isFinite(num) ? Math.min(max, Math.max(min, num)) : fallback;
-      };
-      return {
-        silverPerHand: clamp(parsed.silverPerHand, 0, 6, INFER_RARITY_TUNING.silverPerHand),
-        goldRate: clamp(parsed.goldRate, 0, 1, INFER_RARITY_TUNING.goldRate),
-        goldPerRoundMax: clamp(parsed.goldPerRoundMax, 0, 6, INFER_RARITY_TUNING.goldPerRoundMax),
-        rainbowPerGame: clamp(parsed.rainbowPerGame, 0, 1, INFER_RARITY_TUNING.rainbowPerGame)
-      };
-    } catch {
-      return INFER_RARITY_TUNING;
-    }
-  }
-
-  /** 稳定哈希：[0,1) 的确定性取值，保证同一局同一轮稀有度不随刷新变化。 */
-  function hashUnit(text) {
-    let hash = 2166136261;
-    const source = String(text);
-    for (let i = 0; i < source.length; i += 1) {
-      hash ^= source.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-    return ((hash >>> 0) % 100000) / 100000;
+    if (!raw) return null;
+    if (settingValue('review.rarity.tuning.ignored', '')) return null;
+    const ts = nowSec();
+    db.prepare(
+      "INSERT OR REPLACE INTO setting (key, value, updated_at) VALUES ('review.rarity.tuning.ignored', '1', ?)"
+    ).run(ts);
+    return '旧的手牌稀有度配置已停用：现在稀有度只由合成产生（普→银→金→炫彩），开局全部是普卡。';
   }
 
   /** 展示文本截断：超长时保留 1 个省略号，避免卡面被撑破。 */
   function clipDisplay(text, max = INFER_TEXT_MAX) {
     const value = String(text || '').trim();
     return value.length > max ? `${value.slice(0, max - 1)}…` : value;
-  }
-
-  /**
-   * 给定卡的展示稀有度：确定性分布，只读不改库。
-   * 银固定名额 → 金按概率（单轮封顶）→ 炫彩默认不出（留给终局产出）。
-   */
-  function inferHandRarity(givenKeys, taskId, roundIndex, tuning) {
-    const rarity = new Map();
-    const keys = givenKeys.map(String);
-    if (keys.length < 4) return rarity;
-    const seed = `${taskId}:${roundIndex}`;
-    const shuffled = seededOrder(keys, Number(taskId) * 31 + Number(roundIndex) + 17);
-    const silverCount = Math.min(tuning.silverPerHand, keys.length - 2);
-    for (let i = 0; i < silverCount; i += 1) rarity.set(shuffled[i], 'silver');
-    let gold = 0;
-    for (const key of shuffled) {
-      if (gold >= tuning.goldPerRoundMax) break;
-      if (rarity.has(key)) continue;
-      if (hashUnit(`${seed}:gold:${key}`) < tuning.goldRate) {
-        rarity.set(key, 'gold');
-        gold += 1;
-      }
-    }
-    if (tuning.rainbowPerGame > 0 && hashUnit(`${seed}:rainbow`) < 0.2) {
-      const spare = shuffled.find((key) => !rarity.has(key));
-      if (spare) rarity.set(spare, 'rainbow');
-    }
-    return rarity;
   }
 
   /** 终局配方：必做配方里不再被其它必做配方 require 的那一条（按 id 取最后一条）。 */
@@ -2316,7 +2266,60 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return Math.max(0, Math.min(100, raw));
   }
 
-  function inferBoard(taskId) {
+  /**
+   * 本轮体力状态：体力按轮结算。
+   * - progress.round_index 与当前轮不一致 → 进入新一轮，体力回满、ending 清零；
+   * - 同一轮内保留 stamina；ended = 1 表示体力耗尽、当轮已经结束，绝不再自动回血。
+   */
+  function inferRoundState(taskId, roundIndex) {
+    const row = inferProgressRow(taskId);
+    if (!row) return { stamina: INFER_STAMINA_MAX, staminaMax: INFER_STAMINA_MAX, ended: false };
+    const stored = Number(row.round_index ?? 0);
+    if (stored !== Number(roundIndex)) {
+      db.prepare(
+        'UPDATE review_infer_progress SET stamina = ?, round_index = ?, ended = 0, updated_at = ? WHERE task_id = ?'
+      ).run(INFER_STAMINA_MAX, Number(roundIndex), nowSec(), Number(taskId));
+      return {
+        stamina: INFER_STAMINA_MAX,
+        staminaMax: Number(row.stamina_max || INFER_STAMINA_MAX),
+        ended: false
+      };
+    }
+    return {
+      stamina: Math.max(0, Number(row.stamina ?? INFER_STAMINA_MAX)),
+      staminaMax: Number(row.stamina_max ?? INFER_STAMINA_MAX),
+      ended: Number(row.ended || 0) === 1
+    };
+  }
+
+  /** 银 / 金 / 炫彩三档的产出进度：总量按配方结构层数统计，未产出的配方也算进分母。 */
+  function inferLevelProgress(recipes, produced) {
+    const totals = { silver: 0, gold: 0, rainbow: 0 };
+    const done = { silver: 0, gold: 0, rainbow: 0 };
+    const levelMap = new Map();
+    const levelOf = (key, guard = 0) => {
+      if (levelMap.has(key)) return levelMap.get(key);
+      if (guard > 8) return 0;
+      const recipe = recipes.find((row) => String(row.recipe_key) === String(key));
+      if (!recipe) return 0;
+      const a = levelOf(recipe.in_a, guard + 1);
+      const b = levelOf(recipe.in_b, guard + 1);
+      const req = recipe.require_key ? levelOf(recipe.require_key, guard + 1) : 0;
+      const level = Math.max(a, b, req) + 1;
+      levelMap.set(key, level);
+      return level;
+    };
+    for (const recipe of recipes) {
+      const depth = levelOf(recipe.recipe_key);
+      const tier = depth >= 3 ? 'rainbow' : depth === 2 ? 'gold' : depth === 1 ? 'silver' : null;
+      if (!tier) continue;
+      totals[tier] += 1;
+      if (produced.has(String(recipe.recipe_key))) done[tier] += 1;
+    }
+    return { totals, done };
+  }
+
+  function inferBoard(taskId, tuningNotice = null) {
     const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
     if (!task) return { ok: false, message: '任务不存在' };
     const totalRounds = clueRoundTotal(activeKpCount(task.course_id));
@@ -2333,14 +2336,15 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const recipes = inferRecipesOf(task.id, current);
     const produced = inferProducedKeys(task.id, current);
     const progress = inferProgressRow(task.id);
+    const state = inferRoundState(task.id, current);
     const required = recipes.filter((row) => !Number(row.optional));
     const course = courseRow(task.course_id);
     const formCache = new Map();
     const depths = inferDepths(nodes, recipes, produced);
     const finalKey = inferFinalKey(recipes);
     const givenKeys = nodes.filter((row) => row.origin !== 'derived').map((row) => String(row.node_key));
-    const handRarity = inferHandRarity(givenKeys, task.id, current, inferRarityTuning());
-    /** 已经参与过判定（打出去过）的给定卡：重进时仍在手牌里，避免补牌丢失。 */
+    const usedKeys = new Set(nodes.filter((row) => row.state === 'used').map((row) => String(row.node_key)));
+    /** 已经参与过判定（打出去过）且未被消耗的给定卡：重进时仍留在手牌里。 */
     const attemptedKeys = [
       ...new Set(
         db
@@ -2348,7 +2352,8 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
           .all(task.id, current)
           .flatMap((row) => [String(row.in_a), String(row.in_b)])
       )
-    ].filter((key) => givenKeys.includes(key));
+    ].filter((key) => givenKeys.includes(key) && !usedKeys.has(key));
+    const levelProgress = inferLevelProgress(recipes, produced);
     const chainRows = db
       .prepare(
         `SELECT node_key, text, round_index FROM review_infer_node
@@ -2375,14 +2380,17 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
           at: row.kp_start_ms == null ? null : Math.round(Number(row.kp_start_ms) / 1000),
           depth: depths.get(key) ?? 0,
           final: finalKey != null && key === finalKey && produced.has(key),
-          /** 展示用稀有度：给定卡按分布下发，合成卡为 null（前端按 depth 推导）。 */
-          rarity: handRarity.get(key) || null
+          /** 断链卡：由干扰卡合成而来，可免费弃置，不占死手牌。 */
+          broken: String(row.source || '') === 'broken',
+          /** 稀有度只由合成层级产生：给定卡一律普卡，合成卡由前端按 depth 推导。 */
+          rarity: null
         };
       }),
       attemptedKeys,
       edges: edges.map((row) => ({ from: row.from_key, to: row.to_key, relation: row.relation })),
-      stamina: Number(progress?.stamina ?? INFER_STAMINA_MAX),
-      staminaMax: Number(progress?.stamina_max ?? INFER_STAMINA_MAX),
+      stamina: state.stamina,
+      staminaMax: state.staminaMax,
+      ended: state.ended,
       hintsUsed: Number(progress?.hints_used || 0),
       wrongCount: Number(progress?.wrong_count || 0),
       lastHintAt: progress?.last_hint_at == null ? null : Number(progress.last_hint_at),
@@ -2392,6 +2400,27 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       requiredTotal: required.length,
       requiredDone: required.filter((row) => produced.has(String(row.recipe_key))).length,
       roundDone: roundIndex >= totalRounds,
+      deckTotal: givenKeys.length,
+      handSize: Math.min(INFER_HAND_SIZE, givenKeys.length),
+      deckSeed: `${task.id}:${current}`,
+      tuningNotice,
+      /** 银 / 金 / 炫彩三档进度：收口面板与体力结算共用。 */
+      levels: {
+        silver: { done: levelProgress.done.silver, total: levelProgress.totals.silver },
+        gold: { done: levelProgress.done.gold, total: levelProgress.totals.gold },
+        rainbow: { done: levelProgress.done.rainbow, total: levelProgress.totals.rainbow }
+      },
+      settlement: state.ended
+        ? {
+            roundIndex: current,
+            roundTotal: totalRounds,
+            score: progress?.score == null ? null : Number(progress.score),
+            wrongCount: Number(progress?.wrong_count || 0),
+            silver: { done: levelProgress.done.silver, total: levelProgress.totals.silver },
+            gold: { done: levelProgress.done.gold, total: levelProgress.totals.gold },
+            rainbow: { done: levelProgress.done.rainbow, total: levelProgress.totals.rainbow }
+          }
+        : null,
       chain: chainRows.map((row) => ({ key: String(row.node_key), text: row.text, roundIndex: Number(row.round_index) }))
     };
   }
@@ -2432,17 +2461,23 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
   }
 
   /**
-   * 三道校验：schema（结构/无环）、归属（kpId 属于本轮、非自证）、守恒（主干可达结论 + 有支线）。
+   * 牌堆校验：严格分级满二叉树。
+   * - 10 张给定卡 = 8 基卡 + 2 干扰；干扰卡不得来自本轮知识点，也不得进配方；
+   * - 7 条配方分 4 / 2 / 1 三层，每条两条输入必须同层，产出高一档；
+   * - 不设 optional / require：唯一的第 3 层配方就是本轮结论（炫彩）。
    * 任何一条不过就整体退回本地兜底，绝不下发半成品。
    */
   function validateInferPlan(plan, kps, contextText) {
     if (!plan || !plan.nodes.length || !plan.recipes.length) return 'empty';
-    if (plan.nodes.length < 5 || plan.nodes.length > 11) return 'node-count';
-    if (plan.recipes.length < 2 || plan.recipes.length > 6) return 'recipe-count';
+    if (plan.nodes.length !== INFER_DECK_SIZE) return 'node-count';
+    if (plan.recipes.length !== INFER_RECIPE_COUNT) return 'recipe-count';
     const allowed = new Set(kps.map((kp) => Number(kp.id)));
     const keys = plan.nodes.map((item) => item.key);
     if (new Set(keys).size !== keys.length) return 'dup-key';
     const keySet = new Set(keys);
+    const base = plan.nodes.filter((node) => node.kind !== 'distractor');
+    const distractors = plan.nodes.filter((node) => node.kind === 'distractor');
+    if (base.length !== INFER_BASE_CARDS || distractors.length !== INFER_DISTRACTORS) return 'deck-mix';
     for (const node of plan.nodes) {
       if (node.text.length < 6) return 'node-text';
       if (node.kind === 'distractor') {
@@ -2453,40 +2488,29 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     }
     const order = new Map(plan.recipes.map((item, index) => [item.key, index]));
     if (order.size !== plan.recipes.length) return 'dup-recipe';
+    const distractorKeys = new Set(distractors.map((node) => node.key));
+    const levels = new Map(base.map((node) => [node.key, 0]));
     for (const recipe of plan.recipes) {
       if (!keySet.has(recipe.in[0]) || !keySet.has(recipe.in[1])) return 'recipe-input';
       if (recipe.in[0] === recipe.in[1]) return 'recipe-self';
+      if (distractorKeys.has(recipe.in[0]) || distractorKeys.has(recipe.in[1])) return 'distractor-input';
       if (recipe.reason.length < 6) return 'recipe-reason';
-      if (recipe.require) {
-        const at = order.get(recipe.require);
-        if (at == null || at >= order.get(recipe.key)) return 'recipe-cycle';
-      }
+      if (recipe.optional) return 'recipe-optional';
+      if (recipe.require) return 'recipe-require';
+      const levelA = levels.get(recipe.in[0]);
+      const levelB = levels.get(recipe.in[1]);
+      if (levelA == null || levelB == null) return 'recipe-order';
+      if (levelA !== levelB) return 'recipe-tier';
+      levels.set(recipe.key, levelA + 1);
     }
-    if (!plan.conclusionKey || !order.has(plan.conclusionKey)) return 'conclusion';
-    // 合成链层数上限：沿 require 链最多 INFER_MAX_DEPTH 层，过深直接退回本地兜底。
-    const chainDepth = new Map();
-    const depthAt = (key) => {
-      if (chainDepth.has(key)) return chainDepth.get(key);
-      const item = plan.recipes.find((recipe) => recipe.key === key);
-      const value = item?.require ? depthAt(item.require) + 1 : 1;
-      chainDepth.set(key, value);
-      return value;
-    };
+    const buckets = { 1: 0, 2: 0, 3: 0 };
     for (const recipe of plan.recipes) {
-      if (depthAt(recipe.key) > INFER_MAX_DEPTH) return 'too-deep';
+      const level = levels.get(recipe.key);
+      if (level < 1 || level > INFER_TREE_DEPTH) return 'too-deep';
+      buckets[level] += 1;
     }
-    // 主干必须可达结论（沿 require 链全部是 required）
-    let cursor = plan.recipes.find((item) => item.key === plan.conclusionKey);
-    const seen = new Set();
-    while (cursor) {
-      if (cursor.optional) return 'conclusion-optional';
-      if (seen.has(cursor.key)) return 'recipe-cycle';
-      seen.add(cursor.key);
-      cursor = cursor.require ? plan.recipes.find((item) => item.key === cursor.require) : null;
-    }
-    const required = plan.recipes.filter((item) => !item.optional);
-    if (!required.length) return 'no-required';
-    if (!plan.recipes.some((item) => item.optional)) return 'no-optional';
+    if (buckets[1] !== 4 || buckets[2] !== 2 || buckets[3] !== 1) return 'recipe-shape';
+    if (!plan.conclusionKey || levels.get(plan.conclusionKey) !== INFER_TREE_DEPTH) return 'conclusion';
     // 证据重合：产出文本必须能在材料里找到落点
     for (const recipe of plan.recipes) {
       const node = plan.nodes.find((item) => item.key === recipe.in[0]);
@@ -2498,65 +2522,115 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     return null;
   }
 
-  /** 本地兜底：同一知识点的两条要点合成该节结论；跨知识点再串一条主干。零成本、零幻觉。 */
+  /**
+   * 本地兜底：按知识点两两成对，凑出 8 基卡 + 2 干扰 + 7 条严格分级配方。
+   * 配对只发生在同一知识点内部，玩家能从内容判断「哪两张是一对」；零成本、零幻觉。
+   */
   function fallbackInfer(course, roundIndex, kps) {
     if (!kps.length) return null;
+    const seed = Number(roundIndex) * 613 + 7919;
+    const groups = [];
+    for (const kp of kps) {
+      const texts = [];
+      const pushText = (text) => {
+        const value = clean(text, 100);
+        if (value && !texts.includes(value)) texts.push(value);
+      };
+      (kp.points || []).forEach(pushText);
+      pushText(kp.summary);
+      pushText(kp.title);
+      while (texts.length < 4) pushText(`${clean(kp.title, 18)} · 要点 ${texts.length + 1}`);
+      groups.push({ kp, texts });
+    }
+    const pairs = [];
+    for (const group of groups) {
+      for (let i = 0; i + 1 < group.texts.length && pairs.length < 4; i += 2) {
+        pairs.push({ kp: group.kp, a: group.texts[i], b: group.texts[i + 1] });
+      }
+    }
+    if (pairs.length < 4) return null;
+    const ordered = seededOrder(pairs, seed);
     const nodes = [];
     const recipes = [];
-    const push = (key, kind, text, kpId) => nodes.push({ key, kind, text: clean(text, 110), kpId });
-    const slice = kps.slice(0, 3);
-    slice.forEach((kp, index) => {
-      const points = (kp.points.length ? kp.points : [kp.summary || kp.title]).map((p) => clean(p, 90));
-      push(`c${index}a`, 'fact', points[0] || kp.title, kp.id);
-      push(`c${index}b`, 'condition', points[1] || clean(kp.summary, 90) || kp.title, kp.id);
-      if (index === 0 && points[2]) push(`c${index}c`, 'condition', points[2], kp.id);
+    const base = ordered.map((pair, index) => {
+      const keyA = `b${index * 2 + 1}`;
+      const keyB = `b${index * 2 + 2}`;
+      nodes.push({ key: keyA, kind: 'fact', text: pair.a, kpId: pair.kp.id });
+      nodes.push({ key: keyB, kind: 'condition', text: pair.b, kpId: pair.kp.id });
+      return { keyA, keyB, pair };
+    });
+    base.forEach((item, index) => {
       recipes.push({
-        key: `r${index}`,
-        in: [`c${index}a`, `c${index}b`],
+        key: `r${index + 1}`,
+        in: [item.keyA, item.keyB],
         outKind: 'derived',
-        outText: clean(`「${kp.title}」的核心：${clean(kp.summary, 70) || points[0]}`, 110),
+        outText: clean(
+          `「${item.pair.kp.title}」这一层：${clean(item.pair.a, 14)} 与 ${clean(item.pair.b, 14)} 相互支撑。`,
+          80
+        ),
         require: null,
-        reason: `这一节把「${points[0]}」和「${points[1] || kp.title}」放在一起才成立。`,
-        evidence: clean(kp.summary, 70) || points[0],
-        // 第 3 节起是支线：可跳过，只影响分数，不影响通过
-        optional: index >= 2
+        reason: `这一节把「${clean(item.pair.a, 16)}」和「${clean(item.pair.b, 16)}」放在一起才成立。`,
+        evidence: clean(item.pair.a, 40),
+        optional: false
       });
     });
-    // 跨知识点主干：两节的原始依据可以连起来，但要先有第一节的中间结论（require 制造「缺前置」）
-    if (slice.length >= 2) {
-      const [a, b] = slice;
-      recipes.push({
-        key: 'rm',
-        in: ['c0a', 'c1a'],
-        outKind: 'claim',
-        outText: clean(`本节把「${a.title}」与「${b.title}」连成同一条思路`, 110),
-        require: 'r0',
-        reason: `「${a.title}」的结论是「${b.title}」的前提。`,
-        evidence: clean(`${a.summary} ${b.summary}`, 70),
-        optional: false
-      });
-      // 第二条主干输入必须也已就绪：r1 不是 optional 才不会被卡住
-      recipes[1].optional = false;
-    } else if (nodes.some((item) => item.key === 'c0c')) {
-      recipes.push({
-        key: 's0',
-        in: ['c0c', 'c0a'],
-        outKind: 'claim',
-        outText: clean(`「${slice[0].title}」的完整结论要把第三个条件也算进去`, 110),
-        require: 'r0',
-        reason: '先有中间结论，才能把第三个条件接上去。',
-        evidence: clean(slice[0].summary, 70),
-        optional: false
+    const titleAt = (index) => base[index]?.pair.kp.title || '本节';
+    recipes.push({
+      key: 'r5',
+      in: ['r1', 'r2'],
+      outKind: 'claim',
+      outText: clean(`「${titleAt(0)}」与「${titleAt(1)}」的两条银层结论并成同一条主线。`, 80),
+      require: null,
+      reason: '两条同层结论相互支撑，可以并成更高一层的判断。',
+      evidence: clean(`${titleAt(0)} ${titleAt(1)}`, 40),
+      optional: false
+    });
+    recipes.push({
+      key: 'r6',
+      in: ['r3', 'r4'],
+      outKind: 'claim',
+      outText: clean(`「${titleAt(2)}」与「${titleAt(3)}」的两条银层结论也能接到同一条线上。`, 80),
+      require: null,
+      reason: '后两条同层结论并起来，才够推出整节结论。',
+      evidence: clean(`${titleAt(2)} ${titleAt(3)}`, 40),
+      optional: false
+    });
+    recipes.push({
+      key: 'r7',
+      in: ['r5', 'r6'],
+      outKind: 'claim',
+      outText: clean(`本节结论：${kps.slice(0, 3).map((kp) => kp.title).join('、')} 串成一条完整推理。`, 80),
+      require: null,
+      reason: '两组主线同时成立，本节结论才真正收束。',
+      evidence: clean(kps.map((kp) => kp.title).join(' '), 60),
+      optional: false
+    });
+    const roundIds = new Set(kps.map((kp) => Number(kp.id)));
+    const others = activeKps(course.id).filter((kp) => !roundIds.has(Number(kp.id)));
+    const distractorPool = [];
+    for (const kp of others) {
+      for (const point of kp.points.length ? kp.points : [kp.summary || kp.title]) {
+        const text = clean(point, 100);
+        if (text) distractorPool.push({ kp, text });
+      }
+      if (distractorPool.length >= INFER_DISTRACTORS) break;
+    }
+    while (distractorPool.length < INFER_DISTRACTORS) {
+      const kp = kps[distractorPool.length % kps.length];
+      distractorPool.push({
+        kp: null,
+        text: `${clean(kp.summary, 44) || clean(kp.points[0], 44) || clean(kp.title, 28)}（相近说法，实际不在本轮主线）`
       });
     }
-    const roundIds = new Set(slice.map((kp) => Number(kp.id)));
-    const others = activeKps(course.id).filter((kp) => !roundIds.has(Number(kp.id)));
-    others.slice(0, 2).forEach((kp, index) => {
-      const point = clean(kp.points[0] || kp.summary || kp.title, 80);
-      push(`d${index + 1}`, 'distractor', `「${kp.title}」的要点：${point}`, kp.id);
+    distractorPool.slice(0, INFER_DISTRACTORS).forEach((item, index) => {
+      nodes.push({
+        key: `d${index + 1}`,
+        kind: 'distractor',
+        text: clean(`「${item.kp ? item.kp.title : '其他小节'}」的要点：${item.text}`, 100),
+        kpId: item.kp ? item.kp.id : null
+      });
     });
-    const conclusionKey = slice.length >= 2 ? 'rm' : nodes.some((item) => item.key === 'c0c') ? 's0' : 'r0';
-    return { nodes, recipes, conclusionKey };
+    return { nodes, recipes, conclusionKey: 'r7' };
   }
 
   async function aiInfer(course, reviewRoundNo, roundIndex, totalRounds, kps) {
@@ -2570,15 +2644,15 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       includeAdjacent: true
     });
     const system =
-      '你是课程复习的线索推理出题器，负责把本节材料拆成一张「线索合成图」。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
+      '你是课程复习的线索推理出题器，负责把本节材料拆成一套「严格分级的卡牌合成图」。只输出一个 JSON 对象，不要 Markdown、不要解释。\n' +
       '材料是唯一依据；原文是 ASR 转写，可能有同音错字，以知识点摘要/要点为准。\n' +
       '规则：\n' +
-      '1. 给定线索节点 3–7 个，kind 只能是 fact（材料直接陈述）、condition（前提或限定）、claim（待验证主张）；每条 16–60 字，kpId 必须来自本轮知识点。\n' +
-      '2. 干扰线索 1–3 个，kind=distractor，必须来自本轮之外的同课程知识点，看起来相关但归错门。\n' +
-      '3. 配方输入两条、输出一条：key 用 r1/r2…；两条输入必须是不同节点；require 只能指向更早的配方，禁止成环。\n' +
-      '4. 至少一条 optional=false 的主干链，最终汇成 conclusionKey；至少保留 1 条 optional=true 的支线。\n' +
-      '5. derived/claim 的 outText 必须能在材料里找到依据，不得引入材料外的新概念。\n' +
-      'JSON 形状：{"nodes":[{"key":"c1","kind":"fact","text":"...","kpId":1}],"recipes":[{"key":"r1","in":["c1","c2"],"outKind":"derived","outText":"...","require":null,"reason":"...","evidence":"...","optional":false}],"conclusionKey":"r3"}';
+      '1. 给定卡正好 10 张：8 张基卡（kind=fact/condition/claim，每条 16–60 字，kpId 必须来自本轮知识点）+ 2 张干扰卡（kind=distractor，kpId 必须来自本轮之外的同课程知识点）。\n' +
+      '2. 8 张基卡两两配成 4 对，只允许同一知识点内部配对；玩家要能靠内容判断哪两张是一对。\n' +
+      '3. 配方正好 7 条：r1–r4 各吃掉一对基卡（普+普→银）；r5=(r1,r2)、r6=(r3,r4)（银+银→金）；r7=(r5,r6)（金+金→炫彩，同时是 conclusionKey）。\n' +
+      '4. 每条配方的两条输入必须同层；禁止 optional、禁止 require；derived/claim 的 outText 必须能在材料里找到依据，且不超过 80 字。\n' +
+      '5. 干扰卡永远不能出现在任何配方里，也不能顶替任何一张基卡。\n' +
+      'JSON 形状：{"nodes":[{"key":"b1","kind":"fact","text":"...","kpId":1},{"key":"d1","kind":"distractor","text":"...","kpId":9}],"recipes":[{"key":"r1","in":["b1","b2"],"outKind":"derived","outText":"...","require":null,"reason":"...","evidence":"...","optional":false},{"key":"r5","in":["r1","r2"],"outKind":"claim","outText":"...","reason":"...","evidence":"...","optional":false},{"key":"r7","in":["r5","r6"],"outKind":"claim","outText":"...","reason":"...","evidence":"...","optional":false}],"conclusionKey":"r7"}';
     try {
       const result = await llm.jsonChat({
         messages: [
@@ -2595,7 +2669,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
               }) + `\n\n【本轮原始材料】\n${context?.context || '（暂无原文，只能依据知识点）'}\n\n只输出 JSON。`
           }
         ],
-        maxTokens: 1500,
+        maxTokens: 2400,
         temperature: 0.3
       });
       recordUsage(course.id, 'pack_gen', result);
@@ -2680,7 +2754,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     if (!course) return;
     const totalRounds = clueRoundTotal(activeKpCount(course.id));
     const kps = kpsForRound(course, index, totalRounds);
-    const kind = `infer-r${index}`;
+    const kind = `infer-v3-r${index}`;
     const sig = signatureOf(course.id, round.round_no, kind);
     const cached = cachedPayload(planRow.id, round.round_no, kind, sig);
     let plan = cached?.payload && Array.isArray(cached.payload.nodes) ? cached.payload : null;
@@ -2745,6 +2819,16 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     if (task.status === 'done' || before.roundDone) {
       return { ok: true, result: 'ok', alreadyDone: true, message: '本轮已完成', ...before };
     }
+    // 体力归零后当轮已经结束：不再接受合成，也不回血，只能重开本轮或返回复习。
+    if (before.ended) {
+      return {
+        ...before,
+        ok: true,
+        result: 'blocked',
+        ended: true,
+        message: '本轮体力已经耗尽，重开本轮或返回复习。'
+      };
+    }
     const round = before.roundIndex;
     const keyA = String(a || '');
     const keyB = String(b || '');
@@ -2762,16 +2846,39 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const recipe =
       recipes.find((row) => (row.in_a === keyA && row.in_b === keyB) || (row.in_a === keyB && row.in_b === keyA)) ||
       null;
-
+    const brokenA = String(nodeA.source || '') === 'broken';
+    const brokenB = String(nodeB.source || '') === 'broken';
+    const distractorA = nodeA.kind === 'distractor';
+    const distractorB = nodeB.kind === 'distractor';
     const sameText =
       nodeA.kp_id != null && nodeA.kp_id === nodeB.kp_id && normalizeText(nodeA.text) === normalizeText(nodeB.text);
+    const depthOf = (key) => {
+      const node = before.nodes.find((item) => item.key === key);
+      return Math.max(0, Number(node?.depth) || 0);
+    };
+    const levelName = (depth) => (depth >= 3 ? '炫彩' : depth === 2 ? '金' : depth === 1 ? '银' : '普');
+
     let result = null;
     let message = '';
     let recipeKey = null;
     let nearMiss = false;
+    let brokenKey = null;
 
-    if (keyA === keyB || sameText) {
+    if (brokenA || brokenB) {
+      // 断链卡已经断了，只能免费弃置；不扣体力、也不产出新卡。
+      result = 'blocked';
+      message = '这是断链卡，已经接不回主线了，点「弃置断链卡」免费清掉。';
+    } else if (keyA === keyB || sameText) {
       result = 'self';
+    } else if (distractorA || distractorB) {
+      // 干扰卡与任何卡合成 → 断链卡；干扰卡自己在台面上变成断链卡，另一张不受影响。
+      result = 'broken';
+      const target = distractorA ? nodeA : nodeB;
+      brokenKey = String(target.node_key);
+      db.prepare(
+        "UPDATE review_infer_node SET source = 'broken' WHERE task_id = ? AND round_index = ? AND node_key = ?"
+      ).run(task.id, round, brokenKey);
+      message = '这两张接不出主线，干扰卡变成了断链卡；断链卡可以免费弃置。';
     } else if (recipe) {
       recipeKey = String(recipe.recipe_key);
       if (produced.has(recipeKey)) {
@@ -2782,19 +2889,26 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
         result = 'ok';
       }
     } else {
-      result = nodeA.kind === 'distractor' || nodeB.kind === 'distractor' ? 'foreign' : 'invalid';
+      result = 'invalid';
+      const depthA = depthOf(keyA);
+      const depthB = depthOf(keyB);
+      if (depthA !== depthB) {
+        message = `只有同一级的卡才能合成：${levelName(depthA)}卡 + ${levelName(depthB)}卡接不上（普+普→银，银+银→金，金+金→炫彩）。`;
+      }
       nearMiss = recipes.some(
-        (row) => !produced.has(String(row.recipe_key)) && (row.in_a === keyA || row.in_b === keyA || row.in_a === keyB || row.in_b === keyB)
+        (row) =>
+          !produced.has(String(row.recipe_key)) &&
+          (row.in_a === keyA || row.in_b === keyA || row.in_a === keyB || row.in_b === keyB)
       );
     }
-    message = result === 'ok' ? '' : inferMessageFor(result, nodeA, nodeB, recipe);
+    if (!message && result !== 'ok') message = inferMessageFor(result, nodeA, nodeB, recipe);
 
     const ts = nowSec();
-    let stamina = Number(progress?.stamina ?? INFER_STAMINA_MAX);
-    const staminaMax = Number(progress?.stamina_max ?? INFER_STAMINA_MAX);
+    let stamina = Number(before.stamina ?? INFER_STAMINA_MAX);
+    const staminaMax = Number(before.staminaMax ?? INFER_STAMINA_MAX);
     let wrong = Number(progress?.wrong_count || 0);
-    let hints = Number(progress?.hints_used || 0);
-    let refilled = false;
+    const hints = Number(progress?.hints_used || 0);
+    let ended = false;
 
     if (result === 'ok') {
       const nextSlot = Number(
@@ -2825,31 +2939,29 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       insertEdge.run(task.id, round, keyB, recipeKey, recipeKey, ts);
       db.prepare(
         `UPDATE review_infer_node SET state = 'used'
-         WHERE task_id = ? AND round_index = ? AND node_key IN (?, ?) AND origin = 'given'`
+         WHERE task_id = ? AND round_index = ? AND node_key IN (?, ?)`
       ).run(task.id, round, keyA, keyB);
-      stamina = Math.min(staminaMax, stamina + 1);
     } else if (!INFER_FREE_RESULTS.has(result)) {
-      stamina -= 1;
+      // 判断性错误扣 1 点；扣到 0 当轮立即结束，绝不自动回血。
+      stamina = Math.max(0, stamina - 1);
       wrong += 1;
-      if (stamina <= 0) {
-        stamina = INFER_STAMINA_REFILL;
-        hints += 1;
-        refilled = true;
-      }
+      ended = stamina <= 0;
     }
 
+    // attempt.result 的 CHECK 仍按历史六值收口：断链卡在库里记为 foreign，对外返回 broken。
+    const storedResult = result === 'broken' ? 'foreign' : result;
     db.prepare(
       `INSERT INTO review_infer_attempt
          (task_id, round_index, in_a, in_b, result, recipe_key, stamina_after, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(task.id, round, keyA, keyB, result, recipeKey, stamina, ts);
+    ).run(task.id, round, keyA, keyB, storedResult, recipeKey, stamina, ts);
 
     const liveScore = inferScoreOf(task.id);
     db.prepare(
       `UPDATE review_infer_progress
-         SET stamina = ?, wrong_count = ?, hints_used = ?, score = ?, updated_at = ?
+         SET stamina = ?, round_index = ?, ended = ?, wrong_count = ?, hints_used = ?, score = ?, updated_at = ?
        WHERE task_id = ?`
-    ).run(stamina, wrong, hints, liveScore, ts, task.id);
+    ).run(stamina, round, ended ? 1 : 0, wrong, hints, liveScore, ts, task.id);
 
     let completion = null;
     let roundAdvanced = false;
@@ -2868,14 +2980,72 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       message,
       nearMiss,
       recipeKey,
-      staminaDelta: result === 'ok' ? 1 : INFER_FREE_RESULTS.has(result) ? 0 : -1,
-      refilled,
+      brokenKey,
+      staminaDelta: result === 'ok' ? 0 : INFER_FREE_RESULTS.has(result) ? 0 : -1,
+      ended,
       roundAdvanced,
       taskCompleted: Boolean(completion),
       completion,
       score: liveScore,
       ...after
     };
+  }
+
+  /** 断链卡免费弃置：删除这张卡，不扣体力、不记错误，手牌立刻空出一格。 */
+  function inferDiscard({ taskId, key }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.kind !== 'inference') return { ok: false, message: '该任务不是线索推理' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const before = inferBoard(task.id);
+    const round = before.roundIndex;
+    const nodeKey = String(key || '');
+    const node = db
+      .prepare('SELECT * FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?')
+      .get(task.id, round, nodeKey);
+    if (!node) return { ...before, ok: false, message: '这张卡不在当前台面上' };
+    if (String(node.source || '') !== 'broken') {
+      return { ...before, ok: false, message: '只有断链卡可以免费弃置。' };
+    }
+    db.prepare('DELETE FROM review_infer_edge WHERE task_id = ? AND round_index = ? AND (from_key = ? OR to_key = ?)').run(
+      task.id,
+      round,
+      nodeKey,
+      nodeKey
+    );
+    db.prepare('DELETE FROM review_infer_node WHERE task_id = ? AND round_index = ? AND node_key = ?').run(
+      task.id,
+      round,
+      nodeKey
+    );
+    return { ...inferBoard(task.id), ok: true, discarded: true, message: '断链卡已弃置，不消耗体力。' };
+  }
+
+  /** 重开本轮：删掉本轮台面与尝试记录，按同一 taskId + 轮次种子重新发牌，体力回满。 */
+  async function inferRestart({ taskId }) {
+    const task = db.prepare('SELECT * FROM review_task WHERE id = ?').get(Number(taskId));
+    if (!task) return { ok: false, message: '任务不存在' };
+    if (task.kind !== 'inference') return { ok: false, message: '该任务不是线索推理' };
+    if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
+    const board = inferBoard(task.id);
+    if (task.status === 'done' || board.roundDone) {
+      return { ...board, ok: false, message: '本轮已经完成，不需要重开' };
+    }
+    const round = board.roundIndex;
+    const ts = nowSec();
+    tx(() => {
+      db.prepare('DELETE FROM review_infer_edge WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare('DELETE FROM review_infer_attempt WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare('DELETE FROM review_infer_recipe WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare('DELETE FROM review_infer_node WHERE task_id = ? AND round_index = ?').run(task.id, round);
+      db.prepare(
+        `UPDATE review_infer_progress
+           SET stamina = ?, stamina_max = ?, ended = 0, round_index = ?, score = 0, updated_at = ?
+         WHERE task_id = ?`
+      ).run(INFER_STAMINA_MAX, INFER_STAMINA_MAX, round, ts, task.id);
+    });
+    await ensureInferRound(task, round);
+    return { ...inferBoard(task.id), ok: true, restarted: true, message: '本轮已重置：牌堆与体力回到初始状态。' };
   }
 
   /* ----- 提示与回看原文 ----- */
@@ -2886,6 +3056,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     if (inferModeForTask(task) !== INFER_MODES.SYNTHESIS) return { ok: false, message: '当前为经典线索模式' };
     const board = inferBoard(task.id);
     if (board.roundDone) return { ok: true, hint: '本轮已经推完了。', ...board };
+    if (board.ended) return { ...board, ok: false, message: '本轮体力已经耗尽，重开本轮后再要提示。' };
     const lv = Math.min(3, Math.max(1, Number(level) || 1));
     const progress = inferProgressRow(task.id);
     const now = nowSec();
@@ -3948,11 +4119,12 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       startedAt: task.started_at == null ? null : Number(task.started_at) * 1000
     };
     if (task.kind === 'inference') {
+      const tuningNotice = takeTuningNotice();
       if (base.inferMode === INFER_MODES.SYNTHESIS) {
-        let board = inferBoard(task.id);
+        let board = inferBoard(task.id, tuningNotice);
         if (task.status !== 'done' && !board.roundDone) {
           await ensureInferRound(task, board.roundIndex);
-          board = inferBoard(task.id);
+          board = inferBoard(task.id, tuningNotice);
         }
         // 老数据 / 知识点不足时合成台可能为空：回退经典只读盘面，不让用户卡在空白页。
         if (board.nodes.length > 0 && board.total > 0) return { ...base, infer: board };
@@ -4259,8 +4431,10 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     taskGet,
     answerSubmit: submitAnswer,
     clueSubmit: submitClue,
-    inferGet: ({ taskId }) => inferBoard(Number(taskId)),
+    inferGet: ({ taskId }) => inferBoard(Number(taskId), takeTuningNotice()),
     inferCombine,
+    inferDiscard,
+    inferRestart,
     inferHint,
     inferSource,
     pause,

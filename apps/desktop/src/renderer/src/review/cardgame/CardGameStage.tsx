@@ -52,7 +52,9 @@ export function CardGameStage({
     play,
     returnCards,
     startNext,
+    restart,
     finishTask,
+    discard,
     useHint,
     openSource,
     closeSource,
@@ -60,6 +62,9 @@ export function CardGameStage({
   } = useCardGame({ taskId, initial, onDone });
 
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [tuningDismissed, setTuningDismissed] = useState(false);
+  const prevStamina = useRef(board.stamina);
+  const [fillToken, setFillToken] = useState(0);
   const [introOpen, setIntroOpen] = useState(() => {
     if (!intro) return false;
     try {
@@ -93,6 +98,17 @@ export function CardGameStage({
   });
   const [effects, setEffects] = useState<'full' | 'lite' | 'off'>('full');
   const reduced = useMemo(() => prefersReducedMotion(), []);
+
+  /** 体力回复（重开本轮）时给能量槽一次自下而上的填充动画；扣减仍由 data-delta 驱动。 */
+  useEffect(() => {
+    if (board.stamina > prevStamina.current) setFillToken((value) => value + 1);
+    prevStamina.current = board.stamina;
+  }, [board.stamina]);
+
+  const brokenKey = useMemo(() => {
+    const inHand = board.nodes.find((node) => node.broken && hand.includes(node.key));
+    return inHand?.key || null;
+  }, [board.nodes, hand]);
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -498,7 +514,8 @@ export function CardGameStage({
           <span className="cg-kicker">第 {Math.min(board.roundIndex + 1, board.roundTotal)} / {board.roundTotal} 轮</span>
           <h3>线索合成 · 卡牌工坊</h3>
           <p>
-            滚轮切换手牌，左键打出两张，落位即合成。目标：合出<span className="cg-hud-goal">炫彩卡</span>。
+            每轮 10 张普卡（8 张可配 + 2 张干扰），两两同级合成：普→银→金→炫彩。合出
+            <span className="cg-hud-goal">炫彩卡</span>即本轮结束；体力耗尽也会结束本轮。
             <span className="cg-hud-keys">← → 选牌 · Enter 打出 · Esc 收回 · H 提示 · R 原文 · B 台面</span>
           </p>
         </div>
@@ -525,7 +542,7 @@ export function CardGameStage({
               aria-label={`体力 ${board.stamina} / ${board.staminaMax}`}
             >
               <span className="cg-energy-label">体力</span>
-              <span className="cg-energy-track" aria-hidden>
+              <span className="cg-energy-track" aria-hidden key={fillToken} data-fill={fillToken}>
                 {stamina.map((on, index) => (
                   <i key={index} className={on ? 'is-on' : ''} style={{ '--i': index } as CSSProperties} />
                 ))}
@@ -560,6 +577,16 @@ export function CardGameStage({
             <button type="button" className="cg-tool" onClick={() => setIntroOpen(true)} title="重看玩法">
               玩法
             </button>
+            {brokenKey ? (
+              <button
+                type="button"
+                className="cg-tool is-discard"
+                onClick={() => void discard(brokenKey)}
+                title="断链卡弃置不消耗体力"
+              >
+                弃置断链卡
+              </button>
+            ) : null}
             <button type="button" className="cg-tool" onClick={() => void openSource()}>
               回看原文
             </button>
@@ -656,7 +683,13 @@ export function CardGameStage({
                     rarity={rarity}
                     focused={focusKey === node.key}
                     disabled={
-                      phase === 'dealing' || phase === 'fail' || phase === 'success' || phase === 'done' || phase === 'fusing'
+                      phase === 'dealing' ||
+                      phase === 'fail' ||
+                      phase === 'success' ||
+                      phase === 'done' ||
+                      phase === 'fusing' ||
+                      phase === 'settled' ||
+                      phase === 'roundEnd'
                     }
                     result={isResult}
                     round={{ index: board.roundIndex + 1, total: board.roundTotal }}
@@ -686,18 +719,24 @@ export function CardGameStage({
             </div>
           ) : null}
 
-          {outcome && outcome.kind !== 'ok' && (phase === 'fail' || phase === 'idle') ? (
+          {outcome && outcome.kind !== 'ok' && (phase === 'fail' || phase === 'idle' || phase === 'settled') ? (
             <div className={`cg-reason is-${outcome.tone}`} role="status" aria-live="polite">
               <span className="cg-reason-tag">
-                {outcome.tone === 'note'
-                  ? '结构问题 · 不耗体力'
-                  : outcome.tone === 'warn'
-                    ? '判断偏差 · 体力 −1'
-                    : '服务中断'}
+                {outcome.ended
+                  ? '体力耗尽 · 本轮结束'
+                  : outcome.kind === 'broken'
+                    ? '断链 · 不耗体力'
+                    : outcome.tone === 'note'
+                      ? '结构问题 · 不耗体力'
+                      : outcome.tone === 'warn'
+                        ? '判断偏差 · 体力 −1'
+                        : '服务中断'}
               </span>
               <span className="cg-reason-text">{outcome.message}</span>
               {outcome.nearMiss ? <span className="cg-reason-near">有一条能接上的组合，换个搭配试试。</span> : null}
-              {outcome.refilled ? <span className="cg-reason-refill">体力归零，已自动回到 2 点。</span> : null}
+              {outcome.kind === 'broken' ? (
+                <span className="cg-reason-near">点右上角「弃置断链卡」即可免费清掉，不扣体力。</span>
+              ) : null}
             </div>
           ) : null}
 
@@ -727,15 +766,68 @@ export function CardGameStage({
         </>
       )}
 
-      {roundEnd && (phase === 'roundEnd' || phase === 'done') ? (
-        <section className={`cg-round-end ${roundEnd.final ? 'is-final' : ''}`} aria-label="本轮收口">
-          <span className="cg-round-kicker">
-            {roundEnd.final ? '最后一轮 · 推理链成立' : `第 ${roundEnd.roundIndex + 1} / ${roundEnd.roundTotal} 轮完成`}
-          </span>
-          <h4>{roundEnd.final ? '整条结论已经立住' : '这一轮的线索已收束'}</h4>
-          <div className="cg-round-stats">
+      {roundEnd && (phase === 'roundEnd' || phase === 'done' || phase === 'settled') ? (
+        <section
+          className={`cg-settle is-${roundEnd.reason} ${roundEnd.final ? 'is-final' : ''}`}
+          aria-label="本轮收口"
+        >
+          <div className="cg-settle-head">
+            <span className="cg-settle-kicker">
+              {roundEnd.reason === 'stamina'
+                ? '体力耗尽 · 本轮结束'
+                : roundEnd.final
+                  ? '最后一轮 · 炫彩已现'
+                  : `第 ${roundEnd.roundIndex + 1} / ${roundEnd.roundTotal} 轮完成`}
+            </span>
+            <h4>
+              {roundEnd.reason === 'stamina'
+                ? '这一轮先到这里'
+                : roundEnd.final
+                  ? '整条结论已经立住'
+                  : '这一轮的线索已收束'}
+            </h4>
+            <p>
+              {roundEnd.reason === 'stamina'
+                ? '体力已扣到 0，本轮立即结束、不再自动回血。重开本轮会重置牌堆与体力。'
+                : roundEnd.final
+                  ? '炫彩卡出现，本轮推理完成。四轮复习的线索链已经写入复习记录。'
+                  : '本轮的必做配方已全部产出，下一轮会重新发一手 6 张牌。'}
+            </p>
+          </div>
+
+          <div className="cg-settle-levels">
+            {(
+              [
+                ['silver', '银', '普 + 普'],
+                ['gold', '金', '银 + 银'],
+                ['rainbow', '炫彩', '金 + 金']
+              ] as const
+            ).map(([key, label, rule]) => {
+              const level = roundEnd[key];
+              const pct = level.total ? Math.round((level.done / level.total) * 100) : 0;
+              return (
+                <div className="cg-settle-level" data-level={key} key={key}>
+                  <span className="cg-settle-level-name">
+                    {label}
+                    <em>{rule}</em>
+                  </span>
+                  <span className="cg-settle-bar" aria-hidden>
+                    <i style={{ width: `${pct}%` }} />
+                  </span>
+                  <b>
+                    {level.done}/{level.total}
+                  </b>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="cg-settle-stats">
             <span>
-              主链 <b>{roundEnd.requiredDone}/{roundEnd.requiredTotal}</b>
+              错误合成 <b>{roundEnd.wrongCount}</b>
+            </span>
+            <span>
+              体力 <b>{roundEnd.stamina}/{roundEnd.staminaMax}</b>
             </span>
             <span>
               已推出 <b>{roundEnd.discovered}/{roundEnd.total}</b>
@@ -744,40 +836,57 @@ export function CardGameStage({
               得分 <b>{roundEnd.score ?? '—'}</b>
             </span>
           </div>
+
           {detailsOpen ? (
-            <ul className="cg-round-cards">
+            <ul className="cg-settle-cards">
               {roundEnd.cards.length ? (
                 roundEnd.cards.map((card) => (
                   <li key={card.key}>
-                    <span className="cg-round-card-key">{card.key}</span>
+                    <span className="cg-settle-card-key">{card.key}</span>
                     <span>{card.text}</span>
                   </li>
                 ))
               ) : (
-                <li className="is-muted">本轮没有新增结论卡。</li>
+                <li className="is-muted">本轮还没有产出结论卡。</li>
               )}
             </ul>
           ) : null}
-          <div className="cg-round-actions">
+
+          <div className="cg-settle-actions">
             <button
               type="button"
-              className="cg-round-ghost"
+              className="cg-settle-ghost"
               aria-expanded={detailsOpen}
               onClick={() => setDetailsOpen((value) => !value)}
             >
               {detailsOpen ? '收起本轮结果' : '查看本轮结果'}
             </button>
-            {roundEnd.final ? (
-              <button type="button" className="cg-round-primary" onClick={onExit ?? finishTask}>
-                返回复习
+            {roundEnd.reason === 'stamina' ? (
+              <button type="button" className="cg-settle-primary" onClick={() => void restart()} disabled={loadingNext}>
+                {loadingNext ? '正在重开…' : '重开本轮'}
               </button>
-            ) : (
-              <button type="button" className="cg-round-primary" onClick={() => void startNext()} disabled={loadingNext}>
+            ) : null}
+            {roundEnd.reason === 'round' ? (
+              <button type="button" className="cg-settle-primary" onClick={() => void startNext()} disabled={loadingNext}>
                 {loadingNext ? '正在起手牌…' : '下一轮'}
               </button>
-            )}
+            ) : null}
+            {roundEnd.reason === 'final' || roundEnd.reason === 'stamina' ? (
+              <button type="button" className="cg-settle-ghost" onClick={onExit ?? finishTask}>
+                返回复习
+              </button>
+            ) : null}
           </div>
         </section>
+      ) : null}
+
+      {board.tuningNotice && !tuningDismissed ? (
+        <div className="cg-tuning" role="status">
+          <span>{board.tuningNotice}</span>
+          <button type="button" onClick={() => setTuningDismissed(true)} aria-label="关闭提示">
+            ×
+          </button>
+        </div>
       ) : null}
 
       {introOpen ? <IntroSheet onClose={markIntroSeen} /> : null}

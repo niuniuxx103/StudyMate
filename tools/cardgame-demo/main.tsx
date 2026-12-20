@@ -3,7 +3,7 @@ import '@renderer/styles/cardgame.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { CardGameStage } from '@renderer/review/cardgame/CardGameStage';
-import { createDemoBridge } from './mock';
+import { createRoundBridge } from './roundflow';
 import { Gallery } from './gallery';
 import { StyleLab } from './style-lab';
 import { MaterialLab } from './material-lab';
@@ -11,7 +11,6 @@ import { DesignLab } from './design-lab';
 import { RefLab } from './ref-lab';
 import { CraftLab } from './craft-lab';
 import { RoundFlow } from './roundflow';
-import { createRoundBridge } from './roundflow';
 import './demo.css';
 
 declare global {
@@ -68,10 +67,10 @@ const params = new URLSearchParams(location.search);
 // 收口链路复现台：两轮 + 空台面回传，用来演「本轮结果 / 下一轮 / 返回复习」。
 const roundflow = params.has('roundflow');
 
-const bridge = roundflow ? createRoundBridge() : createDemoBridge();
+const bridge = createRoundBridge();
 // 评审演示只实现卡牌工坊用到的 window.cc 方法；生产仍走 preload → RPC。
 (window as unknown as { cc: unknown }).cc = bridge;
-const board = createDemoBridge().__board();
+const board = bridge.__board();
 
 const deskParam = params.get('desk');
 if (deskParam === 'wood' || deskParam === 'stone') {

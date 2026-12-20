@@ -147,7 +147,7 @@ test('迁移 20：只加 kp_note / kp_relation，旧库不改写，重复执行�
   const reopened = openDatabase({ file });
   assert.equal(reopened.migration.from, 16);
   assert.equal(reopened.migration.to, SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 22, '笔记深度为 20，之后 21 分型/新题型、22 复习产物 kind');
+  assert.equal(SCHEMA_VERSION, 23, '笔记深度为 20，21 分型、22 复习产物 kind、23 合成台牌堆规则');
   assert.ok(reopened.migration.applied.includes('kp-note-depth'));
   const tables = reopened.db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")

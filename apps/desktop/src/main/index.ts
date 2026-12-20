@@ -1909,6 +1909,12 @@ function registerIpc() {
       b: String(payload?.b || '')
     })
   );
+  ipcMain.handle('cc:review.infer.discard', (_event, payload: { taskId: number; key: string }) =>
+    reviewCall('review.infer.discard', { taskId: Number(payload?.taskId), key: String(payload?.key || '') })
+  );
+  ipcMain.handle('cc:review.infer.restart', (_event, payload: { taskId: number }) =>
+    reviewCall('review.infer.restart', { taskId: Number(payload?.taskId) }, 120000)
+  );
   ipcMain.handle('cc:review.infer.hint', (_event, payload: { taskId: number; level?: number }) =>
     reviewCall('review.infer.hint', { taskId: Number(payload?.taskId), level: Number(payload?.level) || 1 })
   );

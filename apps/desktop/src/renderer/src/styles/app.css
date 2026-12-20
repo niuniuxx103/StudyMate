@@ -5175,10 +5175,10 @@ button.review-day:focus-visible {
   }
 }
 
-/* ---------- 费曼讲解 · B「夜航墨星」角色区（330 + 24 + 402） ---------- */
+/* ---------- 费曼讲解 · 星墨学长角色区 ---------- */
 
 .review-feynman {
-  --feyn-person-w: 330px;
+  --feyn-person-w: clamp(320px, 31vw, 450px);
   --feyn-text-w: 402px;
   --feyn-gap: 24px;
   --feyn-panel: #10242e;
@@ -5186,6 +5186,7 @@ button.review-day:focus-visible {
   --feyn-gold: #d8b45c;
   --feyn-muted: #93a7ac;
   --feyn-cool: #8fc7de;
+  min-width: 0;
 }
 
 .feyn-body {
@@ -5204,19 +5205,24 @@ button.review-day:focus-visible {
 .feyn-stage {
   position: relative;
   display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: var(--feyn-person-w) var(--feyn-text-w);
+  flex: 1 1 560px;
+  width: 100%;
+  max-width: calc(var(--feyn-person-w) + var(--feyn-gap) + var(--feyn-text-w));
+  grid-template-columns: var(--feyn-person-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   column-gap: var(--feyn-gap);
-  height: 620px;
+  min-height: 300px;
+  max-height: 560px;
   margin: 0 auto;
 }
 
 .feyn-person {
   position: relative;
-  height: 620px;
+  align-self: center;
+  width: 100%;
+  aspect-ratio: 820 / 1024;
+  max-height: 100%;
   overflow: hidden;
-  border-radius: 12px;
-  background: radial-gradient(120% 82% at 50% 100%, rgba(46, 111, 148, 0.14), transparent 64%);
 }
 
 .feyn-person-character {
@@ -5227,10 +5233,7 @@ button.review-day:focus-visible {
 
 .feyn-person-breathe {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 620px;
+  inset: 0;
   transform-origin: 50% 100%;
   animation: feyn-breathe-body 4s ease-in-out infinite;
   will-change: transform;
@@ -5239,12 +5242,9 @@ button.review-day:focus-visible {
 /* 整帧叠放：切换只改 opacity，不旋转、不位移、不做头身分离 */
 .feyn-expr {
   position: absolute;
-  top: 0;
-  left: 50%;
-  width: 496px;
-  height: 620px;
-  max-width: none;
-  margin-left: -248px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
@@ -5261,7 +5261,7 @@ button.review-day:focus-visible {
 .feyn-dialog {
   position: relative;
   z-index: 2;
-  height: 620px;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -5541,9 +5541,20 @@ button.review-day:focus-visible {
   }
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 800px) {
   .review-feynman {
-    --feyn-person-w: 220px;
+    --feyn-person-w: 36vw;
+  }
+}
+
+@media (max-width: 600px) {
+  .review-feynman {
+    --feyn-person-w: 28vw;
+  }
+
+  .feyn-person {
+    align-self: start;
+    margin-top: 20px;
   }
 }
 

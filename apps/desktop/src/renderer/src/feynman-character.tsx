@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
- * B · 夜航墨星：整帧表情状态机。
+ * 星墨学长：由墨墨 Q 版形象延伸的拟人漫画角色，整帧表情状态机。
  *
- * 正式资产在 src/renderer/src/assets/momo/feynman/（v3.5，0.5× 原生）。
- * 本版只有 expr-0.5x/ 五帧；dpr ≥ 2 也直接用 0.5× 由浏览器放大，不再找 1×。
+ * 正式资产在 assets/momo/feynman/expr-0.5x/（五张透明 WebP，820×1024）。
  * 用 import.meta.glob 在构建期扫帧，不写死文件名、也不引入占位图。
  */
 export const FEYNMAN_EXPRESSIONS = ['calm', 'curious', 'think', 'confused', 'encourage'] as const;
+const EXPRESSION_LABELS: Record<FeynmanExpression, string> = {
+  calm: '微笑倾听',
+  curious: '举指提问',
+  think: '托腮思考',
+  confused: '摊手疑惑',
+  encourage: '握拳鼓励'
+};
 export type FeynmanExpression = (typeof FEYNMAN_EXPRESSIONS)[number];
 
 const TRANSITION_MS = 100;
@@ -66,7 +72,7 @@ function publishStats(stats: NonNullable<StatsWindow['__feynmanBStats']>) {
  * 人物列内容。呼吸作用在最外层，表情切换只改 opacity；
  * 帧图全部同画布、同 scale，不做单层缩放或头部旋转。
  */
-export function FeynmanCharacter({ expression, label = '夜航墨星' }: { expression: FeynmanExpression; label?: string }) {
+export function FeynmanCharacter({ expression, label = '星墨学长' }: { expression: FeynmanExpression; label?: string }) {
   const frames = useMemo(resolveFeynmanFrames, []);
   const [mounted, setMounted] = useState<Set<FeynmanExpression>>(() =>
     frames.sources.calm ? new Set<FeynmanExpression>(['calm']) : new Set<FeynmanExpression>()
@@ -86,7 +92,7 @@ export function FeynmanCharacter({ expression, label = '夜航墨星' }: { expre
       cancelIdleCallback?: (handle: number) => void;
     };
 
-    // calm 已经在首帧里；其余四帧按 idle 切片逐张解码，避免一次性 4×752KB 卡主线程。
+    // calm 已经在首帧里，其余四帧在空闲时逐张解码。
     const queue = FEYNMAN_EXPRESSIONS.filter((name) => name !== 'calm' && Boolean(frames.sources[name]));
     let cancelled = false;
     let handle = 0;
@@ -159,7 +165,7 @@ export function FeynmanCharacter({ expression, label = '夜航墨星' }: { expre
       data-asset-dir={FRAME_DIR}
       data-scale={frames.scale}
       role="img"
-      aria-label={label}
+      aria-label={label + '，' + EXPRESSION_LABELS[expression]}
     >
       <div className="feyn-person-breathe">
         {FEYNMAN_EXPRESSIONS.map((name) => {

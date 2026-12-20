@@ -1450,16 +1450,17 @@ function FeynmanStage({
         setPersonWidth((prev) => (prev === nextWidth ? prev : nextWidth));
       }
 
-      const scale = personRect.height / FEYNMAN_CANVAS.h;
+      // 与 object-fit: contain 的居中立绘一致，将引线连到星墨学长的右肩外沿。
+      const scale = Math.min(personRect.width / FEYNMAN_CANVAS.w, personRect.height / FEYNMAN_CANVAS.h);
       const imageW = FEYNMAN_CANVAS.w * scale;
+      const imageH = FEYNMAN_CANVAS.h * scale;
       const imageLeft = personRect.left - stageRect.left + (personRect.width - imageW) / 2;
-      const shoulderX = imageLeft + 0.71951 * imageW;
-      const shoulderY = personRect.top - stageRect.top + 0.67383 * personRect.height;
+      const imageTop = personRect.top - stageRect.top + (personRect.height - imageH) / 2;
+      const shoulderX = imageLeft + 506 * scale;
+      const shoulderY = imageTop + 264 * scale;
       const anchorRect = anchorRef.current?.getBoundingClientRect();
-      const opening = userMessages.length === 0;
-      let y1 = shoulderY + 30;
-      if (!opening && anchorRect) y1 = anchorRect.top - stageRect.top + anchorRect.height * 0.55;
-      y1 = Math.max(28, Math.min(592, y1));
+      let y1 = anchorRect ? anchorRect.top - stageRect.top + anchorRect.height * 0.55 : shoulderY;
+      y1 = Math.max(28, Math.min(stageRect.height - 28, y1));
       const next = { x1: textRect.left - stageRect.left, y1, x2: shoulderX, y2: shoulderY };
       setGuide((prev) =>
         prev &&
@@ -1677,7 +1678,7 @@ function FeynmanStage({
 
       <div className="feyn-body">
         <div className="feyn-stage" ref={stageRef}>
-          <section className="feyn-person" ref={personRef} aria-label="夜航墨星">
+          <section className="feyn-person" ref={personRef} aria-label="费曼讲解伙伴">
             <FeynmanCharacter expression={expression} />
           </section>
           <section className="feyn-dialog" ref={textRef} aria-label="讲解与追问">

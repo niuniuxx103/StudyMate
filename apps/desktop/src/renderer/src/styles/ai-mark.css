@@ -1,0 +1,143 @@
+/*
+ * 首页空状态 AI 会话图标（墨滴星环）。
+ *
+ * 三套主题分别使用不同材质：
+ *   基础 graphite  —— 烟灰玻璃 + 细金环
+ *   荷塘 jade      —— 哑光青玉 + 缺口金环
+ *   月夜 obsidian  —— 烟灰蓝玻璃 + 倾斜金环
+ *
+ * 选择器带 .chat-shell .chat-empty 前缀，用于覆盖三套皮肤里旧的
+ * .empty-mark / .empty-glyph 金色方块样式。
+ */
+
+.chat-shell .chat-empty .empty-mark.ai-mark {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  margin: 0 0 18px;
+  padding: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  isolation: isolate;
+  color: inherit;
+  background: none;
+  box-shadow: none;
+}
+
+.chat-shell .chat-empty .empty-mark.ai-mark--obsidian {
+  background:
+    radial-gradient(110% 95% at 24% 12%, rgba(60, 100, 108, 0.36), transparent 58%),
+    linear-gradient(152deg, #0d1e25 0%, #071318 52%, #030a0d 100%);
+  border: 1px solid rgba(206, 180, 123, 0.32);
+  box-shadow:
+    inset 0 -12px 18px rgba(0, 0, 0, 0.24),
+    0 10px 20px -12px rgba(0, 0, 0, 0.7);
+}
+
+.chat-shell .chat-empty .empty-mark.ai-mark--jade {
+  background:
+    radial-gradient(105% 92% at 24% 12%, rgba(59, 92, 82, 0.34), transparent 58%),
+    linear-gradient(150deg, #10201e 0%, #091514 55%, #040b0b 100%);
+  border: 1px solid rgba(201, 173, 114, 0.34);
+  box-shadow:
+    inset 0 0 0 3px rgba(201, 173, 114, 0.035),
+    inset 0 -12px 18px rgba(0, 0, 0, 0.24),
+    0 10px 20px -12px rgba(0, 0, 0, 0.7);
+}
+
+.chat-shell .chat-empty .empty-mark.ai-mark--graphite {
+  background:
+    radial-gradient(90% 82% at 50% 32%, rgba(54, 68, 74, 0.32), transparent 66%),
+    linear-gradient(160deg, #101518 0%, #080c0f 58%, #040608 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 0 0 3px rgba(201, 173, 114, 0.028),
+    inset 0 -12px 18px rgba(0, 0, 0, 0.25),
+    0 10px 20px -12px rgba(0, 0, 0, 0.7);
+}
+
+.ai-mark .ai-mark-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ai-mark .ai-mark-halo {
+  transform-origin: 60px 60px;
+  animation: ai-mark-halo 7s ease-in-out infinite;
+}
+
+.ai-mark .ai-mark-drop {
+  transform-origin: 60px 64px;
+  animation: ai-mark-drop 6.4s ease-in-out infinite;
+}
+
+.ai-mark .ai-mark-star {
+  transform-origin: 60px 58px;
+  animation: ai-mark-star 4.8s ease-in-out infinite;
+}
+
+.ai-mark .ai-mark-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ai-mark-twinkle 5.4s ease-in-out infinite;
+}
+
+@keyframes ai-mark-halo {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.9;
+  }
+}
+
+@keyframes ai-mark-drop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes ai-mark-star {
+  0%,
+  100% {
+    transform: scale(0.97);
+    opacity: 0.82;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes ai-mark-twinkle {
+  0%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-mark .ai-mark-halo,
+  .ai-mark .ai-mark-drop,
+  .ai-mark .ai-mark-star,
+  .ai-mark .ai-mark-glint {
+    animation: none;
+  }
+}

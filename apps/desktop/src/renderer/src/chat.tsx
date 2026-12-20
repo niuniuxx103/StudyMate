@@ -9,6 +9,7 @@ import {
   type ReactNode
 } from 'react';
 import { humanizeError, type UiError } from './chat-errors';
+import { AiChatMark, type AiMarkVariant } from './ai-chat-mark';
 import { COURSE_NAME_MAX, CourseName } from './course-name';
 import { MoonBackground } from './moon-background';
 import { PondBackground } from './pond-background';
@@ -25,6 +26,7 @@ import {
 import { Markdown, MarkdownStream } from './markdown';
 import { themeSpec } from './theme';
 import './styles/chat.css';
+import './styles/ai-mark.css';
 
 /**
  * 独立聊天客户端。
@@ -864,6 +866,8 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
   const canRegenerate = Boolean(lastAssistantId) && !busy && Boolean(activeThreadId);
   const totalMessages = messages.length + (liveStream ? 1 : 0);
   const theme = themeSpec(settings.backgroundTheme);
+  const markVariant: AiMarkVariant =
+    theme.id === 'moon' ? 'obsidian' : theme.id === 'lotus' ? 'jade' : 'graphite';
 
   return (
     <div
@@ -1131,39 +1135,7 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
           <div className="chat-thread">
             {!totalMessages && !loadingThread ? (
               <div className="chat-empty">
-                <div className="empty-mark">
-                  <svg className="empty-glyph" viewBox="0 0 48 48" aria-hidden="true">
-                    <g className="glyph-orbit">
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="15.5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.15"
-                        strokeLinecap="round"
-                        strokeDasharray="74 23"
-                        opacity="0.55"
-                      />
-                      <circle cx="35.9" cy="14" r="1.9" fill="currentColor" opacity="0.9" />
-                    </g>
-                    <circle
-                      cx="24"
-                      cy="24"
-                      r="10.2"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="0.9"
-                      strokeLinecap="round"
-                      strokeDasharray="1.5 4.6"
-                      opacity="0.6"
-                    />
-                    <path
-                      d="M24 15.4Q24.9 23.1 32.6 24Q24.9 24.9 24 32.6Q23.1 24.9 15.4 24Q23.1 23.1 24 15.4Z"
-                      fill="currentColor"
-                    />
-                  </svg>
-                </div>
+                <AiChatMark variant={markVariant} />
                 <h2>今天想学点什么？</h2>
                 {courseId && !contextOff ? null : (
                   <p>可以直接问任何学习问题。打开课程并授权后，会自动带上当前课程的知识点。</p>

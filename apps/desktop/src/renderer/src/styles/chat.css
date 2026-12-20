@@ -678,9 +678,29 @@
 /* ---- 空态 ---- */
 
 .chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
   margin: auto;
-  padding: 8vh 0 2vh;
+  padding: 0;
   text-align: center;
+}
+
+/* 只有空态时，让会话区撑满滚动视口，图标 + 标题 + 说明三者在水平、垂直方向都居中 */
+.chat-scroll:has(> .chat-thread > .chat-empty) .chat-thread {
+  min-height: 100%;
+  justify-content: center;
+  padding-block: 0;
+}
+
+.chat-scroll:has(> .chat-thread > .chat-empty) .chat-thread > .chat-empty {
+  margin: 0;
+  padding: 0;
+}
+
+.chat-scroll:has(> .chat-thread > .chat-empty) .chat-thread > .chat-empty > p {
+  margin-block: 0;
 }
 
 .empty-mark {

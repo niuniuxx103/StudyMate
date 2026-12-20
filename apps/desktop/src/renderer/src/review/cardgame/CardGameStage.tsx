@@ -4,6 +4,7 @@ import { CardFx, type FxHandle } from './CardFx';
 import { GameCard, poseStyle, type CardPose } from './GameCard';
 import { Workbench, type DeskVariant } from './Workbench';
 import { useCardGame } from './useCardGame';
+import { INTRO_KEY, IntroSheet } from './Intro';
 import { DUR, prefersReducedMotion } from './motion';
 import { RARITY_META, nodeTitle, rarityOf } from './meta';
 import type { InferBoard } from '../inference/types';
@@ -18,12 +19,16 @@ export function CardGameStage({
   taskId,
   initial,
   onDone,
-  onPause
+  onPause,
+  onExit,
+  intro = true
 }: {
   taskId: number;
   initial: InferBoard;
   onDone: (message: string) => void;
   onPause?: () => void;
+  onExit?: () => void;
+  intro?: boolean;
 }) {
   const {
     board,
@@ -38,17 +43,39 @@ export function CardGameStage({
     focus,
     setFocus,
     deal,
+    roundEnd,
+    loadingNext,
     hint,
     flash,
     source,
     busy,
     play,
     returnCards,
+    startNext,
+    finishTask,
     useHint,
     openSource,
     closeSource,
     dismissHint
   } = useCardGame({ taskId, initial, onDone });
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [introOpen, setIntroOpen] = useState(() => {
+    if (!intro) return false;
+    try {
+      return localStorage.getItem(INTRO_KEY) !== 'seen';
+    } catch {
+      return true;
+    }
+  });
+  const markIntroSeen = () => {
+    setIntroOpen(false);
+    try {
+      localStorage.setItem(INTRO_KEY, 'seen');
+    } catch {
+      // 隐私模式写不进去也不影响本局，下一次还会再出一次说明。
+    }
+  };
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const fx = useRef<FxHandle | null>(null);
@@ -489,18 +516,27 @@ export function CardGameStage({
             <span className="cg-chip" title="当前手牌">
               手牌 {hand.length}
             </span>
-            <div className="cg-stamina" aria-label={`体力 ${board.stamina}/${board.staminaMax}`}>
-              <span className="cg-stamina-label">体力</span>
-              <span className="cg-pips is-stamina" aria-hidden>
+            <div
+              className="cg-energy"
+              data-low={board.stamina <= 2 ? '1' : '0'}
+              data-empty={board.stamina <= 0 ? '1' : '0'}
+              data-delta={outcome?.staminaDelta ?? 0}
+              role="group"
+              aria-label={`体力 ${board.stamina} / ${board.staminaMax}`}
+            >
+              <span className="cg-energy-label">体力</span>
+              <span className="cg-energy-track" aria-hidden>
                 {stamina.map((on, index) => (
-                  <i key={index} className={on ? 'is-on' : ''} />
+                  <i key={index} className={on ? 'is-on' : ''} style={{ '--i': index } as CSSProperties} />
                 ))}
               </span>
-              <b aria-hidden>
-                {board.stamina}/{board.staminaMax}
+              <b className="cg-energy-value">
+                {board.stamina}
+                <em>/{board.staminaMax}</em>
               </b>
+              {board.stamina <= 0 ? <span className="cg-energy-zero">耗尽</span> : null}
               {outcome?.staminaDelta ? (
-                <em className={outcome.staminaDelta > 0 ? 'is-up' : 'is-down'} aria-hidden>
+                <em className={outcome.staminaDelta > 0 ? 'cg-energy-delta is-up' : 'cg-energy-delta is-down'} aria-hidden>
                   {outcome.staminaDelta > 0 ? `+${outcome.staminaDelta}` : outcome.staminaDelta}
                 </em>
               ) : null}
@@ -521,6 +557,9 @@ export function CardGameStage({
                 </button>
               </div>
             </details>
+            <button type="button" className="cg-tool" onClick={() => setIntroOpen(true)} title="重看玩法">
+              玩法
+            </button>
             <button type="button" className="cg-tool" onClick={() => void openSource()}>
               回看原文
             </button>
@@ -537,7 +576,19 @@ export function CardGameStage({
       </header>
 
       {empty ? (
-        <p className="cg-empty">这一轮暂时没有可用线索，请稍后重建知识点。</p>
+        <div className="cg-empty-panel" role="status">
+          <p className="cg-empty">这一轮暂时没有可用线索，请稍后重建知识点。</p>
+          <div className="cg-empty-actions">
+            <button type="button" className="cg-round-primary" onClick={() => void startNext()} disabled={loadingNext}>
+              {loadingNext ? '正在取…' : '重新载入'}
+            </button>
+            {onExit ? (
+              <button type="button" className="cg-round-ghost" onClick={onExit}>
+                返回复习
+              </button>
+            ) : null}
+          </div>
+        </div>
       ) : (
         <>
           <div
@@ -675,6 +726,61 @@ export function CardGameStage({
           </p>
         </>
       )}
+
+      {roundEnd && (phase === 'roundEnd' || phase === 'done') ? (
+        <section className={`cg-round-end ${roundEnd.final ? 'is-final' : ''}`} aria-label="本轮收口">
+          <span className="cg-round-kicker">
+            {roundEnd.final ? '最后一轮 · 推理链成立' : `第 ${roundEnd.roundIndex + 1} / ${roundEnd.roundTotal} 轮完成`}
+          </span>
+          <h4>{roundEnd.final ? '整条结论已经立住' : '这一轮的线索已收束'}</h4>
+          <div className="cg-round-stats">
+            <span>
+              主链 <b>{roundEnd.requiredDone}/{roundEnd.requiredTotal}</b>
+            </span>
+            <span>
+              已推出 <b>{roundEnd.discovered}/{roundEnd.total}</b>
+            </span>
+            <span>
+              得分 <b>{roundEnd.score ?? '—'}</b>
+            </span>
+          </div>
+          {detailsOpen ? (
+            <ul className="cg-round-cards">
+              {roundEnd.cards.length ? (
+                roundEnd.cards.map((card) => (
+                  <li key={card.key}>
+                    <span className="cg-round-card-key">{card.key}</span>
+                    <span>{card.text}</span>
+                  </li>
+                ))
+              ) : (
+                <li className="is-muted">本轮没有新增结论卡。</li>
+              )}
+            </ul>
+          ) : null}
+          <div className="cg-round-actions">
+            <button
+              type="button"
+              className="cg-round-ghost"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((value) => !value)}
+            >
+              {detailsOpen ? '收起本轮结果' : '查看本轮结果'}
+            </button>
+            {roundEnd.final ? (
+              <button type="button" className="cg-round-primary" onClick={onExit ?? finishTask}>
+                返回复习
+              </button>
+            ) : (
+              <button type="button" className="cg-round-primary" onClick={() => void startNext()} disabled={loadingNext}>
+                {loadingNext ? '正在起手牌…' : '下一轮'}
+              </button>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {introOpen ? <IntroSheet onClose={markIntroSeen} /> : null}
 
       {source.open ? (
         <aside className="cg-source" aria-label="回看原文">

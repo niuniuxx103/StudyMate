@@ -2019,6 +2019,7 @@ function Runner({
                   void refreshRound();
                 }}
                 onPause={() => void pauseAndExit()}
+                onExit={() => void pauseAndExit()}
               />
             ) : (
               <ClueStage

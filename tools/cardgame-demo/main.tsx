@@ -10,6 +10,8 @@ import { MaterialLab } from './material-lab';
 import { DesignLab } from './design-lab';
 import { RefLab } from './ref-lab';
 import { CraftLab } from './craft-lab';
+import { RoundFlow } from './roundflow';
+import { createRoundBridge } from './roundflow';
 import './demo.css';
 
 declare global {
@@ -62,12 +64,15 @@ if (slow > 1) {
   } as typeof Element.prototype.animate;
 }
 
-const bridge = createDemoBridge();
+const params = new URLSearchParams(location.search);
+// 收口链路复现台：两轮 + 空台面回传，用来演「本轮结果 / 下一轮 / 返回复习」。
+const roundflow = params.has('roundflow');
+
+const bridge = roundflow ? createRoundBridge() : createDemoBridge();
 // 评审演示只实现卡牌工坊用到的 window.cc 方法；生产仍走 preload → RPC。
 (window as unknown as { cc: unknown }).cc = bridge;
-const board = bridge.__board();
+const board = createDemoBridge().__board();
 
-const params = new URLSearchParams(location.search);
 const deskParam = params.get('desk');
 if (deskParam === 'wood' || deskParam === 'stone') {
   try {
@@ -82,11 +87,15 @@ const design = params.has('design');
 const mat = params.has('mat');
 const ref = params.has('ref');
 const craft = params.has('craft');
+// 玩法速览在演示页默认不出（截图链路要看到台面本身），加 ?intro=1 才演一次。
+const intro = params.get('intro') === '1';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {craft ? (
       <CraftLab />
+    ) : roundflow ? (
+      <RoundFlow bridge={bridge as ReturnType<typeof createRoundBridge>} />
     ) : ref ? (
       <RefLab />
     ) : mat ? (
@@ -102,6 +111,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <CardGameStage
           taskId={1}
           initial={board}
+          intro={intro}
           onDone={(message) => {
             const chip = document.createElement('div');
             chip.className = 'demo-done';

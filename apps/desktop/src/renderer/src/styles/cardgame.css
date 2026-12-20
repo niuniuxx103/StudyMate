@@ -191,58 +191,129 @@
   white-space: nowrap;
 }
 
-.cg-stamina {
+/* ---------- 体力能量槽：分段金属片，扣减 / 回复都走 CSS 过渡 ---------- */
+
+.cg-energy {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border: 1px solid rgba(255, 232, 186, 0.18);
-  border-radius: 5px;
-  background: rgba(8, 13, 14, 0.74);
+  gap: 7px;
+  padding: 4px 10px 4px 9px;
+  border: 1px solid rgba(255, 232, 186, 0.22);
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(28, 36, 34, 0.94), rgba(10, 15, 14, 0.94)),
+    repeating-linear-gradient(90deg, rgba(255, 226, 170, 0.05) 0 1px, transparent 1px 6px);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 196, 0.12), 0 6px 16px -12px rgba(0, 0, 0, 0.9);
   font-family: var(--cc-font-mono);
   font-size: 10.5px;
+  transition: border-color 220ms var(--cg-ease-out), box-shadow 220ms var(--cg-ease-out);
 }
 
-.cg-stamina-label {
-  color: rgba(255, 244, 219, 0.56);
+.cg-energy-label {
+  color: rgba(255, 244, 219, 0.58);
+  letter-spacing: 0.08em;
 }
 
-.cg-stamina b {
+.cg-energy-track {
+  display: inline-flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 4px;
+  background: rgba(4, 8, 8, 0.76);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+/* 一片 = 一点体力；斜切出金属牌片的味道，全部由渐变与内阴影画出来 */
+.cg-energy-track i {
+  display: block;
+  width: 11px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(255, 240, 210, 0.12), rgba(255, 240, 210, 0.04));
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 210, 0.16), inset 0 -2px 3px rgba(0, 0, 0, 0.45);
+  transform: skewX(-8deg);
+  transition:
+    background 260ms var(--cg-ease-out),
+    box-shadow 260ms var(--cg-ease-out),
+    transform 260ms var(--cg-ease-out);
+  transition-delay: calc(var(--i) * 40ms);
+}
+
+.cg-energy-track i.is-on {
+  background: linear-gradient(180deg, #ffe9b4, #e2a94b 62%, #b57a22);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.7), 0 0 6px rgba(255, 200, 110, 0.45);
+}
+
+/* 低体力（≤2）：琥珀描边 + 暖色片，不闪不跳 */
+.cg-energy[data-low='1'] {
+  border-color: rgba(255, 196, 110, 0.5);
+}
+
+.cg-energy[data-low='1'] .cg-energy-label {
+  color: rgba(255, 214, 150, 0.86);
+}
+
+.cg-energy[data-low='1'] .cg-energy-track i.is-on {
+  background: linear-gradient(180deg, #ffcf8f, #d78a34 62%, #9a5d18);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 225, 0.6), 0 0 8px rgba(255, 160, 70, 0.5);
+}
+
+/* 归零：一圈极细红线 + 「耗尽」，规则本身仍由 core 决定 */
+.cg-energy[data-empty='1'] {
+  border-color: rgba(255, 120, 96, 0.66);
+}
+
+.cg-energy[data-empty='1'] .cg-energy-value {
+  color: #ffb3a3;
+}
+
+.cg-energy-zero {
+  color: #ff9a86;
+  letter-spacing: 0.1em;
+}
+
+/* 扣一格时整条槽轻震一次；只动 transform，一次性不常驻 */
+.cg-energy[data-delta='-1'] .cg-energy-track {
+  animation: cg-energy-hit 320ms var(--cg-ease-out);
+}
+
+@keyframes cg-energy-hit {
+  0% {
+    transform: translateX(0);
+  }
+  28% {
+    transform: translateX(-2px);
+  }
+  62% {
+    transform: translateX(1.5px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.cg-energy-value {
   color: #ffe6ae;
   font-weight: 600;
 }
 
-.cg-stamina em {
+.cg-energy-value em {
+  font-style: normal;
+  color: rgba(255, 244, 219, 0.5);
+  font-weight: 500;
+}
+
+.cg-energy-delta {
   font-style: normal;
   font-weight: 700;
 }
 
-.cg-stamina em.is-up {
+.cg-energy-delta.is-up {
   color: #93e0a8;
 }
 
-.cg-stamina em.is-down {
+.cg-energy-delta.is-down {
   color: #ff9a86;
-}
-
-.cg-pips {
-  display: inline-flex;
-  gap: 3px;
-  align-items: center;
-}
-
-.cg-pips i {
-  display: block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: rgba(255, 240, 210, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(255, 240, 210, 0.18);
-  transition: background 220ms var(--cg-ease-out), box-shadow 220ms var(--cg-ease-out);
-}
-
-.cg-pips i.is-on {
-  background: linear-gradient(180deg, #ffe3a3, #d99a3f);
 }
 
 .cg-toolbar {
@@ -2286,4 +2357,256 @@
   .cg-chips .cg-chip:nth-child(3) {
     display: inline-block;
   }
+}
+
+/* ---------- 开场玩法速览（首次进入 / 点「玩法」重看） ---------- */
+
+.cg-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 42%, rgba(6, 10, 10, 0.7), rgba(2, 4, 5, 0.92));
+}
+
+.cg-intro-card {
+  width: min(560px, 94%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 24px 26px 20px;
+  border: 1px solid rgba(255, 226, 170, 0.22);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(24, 32, 30, 0.98), rgba(9, 13, 12, 0.98));
+  box-shadow: 0 26px 60px -28px #000, inset 0 1px 0 rgba(255, 236, 196, 0.14);
+}
+
+.cg-intro-kicker {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid rgba(255, 230, 180, 0.24);
+  border-radius: 999px;
+  color: rgba(255, 232, 180, 0.64);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+.cg-intro-card h2 {
+  margin: 12px 0 4px;
+  color: #fdf3dd;
+  font-family: var(--cg-font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.cg-intro-lead {
+  margin: 0 0 14px;
+  color: rgba(240, 231, 212, 0.58);
+  font-size: 11.5px;
+}
+
+.cg-intro-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cg-intro-list li {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-left: 2px solid rgba(255, 214, 140, 0.36);
+  border-radius: 0 8px 8px 0;
+  background: rgba(255, 226, 170, 0.045);
+}
+
+.cg-intro-list b {
+  color: #ffdf9c;
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.cg-intro-list span {
+  color: rgba(244, 234, 214, 0.82);
+  font-size: 12.5px;
+  line-height: 1.62;
+}
+
+.cg-intro-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.cg-intro-skip,
+.cg-intro-start,
+.cg-round-ghost,
+.cg-round-primary {
+  padding: 7px 16px;
+  border-radius: 6px;
+  font-family: var(--cc-font-display);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color 140ms, background 140ms, color 140ms;
+}
+
+.cg-intro-skip,
+.cg-round-ghost {
+  border: 1px solid rgba(255, 232, 186, 0.24);
+  background: rgba(8, 13, 14, 0.6);
+  color: rgba(255, 244, 219, 0.76);
+}
+
+.cg-intro-skip:hover,
+.cg-round-ghost:hover {
+  border-color: rgba(255, 214, 140, 0.5);
+  color: #ffe6ae;
+}
+
+.cg-intro-start,
+.cg-round-primary {
+  border: 1px solid rgba(255, 214, 140, 0.54);
+  background: linear-gradient(180deg, rgba(255, 226, 170, 0.22), rgba(180, 118, 36, 0.28));
+  color: #ffeecb;
+}
+
+.cg-intro-start:hover,
+.cg-round-primary:hover {
+  background: linear-gradient(180deg, rgba(255, 226, 170, 0.32), rgba(180, 118, 36, 0.36));
+}
+
+.cg-round-primary[disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ---------- 本轮收口面板：两个出口（看结果 / 下一轮 · 最后一轮换成返回复习） ---------- */
+
+.cg-round-end {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 820;
+  width: min(470px, 86%);
+  max-height: 78%;
+  overflow: auto;
+  padding: 20px 22px 18px;
+  border: 1px solid rgba(255, 226, 170, 0.24);
+  border-radius: 13px;
+  background: linear-gradient(180deg, rgba(22, 30, 28, 0.97), rgba(8, 12, 11, 0.97));
+  box-shadow: 0 24px 54px -26px #000, inset 0 1px 0 rgba(255, 236, 196, 0.14);
+  transform: translate(-50%, -50%);
+}
+
+.cg-round-end.is-final {
+  border-color: rgba(255, 206, 138, 0.44);
+  box-shadow: 0 26px 60px -24px #000, 0 0 26px -12px rgba(255, 190, 110, 0.5), inset 0 1px 0 rgba(255, 236, 196, 0.18);
+}
+
+.cg-round-kicker {
+  color: rgba(255, 226, 170, 0.7);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.cg-round-end h4 {
+  margin: 8px 0 12px;
+  color: #fdf3dd;
+  font-family: var(--cg-font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.cg-round-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 12px;
+  color: rgba(240, 231, 212, 0.6);
+  font-family: var(--cc-font-mono);
+  font-size: 10.5px;
+}
+
+.cg-round-stats b {
+  color: #ffe6ae;
+  font-weight: 600;
+}
+
+.cg-round-cards {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  max-height: 190px;
+  overflow: auto;
+  border-radius: 8px;
+  background: rgba(255, 226, 170, 0.05);
+  list-style: none;
+}
+
+.cg-round-cards li {
+  display: flex;
+  gap: 8px;
+  color: rgba(244, 234, 214, 0.82);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cg-round-cards li.is-muted {
+  color: rgba(244, 234, 214, 0.5);
+}
+
+.cg-round-card-key {
+  flex: none;
+  color: rgba(255, 214, 140, 0.66);
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  padding-top: 2px;
+}
+
+.cg-round-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ---------- 空台面兜底：不再只留一句提示 ---------- */
+
+.cg-empty-panel {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 800;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  width: min(420px, 86%);
+  padding: 20px 22px;
+  border: 1px solid rgba(255, 226, 170, 0.2);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(20, 27, 26, 0.95), rgba(8, 12, 11, 0.95));
+  transform: translate(-50%, -50%);
+}
+
+.cg-empty-panel .cg-empty {
+  margin: 0;
+  text-align: center;
+}
+
+.cg-empty-actions {
+  display: flex;
+  gap: 10px;
 }

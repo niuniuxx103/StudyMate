@@ -312,12 +312,13 @@
           <b>v31 先诊断「四档看不到」是数据分布而不是箔面太弱</b>，给出受控四档演示，再把四档材质语言与发牌 / 压合 / 粒子 / 回槽的动效重做。
           v32 补上<b>银 / 金 / 炫彩的常驻光效</b>：不是只在合成那一瞬亮一下，而是逐档更绚烂地一直呼吸、流动、环绕。core 判定零改动。
           v33 让<b>高稀有度常驻手牌</b>（6 张 1 银、金 15%、炫彩只留终局），并对玩法做 7 条逐项审计：补文本与链深闸口、修补牌持久化。
+          v34 按用户三件事补<b>开场玩法速览</b>、修<b>结论后停在空白画布</b>、把体力做成<b>分段能量槽</b>（规则未改）。
         </p>
         <div class="meta">
           <span>分支 feat/review-card-game</span>
           <span>基线 merge/v22-main @ be87016</span>
           <span>台面默认 A</span>
-          <span>2026-12-18</span>
+          <span>2026-12-20</span>
           <span>中文界面</span>
         </div>
         <div class="stats">
@@ -332,6 +333,88 @@
     </header>
 
     <main class="wrap">
+      <section id="v34">
+        <h2>v34 · 玩法介绍、收口面板与体力能量槽</h2>
+        <p class="sub">
+          用户提了三件事：进来不知道规则、跑完一轮停在空白画布、体力只是一串数字。
+          这一版<strong>只动渲染层</strong>：core 的判定、体力规则、轮次与配方一条没改。
+        </p>
+        <div class="flow">
+          <div class="step"><b><i>01</i>说明</b><p>进第一轮前出 5 条速览（目标 / 合成 / 失败 / 补牌 / 稀有度），「开始」「跳过」都记已读；已读状态存本机 <code>localStorage</code>，不做库迁移，HUD 里「玩法」可随时重看。</p></div>
+          <div class="step"><b><i>02</i>收口</b><p>空白画布的根因：core 推轮时回传的是「下一轮还没生成」的空台面，前端直接 <code>applyRound</code> 就落在一张空桌子上。改成停在收口面板，点「下一轮」再取真正的新一手牌。</p></div>
+          <div class="step"><b><i>03</i>体力</b><p>5 格金属片能量槽：失败掉一格并轻震、回复逐格填充、≤2 琥珀警示、0 显示「耗尽」。全部 CSS 过渡，不起 rAF、不加位图。</p></div>
+        </div>
+
+        <h3>1 开场玩法速览</h3>
+        <figure class="shot span3">
+          <img src="./shots/v34/48-intro.webp" alt="玩法速览面板" loading="lazy" />
+          <figcaption><b>5 条能扫读的规则 + 开始 / 跳过</b><span>只在第一次进线索合成台时出；两个按钮都写 <code>studymate.cardgame.intro = seen</code>，重进不再打扰</span></figcaption>
+        </figure>
+
+        <h3>2 修「结论出来后停在空白画布」</h3>
+        <table class="rule-table">
+          <thead>
+            <tr><th>阶段</th><th>修复前</th><th>修复后</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>本轮最后一条必做合成成功</td><td>core 回 <code>roundAdvanced: true</code>，但台面是下一轮的空表（配方要等 <code>reviewTaskGet</code> 才生成）</td><td>同一次响应先拿到 <code>roundAdvanced</code>，不落台面，直接进 <code>roundEnd</code> 面板</td></tr>
+            <tr><td>前端状态</td><td><code>applyRound(空台面)</code> → <code>dealing</code> → <code>idle</code>，手牌 0、主链 0/0</td><td>停在收口面板：主链 / 已推出 / 得分 + 「查看本轮结果」「下一轮」</td></tr>
+            <tr><td>出口</td><td>只有顶部「暂停并退出」，页面本身没有下一步</td><td>「下一轮」→ <code>reviewTaskGet</code> 补生成 → 新一手牌（6 张、<code>dealing</code> → <code>idle</code>）；最后一轮换成「返回复习」</td></tr>
+            <tr><td>异常兜底</td><td>一轮没线索时只剩一行灰字</td><td>空台面给面板：「重新载入」「返回复习」，不再无路可走</td></tr>
+          </tbody>
+        </table>
+        <div class="atlas">
+          <figure class="shot">
+            <img src="./shots/v34/50-round-end.webp" alt="本轮收口面板" loading="lazy" />
+            <figcaption><b>本轮收口</b><span>第 1/2 轮完成 · 主链 2/2 · 两个出口</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/v34/51-round-result.webp" alt="查看本轮结果" loading="lazy" />
+            <figcaption><b>查看本轮结果</b><span>展开本轮产出的结论卡（可再收起）</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/v34/52-next-round.webp" alt="下一轮新一手牌" loading="lazy" />
+            <figcaption><b>下一轮 · 真的要起牌</b><span>第 2/2 轮，手牌 6 张，面板消失</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/v34/53-final.webp" alt="最后一轮返回复习" loading="lazy" />
+            <figcaption><b>最后一轮</b><span>出口换成「返回复习」，交回复习流程</span></figcaption>
+          </figure>
+        </div>
+
+        <h3>3 体力能量槽</h3>
+        <p>
+          5 格斜切金属片，满格暖金、≤2 转琥珀描边、0 时只留一圈细红线并显示「耗尽」。
+          掉格是逐格 <code>background / box-shadow</code> 过渡 + 整条槽一次 <code>transform</code> 轻震（<code>data-delta="-1"</code> 触发，一次性），
+          回复时按格错开 40ms 依次点亮。<strong>规则没动</strong>：归零仍立刻回血到 2，是否改成「扣空结算」等产品一句话。
+        </p>
+        <div class="atlas">
+          <figure class="shot">
+            <img src="./shots/v34/49-energy-full.webp" alt="满体力 5/5" loading="lazy" />
+            <figcaption><b>5/5</b><span>满格暖金</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/v34/54-energy-3.webp" alt="体力 3/5" loading="lazy" />
+            <figcaption><b>3/5</b><span>正常档，无警示</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/v34/55-energy-low.webp" alt="体力 2/5 低值警示" loading="lazy" />
+            <figcaption><b>2/5 · 低值</b><span>琥珀描边 + 暖色片，不闪</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="./shots/v34/56-energy-empty.webp" alt="体力 0/5 耗尽" loading="lazy" />
+            <figcaption><b>0/5 · 耗尽</b><span>细红线 + 「耗尽」，空格可数</span></figcaption>
+          </figure>
+        </div>
+        <figure class="shot span3" style="margin-top:14px">
+          <img src="./shots/v34/57-energy-drop.webp" alt="失败扣一格" loading="lazy" />
+          <figcaption><b>失败 −1 的瞬间</b><span>掉一格 + 槽体轻震 + 右侧 −1 角标；这一版规则仍会在归零时回血到 2</span></figcaption>
+        </figure>
+        <p class="muted">
+          性能同口径复测（1440×880 / DPR1 / 软件光栅）：整局 p95 16.8ms、6 张高稀有度同屏 16.8ms、空闲 rAF 0、空闲绘制 0、合成期 draw call 峰值 2 次/帧。
+        </p>
+      </section>
+
       <section id="v33">
         <h2>v33 · 高稀有度常驻手牌 + 玩法逻辑审计</h2>
         <p class="sub">

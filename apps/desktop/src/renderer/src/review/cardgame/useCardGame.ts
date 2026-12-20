@@ -12,7 +12,38 @@ import { normalizeBoard } from './board';
 import { pairKey, rarityOf } from './meta';
 import { DEAL_BATCH, DEAL_SIZE, DUR } from './motion';
 
-export type CardPhase = 'dealing' | 'idle' | 'placing' | 'fusing' | 'success' | 'fail' | 'done';
+export type CardPhase = 'dealing' | 'idle' | 'placing' | 'fusing' | 'success' | 'fail' | 'roundEnd' | 'done';
+
+/** 一轮结束时给收口面板的数据快照；最后一轮 final = true。 */
+export type RoundSummary = {
+  roundIndex: number;
+  roundTotal: number;
+  requiredDone: number;
+  requiredTotal: number;
+  discovered: number;
+  total: number;
+  score: number | null;
+  final: boolean;
+  cards: Array<{ key: string; text: string }>;
+};
+
+function summarizeRound(board: InferBoard, final: boolean, score: number | null): RoundSummary {
+  const roundIndex = board.roundIndex;
+  return {
+    roundIndex,
+    roundTotal: board.roundTotal,
+    // 能进收口说明本轮必做配方已全部产出，直接按满进度展示，避免再读一轮已推进后的空台面。
+    requiredDone: board.requiredTotal,
+    requiredTotal: board.requiredTotal,
+    discovered: Math.min(board.total, board.discovered + 1),
+    total: board.total,
+    score,
+    final,
+    cards: (board.chain || [])
+      .filter((row) => Number(row.roundIndex) === roundIndex)
+      .map((row) => ({ key: String(row.key), text: row.text }))
+  };
+}
 
 export type CardOutcome = {
   kind: InferResult;
@@ -76,6 +107,8 @@ export function useCardGame({
   const [focus, setFocus] = useState(() => Math.floor((Math.min(initialDealt.length, DEAL_SIZE) - 1) / 2));
   const [hint, setHint] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [roundEnd, setRoundEnd] = useState<RoundSummary | null>(null);
+  const [loadingNext, setLoadingNext] = useState(false);
   const [source, setSource] = useState<{ open: boolean; loading: boolean; data: InferSourceResponse | null }>({
     open: false,
     loading: false,
@@ -89,6 +122,8 @@ export function useCardGame({
   const failTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const outcomeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const doneRef = useRef(false);
+  /** roundAdvanced 时 core 给的下一轮台面；为空说明下一轮还没生成，需要再取一次。 */
+  const nextBoardRef = useRef<InferBoard | null>(null);
 
   const later = useCallback((fn: () => void, delay: number) => {
     const id = setTimeout(() => {
@@ -216,6 +251,8 @@ export function useCardGame({
       setSlots([null, null]);
       setResultKey(null);
       setOutcome(null);
+      setRoundEnd(null);
+      nextBoardRef.current = null;
       setFocus(Math.floor((Math.min(first.length, DEAL_SIZE) - 1) / 2));
       tried.current.clear();
       failStreak.current = 0;
@@ -223,6 +260,46 @@ export function useCardGame({
     },
     []
   );
+
+  /**
+   * 「下一轮 / 重新载入」：优先用 core 上一次回传的台面；
+   * 为空就再取一次任务（core 会在 reviewTaskGet 里补生成本轮配方），
+   * 还是为空说明这轮没有可用线索，交回父级让它切到经典线索盘。
+   */
+  const startNext = useCallback(async () => {
+    if (loadingNext) return;
+    setLoadingNext(true);
+    try {
+      let next = nextBoardRef.current && nextBoardRef.current.nodes.length ? nextBoardRef.current : null;
+      if (!next) {
+        const res = await window.cc.reviewTaskGet({ taskId });
+        const boardNext = res?.infer as InferBoard | undefined;
+        next = boardNext && Array.isArray(boardNext.nodes) && boardNext.nodes.length ? boardNext : null;
+      }
+      if (!alive.current) return;
+      if (!next) {
+        onDone('这一轮没有可用线索，已切回线索盘');
+        return;
+      }
+      applyRound(next);
+      setFlash(`第 ${Math.min(next.roundIndex + 1, next.roundTotal)} 轮 · 新一手牌`);
+      later(() => setFlash(null), 1700);
+    } catch {
+      if (alive.current) {
+        setFlash('下一轮没取到，检查本机服务后点「重新载入」');
+        later(() => setFlash(null), 2400);
+      }
+    } finally {
+      if (alive.current) setLoadingNext(false);
+    }
+  }, [applyRound, later, loadingNext, onDone, taskId]);
+
+  /** 最后一轮收口：交回父级刷新轮次，回到复习流程。 */
+  const finishTask = useCallback(() => {
+    if (!doneRef.current) return;
+    doneRef.current = false;
+    onDone('卡牌合成完成');
+  }, [onDone]);
 
   const runCombine = useCallback(
     async (a: string, b: string) => {
@@ -296,22 +373,21 @@ export function useCardGame({
             rarity,
             staminaDelta: 1
           });
-          if (!doneRef.current) {
-            doneRef.current = true;
-            later(() => onDone('卡牌合成完成'), DUR.done);
-          }
+          // 最后一轮：先让结论卡落定，再进收口面板，不自动把用户甩回父级。
+          setRoundEnd(summarizeRound(board, true, res.score ?? board.score ?? null));
+          doneRef.current = true;
+          later(() => setPhase('done'), DUR.result);
           return;
         }
 
         if (res.roundAdvanced) {
           setResultKey(null);
           setOutcome({ kind, tone: 'ok', message: '本轮合成完成', keys: [a, b], resultKey: null, rarity, staminaDelta: 1 });
-          later(() => {
-            if (!next) return;
-            applyRound(next);
-            setFlash(`第 ${Math.min(next.roundIndex + 1, next.roundTotal)} 轮完成 · 思路推进`);
-            later(() => setFlash(null), 1700);
-          }, DUR.result);
+          // 本轮收口：core 给回的是「下一轮」台面，这一轮往往还没生成配方，
+          // 直接 applyRound 会落在空白画布上——先停在面板，等用户点「下一轮」再取。
+          nextBoardRef.current = next && next.nodes.length ? next : null;
+          setRoundEnd(summarizeRound(board, false, res.score ?? board.score ?? null));
+          later(() => setPhase('roundEnd'), DUR.result);
           return;
         }
 
@@ -429,12 +505,16 @@ export function useCardGame({
     focus,
     setFocus,
     deal,
+    roundEnd,
+    loadingNext,
     hint,
     flash,
     source,
-    busy: phase === 'fusing' || phase === 'success' || phase === 'done',
+    busy: phase === 'fusing' || phase === 'success' || phase === 'done' || phase === 'roundEnd',
     play,
     returnCards,
+    startNext,
+    finishTask,
     useHint,
     openSource,
     closeSource,

@@ -86,6 +86,10 @@ export function mountMoling(
     renderMode?: 'legacy' | 'v2';
     /** v2 是否使用 2K albedo / AO；false 即纯程序化 v2（对比与回退用） */
     useTextures?: boolean;
+    /** 眼睛档：A 原版眼层（默认）/ F、G、H 可爱档实验开关 */
+    eyeLevel?: 'A' | 'F' | 'G' | 'H';
+    /** 可选程序化重绘眼睛，默认关闭（只用于对比） */
+    eyeProcedural?: boolean;
     /** 身体着色档：A 现行基准 / B 轻度去杂（默认）/ C 明显去杂 */
     bodyLevel?: 'A' | 'B' | 'C';
     /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */
@@ -135,6 +139,7 @@ export function mountMoling(
             options.faceOverride,
             resolveRenderMode(options.renderMode),
             options.useTextures ?? true,
+            options.eyeLevel ?? 'A',
             options.bodyLevel ?? 'B'
           );
     if (options.fit) {
@@ -146,6 +151,7 @@ export function mountMoling(
     if (options.silhouette) dust.points.visible = false;
     actor.root.add(dust.points);
     dust.setPixelRatio(pipeline.pixelRatio());
+    if (options.eyeProcedural) actor.setEyeProcedural?.(true);
     pipeline.renderer.compile(pipeline.scene, pipeline.camera);
     // 先渲染一帧再撤掉旧画布：同一帧内完成替换，画布不出现空窗
     pipeline.render();
@@ -787,11 +793,23 @@ export function mountMoling(
     setTextures(on) {
       actor.setTextures?.(on);
     },
+    setEyeLevel(level) {
+      actor.setEyeLevel?.(level);
+    },
+    eyeLevel() {
+      return actor.eyeLevel?.() ?? 'A';
+    },
     setBodyLevel(level) {
       actor.setBodyLevel?.(level);
     },
     bodyLevel() {
       return actor.bodyLevel?.() ?? 'B';
+    },
+    setEyeProcedural(on) {
+      actor.setEyeProcedural?.(on);
+    },
+    eyeProcedural() {
+      return actor.eyeProcedural?.() ?? false;
     },
     textureInfo() {
       return actor.textureInfo?.() ?? { albedo: 'none', ao: false, on: false };

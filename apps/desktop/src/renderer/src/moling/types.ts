@@ -128,9 +128,15 @@ export interface MolingHandle {
   setEffects?(on: boolean): void;
   /** 贴图开关：关掉即纯程序化 v2（legacy 永远不用贴图），贴图出问题可一键回退 */
   setTextures?(on: boolean): void;
+  /** 眼睛档：A 原版眼层 / B 轻度 / C 重度 / D、E 虹膜重绘（已否决）/ F、G、H 可爱档 */
+  setEyeLevel?(level: 'A' | 'F' | 'G' | 'H'): void;
+  eyeLevel?(): 'A' | 'F' | 'G' | 'H';
   /** 身体着色档：A 现行基准 / B 轻度去杂 / C 明显去杂（只改四个着色常量，不动几何与锚点） */
   setBodyLevel?(level: 'A' | 'B' | 'C'): void;
   bodyLevel?(): 'A' | 'B' | 'C';
+  /** 可选程序化重绘眼睛开关，默认关闭 */
+  setEyeProcedural?(on: boolean): void;
+  eyeProcedural?(): boolean;
   /** 诊断用：albedo 实际走的路径（ktx2 / png 兜底 / 无）与 AO 是否就绪 */
   textureInfo?(): { albedo: 'ktx2' | 'png' | 'none'; ao: boolean; on: boolean };
   /** 基准用：绕 Y/X 轴转模型，灯光与相机保持不动（8 角度回归） */

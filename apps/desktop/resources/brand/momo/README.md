@@ -10,10 +10,14 @@
 | `v3/albedo_2k.png` | albedo 兜底（KTX2 解码失败 / 转码器不可用时） | KTX2 失败就只剩纯程序化着色 |
 | `v3/ao_1k.png` | AO（已合成进 albedo，仅无 albedo 时单独使用） | 程序化兜底少一层暗部层次 |
 | `face*_nomouth.png` / `mouth_atlas.png` / `face_v2.json` / `mouth.json` | 运行时叠加的眼睛与嘴型 | 五官消失或错位 |
-| `faces/` | 表情层源文件 | 表情相关的核对脚本失效 |
+| `faces/` | 表情层源文件（`v2/` 为带嘴原图归档；B/C/D/E 实验贴图已移出仓库，见 `docs/momo-v6/交付说明.md`） | 表情相关的核对脚本失效 |
 
+- 眼睛档位：`momo-actor.ts` 的 `MomoEyeLevel = 'A' | 'F' | 'G' | 'H'`，**默认 `A`（发行路径）**。A 用根目录原图贴图 + v3 着色器路径；F/G/H 是可选的可爱档实验开关（`?eye=f|g|h`），共用 A 的同一份原图贴图，贴图零改动，只在着色器里按眼框归一化坐标叠加笔触（瞳孔下半透光、小高光、上眼睑投影、睫毛根加深、卧蚕微光、湿润光晕），`uEyeCute` 默认 0，不进默认渲染路径。弯眼笑（6/9）、困倦半闭（7）、星星眼（8）不参与叠加（`uCuteOn=0`），与 A 逐像素一致。
+- 已下线的实验：B/C 原图增量增强、D/E 虹膜材质重绘（写实虹膜掉进恐怖谷，用户已否决）。对应贴图与对比图归档在共享盘 `momo-eye-v6/experimental-textures/`，不参与发行；`tools/momo/eye-enhance.py`、`eye-remat.py` 保留为实验工具，产物不入库。
 - 身体着色档：`momo-actor.ts` 的 `MomoBodyLevel = 'A' | 'B' | 'C'`，**默认 `B`（轻度去杂）**，`?body=a|c` 可切。三档只改四个着色常量（toon 过渡宽度 / 程序化噪声 / 星点亮度 / 手写高光权重），几何、材质槽、UV、锚点、剪影一律不动；A 与 v4 数值完全一致，用作回归基准。
-- 调参页切换：`molab.html?avatar=momo&mode=v2&body=a|b|c`（默认 `b`）。
+- 调参页切换：`molab.html?avatar=momo&mode=v2&eye=a|f|g|h&body=a|b|c`（默认 `eye=a`、`body=b`）。
+- 降级模型 `MoMo_v4_lite_hand1.glb`（手部只细分 1 级，580 三角）不入库，按需从 v3 源 GLB（Release `assets-v1`）用 `tools/momo/fix-geometry.py --hand-levels 1` 生成，SHA256 见 `docs/momo-v4/SHA256SUMS`。
+
 - 基线与回滚：`tag momo-baseline-20261216` + `tools/momo/verify-baseline.py`（对照 zip 与清单校验 SHA256）。
 - 换模型 / 换贴图的验收口径见 `docs/momo-v2/review.html`，重跑 `npm run bench:momo` 复核轮廓 IoU 与 legacy 回归。
 - `apps/desktop/src/renderer/public/basis/`（basis 转码器）与 `apps/web/public/basis/` 是同一份 JS+WASM，改一处要同步另一处。

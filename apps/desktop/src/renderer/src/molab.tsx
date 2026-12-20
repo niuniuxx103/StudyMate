@@ -33,6 +33,11 @@ const talkMs = Number(params.get('ms') ?? '4200') || 4200;
 const renderMode: 'legacy' | 'v2' = params.get('mode') === 'v2' ? 'v2' : 'legacy';
 /** 贴图开关：v2 默认用 2K albedo/AO，tex=0 强制纯程序化（A/B 的「程序化」列与降级预览） */
 const useTextures = params.get('tex') !== '0';
+/** 眼睛档：a 原版（默认、发行路径）/ f、g、h 可爱档实验开关（不参与默认打包）；eyeproc=1 打开可选程序化重绘 */
+const eyeParam = (params.get('eye') ?? 'a').toUpperCase();
+const eyeLevel: 'A' | 'F' | 'G' | 'H' =
+  (['A', 'F', 'G', 'H'] as const).find((v) => v === eyeParam) ?? 'A';
+const eyeProcedural = params.get('eyeproc') === '1';
 /** 身体着色档：b 轻度（默认）/ a 现行基准 / c 明显去杂；只影响着色常量，不动几何 */
 const bodyParam = (params.get('body') ?? 'b').toUpperCase();
 const bodyLevel: 'A' | 'B' | 'C' =
@@ -105,6 +110,8 @@ function Single() {
           faceOverride,
           renderMode,
           useTextures,
+          eyeLevel,
+          eyeProcedural,
           bodyLevel,
           pixelRatio
         });

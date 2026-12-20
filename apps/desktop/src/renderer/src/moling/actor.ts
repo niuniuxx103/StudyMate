@@ -51,6 +51,9 @@ export interface MolingActor {
   /** 眼睛增强档：A 原版眼层 / B 轻度 / C 重度（只换脸层贴图，不动几何与坐标） */
   setEyeLevel?(level: 'A' | 'F' | 'G' | 'H'): void;
   eyeLevel?(): 'A' | 'F' | 'G' | 'H';
+  /** 身体着色档：A 现行基准 / B 轻度去杂 / C 明显去杂（只改四个着色常量） */
+  setBodyLevel?(level: 'A' | 'B' | 'C'): void;
+  bodyLevel?(): 'A' | 'B' | 'C';
   /** 可选程序化重绘眼睛开关，默认关闭 */
   setEyeProcedural?(on: boolean): void;
   eyeProcedural?(): boolean;

@@ -6,7 +6,7 @@ import type { ActorView, MolingActor } from './actor';
 import type { MolingExpression } from './types';
 import type { MolingPalette } from './theme';
 
-import glbUrl from '../../../../resources/brand/momo/MoMo_v4_2mat_toon.glb?url';
+import glbUrl from '../../../../resources/brand/momo/MoMo_v5_2mat_toon.glb?url';
 /**
  * 无贴图的旧 GLB：legacy 模式的唯一依赖，同时是「带贴图 GLB 加载失败」时的白模兜底。
  * 几何与新 GLB 逐点一致、且不依赖任何 KTX2 解码器，所以 legacy 与降级都靠它 —— 不要当历史文件删掉。
@@ -102,6 +102,19 @@ const EYE_CUTE: Record<MomoEyeLevel, number> = { A: 0, F: 0.6, G: 1.0, H: 1.4 };
 /** 脸层可选键（3/4/5 为原始三张，6 弯眼笑 / 7 困倦半闭 / 8 星星眼 / 9 弯眼笑+腮红） */
 const FACE_KEYS = ['3', '4', '5', '6', '7', '8', '9'];
 
+/**
+ * 身体着色档（v5）：A = v4 现行基准，B = 轻度去杂，C = 明显去杂。
+ * 三档只动四个数：toon 过渡宽度（band 单位）、程序化噪声幅度、星点亮度、手写高光权重。
+ * 几何用的是 v5 GLB（位置/UV/索引不变，只把 42 处双法线焊接 + 法线场平滑），
+ * 材质槽、锚点、剪影一律不参与调档。
+ */
+export type MomoBodyLevel = 'A' | 'B' | 'C';
+const BODY_LEVEL: Record<MomoBodyLevel, { soft: number; noise: number; star: number; spec: number }> = {
+  A: { soft: 0, noise: 0.2, star: 1, spec: 1 },
+  B: { soft: 0.16, noise: 0.07, star: 0.25, spec: 0.55 },
+  C: { soft: 0.28, noise: 0.03, star: 0, spec: 0.28 }
+};
+
 const NOISE_GLSL = /* glsl */ `
 float hash31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0;
   return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -167,6 +180,10 @@ interface MomoUniforms {
   /** 0 = legacy（线上现状），1 = v2 toon */
   uV2: THREE.IUniform<number>;
   uRampSteps: THREE.IUniform<number>;
+  /** toon 分档的过渡宽度（band 单位，0 = 现行 fwidth 1.9 像素方案；>0 = 固定宽度软过渡） */
+  uRampSoft: THREE.IUniform<number>;
+  /** 手写高光权重（1 = 现行 pow26 高光；越低越不显低模三角的高光形状） */
+  uSpecW: THREE.IUniform<number>;
   uRim2Color: THREE.IUniform<THREE.Color>;
   uRim2: THREE.IUniform<number>;
   uV2Gain: THREE.IUniform<number>;
@@ -244,6 +261,8 @@ function makeUniforms(): MomoUniforms {
     uV2: { value: 0 },
     // 三档 toon：暗部 / 中间调 / 亮部；数值即分界处的档位数
     uRampSteps: { value: 3 },
+    uRampSoft: { value: 0 },
+    uSpecW: { value: 1 },
     uRim2Color: { value: new THREE.Color('#bfeefc') },
     uRim2: { value: 1.15 },
     uV2Gain: { value: 0.94 },
@@ -306,6 +325,7 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture
       'uniform float uBlueY0; uniform float uBlueY1; uniform float uBlueGlow; uniform float uHandPrim;\n' +
       'uniform vec3 uHandCol; uniform vec3 uHandSeam; uniform vec3 uHandEdge; uniform float uTone; uniform float uHandV2; uniform float uHandV3; uniform float uHandFix;\n' +
       'uniform float uV2; uniform float uRampSteps; uniform vec3 uRim2Color; uniform float uRim2; uniform float uV2Gain;\n' +
+      'uniform float uRampSoft; uniform float uSpecW;\n' +
       'uniform sampler2D uAlbedo; uniform float uAlbedoOn; uniform sampler2D uAO; uniform float uAOOn;\n' +
       NOISE_GLSL +
       sh.fragmentShader
@@ -497,7 +517,11 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture
           // 过渡窗口原本以「每档末尾」为中心（1-rw..1+rw），smoothstep 在 fract=1 只到 0.5，
           // 进到下一档又从头 0 起步 → 每 1/3 处留一次 1/6 的硬跳变（低模大面上就是一片片硬边）。
           // 改成以「每档中点」为中心且 rw 收敛到 0.5：相邻档在交界处取值都等于 n/3，连续且单调。
-          float rw = clamp(fwidth(x) * 1.9, 0.05, 0.5);
+          // uRampSoft > 0 时改用固定宽度软过渡：低模大面上法线是逐顶点线性插值的，分档等值线
+          // 会在每个三角边折一下（234px 下就是锯齿台阶），把过渡做宽比加细网格便宜得多。
+          float rw = uRampSoft > 0.001
+            ? clamp(uRampSoft, 0.05, 0.5)
+            : clamp(fwidth(x) * 1.9, 0.05, 0.5);
           float band = (floor(x) + smoothstep(0.5 - rw, 0.5 + rw, fract(x))) / uRampSteps;
           vec3 base = diffuseColor.rgb;
           // 不再对 band 做二次 floor 量化：那一步会在球面上留下沿三角形边的锯齿硬边
@@ -505,7 +529,7 @@ function bodyMaterial(MU: MomoUniforms, isHand: boolean, whiteTex: THREE.Texture
           float lv = clamp(band, 0.0, 1.0);
           vec3 v2Col = base * mix(vec3(0.34, 0.44, 0.62), vec3(0.99, 0.98, 0.96), lv);
           float spec = pow(clamp(dot(Nw, normalize(Lk + vec3(0.25, 0.15, 1.0))), 0.0, 1.0), 26.0);
-          v2Col += vec3(0.20, 0.26, 0.30) * spec * smoothstep(0.55, 1.0, band);
+          v2Col += vec3(0.20, 0.26, 0.30) * spec * smoothstep(0.55, 1.0, band) * uSpecW;
           // 背光边缘光：从右后上方来的冷光，只出现在轮廓内侧
           float rimF = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
           float back = clamp(dot(Nw, normalize(vec3(0.52, 0.38, -0.76))), 0.0, 1.0);
@@ -1509,7 +1533,9 @@ export function createMomoActor(
   /** v2 是否接管 2K albedo / AO；关掉即「纯程序化 v2」，用于 A/B 对比与贴图出问题时回退 */
   useTextures = true,
   /** 眼睛增强档：默认 B（轻度），A = 原版眼层，C = 重度 */
-  eyeLevel: MomoEyeLevel = 'A'
+  eyeLevel: MomoEyeLevel = 'A',
+  /** 身体着色档：A 现行基准 / B 轻度去杂（默认）/ C 明显去杂 */
+  bodyLevel: MomoBodyLevel = 'B'
 ): MolingActor {
   const MU = makeUniforms();
   // gold：现行双色（五官发光金）；paper：保留纸白；ring：暖金眼白 + 金虹膜
@@ -1521,6 +1547,9 @@ export function createMomoActor(
   MU.uHandV2.value = handStyle === 'v2' || handStyle === 'm' || handStyle === 'm2' ? 1 : 0;
   MU.uHandV3.value = handStyle === 'v3' ? 1 : 0;
   MU.uHandFix.value = handStyle === 'm2' ? 1 : 0;
+  /** 当前身体着色档（只改四个着色常量，几何与锚点不动） */
+  let bodyLevelNow: MomoBodyLevel = bodyLevel;
+  applyBodyLevel(bodyLevel);
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   bodyGroup.position.y = -0.5;
@@ -2112,6 +2141,19 @@ export function createMomoActor(
     MU.uEyeProc.value = on ? 1 : 0;
   }
 
+  /**
+   * 身体着色档：只覆盖四个常量（过渡宽度 / 噪声 / 星点 / 高光权重），
+   * 不动几何、材质槽、UV、贴图与锚点；A 档数值与 v4 完全一致。
+   */
+  function applyBodyLevel(level: MomoBodyLevel) {
+    const q = BODY_LEVEL[level];
+    bodyLevelNow = level;
+    MU.uRampSoft.value = q.soft;
+    MU.uNoiseAmp.value = q.noise;
+    MU.uStar.value = q.star;
+    MU.uSpecW.value = q.spec;
+  }
+
   /** 基准用：单独关掉描边/阴影，量「几何剪影」是否真的没动 */
   function applyEffects() {
     const on = effectsOn && mode === 'v2';
@@ -2294,6 +2336,10 @@ export function createMomoActor(
       applyEyeLevel(level);
     },
     eyeLevel: () => eyeLevelNow,
+    setBodyLevel(level: MomoBodyLevel) {
+      applyBodyLevel(level);
+    },
+    bodyLevel: () => bodyLevelNow,
     setEyeProcedural(on: boolean) {
       setEyeProcedural(on);
     },

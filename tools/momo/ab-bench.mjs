@@ -59,7 +59,7 @@ const HARD = { iou: 0.98, gpuDeltaMs: 1.5, drawCallDelta: 2, assetMb: 3 };
 
 /** 本轮新增到产物里的资源（旧 GLB 仍保留作兜底，不计入新增） */
 const ASSET_FILES = [
-  ['MoMo_v4_2mat_toon.glb', 'apps/desktop/resources/brand/momo/MoMo_v4_2mat_toon.glb'],
+  ['MoMo_v5_2mat_toon.glb', 'apps/desktop/resources/brand/momo/MoMo_v5_2mat_toon.glb'],
   ['v3/albedo_2k.ktx2', 'apps/desktop/resources/brand/momo/v3/albedo_2k.ktx2'],
   ['v3/albedo_2k.png（兜底）', 'apps/desktop/resources/brand/momo/v3/albedo_2k.png'],
   ['v3/ao_1k.png', 'apps/desktop/resources/brand/momo/v3/ao_1k.png'],

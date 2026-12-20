@@ -1,0 +1,98 @@
+{
+  "belly": {
+    "234": {
+      "v4 修前": {
+        "hfStd": 0.01141,
+        "lapMean": 0.00933,
+        "gradP95": 0.01875,
+        "gradBins": 8,
+        "maxStep": 0.0501,
+        "speckles": 18,
+        "lumaLevels": 59
+      },
+      "v5 A": {
+        "hfStd": 0.00686,
+        "lapMean": 0.00659,
+        "gradP95": 0.01392,
+        "gradBins": 7,
+        "maxStep": 0.0252,
+        "speckles": 1,
+        "lumaLevels": 27
+      },
+      "v5 B": {
+        "hfStd": 0.00551,
+        "lapMean": 0.00614,
+        "gradP95": 0.0115,
+        "gradBins": 7,
+        "maxStep": 0.0179,
+        "speckles": 0,
+        "lumaLevels": 25
+      },
+      "v5 C": {
+        "hfStd": 0.00474,
+        "lapMean": 0.00602,
+        "gradP95": 0.00991,
+        "gradBins": 6,
+        "maxStep": 0.0159,
+        "speckles": 0,
+        "lumaLevels": 26
+      }
+    },
+    "1024": {
+      "v4 修前": {
+        "hfStd": 0.0043,
+        "lapMean": 0.00541,
+        "gradP95": 0.0054,
+        "gradBins": 4,
+        "maxStep": 0.0131,
+        "speckles": 10,
+        "lumaLevels": 83
+      },
+      "v5 A": {
+        "hfStd": 0.00286,
+        "lapMean": 0.00494,
+        "gradP95": 0.00442,
+        "gradBins": 3,
+        "maxStep": 0.0112,
+        "speckles": 0,
+        "lumaLevels": 42
+      },
+      "v5 B": {
+        "hfStd": 0.00219,
+        "lapMean": 0.00488,
+        "gradP95": 0.00419,
+        "gradBins": 3,
+        "maxStep": 0.0076,
+        "speckles": 0,
+        "lumaLevels": 41
+      },
+      "v5 C": {
+        "hfStd": 0.00214,
+        "lapMean": 0.00493,
+        "gradP95": 0.00378,
+        "gradBins": 2,
+        "maxStep": 0.0076,
+        "speckles": 0,
+        "lumaLevels": 41
+      }
+    }
+  },
+  "silhouette": {
+    "234": {
+      "A~B IoU": 1.0,
+      "A~C IoU": 1.0,
+      "v4~B IoU": 0.99934,
+      "v4~B SSIM": 0.9687,
+      "A~B SSIM": 0.9888,
+      "A~C SSIM": 0.9713
+    },
+    "1024": {
+      "A~B IoU": 1.0,
+      "A~C IoU": 1.0,
+      "v4~B IoU": 0.99943,
+      "v4~B SSIM": 0.9837,
+      "A~B SSIM": 0.9939,
+      "A~C SSIM": 0.9879
+    }
+  }
+}

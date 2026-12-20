@@ -38,6 +38,10 @@ const eyeParam = (params.get('eye') ?? 'a').toUpperCase();
 const eyeLevel: 'A' | 'F' | 'G' | 'H' =
   (['A', 'F', 'G', 'H'] as const).find((v) => v === eyeParam) ?? 'A';
 const eyeProcedural = params.get('eyeproc') === '1';
+/** 身体着色档：b 轻度（默认）/ a 现行基准 / c 明显去杂；只影响着色常量，不动几何 */
+const bodyParam = (params.get('body') ?? 'b').toUpperCase();
+const bodyLevel: 'A' | 'B' | 'C' =
+  (['A', 'B', 'C'] as const).find((v) => v === bodyParam) ?? 'B';
 /** 基准脚本用：把 117px 球精确渲染到 size 像素（128/256/512） */
 const outSize = Number(params.get('size') ?? '0') || 0;
 const pixelRatio = outSize > 0 ? outSize / 117 : undefined;
@@ -108,6 +112,7 @@ function Single() {
           useTextures,
           eyeLevel,
           eyeProcedural,
+          bodyLevel,
           pixelRatio
         });
         handle.setExpression((expression as MolingExpression) || 'idle');

@@ -90,6 +90,8 @@ export function mountMoling(
     eyeLevel?: 'A' | 'F' | 'G' | 'H';
     /** 可选程序化重绘眼睛，默认关闭（只用于对比） */
     eyeProcedural?: boolean;
+    /** 身体着色档：A 现行基准 / B 轻度去杂（默认）/ C 明显去杂 */
+    bodyLevel?: 'A' | 'B' | 'C';
     /** 基准用：固定像素比，让 117px 球精确落在指定输出像素上 */
     pixelRatio?: number;
   } = {}
@@ -137,7 +139,8 @@ export function mountMoling(
             options.faceOverride,
             resolveRenderMode(options.renderMode),
             options.useTextures ?? true,
-            options.eyeLevel ?? 'A'
+            options.eyeLevel ?? 'A',
+            options.bodyLevel ?? 'B'
           );
     if (options.fit) {
       const scale = options.fit.scale ?? 1;
@@ -795,6 +798,12 @@ export function mountMoling(
     },
     eyeLevel() {
       return actor.eyeLevel?.() ?? 'A';
+    },
+    setBodyLevel(level) {
+      actor.setBodyLevel?.(level);
+    },
+    bodyLevel() {
+      return actor.bodyLevel?.() ?? 'B';
     },
     setEyeProcedural(on) {
       actor.setEyeProcedural?.(on);

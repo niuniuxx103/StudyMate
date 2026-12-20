@@ -50,13 +50,6 @@ let LAST_THREAD_ID: number | null = null;
 /** 已提示过的课程切换时间：切页再回来不重复补显 */
 let DISMISSED_SWITCH_AT: number | null = null;
 
-const EXAMPLES = [
-  '用一句话解释什么是闭包，并给一个 JavaScript 例子',
-  '帮我制定一个 7 天的期末复习计划',
-  '把这段代码改成 Python：for i in range(10): print(i)',
-  '用表格对比二分查找和线性查找的时间复杂度'
-];
-
 /** 会话条目状态：生成中 / 已结束 / 空会话。界面只显示圆点，文字仅用于悬停提示 */
 const THREAD_STATE_LABEL = {
   generating: '生成中',
@@ -863,11 +856,6 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
     void window.cc.uiSettingsSet({ showMessageMeta: next });
   }
 
-  function applyExample(question: string) {
-    updateText(question);
-    window.setTimeout(() => textareaRef.current?.focus(), 20);
-  }
-
   const groups = groupThreads(
     sourceFilter === 'float' ? threads.filter((item) => item.source === 'float') : threads
   );
@@ -1179,15 +1167,6 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
                 <h2>今天想学点什么？</h2>
                 {courseId && !contextOff ? null : (
                   <p>可以直接问任何学习问题。打开课程并授权后，会自动带上当前课程的知识点。</p>
-                )}
-                {theme.backdrop === 'moon' ? null : (
-                  <div className="empty-examples">
-                    {EXAMPLES.map((question) => (
-                      <button key={question} type="button" onClick={() => applyExample(question)}>
-                        {question}
-                      </button>
-                    ))}
-                  </div>
                 )}
               </div>
             ) : null}

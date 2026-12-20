@@ -976,18 +976,6 @@ body:has(.shell.basic-skin) {
   color: var(--cc-primary-strong);
 }
 
-.shell.basic-skin .empty-examples button {
-  background: var(--cc-surface);
-  border-color: var(--cc-line);
-  color: var(--cc-text-2);
-}
-
-.shell.basic-skin .empty-examples button:hover {
-  background: var(--cc-surface-2);
-  border-color: var(--cc-control-line-hover);
-  color: var(--cc-text);
-}
-
 .shell.basic-skin .chat-loading {
   color: var(--cc-text-2);
 }

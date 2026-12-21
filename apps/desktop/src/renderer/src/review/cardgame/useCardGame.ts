@@ -300,6 +300,29 @@ export function useCardGame({
     setPhase('idle');
   }, [phase, slots]);
 
+  /** 单张撤回：点击已落位的卡牌，把这张牌收回手牌；另一张保留并自动补到左槽。合成开始后不可撤回。 */
+  const withdraw = useCallback(
+    (key: string) => {
+      if (phase !== 'idle' && phase !== 'placing') return;
+      if (slots[0] !== key && slots[1] !== key) return;
+      if (failTimer.current) {
+        clearTimeout(failTimer.current);
+        failTimer.current = null;
+      }
+      if (outcomeTimer.current) {
+        clearTimeout(outcomeTimer.current);
+        outcomeTimer.current = null;
+      }
+      setSlots((prev) => {
+        const rest = prev.filter((item): item is string => Boolean(item) && item !== key);
+        return [rest[0] ?? null, rest[1] ?? null];
+      });
+      setOutcome(null);
+      setPhase('idle');
+    },
+    [phase, slots]
+  );
+
   const applyRound = useCallback((next: InferBoard) => {
     const first = splitInitial(next);
     setDealt(first);
@@ -692,6 +715,7 @@ export function useCardGame({
       phase === 'settled',
     play,
     returnCards,
+    withdraw,
     startNext,
     restart,
     finishTask,

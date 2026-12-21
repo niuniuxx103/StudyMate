@@ -51,6 +51,7 @@ export function CardGameStage({
     busy,
     play,
     returnCards,
+    withdraw,
     startNext,
     restart,
     finishTask,
@@ -140,6 +141,14 @@ export function CardGameStage({
       window.removeEventListener('cc:background-effects', onEffects);
     };
   }, []);
+
+  const handleCardClick = useCallback(
+    (key: string) => {
+      if (slots[0] === key || slots[1] === key) withdraw(key);
+      else play(key);
+    },
+    [play, slots, withdraw]
+  );
 
   const focusIndex = Math.min(Math.max(0, focus), Math.max(0, fanKeys.length - 1));
   const focusKey = fanKeys[focusIndex] || null;
@@ -516,7 +525,7 @@ export function CardGameStage({
           <p>
             每轮 10 张普卡（8 张可配 + 2 张干扰），两两同级合成：普→银→金→炫彩。合出
             <span className="cg-hud-goal">炫彩卡</span>即本轮结束；体力耗尽也会结束本轮。
-            <span className="cg-hud-keys">← → 选牌 · Enter 打出 · Esc 收回 · H 提示 · R 原文 · B 台面</span>
+            <span className="cg-hud-keys">← → 选牌 · Enter 打出 · 点击台面卡牌 / Esc 收回 · H 提示 · R 原文 · B 台面</span>
           </p>
         </div>
         <div className="cg-hud-side">
@@ -692,8 +701,9 @@ export function CardGameStage({
                       phase === 'roundEnd'
                     }
                     result={isResult}
+                    slotted={inSlot}
                     round={{ index: board.roundIndex + 1, total: board.roundTotal }}
-                    onPlay={play}
+                    onPlay={handleCardClick}
                     onFocus={(key) => {
                       const index = fanKeys.indexOf(key);
                       if (index >= 0) setFocus(index);

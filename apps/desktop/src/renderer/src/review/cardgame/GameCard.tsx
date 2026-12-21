@@ -49,6 +49,7 @@ export function GameCard({
   focused,
   disabled,
   result,
+  slotted,
   round,
   onPlay,
   onFocus
@@ -58,6 +59,8 @@ export function GameCard({
   focused: boolean;
   disabled: boolean;
   result?: boolean;
+  /** 已落在工作台槽位：点击卡牌可撤回手牌。 */
+  slotted?: boolean;
   /** 轮次只进卡面韵脚行，不参与判定；缺省按第一轮显示。 */
   round?: { index: number; total: number };
   onPlay: (key: string) => void;
@@ -111,8 +114,10 @@ export function GameCard({
         disabled={disabled}
         aria-label={`${meta.label}属性 ${node.broken ? '断链' : rarityMeta.craft}卡：${nodeTitle(node)}。${node.text}${
           anchor ? `，时间锚点 ${anchor}` : ''
-        }${used ? '（已参与合成）' : ''}${node.broken ? '（断链卡，可免费弃置）' : ''}`}
-        title={node.text}
+        }${used ? '（已参与合成）' : ''}${slotted ? '（已放上工作台，点击可撤回手牌）' : ''}${
+          node.broken ? '（断链卡，可免费弃置）' : ''
+        }`}
+        title={slotted ? `${node.text}（点击卡牌可撤回手牌）` : node.text}
         onClick={() => onPlay(node.key)}
         onFocus={() => onFocus(node.key)}
         onPointerMove={trackLight}

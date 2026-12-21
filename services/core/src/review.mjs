@@ -3441,8 +3441,14 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     let wrong = Number(progress?.wrong_count || 0);
     const hints = Number(progress?.hints_used || 0);
     let ended = false;
+    let staminaDelta = 0;
 
     if (result === 'ok') {
+      // 合成成功回复 1 点体力；体力已满时不溢出、也不额外存储。
+      if (stamina < staminaMax) {
+        stamina = Math.min(staminaMax, stamina + 1);
+        staminaDelta = 1;
+      }
       const nextSlot = Number(
         db
           .prepare('SELECT COUNT(*) AS n FROM review_infer_node WHERE task_id = ? AND round_index = ?')
@@ -3476,6 +3482,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     } else if (!INFER_FREE_RESULTS.has(result)) {
       // 判断性错误扣 1 点；扣到 0 当轮立即结束，绝不自动回血。
       stamina = Math.max(0, stamina - 1);
+      staminaDelta = -1;
       wrong += 1;
       ended = stamina <= 0;
     }
@@ -3517,7 +3524,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
       nearMiss,
       recipeKey,
       brokenKey,
-      staminaDelta: result === 'ok' ? 0 : INFER_FREE_RESULTS.has(result) ? 0 : -1,
+      staminaDelta,
       ended,
       roundAdvanced,
       taskCompleted: Boolean(completion),
@@ -3605,7 +3612,11 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const stamina = Number(progress?.stamina ?? INFER_STAMINA_MAX);
     const cost = INFER_HINT_COST[lv] || 1;
     if (stamina < cost) {
-      return { ...board, ok: false, message: '推演力不够了，先回看原文（免费）再继续' };
+      return {
+        ...board,
+        ok: false,
+        message: `体力不够：这条提示需要 ${cost} 点，当前只有 ${stamina} 点。先回看原文（免费）或合成成功回复体力后再用。`
+      };
     }
     const recipes = inferRecipesOf(task.id, board.roundIndex);
     const produced = inferProducedKeys(task.id, board.roundIndex);
@@ -3614,12 +3625,19 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     if (!main) return { ok: true, hint: '本轮已经推完了。', ...board };
     const textA = inferNodeText(task.id, board.roundIndex, main.in_a);
     const textB = inferNodeText(task.id, board.roundIndex, main.in_b);
+    const depthA = Math.max(
+      0,
+      Number(board.nodes.find((node) => String(node.key) === String(main.in_a))?.depth) || 0
+    );
+    const tierA = depthA >= 2 ? '金' : depthA === 1 ? '银' : '普';
+    const nextTier = depthA >= 2 ? '炫彩' : depthA === 1 ? '金' : '银';
+    const remaining = pending.filter((row) => !Number(row.optional)).length;
     const hint =
       lv === 1
-        ? `本轮还要做 ${pending.filter((row) => !Number(row.optional)).length} 次合成，先把同一知识点里的两条依据放在一起。`
+        ? `本轮还差 ${remaining} 次合成。下一对要找两张【${tierA}卡】，合出【${nextTier}卡】；同级、同一知识点才能接上。`
         : lv === 2
-          ? `「${clean(textA, 18)}」还能和台面上另一张卡合成，优先找和它同一节的。`
-          : `试试把「${clean(textA, 20)}」和「${clean(textB, 20)}」放进合成槽。`;
+          ? `从「${clean(textA, 20)}」入手：它是一张可用的${tierA}卡，去台面上找同一知识点、同级的另一张${tierA}卡和它配对。`
+          : `把「${clean(textA, 22)}」放左槽、「${clean(textB, 22)}」放右槽，会合成【${nextTier}卡】。`;
     const nextStamina = stamina - cost;
     const ended = nextStamina <= 0;
     db.prepare(

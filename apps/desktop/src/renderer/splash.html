@@ -5,218 +5,380 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StudyMate</title>
     <style>
+      :root {
+        --exit-ms: 480ms;
+        --exit-ease: cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      * {
+        box-sizing: border-box;
+      }
       html,
       body {
         margin: 0;
+        width: 100%;
         height: 100%;
         overflow: hidden;
         background: transparent;
       }
       body {
-        background: transparent;
-        color: #e7e3d7;
+        position: relative;
+        color: #f7f9ff;
         font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
         -webkit-font-smoothing: antialiased;
         user-select: none;
         cursor: default;
       }
 
-      /*
-       * 默认完全透明：窗口里只有墨珠、粒子、文字本身。
-       * #plate 仅用于录制“有底盘”对照组，产品运行不会出现。
-       * #backing 是可选兜底：无边界的径向压暗，默认 opacity 0。
-       */
+      /* 默认透明：只让白色软件标与蓝色光环浮在桌面上；backing/plate 仅作为浅色壁纸与录屏的底 */
       #plate {
         position: absolute;
         inset: 0;
         z-index: 0;
         opacity: 0;
         pointer-events: none;
-        background: radial-gradient(1200px 700px at 50% 34%, #0e1b1a 0%, #05080b 64%);
+        background: radial-gradient(900px 640px at 50% 44%, rgba(14, 30, 68, 0.34), rgba(5, 9, 18, 0) 72%);
+        transition: opacity var(--exit-ms) var(--exit-ease);
+      }
+      body.mode-backing #plate {
+        opacity: 1;
       }
       body.mode-plate #plate {
         opacity: 1;
+        background:
+          radial-gradient(760px 540px at 50% 38%, rgba(49, 96, 255, 0.2), transparent 68%),
+          linear-gradient(160deg, #080f1e 0%, #070b16 58%, #0a1224 100%);
       }
-      #backing {
-        position: absolute;
-        inset: 0;
-        z-index: 1;
-        opacity: 0;
-        pointer-events: none;
-        filter: blur(28px);
-        background: radial-gradient(
-          circle at 50% 48%,
-          rgba(3, 8, 10, 0.08) 0%,
-          rgba(3, 8, 10, 0.056) 30%,
-          rgba(3, 8, 10, 0.028) 56%,
-          rgba(3, 8, 10, 0.008) 76%,
-          rgba(3, 8, 10, 0) 94%
-        );
-      }
-
-      /* 项目图标：粒子聚拢后才显形；降低动效 / 无 WebGL 时直接给出完成态 */
-      .splash-stage {
-        --form: 0;
-        --open: 0;
-        --exit: 0;
-        position: absolute;
-        left: 50%;
-        top: 46%;
-        z-index: 4;
-        width: min(30vh, 280px);
-        aspect-ratio: 1;
-        transform: translate(-50%, -50%) translateY(calc((1 - var(--form)) * 14px))
-          scale(calc(0.94 + var(--form) * 0.06));
-        opacity: calc(var(--form) * (1 - var(--exit)));
-        filter: blur(calc((1 - var(--form)) * 8px));
-        pointer-events: none;
-      }
-      .splash-stage img {
-        width: 100%;
-        height: 100%;
-        display: block;
-        user-select: none;
-        -webkit-user-drag: none;
-        filter: drop-shadow(0 18px 28px rgba(16, 24, 40, 0.28));
-      }
-      .splash-stage::after {
+      body.mode-plate #plate::after {
         content: "";
         position: absolute;
         inset: 0;
-        border-radius: 22%;
-        background: linear-gradient(
-          108deg,
-          transparent 30%,
-          rgba(255, 255, 255, 0.0) 42%,
-          rgba(255, 255, 255, 0.55) 50%,
-          rgba(255, 255, 255, 0.0) 58%,
-          transparent 72%
-        );
-        mix-blend-mode: screen;
-        transform: translateX(calc((var(--form) - 0.45) * 80%));
-        opacity: calc(var(--form) * (1 - var(--form)) * 2.2);
-        pointer-events: none;
+        background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+        background-size: 30px 30px;
+        mask-image: radial-gradient(circle at 50% 46%, rgba(0, 0, 0, 0.85), transparent 72%);
       }
-      body.mode-poster .splash-stage {
-        --form: 1;
-        --open: 1;
-        --exit: 0;
-        opacity: 1;
-        filter: none;
-        transform: translate(-50%, -50%);
-      }
-      body.poster-out .splash-stage {
-        opacity: 0 !important;
-        transition: opacity 0.18s ease;
+      body.is-exiting #plate {
+        opacity: 0;
       }
 
-      #splash {
+      .sp-root {
         position: absolute;
-        inset: 0;
-        z-index: 3;
+        left: 50%;
+        top: 46%;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transform: translate(-50%, -50%);
+        opacity: 1;
+        transition:
+          opacity var(--exit-ms) var(--exit-ease),
+          transform var(--exit-ms) var(--exit-ease);
+        pointer-events: none;
+      }
+      body.is-exiting .sp-root {
+        opacity: 0;
+        transform: translate(-50%, -51%) scale(1.035);
+      }
+
+      .sp-badge {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: clamp(148px, 23vh, 196px);
+        aspect-ratio: 1;
+        animation: sp-badge-in 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .sp-glow {
+        position: absolute;
+        inset: -36%;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          rgba(68, 112, 255, 0.32) 0%,
+          rgba(160, 190, 255, 0.14) 36%,
+          rgba(255, 255, 255, 0.06) 54%,
+          transparent 70%
+        );
+        filter: blur(16px);
+        animation: sp-glow-in 1000ms 80ms ease-out both;
+      }
+      .sp-ring {
+        position: absolute;
+        left: -24px;
+        top: -24px;
+        width: calc(100% + 48px);
+        height: calc(100% + 48px);
+        overflow: visible;
+      }
+      .sp-ring-track {
+        fill: none;
+        stroke: rgba(255, 255, 255, 0.14);
+        stroke-width: 1;
+      }
+      .sp-ring-rotor {
+        transform-origin: 110px 110px;
+        animation: sp-turn 11s 1.15s linear infinite;
+      }
+      .sp-ring-arc {
+        fill: none;
+        stroke: url(#spRing);
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-dasharray: 100;
+        stroke-dashoffset: 100;
+        filter: drop-shadow(0 0 7px rgba(76, 128, 255, 0.7));
+        animation: sp-ring-draw 1020ms 140ms cubic-bezier(0.22, 0.9, 0.3, 1) forwards;
+      }
+      .sp-ring-dot {
+        fill: #ffd589;
+        filter: drop-shadow(0 0 6px rgba(255, 205, 120, 0.8));
+        opacity: 0;
+        animation: sp-dot-in 520ms 860ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+      }
+      .sp-tile {
+        position: relative;
         width: 100%;
         height: 100%;
-        display: block;
-        opacity: 0;
-        transition: opacity 0.12s ease;
-        pointer-events: none;
-        background: transparent;
+        border-radius: 24%;
+        overflow: hidden;
+        background: #f8f5eb;
+        box-shadow:
+          0 26px 48px -18px rgba(2, 7, 18, 0.62),
+          0 8px 20px -10px rgba(10, 24, 68, 0.35),
+          0 0 0 1px rgba(255, 255, 255, 0.55) inset;
       }
-      body.gl-ready #splash {
-        opacity: 1;
+      .sp-tile img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        -webkit-user-drag: none;
+        pointer-events: none;
+      }
+      .sp-sheen {
+        position: absolute;
+        inset: -20%;
+        background: linear-gradient(
+          112deg,
+          transparent 36%,
+          rgba(255, 255, 255, 0.78) 48%,
+          transparent 60%
+        );
+        transform: translateX(-115%) skewX(-10deg);
+        animation: sp-sheen 860ms 520ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+        pointer-events: none;
+      }
+      .sp-spark {
+        position: absolute;
+        right: 5%;
+        top: 3%;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #ffd589;
+        box-shadow: 0 0 12px rgba(255, 205, 120, 0.8);
+        opacity: 0;
+        animation: sp-dot-in 480ms 820ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
       }
 
-      .splash-mark {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 66.5%;
-        z-index: 4;
-        text-align: center;
-        opacity: 0;
-        will-change: opacity;
-        pointer-events: none;
+      .sp-wordmark {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-top: 26px;
+        padding: 12px 26px 11px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 16px;
+        background: rgba(7, 12, 25, 0.72);
+        box-shadow:
+          0 18px 42px -18px rgba(0, 0, 0, 0.65),
+          0 1px 0 rgba(255, 255, 255, 0.08) inset;
+        backdrop-filter: blur(18px) saturate(120%);
+        animation: sp-word-in 720ms 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
       }
-      .splash-mark .name {
-        font-family: "Optima", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-        font-size: 17px;
-        letter-spacing: 0.42em;
-        text-indent: 0.42em;
-        color: #f2ead6;
-        text-shadow:
-          0 1px 3px rgba(0, 0, 0, 0.85),
-          0 0 14px rgba(0, 0, 0, 0.55),
-          0 0 18px rgba(233, 216, 166, 0.25);
+      .sp-name {
+        color: #f7f9ff;
+        font-size: 21px;
+        font-weight: 650;
+        letter-spacing: 0.26em;
+        text-indent: 0.26em;
+        line-height: 1.2;
       }
-      .splash-mark .sub {
-        margin-top: 7px;
-        font-size: 10px;
-        letter-spacing: 0.32em;
-        text-indent: 0.32em;
-        color: rgba(242, 234, 214, 0.82);
-        text-shadow:
-          0 1px 3px rgba(0, 0, 0, 0.9),
-          0 0 10px rgba(0, 0, 0, 0.55);
+      .sp-rule {
+        width: 34px;
+        height: 2px;
+        margin: 8px 0 7px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #5f8bff, #c6d8ff);
       }
-      body.mode-poster .splash-mark {
-        opacity: 1 !important;
-      }
-      body.poster-out .splash-mark {
-        opacity: 0 !important;
-        transition: opacity 0.18s ease;
+      .sp-tagline {
+        color: rgba(222, 232, 255, 0.68);
+        font-size: 11px;
+        letter-spacing: 0.22em;
+        text-indent: 0.22em;
+        white-space: nowrap;
       }
 
       .slow-hint {
         position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 13%;
-        z-index: 5;
-        text-align: center;
+        left: 50%;
+        bottom: 12%;
+        z-index: 3;
+        padding: 5px 14px;
+        border-radius: 999px;
+        background: rgba(7, 12, 25, 0.62);
+        color: rgba(228, 236, 255, 0.66);
         font-size: 10.5px;
-        letter-spacing: 0.18em;
-        color: rgba(242, 234, 214, 0.66);
-        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+        letter-spacing: 0.16em;
+        transform: translateX(-50%);
         opacity: 0;
-        transition: opacity 0.25s ease;
+        transition: opacity 240ms ease;
         pointer-events: none;
       }
       .slow-hint.is-on {
         opacity: 1;
       }
-      .slow-hint::after {
-        content: "";
-        display: block;
-        width: 88px;
-        height: 1px;
-        margin: 9px auto 0;
-        background: linear-gradient(90deg, transparent, rgba(233, 216, 166, 0.55), transparent);
-        animation: hint-breathe 1.8s ease-in-out infinite;
-      }
-      @keyframes hint-breathe {
-        0%,
-        100% {
-          opacity: 0.25;
-          transform: scaleX(0.65);
+
+      @keyframes sp-badge-in {
+        0% {
+          opacity: 0;
+          transform: translateY(10px) scale(0.86);
         }
-        50% {
-          opacity: 0.8;
-          transform: scaleX(1);
+        100% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+      @keyframes sp-glow-in {
+        0% {
+          opacity: 0;
+          transform: scale(0.74);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @keyframes sp-ring-draw {
+        0% {
+          stroke-dashoffset: 100;
+        }
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes sp-turn {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes sp-dot-in {
+        0% {
+          opacity: 0;
+          transform: scale(0.4);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(1.18);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @keyframes sp-sheen {
+        0% {
+          transform: translateX(-115%) skewX(-10deg);
+        }
+        100% {
+          transform: translateX(115%) skewX(-10deg);
+        }
+      }
+      @keyframes sp-word-in {
+        0% {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @media (max-height: 520px), (max-width: 520px) {
+        .sp-badge {
+          width: 128px;
+        }
+        .sp-wordmark {
+          margin-top: 18px;
+          padding: 9px 18px 8px;
+        }
+        .sp-name {
+          font-size: 18px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .sp-badge,
+        .sp-glow,
+        .sp-ring-arc,
+        .sp-ring-dot,
+        .sp-sheen,
+        .sp-spark,
+        .sp-wordmark {
+          animation: none !important;
+        }
+        .sp-ring-arc {
+          stroke-dashoffset: 0;
+        }
+        .sp-ring-dot,
+        .sp-spark {
+          opacity: 1;
+        }
+        .sp-sheen,
+        .slow-hint {
+          display: none;
         }
       }
     </style>
   </head>
   <body>
     <div id="plate" aria-hidden="true"></div>
-    <div id="backing" aria-hidden="true"></div>
-    <div id="splashStage" class="splash-stage" aria-hidden="true">
-      <img id="splashIcon" alt="" />
+
+    <div class="sp-root" aria-hidden="true">
+      <div class="sp-badge">
+        <div class="sp-glow"></div>
+        <svg class="sp-ring" viewBox="0 0 220 220">
+          <defs>
+            <linearGradient id="spRing" x1="24" y1="24" x2="196" y2="196" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#2f5cff" />
+              <stop offset="0.55" stop-color="#7ea6ff" />
+              <stop offset="1" stop-color="#e8f0ff" />
+            </linearGradient>
+          </defs>
+          <circle class="sp-ring-track" cx="110" cy="110" r="96" />
+          <g class="sp-ring-rotor">
+            <circle class="sp-ring-arc" cx="110" cy="110" r="96" pathLength="100" />
+          </g>
+          <circle class="sp-ring-dot" cx="110" cy="14" r="3" />
+        </svg>
+        <div class="sp-tile">
+          <img id="splashIcon" src="../../resources/brand/capture-light-512.png" alt="" draggable="false" />
+          <span class="sp-sheen"></span>
+        </div>
+        <span class="sp-spark"></span>
+      </div>
+
+      <div class="sp-wordmark">
+        <div class="sp-name">StudyMate</div>
+        <div class="sp-rule"></div>
+        <div class="sp-tagline">把网课收进一页笔记</div>
+      </div>
     </div>
-    <canvas id="splash"></canvas>
-    <div id="splashMark" class="splash-mark">
-      <div class="name">StudyMate</div>
-      <div class="sub">把网课收进一页笔记</div>
-    </div>
+
     <div id="slowHint" class="slow-hint">正在准备界面</div>
     <script type="module" src="/src/splash.ts"></script>
   </body>

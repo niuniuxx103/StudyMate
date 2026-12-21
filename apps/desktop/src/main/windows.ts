@@ -805,7 +805,7 @@ export function createSplashWindow(
     onGone();
   });
   splash.webContents.on('console-message', (_event, level, message) => {
-    // 只记录 warning/error，用于发现着色器编译或 WebGL 初始化问题
+    // 只记录 warning/error，用于发现开场页资源或脚本加载问题
     if (level >= 2) log('splash', '开场页控制台', { level, message: String(message).slice(0, 500) });
   });
   splash.webContents.on('did-fail-load', (_event, code, description) => {

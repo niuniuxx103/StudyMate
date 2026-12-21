@@ -194,7 +194,7 @@ test('必然可解：按 4 银 → 2 金 → 1 炫彩 七步走完，任务完�
   assert.deepEqual(byLevel, [4, 2, 1], '配方严格 4 / 2 / 1 分层');
 
   const first = finishCurrentRound(review, db, taskId, 0);
-  assert.equal(first.stamina, 5, '正确合成不消耗体力');
+  assert.equal(first.stamina, 5, '满体力时正确合成不溢出');
   const rainbow = recipesOf(db, taskId, 0).find((row) => row.recipe_key === 'r7');
   const finalNode = db
     .prepare('SELECT node_key FROM review_infer_node WHERE task_id = ? AND round_index = 0 AND origin = ?')
@@ -226,7 +226,8 @@ test('严格分级：普+银、不同知识点普卡、金+银都不成立，只
   // 先合出第一张银
   const silver = review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
   assert.equal(silver.result, 'ok');
-  assert.equal(silver.stamina, 5, '正确合成不加体力也不扣');
+  assert.equal(silver.stamina, 5, '满体力时合成成功不溢出');
+  assert.equal(silver.staminaDelta, 0);
 
   // 银 + 普：不同级，不成立且扣 1
   const mixed = review.inferCombine({ taskId, a: r1.recipe_key, b: r2.in_a });
@@ -239,22 +240,54 @@ test('严格分级：普+银、不同知识点普卡、金+银都不成立，只
   assert.equal(cross.result, 'invalid');
   assert.equal(cross.stamina, 3);
 
-  // 第二张银 + 第一张银：同级，成立
+  // 第二张银 + 第一张银：同级，成立；此前扣了 2 点，这次成功回复 1 点
   const silver2 = review.inferCombine({ taskId, a: r2.in_a, b: r2.in_b });
   assert.equal(silver2.result, 'ok');
+  assert.equal(silver2.stamina, 4, '未满体力时合成成功回复 1 点');
+  assert.equal(silver2.staminaDelta, 1);
   const gold = review.inferCombine({ taskId, a: r1.recipe_key, b: r2.recipe_key });
   assert.equal(gold.result, 'ok', gold.message);
-  assert.equal(gold.stamina, 3, '正确合成不回复体力');
+  assert.equal(gold.stamina, 5, '合成成功继续回复 1 点，直到体力上限');
+  assert.equal(gold.staminaDelta, 1);
 
   // 金 + 银：不同级
   const wrongTier = review.inferCombine({ taskId, a: r5.recipe_key, b: r1.recipe_key });
   assert.equal(wrongTier.result, 'invalid');
-  assert.equal(wrongTier.stamina, 2);
+  assert.equal(wrongTier.stamina, 4);
 
   // 同一对再合一次：dup 免费
   const dup = review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
   assert.equal(dup.result, 'dup');
-  assert.equal(dup.stamina, 2, '重复合成免费');
+  assert.equal(dup.stamina, 4, '重复合成免费');
+  db.close();
+});
+
+test('合成成功回复 1 点体力，满体力不溢出，体力变化会落库', async () => {
+  const { db, review } = fresh();
+  const { task } = await startInference(review, db);
+  const taskId = task.id;
+  const r1 = recipeNamed(recipesOf(db, taskId, 0), 'r1');
+  const r2 = recipeNamed(recipesOf(db, taskId, 0), 'r2');
+
+  // 满体力时直接合成：保持 5，不产生 +1 溢出
+  const full = review.inferCombine({ taskId, a: r1.in_a, b: r1.in_b });
+  assert.equal(full.result, 'ok');
+  assert.equal(full.stamina, 5);
+  assert.equal(full.staminaDelta, 0, '满体力时不回复也不显示 +1');
+
+  // 错一次掉到 4，再合成成功回到 5
+  const wrong = review.inferCombine({ taskId, a: r1.recipe_key, b: r2.in_a });
+  assert.equal(wrong.result, 'invalid');
+  assert.equal(wrong.stamina, 4);
+  assert.equal(wrong.staminaDelta, -1);
+
+  const recover = review.inferCombine({ taskId, a: r2.in_a, b: r2.in_b });
+  assert.equal(recover.result, 'ok');
+  assert.equal(recover.stamina, 5, '合成成功回复 1 点体力');
+  assert.equal(recover.staminaDelta, 1);
+
+  const persisted = db.prepare('SELECT stamina FROM review_infer_progress WHERE task_id = ?').get(taskId);
+  assert.equal(Number(persisted.stamina), 5, '回复后的体力要落库');
   db.close();
 });
 
@@ -434,6 +467,7 @@ test('提示与回看原文可用；提示扣体力且高等级有冷却', async
   const level3 = review.inferHint({ taskId, level: 3 });
   assert.equal(level3.ok, true);
   assert.ok(level3.hint && level3.hint.length > 6, level3.hint);
+  assert.ok(level3.hint.includes('放左槽') && level3.hint.includes('放右槽'), '三级提示要直接说明左右槽放哪两张');
   assert.equal(level3.stamina, 2, '三级提示扣 3 点');
   assert.equal(level3.hintsUsed, 1);
 
@@ -443,6 +477,7 @@ test('提示与回看原文可用；提示扣体力且高等级有冷却', async
 
   const hint = review.inferHint({ taskId, level: 1 });
   assert.equal(hint.ok, true);
+  assert.ok(hint.hint.includes('本轮还差') && hint.hint.includes('同级'), '一级提示要说明剩余次数与下一对等级');
   assert.equal(hint.stamina, 1);
   assert.equal(hint.hintsUsed, 2);
 

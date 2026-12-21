@@ -1651,10 +1651,10 @@ nav {
 }
 
 .trash-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  gap: 12px 14px;
   padding: 12px;
   border: 1px solid var(--cc-line);
   border-radius: 10px;
@@ -1663,6 +1663,29 @@ nav {
 
 .trash-main {
   min-width: 0;
+}
+
+.trash-row > .lib-row-actions {
+  grid-column: auto;
+  justify-self: end;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.trash-row > .lib-row-actions .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .trash-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trash-row > .lib-row-actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
 }
 
 .trash-meta {

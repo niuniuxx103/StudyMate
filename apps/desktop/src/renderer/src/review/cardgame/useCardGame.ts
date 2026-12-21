@@ -512,7 +512,7 @@ export function useCardGame({
             keys: [a, b],
             resultKey: res.recipeKey ?? null,
             rarity,
-            staminaDelta: 0
+            staminaDelta: res.staminaDelta ?? 0
           });
           // 炫彩出现即本轮结束：先让结论卡落定，再进收口面板。
           setRoundEnd(summarizeRound(doneBoard, 'final', res.score ?? doneBoard.score ?? null, true));
@@ -525,7 +525,15 @@ export function useCardGame({
           const finalRoundBoard = completedBoard ?? board;
           setResultKey(res.recipeKey ?? null);
           setBoard(finalRoundBoard);
-          setOutcome({ kind, tone: 'ok', message: '本轮合成完成', keys: [a, b], resultKey: res.recipeKey ?? null, rarity });
+          setOutcome({
+            kind,
+            tone: 'ok',
+            message: '本轮合成完成',
+            keys: [a, b],
+            resultKey: res.recipeKey ?? null,
+            rarity,
+            staminaDelta: res.staminaDelta ?? 0
+          });
           // 本轮收口：core 单独回传含最后一张炫彩的完成台面；next 若仍是空的下一轮，先不切，
           // 等用户点「下一轮」再由 reviewTaskGet 补生成配方，避免落在空白画布上。
           nextBoardRef.current =
@@ -546,11 +554,11 @@ export function useCardGame({
         setOutcome({
           kind,
           tone: 'ok',
-          message: '',
+          message: res.staminaDelta ? '合成成功，体力 +1' : '',
           keys: [a, b],
           resultKey: res.recipeKey ?? null,
           rarity,
-          staminaDelta: 0
+          staminaDelta: res.staminaDelta ?? 0
         });
         later(() => {
           setSlots([null, null]);

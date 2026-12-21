@@ -4225,19 +4225,24 @@ if (
 type SplashScheme = 'A' | 'B' | 'C';
 
 /**
- * 三套开场的时间预算（毫秒）：
- * hold = 墨珠停驻到开始化开，exit = 化开时长。
- * 页面本身只按绝对时间推进，主进程只决定“什么时候开始化开”。
+ * 三套开场的时长预算（毫秒）：
+ * 现在统一使用「白色软件标 + 品牌蓝光环」动画，三套只拉开停驻/退场节奏。
+ * 页面本身只按绝对时间推进，主进程只决定“什么时候开始退场”。
  */
 const SPLASH_TIMINGS: Record<SplashScheme, { hold: number; exit: number }> = {
-  A: { hold: 2620, exit: 530 },
-  B: { hold: 2850, exit: 500 },
-  C: { hold: 1550, exit: 500 }
+  A: { hold: 2150, exit: 480 },
+  B: { hold: 2350, exit: 480 },
+  C: { hold: 1650, exit: 420 }
 };
 const SPLASH_MIN_VISIBLE = 1100;
 const SPLASH_HARD_EXIT = 4200;
 const SPLASH_FORCE_CLOSE = 5200;
-const SPLASH_FIRST_FRAME = 900;
+/**
+ * 冷启动时页面模块首次从磁盘加载可能慢于 900ms。
+ * 之前 900ms 就把「还没收到首帧」当成失败直接销毁开场，导致首次打开看不到动画；
+ * 改为 2500ms 兜底：正常的 DOM/CSS 动画会远早于此就绪，真正加载失败也不会挂住启动。
+ */
+const SPLASH_FIRST_FRAME = 2500;
 /** 上次退出的 10 分钟内视为热启动 */
 const SPLASH_WARM_WINDOW = 10 * 60 * 1000;
 

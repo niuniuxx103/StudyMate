@@ -64,6 +64,8 @@ export function CardGameStage({
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [tuningDismissed, setTuningDismissed] = useState(false);
+  const [hintMenuOpen, setHintMenuOpen] = useState(false);
+  const hintMenuRef = useRef<HTMLDivElement | null>(null);
   const prevStamina = useRef(board.stamina);
   const [fillToken, setFillToken] = useState(0);
   const [introOpen, setIntroOpen] = useState(() => {
@@ -100,7 +102,7 @@ export function CardGameStage({
   const [effects, setEffects] = useState<'full' | 'lite' | 'off'>('full');
   const reduced = useMemo(() => prefersReducedMotion(), []);
 
-  /** 体力回复（重开本轮）时给能量槽一次自下而上的填充动画；扣减仍由 data-delta 驱动。 */
+  /** 体力回复（合成成功 / 重开本轮）时给能量槽一次自下而上的填充动画；扣减仍由 data-delta 驱动。 */
   useEffect(() => {
     if (board.stamina > prevStamina.current) setFillToken((value) => value + 1);
     prevStamina.current = board.stamina;
@@ -413,12 +415,23 @@ export function CardGameStage({
   );
 
   useEffect(() => {
+    if (!hintMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (hintMenuRef.current?.contains(event.target as Node)) return;
+      setHintMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [hintMenuOpen]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === 'Escape') {
-        if (source.open) closeSource();
+        if (hintMenuOpen) setHintMenuOpen(false);
+        else if (source.open) closeSource();
         else if (hint) dismissHint();
         else if (slots[0] || slots[1]) returnCards();
         return;
@@ -444,7 +457,7 @@ export function CardGameStage({
       const key = event.key.toLowerCase();
       if (key === 'h') {
         event.preventDefault();
-        void useHint(1);
+        setHintMenuOpen((open) => !open);
       } else if (key === 'r') {
         event.preventDefault();
         void openSource();
@@ -464,6 +477,7 @@ export function CardGameStage({
     fanKeys.length,
     focusKey,
     hint,
+    hintMenuOpen,
     moveFocus,
     onPause,
     openSource,
@@ -473,8 +487,7 @@ export function CardGameStage({
     setFocus,
     slots,
     source.open,
-    toggleDesk,
-    useHint
+    toggleDesk
   ]);
 
   useEffect(() => {
@@ -524,7 +537,8 @@ export function CardGameStage({
           <h3>线索合成 · 卡牌工坊</h3>
           <p>
             每轮 10 张普卡（8 张可配 + 2 张干扰），两两同级合成：普→银→金→炫彩。合出
-            <span className="cg-hud-goal">炫彩卡</span>即本轮结束；体力耗尽也会结束本轮。
+            <span className="cg-hud-goal">炫彩卡</span>即本轮结束；合成成功回复 1 点体力（满体力不再加），
+            体力耗尽也会结束本轮。
             <span className="cg-hud-keys">← → 选牌 · Enter 打出 · 点击台面卡牌 / Esc 收回 · H 提示 · R 原文 · B 台面</span>
           </p>
         </div>
@@ -569,20 +583,65 @@ export function CardGameStage({
             </div>
           </div>
           <div className="cg-toolbar">
-            <details className="cg-tool is-hint">
-              <summary>提示</summary>
-              <div className="cg-menu">
-                <button type="button" onClick={() => void useHint(1)} disabled={busy}>
-                  ① 属性方向 <span>−1 体力</span>
-                </button>
-                <button type="button" onClick={() => void useHint(2)} disabled={busy}>
-                  ② 相邻线索 <span>−2 体力</span>
-                </button>
-                <button type="button" onClick={() => void useHint(3)} disabled={busy}>
-                  ③ 直接给一对 <span>−3 体力</span>
-                </button>
-              </div>
-            </details>
+            <div className="cg-hint-menu" ref={hintMenuRef}>
+              <button
+                type="button"
+                className="cg-tool is-hint"
+                aria-haspopup="menu"
+                aria-expanded={hintMenuOpen}
+                onClick={() => setHintMenuOpen((open) => !open)}
+                disabled={busy}
+              >
+                提示
+              </button>
+              {hintMenuOpen ? (
+                <div className="cg-menu cg-hint-panel" role="menu" aria-label="选择提示类型">
+                  <span className="cg-hint-panel-title">用体力换更明确的提示</span>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setHintMenuOpen(false);
+                      void useHint(1);
+                    }}
+                    disabled={busy}
+                  >
+                    <span className="cg-hint-option-head">
+                      给我方向 <em>−1 体力</em>
+                    </span>
+                    <small>告诉我还差几次合成，下一对需要什么等级</small>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setHintMenuOpen(false);
+                      void useHint(2);
+                    }}
+                    disabled={busy}
+                  >
+                    <span className="cg-hint-option-head">
+                      点名一张牌 <em>−2 体力</em>
+                    </span>
+                    <small>指出该从哪张牌入手，再去找和它同节的同级牌</small>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setHintMenuOpen(false);
+                      void useHint(3);
+                    }}
+                    disabled={busy}
+                  >
+                    <span className="cg-hint-option-head">
+                      直接给一对 <em>−3 体力</em>
+                    </span>
+                    <small>直接告诉左槽、右槽各放哪张牌</small>
+                  </button>
+                </div>
+              ) : null}
+            </div>
             <button type="button" className="cg-tool" onClick={() => setIntroOpen(true)} title="重看玩法">
               玩法
             </button>
@@ -725,6 +784,9 @@ export function CardGameStage({
               <span className="cg-result-title">
                 {resultNode ? nodeTitle(resultNode) : '本轮结论'}
               </span>
+              {outcome.staminaDelta && outcome.staminaDelta > 0 ? (
+                <em className="cg-result-energy">体力 +{outcome.staminaDelta}</em>
+              ) : null}
               {resultRarity === 'rainbow' ? <em className="cg-result-final">终局 · 炫彩</em> : null}
             </div>
           ) : null}
@@ -759,6 +821,7 @@ export function CardGameStage({
 
           {hint ? (
             <div className="cg-hint" role="status" aria-live="polite">
+              <b>提示</b>
               <span>{hint}</span>
               <button type="button" onClick={dismissHint} aria-label="关闭提示">
                 ×

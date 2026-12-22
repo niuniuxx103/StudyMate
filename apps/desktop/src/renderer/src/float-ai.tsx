@@ -1,5 +1,6 @@
 import '@cc/ui/tokens.css';
 import './styles/float.css';
+import './styles/ai-mark.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import type { ChatMessage } from './env';
@@ -8,8 +9,18 @@ import { displayAnswer } from './course/helpers';
 import { Markdown } from './markdown';
 import { createParticleSystem, type ParticleSystem } from './particles';
 import { useSnapshot } from './use-snapshot';
-import avatarQ from '../../../resources/brand/momo/avatar-q-256.png';
-import { BRAND } from '../../shared/brand';
+import { AiChatMark, type AiMarkVariant } from './ai-chat-mark';
+import { FloatResizeGrip } from './float-resize-grip';
+
+const AI_DRAFT_KEY = 'studymate.float.ai.draft';
+
+function readAiDraft() {
+  try {
+    return localStorage.getItem(AI_DRAFT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
 function courseOf(snapshot: ReturnType<typeof useSnapshot>) {
   return (
@@ -24,7 +35,7 @@ function FloatAi() {
   const snapshot = useSnapshot();
   const [threadId, setThreadId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => readAiDraft());
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +48,15 @@ function FloatAi() {
 
   const courseId = courseOf(snapshot);
   const theme = snapshot?.pet?.molingTheme === 'pond' ? 'pond' : 'moon';
+  const uiTheme = snapshot?.ui?.backgroundTheme ?? 'basic';
+  const markVariant: AiMarkVariant =
+    uiTheme === 'white'
+      ? 'porcelain'
+      : uiTheme === 'lotus'
+        ? 'celadon'
+        : uiTheme === 'moon'
+          ? 'obsidian'
+          : 'graphite';
   const streamState = snapshot?.chat?.streaming || null;
   // done/error 一律视为已结束：停止按钮只在真正流式期间出现
   const live =
@@ -48,6 +68,26 @@ function FloatAi() {
     streamState.threadId === threadId
       ? streamState
       : null;
+
+  useEffect(() => {
+    try {
+      if (text) localStorage.setItem(AI_DRAFT_KEY, text);
+      else localStorage.removeItem(AI_DRAFT_KEY);
+    } catch {
+      /* localStorage 不可用时只保留当前会话 */
+    }
+  }, [text]);
+
+  // 窗口隐藏期间暂停浮窗内的 CSS 动画，避免后台继续重合成
+  useEffect(() => {
+    const sync = () => document.documentElement.classList.toggle('is-window-hidden', document.hidden);
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      document.documentElement.classList.remove('is-window-hidden');
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -215,10 +255,12 @@ function FloatAi() {
   return (
     <>
       <canvas ref={canvasRef} className="float-particle-canvas" aria-hidden="true" />
-      <div className="float-shell float-ai" ref={shellRef} data-theme={theme}>
+      <div className="float-shell float-ai" ref={shellRef} data-theme={theme} data-ui-theme={uiTheme}>
         <header className="float-head">
         <div className="float-head-id">
-          <img className="float-head-avatar" src={avatarQ} alt={BRAND} draggable={false} />
+          <span className="float-head-avatar" aria-hidden="true">
+            <AiChatMark variant={markVariant} />
+          </span>
           <div className="float-head-main">
             <span className="float-kicker">AI 对话</span>
             <span className="float-sub">{snapshot?.p1?.course?.title || '随时提问，记录会留档到工作台'}</span>
@@ -237,7 +279,9 @@ function FloatAi() {
       <div className="float-msg-list" ref={listRef}>
         {!list.length && !live ? (
           <div className="float-empty">
-            <img className="float-empty-avatar" src={avatarQ} alt={BRAND} draggable={false} />
+            <span className="float-empty-avatar" aria-hidden="true">
+              <AiChatMark variant={markVariant} />
+            </span>
             <span>有问题直接问。</span>
             <span>内容会同步到工作台的 AI 问答记录。</span>
           </div>
@@ -245,8 +289,8 @@ function FloatAi() {
         {list.map((message) => (
           <div key={message.id} className={`float-msg is-${message.role}`}>
             {message.role === 'assistant' ? (
-              <span className="float-avatar is-pet" title={BRAND}>
-                <img src={avatarQ} alt={BRAND} draggable={false} />
+              <span className="float-avatar is-pet" title="AI 对话">
+                <AiChatMark variant={markVariant} />
               </span>
             ) : null}
             <div className="float-bubble">
@@ -265,8 +309,8 @@ function FloatAi() {
         ))}
         {live ? (
           <div className="float-msg is-assistant">
-            <span className="float-avatar is-pet" title={BRAND}>
-              <img src={avatarQ} alt={BRAND} draggable={false} />
+            <span className="float-avatar is-pet" title="AI 对话">
+              <AiChatMark variant={markVariant} />
             </span>
             <div className="float-bubble">
               <Markdown source={displayAnswer(live.text || '…', live.timeReliable)} />
@@ -309,6 +353,7 @@ function FloatAi() {
           </button>
         )}
       </footer>
+      <FloatResizeGrip kind="ai" />
       </div>
     </>
   );

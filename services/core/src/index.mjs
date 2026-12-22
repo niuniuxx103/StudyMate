@@ -145,6 +145,7 @@ function ensureDirs() {
   fs.mkdirSync(LOG_DIR, { recursive: true });
   fs.mkdirSync(RUNTIME_DIR, { recursive: true });
   fs.mkdirSync(DATA_DIR, { recursive: true });
+  rotateCoreLog();
 }
 
 /**
@@ -154,11 +155,22 @@ function ensureDirs() {
 function hardenDataDir() {
   if (process.platform !== 'win32' || process.env.CC_SKIP_ACL === '1') return;
   try {
-    const who = execFileSync('whoami', ['/user', '/fo', 'csv', '/nh'], {
-      encoding: 'utf8',
-      timeout: 3000,
-      windowsHide: true
-    });
+    let who = '';
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        who = execFileSync('whoami', ['/user', '/fo', 'csv', '/nh'], {
+          encoding: 'utf8',
+          timeout: 3000 + attempt * 3000,
+          windowsHide: true
+        });
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (lastErr) throw lastErr;
     const sid = (who.match(/(S-1-5-[\d-]+)/) || [])[1];
     if (!sid) throw new Error('无法解析当前用户 SID');
     execFileSync(
@@ -179,16 +191,65 @@ function redact(text) {
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, '$1***');
 }
 
-function log(tag, message, extra) {
-  const body = typeof message === 'string' ? message : JSON.stringify(message);
-  const line = `${new Date().toISOString()} [${tag}] ${redact(body)}${
-    extra ? ' ' + redact(JSON.stringify(extra)) : ''
-  }`;
-  console.log(line);
+const MAX_CORE_LOG_BYTES = 8 * 1024 * 1024;
+let coreStdoutBroken = false;
+let coreLogWrites = 0;
+function onCoreStreamError() {
+  coreStdoutBroken = true;
+}
+try {
+  process.stdout?.on?.('error', onCoreStreamError);
+  process.stderr?.on?.('error', onCoreStreamError);
+} catch {
+  /* 非标准 stdio 忽略 */
+}
+
+function rotateCoreLog() {
   try {
-    fs.appendFileSync(LOG_FILE, line + '\n');
+    const stat = fs.statSync(LOG_FILE);
+    if (stat.size < MAX_CORE_LOG_BYTES) return;
+    if (stat.size > 64 * 1024 * 1024) {
+      fs.unlinkSync(LOG_FILE);
+      return;
+    }
+    const backup = `${LOG_FILE}.1`;
+    if (fs.existsSync(backup)) {
+      try {
+        if (fs.statSync(backup).size > 32 * 1024 * 1024) fs.unlinkSync(backup);
+        else fs.unlinkSync(`${backup}.2`);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (fs.existsSync(backup)) fs.unlinkSync(backup);
+    fs.renameSync(LOG_FILE, backup);
   } catch {
-    /* 日志失败不影响主流程 */
+    /* 轮转失败不影响运行 */
+  }
+}
+
+function log(tag, message, extra) {
+  try {
+    const body = typeof message === 'string' ? message : JSON.stringify(message);
+    const line = `${new Date().toISOString()} [${tag}] ${redact(body)}${
+      extra ? ' ' + redact(JSON.stringify(extra)) : ''
+    }`;
+    if (!coreStdoutBroken) {
+      try {
+        console.log(line);
+      } catch {
+        coreStdoutBroken = true;
+      }
+    }
+    try {
+      fs.appendFileSync(LOG_FILE, line + '\n');
+      coreLogWrites += 1;
+      if (coreLogWrites % 250 === 0) rotateCoreLog();
+    } catch {
+      /* 日志失败不影响主流程 */
+    }
+  } catch {
+    /* 日志本身不能影响主流程 */
   }
 }
 
@@ -1286,7 +1347,7 @@ function buildHttpServer() {
         `${BRAND}本地服务已运行。`,
         `WebSocket: ws://127.0.0.1:${PORT}${WS_PATH}`,
         '健康检查: /health',
-        `日志: ${LOG_FILE}`
+        '日志: logs/core.log'
       ].join('\n')
     );
   });
@@ -1393,7 +1454,7 @@ function main() {
   }
 
   const server = buildHttpServer();
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== WS_PATH) {
@@ -1482,9 +1543,11 @@ function main() {
 
 // 进程级兜底：任何未捕获异常/未处理拒绝都只记录，不静默退出，避免一次 RPC 故障带走整个服务
 process.on('unhandledRejection', (reason) => {
+  if (reason?.code === 'EPIPE') return;
   log('uncaught', 'unhandledRejection', { message: String(reason?.stack || reason).slice(0, 600) });
 });
 process.on('uncaughtException', (err) => {
+  if (err?.code === 'EPIPE') return;
   log('uncaught', 'uncaughtException', { message: String(err?.stack || err).slice(0, 600) });
 });
 

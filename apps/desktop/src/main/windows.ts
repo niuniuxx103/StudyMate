@@ -21,19 +21,32 @@ let bubbleLoad: Promise<void> | null = null;
 let noteLoad: Promise<void> | null = null;
 let aiLoad: Promise<void> | null = null;
 let quitting = false;
+let workbenchPowerSuspended = false;
+let floatClosedListener: ((key: FloatKey) => void) | null = null;
+let overlayHiddenListener: (() => void) | null = null;
 let workbenchReady = false;
 let workbenchReadyCallback: (() => void) | null = null;
 
-/** 笔记窗 / AI 窗：与左键重点面板同宽同高，固定尺寸，内部滚动 */
+/** 笔记窗 / AI 窗默认尺寸；用户可拖右下角调节并记忆 */
 const FLOAT_SIZE = { width: 336, height: 400 };
+const FLOAT_LIMITS = { minWidth: 280, minHeight: 300, maxWidth: 820, maxHeight: 960 };
 const FLOAT_MARGIN = 12;
 const FLOAT_VISIBLE_MIN = 80;
 type FloatKey = 'note' | 'ai';
+type FloatResizeKey = FloatKey | 'pet';
 const floatPositions: Record<FloatKey, { displayId: string; x: number; y: number } | null> = {
   note: null,
   ai: null
 };
 const floatSaveTimers: Record<FloatKey, NodeJS.Timeout | null> = { note: null, ai: null };
+/** 墨墨课程重点面板默认尺寸与可调范围（面板本身，不含另一侧的玻璃球/透明留白） */
+const PET_PANEL_DEFAULT = { width: 336, height: 400 };
+const PET_PANEL_LIMITS = { minWidth: 300, minHeight: 280, maxWidth: 680, maxHeight: 800 };
+const PET_PANEL_LEFT_MAX_WIDTH = 430;
+let petPanelSize = { ...PET_PANEL_DEFAULT };
+const floatSizes: Record<FloatKey, { width: number; height: number } | null> = { note: null, ai: null };
+let floatSizesLoaded = false;
+let floatSizesSaveTimer: NodeJS.Timeout | null = null;
 
 /** 独立气泡窗口尺寸：窗口即气泡，避免撑大/移动桌宠窗口 */
 const BUBBLE_WIDTH = 240;
@@ -62,16 +75,12 @@ export interface BubblePlacement {
  * 青蛙保持旧窗口尺寸，互不影响。
  */
 const FROG_COLLAPSED = { width: 218, height: 270 };
-const FROG_EXPANDED = { width: 526, height: 424 };
 const MOLING_COLLAPSED = { width: 218, height: 310 };
 /**
- * 展开画布：336×400 面板 + 117px 玻璃球并排，球体只占 180×180 的舞台。
- * 右侧展开时保持窗口左上角不动，桌宠在窗口内的锚点与折叠态完全一致，
- * 因此贴左边缘展开也不会出现「窗口先动、角色后动」的一帧错位。
- * 左侧展开时窗口向左让位，高度统一收到 448（面板上下各留 24）。
- */
-const MOLING_EXPANDED_RIGHT = { width: 550, height: 448 };
-const MOLING_EXPANDED_LEFT = { width: 646, height: 448 };
+ * 展开画布 = 可调面板 + 另一侧角色舞台：
+ * 墨墨右侧展开保持窗口左上角不动（面板左 190 + 右留白 24）；
+ * 左侧展开时窗口向左让位（面板左 24 + 角色舞台预留，右侧留白 24），高度统一为面板 + 上下各 24。
+ * 青蛙沿用旧版 190 宽 / 24 高的额外留白。 */
 /** 青蛙锚点（保持旧行为不动） */
 const PET_ANCHOR_COLLAPSED = { x: 44, y: 136 };
 const PET_ANCHOR_RIGHT = { x: 24, y: 280 };
@@ -91,8 +100,15 @@ function collapsedSize() {
 }
 
 function expandedSize(side: 'left' | 'right' = petSide) {
-  if (overlayAppearance === 'frog') return FROG_EXPANDED;
-  return side === 'right' ? MOLING_EXPANDED_RIGHT : MOLING_EXPANDED_LEFT;
+  if (overlayAppearance === 'frog') {
+    return { width: petPanelSize.width + 190, height: petPanelSize.height + 24 };
+  }
+  // 左侧展开：面板在左、墨墨在右；加宽面板时在固定窗口内向右长到与墨墨留 24px 间隙，
+  // 窗口宽度保持 646 不变（最大面板 430 时仍装得下），因此靠屏幕右边也不会被卡住。
+  // 右侧展开：窗口左上角不动，面板在左 190 处，向右扩容需要同步加宽窗口 W + 214。
+  return side === 'right'
+    ? { width: petPanelSize.width + 214, height: petPanelSize.height + 48 }
+    : { width: Math.max(646, petPanelSize.width + 216), height: petPanelSize.height + 48 };
 }
 
 function petBodySize() {
@@ -281,6 +297,76 @@ function floatFile() {
   return path.join(app.getPath('userData'), 'float-windows.json');
 }
 
+function floatSizesFile() {
+  return path.join(app.getPath('userData'), 'float-sizes.json');
+}
+
+function clampSize(value: unknown, min: number, max: number, fallback: number) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(clamp(n, min, Math.max(min, max)));
+}
+
+function ensureFloatSizes() {
+  if (floatSizesLoaded) return;
+  floatSizesLoaded = true;
+  try {
+    const file = floatSizesFile();
+    if (!fs.existsSync(file)) return;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    for (const key of ['note', 'ai'] as FloatKey[]) {
+      const item = raw?.[key] as { width?: unknown; height?: unknown } | undefined;
+      if (item && Number.isFinite(Number(item.width)) && Number.isFinite(Number(item.height))) {
+        floatSizes[key] = {
+          width: clampSize(item.width, FLOAT_LIMITS.minWidth, FLOAT_LIMITS.maxWidth, FLOAT_SIZE.width),
+          height: clampSize(item.height, FLOAT_LIMITS.minHeight, FLOAT_LIMITS.maxHeight, FLOAT_SIZE.height)
+        };
+      }
+    }
+    const pet = raw?.pet as { width?: unknown; height?: unknown } | undefined;
+    if (pet && Number.isFinite(Number(pet.width)) && Number.isFinite(Number(pet.height))) {
+      petPanelSize = {
+        width: clampSize(pet.width, PET_PANEL_LIMITS.minWidth, PET_PANEL_LIMITS.maxWidth, PET_PANEL_DEFAULT.width),
+        height: clampSize(pet.height, PET_PANEL_LIMITS.minHeight, PET_PANEL_LIMITS.maxHeight, PET_PANEL_DEFAULT.height)
+      };
+    }
+  } catch (err) {
+    log('float', '浮窗尺寸读取失败', { message: String(err) });
+  }
+}
+
+function persistFloatSizes() {
+  try {
+    fs.writeFileSync(
+      floatSizesFile(),
+      JSON.stringify(
+        {
+          note: floatSizes.note ?? undefined,
+          ai: floatSizes.ai ?? undefined,
+          pet: petPanelSize
+        },
+        null,
+        2
+      )
+    );
+  } catch (err) {
+    log('float', '浮窗尺寸写入失败', { message: String(err) });
+  }
+}
+
+function scheduleSaveFloatSizes() {
+  if (floatSizesSaveTimer) clearTimeout(floatSizesSaveTimer);
+  floatSizesSaveTimer = setTimeout(() => {
+    floatSizesSaveTimer = null;
+    persistFloatSizes();
+  }, 250);
+}
+
+function floatSize(key: FloatKey) {
+  ensureFloatSizes();
+  return floatSizes[key] ?? FLOAT_SIZE;
+}
+
 function ensureFloatPositions() {
   if (floatPositionsLoaded) return;
   floatPositionsLoaded = true;
@@ -325,20 +411,22 @@ function defaultFloatPosition(key: FloatKey) {
   const area = display.workArea;
   const gap = 16;
   const body = petBodySize();
+  const size = floatSize(key);
   const petLeft = overlay && !overlay.isDestroyed() ? anchor.x + collapsedAnchor().x : area.x + Math.round(area.width / 2);
   const petTop = overlay && !overlay.isDestroyed() ? anchor.y + collapsedAnchor().y : area.y + Math.round(area.height / 2);
   const petCenterY = petTop + body.height / 2;
-  const wantedX = key === 'note' ? petLeft - FLOAT_SIZE.width - gap : petLeft + body.width + gap;
-  const fallbackX = key === 'note' ? area.x + FLOAT_MARGIN : area.x + area.width - FLOAT_SIZE.width - FLOAT_MARGIN;
+  const wantedX = key === 'note' ? petLeft - size.width - gap : petLeft + body.width + gap;
+  const fallbackX = key === 'note' ? area.x + FLOAT_MARGIN : area.x + area.width - size.width - FLOAT_MARGIN;
   return {
-    x: Math.round(clamp(wantedX, area.x + FLOAT_MARGIN, area.x + area.width - FLOAT_SIZE.width - FLOAT_MARGIN) || fallbackX),
-    y: Math.round(clamp(petCenterY - FLOAT_SIZE.height / 2, area.y + FLOAT_MARGIN, area.y + area.height - FLOAT_SIZE.height - FLOAT_MARGIN))
+    x: Math.round(clamp(wantedX, area.x + FLOAT_MARGIN, area.x + area.width - size.width - FLOAT_MARGIN) || fallbackX),
+    y: Math.round(clamp(petCenterY - size.height / 2, area.y + FLOAT_MARGIN, area.y + area.height - size.height - FLOAT_MARGIN))
   };
 }
 
 /** 显示前夹取：显示器还在且至少 80px 可见；否则回默认位（桌宠旁边、按左右错开） */
 function applyFloatPosition(win: BrowserWindow, key: FloatKey) {
   ensureFloatPositions();
+  const size = floatSize(key);
   const saved = floatPositions[key];
   let x: number | null = null;
   let y: number | null = null;
@@ -346,8 +434,8 @@ function applyFloatPosition(win: BrowserWindow, key: FloatKey) {
     const display = screen.getAllDisplays().find((d) => String(d.id) === saved.displayId);
     if (display) {
       const area = display.workArea;
-      const visibleX = Math.min(saved.x + FLOAT_SIZE.width, area.x + area.width) - Math.max(saved.x, area.x);
-      const visibleY = Math.min(saved.y + FLOAT_SIZE.height, area.y + area.height) - Math.max(saved.y, area.y);
+      const visibleX = Math.min(saved.x + size.width, area.x + area.width) - Math.max(saved.x, area.x);
+      const visibleY = Math.min(saved.y + size.height, area.y + area.height) - Math.max(saved.y, area.y);
       if (visibleX >= FLOAT_VISIBLE_MIN && visibleY >= FLOAT_VISIBLE_MIN) {
         x = saved.x;
         y = saved.y;
@@ -359,21 +447,134 @@ function applyFloatPosition(win: BrowserWindow, key: FloatKey) {
     x = def.x;
     y = def.y;
   }
-  const bounds = { x: Math.round(x), y: Math.round(y), width: FLOAT_SIZE.width, height: FLOAT_SIZE.height };
+  const bounds = { x: Math.round(x), y: Math.round(y), width: size.width, height: size.height };
   const display = screen.getDisplayMatching(bounds);
   const area = display.workArea;
-  bounds.x = Math.round(clamp(bounds.x, area.x - FLOAT_SIZE.width + FLOAT_VISIBLE_MIN, area.x + area.width - FLOAT_VISIBLE_MIN));
-  bounds.y = Math.round(clamp(bounds.y, area.y, area.y + area.height - FLOAT_SIZE.height));
+  bounds.x = Math.round(clamp(bounds.x, area.x - size.width + FLOAT_VISIBLE_MIN, area.x + area.width - FLOAT_VISIBLE_MIN));
+  bounds.y = Math.round(clamp(bounds.y, area.y, area.y + area.height - size.height));
   win.setBounds(bounds);
+}
+
+export interface FloatResizeResult {
+  ok: boolean;
+  width?: number;
+  height?: number;
+  message?: string;
+}
+
+/**
+ * 手动调节三个悬浮窗尺寸（右下角拖拽）。
+ * 笔记 / AI：保持左上角不动，限制在当前显示器工作区内；
+ * 墨墨课程重点面板：保持桌宠锚点不动，右侧/左侧展开各自按面板外留白换算窗口大小。
+ */
+export function resizeFloatWindow(key: string, width: unknown, height: unknown): FloatResizeResult {
+  if (key !== 'note' && key !== 'ai' && key !== 'pet') {
+    return { ok: false, message: `未知悬浮窗：${String(key)}` };
+  }
+  const rawW = Number(width);
+  const rawH = Number(height);
+  if (!Number.isFinite(rawW) || !Number.isFinite(rawH)) {
+    return { ok: false, message: `尺寸必须是有限数字：${String(width)} × ${String(height)}` };
+  }
+  ensureFloatSizes();
+
+  if (key === 'pet') {
+    const win = overlay;
+    if (!win || win.isDestroyed()) return { ok: false, message: '桌宠窗口不可用' };
+    if (!petExpanded) return { ok: false, message: '请先展开课程重点面板' };
+    const bounds = win.getBounds();
+    const area = screen.getDisplayMatching(bounds).workArea;
+    const extraW = overlayAppearance === 'frog' ? 190 : petSide === 'right' ? 214 : 310;
+    const extraH = overlayAppearance === 'frog' ? 24 : 48;
+    const fixedLeftCanvas = overlayAppearance === 'moling' && petSide === 'left';
+    const maxPanelW = fixedLeftCanvas ? PET_PANEL_LEFT_MAX_WIDTH : PET_PANEL_LIMITS.maxWidth;
+    const maxW = fixedLeftCanvas
+      ? maxPanelW
+      : Math.max(PET_PANEL_LIMITS.minWidth, Math.min(maxPanelW, area.x + area.width - bounds.x - extraW));
+    const maxH = Math.max(PET_PANEL_LIMITS.minHeight, Math.min(PET_PANEL_LIMITS.maxHeight, area.y + area.height - bounds.y - extraH));
+    const nextW = clampSize(rawW, PET_PANEL_LIMITS.minWidth, maxW, petPanelSize.width);
+    const nextH = clampSize(rawH, PET_PANEL_LIMITS.minHeight, maxH, petPanelSize.height);
+    if (nextW === petPanelSize.width && nextH === petPanelSize.height) {
+      return { ok: true, width: nextW, height: nextH };
+    }
+    petPanelSize = { width: nextW, height: nextH };
+    const size = expandedSize(petSide);
+    try {
+      win.setBounds({ x: bounds.x, y: bounds.y, ...size });
+    } catch (err) {
+      return { ok: false, message: `调整桌宠面板失败：${String(err)}` };
+    }
+    scheduleSaveFloatSizes();
+    return { ok: true, width: nextW, height: nextH };
+  }
+
+  const win = key === 'note' ? noteWin : aiWin;
+  if (!win || win.isDestroyed()) {
+    return { ok: false, message: key === 'note' ? '笔记本窗口尚未打开' : 'AI 对话窗口尚未打开' };
+  }
+  const bounds = win.getBounds();
+  const area = screen.getDisplayMatching(bounds).workArea;
+  const maxW = Math.max(FLOAT_LIMITS.minWidth, Math.min(FLOAT_LIMITS.maxWidth, area.x + area.width - bounds.x));
+  const maxH = Math.max(FLOAT_LIMITS.minHeight, Math.min(FLOAT_LIMITS.maxHeight, area.y + area.height - bounds.y));
+  const nextW = clampSize(rawW, FLOAT_LIMITS.minWidth, maxW, floatSize(key).width);
+  const nextH = clampSize(rawH, FLOAT_LIMITS.minHeight, maxH, floatSize(key).height);
+  const current = floatSize(key);
+  if (nextW === current.width && nextH === current.height) {
+    return { ok: true, width: nextW, height: nextH };
+  }
+  floatSizes[key] = { width: nextW, height: nextH };
+  try {
+    win.setBounds({ x: bounds.x, y: bounds.y, width: nextW, height: nextH });
+  } catch (err) {
+    return { ok: false, message: `调整浮窗尺寸失败：${String(err)}` };
+  }
+  scheduleSaveFloatSizes();
+  return { ok: true, width: nextW, height: nextH };
+}
+
+function clearFloatRefs(key: FloatKey) {
+  if (key === 'note') {
+    noteWin = null;
+    noteLoad = null;
+  } else {
+    aiWin = null;
+    aiLoad = null;
+  }
+}
+
+/** 登记浮窗真正关闭后的通知（用于刷新工作台按钮状态） */
+export function setFloatClosedListener(cb: (key: FloatKey) => void) {
+  floatClosedListener = cb;
+}
+
+/** 登记桌宠隐藏通知（用于收起正在显示的气泡） */
+export function setOverlayHiddenListener(cb: () => void) {
+  overlayHiddenListener = cb;
+}
+
+function destroyFloatWindow(key: FloatKey) {
+  const win = key === 'note' ? noteWin : aiWin;
+  clearFloatRefs(key);
+  if (!win || win.isDestroyed()) return;
+  // 关闭前把位置/尺寸的防抖写入立即落盘，重建时按原样恢复
+  flushFloatPositions();
+  flushFloatSizes();
+  try {
+    win.destroy();
+  } catch (err) {
+    log('window', key === 'note' ? '笔记窗销毁失败' : 'AI 浮窗销毁失败', { message: String(err) });
+  }
+  log('window', key === 'note' ? '笔记窗已销毁' : 'AI 浮窗已销毁');
 }
 
 function ensureFloatWindow(key: FloatKey): BrowserWindow {
   const existing = key === 'note' ? noteWin : aiWin;
   if (existing && !existing.isDestroyed()) return existing;
+  const size = floatSize(key);
 
   const win = new BrowserWindow({
-    width: FLOAT_SIZE.width,
-    height: FLOAT_SIZE.height,
+    width: size.width,
+    height: size.height,
     show: false,
     frame: false,
     transparent: true,
@@ -392,18 +593,22 @@ function ensureFloatWindow(key: FloatKey): BrowserWindow {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
-      backgroundThrottling: false
+      sandbox: true,
+      backgroundThrottling: true
     }
   });
 
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   // 笔记/AI 不开启内容保护：用户需要截图笔记
-  win.on('close', (event) => {
-    if (!quitting) {
-      event.preventDefault();
-      win.hide();
+  // 关闭浮窗即真正销毁窗口与渲染进程，释放常驻内存；数据/草稿在下次打开时恢复
+  win.on('closed', () => {
+    if (key === 'note' && noteWin === win) clearFloatRefs('note');
+    if (key === 'ai' && aiWin === win) clearFloatRefs('ai');
+    try {
+      floatClosedListener?.(key);
+    } catch {
+      /* 监听方异常不影响窗口销毁 */
     }
   });
   win.on('moved', () => {
@@ -425,13 +630,14 @@ function ensureFloatWindow(key: FloatKey): BrowserWindow {
     aiWin = win;
     aiLoad = loadPage(win, 'float-ai.html').then(() => undefined);
   }
-  log('window', key === 'note' ? '笔记窗已创建' : 'AI 浮窗已创建', { ...FLOAT_SIZE });
+  log('window', key === 'note' ? '笔记窗已创建' : 'AI 浮窗已创建', { ...size });
   return win;
 }
 
 export async function showFloatWindow(key: FloatKey): Promise<BrowserWindow> {
   const win = ensureFloatWindow(key);
-  await (key === 'note' ? noteLoad : aiLoad);
+  const load = key === 'note' ? noteLoad : aiLoad;
+  if (load) await load;
   if (win.isDestroyed()) return win;
   applyFloatPosition(win, key);
   if (!win.isVisible()) win.showInactive();
@@ -445,8 +651,7 @@ export async function showFloatWindow(key: FloatKey): Promise<BrowserWindow> {
 }
 
 export function hideFloatWindow(key: FloatKey) {
-  const win = key === 'note' ? noteWin : aiWin;
-  if (win && !win.isDestroyed() && win.isVisible()) win.hide();
+  destroyFloatWindow(key);
 }
 
 export function hideAiWindow() {
@@ -463,6 +668,16 @@ export function flushFloatPositions() {
   }
   ensureFloatPositions();
   persistFloatPositions();
+}
+
+/** 退出前把 250ms 防抖里的尺寸立即落盘 */
+export function flushFloatSizes() {
+  if (floatSizesSaveTimer) {
+    clearTimeout(floatSizesSaveTimer);
+    floatSizesSaveTimer = null;
+  }
+  ensureFloatSizes();
+  persistFloatSizes();
 }
 
 /** 气泡窗口只在首次显示时加载，之后复用；加载完成前不发送数据，避免丢首帧 */
@@ -488,8 +703,8 @@ export async function ensureBubbleWindow(): Promise<BrowserWindow> {
         preload: preloadPath,
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false,
-        backgroundThrottling: false
+        sandbox: true,
+        backgroundThrottling: true
       }
     });
     bubbleWin.setAlwaysOnTop(true, 'screen-saver');
@@ -618,6 +833,39 @@ export function getPetSide() {
   return petSide;
 }
 
+export function getPetPanelSize() {
+  ensureFloatSizes();
+  return { ...petPanelSize };
+}
+
+export function getWorkbenchActive(): boolean {
+  const win = workbench;
+  return Boolean(
+    win &&
+      !win.isDestroyed() &&
+      win.isVisible() &&
+      !win.isMinimized() &&
+      !workbenchPowerSuspended
+  );
+}
+
+function sendWorkbenchActive() {
+  const win = workbench;
+  if (!win || win.isDestroyed() || !win.webContents || win.webContents.isDestroyed()) return;
+  try {
+    win.webContents.send('cc:workbench.active', getWorkbenchActive());
+  } catch {
+    /* 窗口销毁过程中忽略 */
+  }
+}
+
+export function setWorkbenchPowerSuspended(suspended: boolean) {
+  const next = Boolean(suspended);
+  if (workbenchPowerSuspended === next) return;
+  workbenchPowerSuspended = next;
+  sendWorkbenchActive();
+}
+
 export function createWorkbench(options: { showOnReady?: boolean } = {}): BrowserWindow {
   if (workbench && !workbench.isDestroyed()) return workbench;
   const showOnReady = options.showOnReady !== false;
@@ -636,8 +884,8 @@ export function createWorkbench(options: { showOnReady?: boolean } = {}): Browse
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
-      backgroundThrottling: false
+      sandbox: true,
+      backgroundThrottling: true
     }
   });
 
@@ -665,6 +913,12 @@ export function createWorkbench(options: { showOnReady?: boolean } = {}): Browse
   workbench.setContentProtection(contentProtectionEnabled());
 
   workbench.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  workbench.webContents.on('did-finish-load', () => sendWorkbenchActive());
+  workbench.on('show', () => sendWorkbenchActive());
+  workbench.on('hide', () => sendWorkbenchActive());
+  workbench.on('minimize', () => sendWorkbenchActive());
+  workbench.on('restore', () => sendWorkbenchActive());
+  workbench.on('closed', () => sendWorkbenchActive());
   void loadPage(workbench, 'index.html');
   return workbench;
 }
@@ -768,8 +1022,8 @@ export function createSplashWindow(
         preload: preloadPath,
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false,
-        backgroundThrottling: false
+        sandbox: true,
+        backgroundThrottling: true
       }
     });
   } catch (err) {
@@ -893,6 +1147,7 @@ function displayIdOf(x: number, y: number) {
 
 export function createOverlay(): BrowserWindow {
   if (overlay && !overlay.isDestroyed()) return overlay;
+  ensureFloatSizes();
 
   const primary = screen.getPrimaryDisplay();
   const area = primary.workArea;
@@ -936,8 +1191,8 @@ export function createOverlay(): BrowserWindow {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
-      backgroundThrottling: false
+      sandbox: true,
+      backgroundThrottling: true
     }
   });
 
@@ -945,6 +1200,23 @@ export function createOverlay(): BrowserWindow {
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   // 桌宠常驻置顶，必须排除在屏幕采集之外，否则会印在每一张课件截图上
   overlay.setContentProtection(contentProtectionEnabled());
+
+  // 显式通知渲染层窗口显隐：hide() 不一定会触发页面 visibilitychange，
+  // 桌宠据此暂停/恢复 WebGL 渲染循环，避免隐藏后仍持续吃 GPU。
+  const notifyOverlayVisibility = (visible: boolean) => {
+    if (!overlay || overlay.isDestroyed()) return;
+    overlay.webContents.send('cc:overlay.visibility', visible);
+  };
+  overlay.on('show', () => notifyOverlayVisibility(true));
+  overlay.on('hide', () => {
+    notifyOverlayVisibility(false);
+    hideBubbleWindow();
+    try {
+      overlayHiddenListener?.();
+    } catch {
+      /* 监听方异常不影响桌宠隐藏 */
+    }
+  });
 
   overlay.on('close', (event) => {
     if (!quitting) {
@@ -1017,6 +1289,7 @@ export function setPetExpanded(expanded: boolean): PetIpcResult {
   if (!win || win.isDestroyed()) {
     return { ok: false, code: 'E_NO_WINDOW', message: '桌宠窗口不可用' };
   }
+  ensureFloatSizes();
   if (expanded === petExpanded) {
     return { ok: true, side: petSide, offsetX: petOffset.x, offsetY: petOffset.y };
   }
@@ -1236,8 +1509,8 @@ export function createConsentWindow(): BrowserWindow {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
-      backgroundThrottling: false
+      sandbox: true,
+      backgroundThrottling: true
     }
   });
 

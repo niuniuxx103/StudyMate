@@ -836,3 +836,449 @@ body {
   background: rgba(160, 210, 216, 0.18);
   border-radius: 999px;
 }
+
+/* ---------- 工作台浅色主题绑定：笔记 / AI 两个浮窗 ----------
+ * 工作台背景为 white（基础白）/ lotus（荷塘）时整窗转白色系；
+ * basic（基础黑）与 moon（月夜）保持上面的深墨玻璃。 */
+
+.float-shell[data-ui-theme='white'] {
+  --fl-text: #18263a;
+  --fl-text-2: #5c6f86;
+  --fl-text-3: #8796a8;
+  --fl-accent: #3a6497;
+  --fl-accent-strong: #2a4f7d;
+  --fl-accent-soft: rgba(75, 123, 181, 0.14);
+  --fl-accent-line: rgba(75, 123, 181, 0.42);
+  --fl-bg:
+    radial-gradient(120% 80% at 88% -12%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(158deg, rgba(251, 253, 255, 0.975) 0%, rgba(239, 246, 252, 0.965) 55%, rgba(226, 237, 249, 0.975) 100%);
+  --fl-border: rgba(102, 134, 174, 0.32);
+  --fl-shadow:
+    0 24px 48px -22px rgba(26, 48, 78, 0.42),
+    0 2px 8px rgba(26, 48, 78, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --fl-chip-bg: rgba(255, 255, 255, 0.74);
+  --fl-chip-border: rgba(102, 134, 174, 0.18);
+  --fl-card-bg: rgba(255, 255, 255, 0.76);
+  --fl-card-border: rgba(102, 134, 174, 0.16);
+  --fl-input-bg: rgba(255, 255, 255, 0.82);
+  --fl-compose-bg: rgba(233, 242, 251, 0.78);
+  --fl-gold-bg: rgba(214, 170, 96, 0.18);
+  --fl-gold-border: rgba(184, 137, 62, 0.32);
+  --fl-gold-text: #8a6528;
+  --fl-review-bg: rgba(86, 138, 198, 0.14);
+  --fl-review-text: #325f93;
+  --fl-send-bg: linear-gradient(180deg, #6d96c8, #4a73ae);
+  --fl-send-border: #3f659f;
+  --fl-send-text: #ffffff;
+  --fl-send-bg-hover: linear-gradient(180deg, #7da4d4, #5580bc);
+  --fl-avatar-bg: rgba(255, 255, 255, 0.85);
+  --fl-avatar-line: rgba(75, 123, 181, 0.45);
+  --fl-user-bubble-bg: rgba(75, 123, 181, 0.14);
+  --fl-user-bubble-text: #274d7b;
+  --fl-scroll: rgba(74, 115, 174, 0.26);
+}
+
+.float-shell[data-ui-theme='lotus'] {
+  --fl-text: #123a33;
+  --fl-text-2: #55766d;
+  --fl-text-3: #7f9a92;
+  --fl-accent: #248475;
+  --fl-accent-strong: #1a6a5d;
+  --fl-accent-soft: rgba(58, 162, 142, 0.15);
+  --fl-accent-line: rgba(58, 162, 142, 0.44);
+  --fl-bg:
+    radial-gradient(120% 80% at 88% -12%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(158deg, rgba(248, 255, 252, 0.975) 0%, rgba(227, 246, 238, 0.965) 55%, rgba(207, 237, 226, 0.975) 100%);
+  --fl-border: rgba(70, 150, 132, 0.34);
+  --fl-shadow:
+    0 24px 48px -22px rgba(14, 70, 60, 0.42),
+    0 2px 8px rgba(14, 70, 60, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --fl-chip-bg: rgba(252, 255, 253, 0.76);
+  --fl-chip-border: rgba(70, 150, 132, 0.18);
+  --fl-card-bg: rgba(253, 255, 254, 0.78);
+  --fl-card-border: rgba(70, 150, 132, 0.16);
+  --fl-input-bg: rgba(251, 255, 253, 0.82);
+  --fl-compose-bg: rgba(214, 242, 232, 0.78);
+  --fl-gold-bg: rgba(212, 172, 102, 0.2);
+  --fl-gold-border: rgba(176, 136, 66, 0.34);
+  --fl-gold-text: #86632c;
+  --fl-review-bg: rgba(58, 162, 142, 0.14);
+  --fl-review-text: #1d7466;
+  --fl-send-bg: linear-gradient(180deg, #6bbda6, #3d9783);
+  --fl-send-border: #338a77;
+  --fl-send-text: #ffffff;
+  --fl-send-bg-hover: linear-gradient(180deg, #7dccb5, #47a38e);
+  --fl-avatar-bg: rgba(252, 255, 254, 0.88);
+  --fl-avatar-line: rgba(58, 162, 142, 0.46);
+  --fl-user-bubble-bg: rgba(58, 162, 142, 0.15);
+  --fl-user-bubble-text: #175f54;
+  --fl-scroll: rgba(55, 143, 125, 0.26);
+}
+
+.float-shell[data-ui-theme='white'],
+.float-shell[data-ui-theme='lotus'] {
+  color: var(--fl-text);
+  background: var(--fl-bg);
+  border-color: var(--fl-border);
+  box-shadow: var(--fl-shadow);
+}
+
+.float-shell[data-ui-theme='white'] .float-kicker,
+.float-shell[data-ui-theme='lotus'] .float-kicker {
+  color: var(--fl-accent);
+}
+
+.float-shell[data-ui-theme='white'] .float-sub,
+.float-shell[data-ui-theme='lotus'] .float-sub {
+  color: var(--fl-text-2);
+}
+
+.float-shell[data-ui-theme='white'] .float-close,
+.float-shell[data-ui-theme='lotus'] .float-close {
+  border-color: var(--fl-chip-border);
+  background: var(--fl-chip-bg);
+  color: var(--fl-text-2);
+}
+
+.float-shell[data-ui-theme='white'] .float-close:hover,
+.float-shell[data-ui-theme='lotus'] .float-close:hover {
+  border-color: var(--fl-accent-line);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--fl-accent-strong);
+}
+
+.float-shell[data-ui-theme='white'] .float-back,
+.float-shell[data-ui-theme='lotus'] .float-back {
+  border-color: var(--fl-accent-line);
+  background: var(--fl-accent-soft);
+  color: var(--fl-accent-strong);
+}
+
+.float-shell[data-ui-theme='white'] .float-back:hover,
+.float-shell[data-ui-theme='lotus'] .float-back:hover {
+  border-color: var(--fl-accent);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.float-shell[data-ui-theme='white'] .float-chip,
+.float-shell[data-ui-theme='lotus'] .float-chip {
+  background: var(--fl-chip-bg);
+  color: var(--fl-text-2);
+  border-color: var(--fl-chip-border);
+}
+
+.float-shell[data-ui-theme='white'] .float-chip.is-on,
+.float-shell[data-ui-theme='lotus'] .float-chip.is-on {
+  border-color: var(--fl-accent-line);
+  background: var(--fl-accent-soft);
+  color: var(--fl-accent-strong);
+  font-weight: 600;
+}
+
+.float-shell[data-ui-theme='white'] .float-note-card,
+.float-shell[data-ui-theme='lotus'] .float-note-card {
+  background: var(--fl-card-bg);
+  border-color: var(--fl-card-border);
+}
+
+.float-shell[data-ui-theme='white'] .float-note-card:hover,
+.float-shell[data-ui-theme='lotus'] .float-note-card:hover {
+  border-color: var(--fl-accent-line);
+}
+
+.float-shell[data-ui-theme='white'] .float-time,
+.float-shell[data-ui-theme='lotus'] .float-time {
+  background: var(--fl-chip-bg);
+  color: var(--fl-accent-strong);
+}
+
+.float-shell[data-ui-theme='white'] .float-estimate,
+.float-shell[data-ui-theme='lotus'] .float-estimate {
+  background: var(--fl-gold-bg);
+  color: var(--fl-gold-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-time-action,
+.float-shell[data-ui-theme='lotus'] .float-time-action {
+  border-color: var(--fl-accent-line);
+  color: var(--fl-accent-strong);
+}
+
+.float-shell[data-ui-theme='white'] .float-time-action:hover,
+.float-shell[data-ui-theme='lotus'] .float-time-action:hover {
+  background: var(--fl-accent-soft);
+}
+
+.float-shell[data-ui-theme='white'] .float-hint,
+.float-shell[data-ui-theme='lotus'] .float-hint {
+  background: var(--fl-gold-bg);
+  color: var(--fl-gold-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-kind,
+.float-shell[data-ui-theme='lotus'] .float-kind {
+  background: var(--fl-accent-soft);
+  color: var(--fl-accent-strong);
+}
+
+.float-shell[data-ui-theme='white'] .float-kind.is-question,
+.float-shell[data-ui-theme='lotus'] .float-kind.is-question {
+  background: var(--fl-gold-bg);
+  color: var(--fl-gold-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-kind.is-review,
+.float-shell[data-ui-theme='lotus'] .float-kind.is-review {
+  background: var(--fl-review-bg);
+  color: var(--fl-review-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-note-del,
+.float-shell[data-ui-theme='lotus'] .float-note-del {
+  color: var(--fl-text-3);
+}
+
+.float-shell[data-ui-theme='white'] .float-note-del:hover,
+.float-shell[data-ui-theme='lotus'] .float-note-del:hover {
+  background: rgba(205, 76, 64, 0.12);
+  color: #a83a30;
+}
+
+.float-shell[data-ui-theme='white'] .float-note-text,
+.float-shell[data-ui-theme='lotus'] .float-note-text {
+  color: var(--fl-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-empty,
+.float-shell[data-ui-theme='lotus'] .float-empty {
+  background: var(--fl-card-bg);
+  border: 1px solid var(--fl-card-border);
+  color: var(--fl-text-2);
+}
+
+.float-shell[data-ui-theme='white'] .float-compose,
+.float-shell[data-ui-theme='lotus'] .float-compose {
+  border-top-color: var(--fl-chip-border);
+  background: var(--fl-compose-bg);
+}
+
+.float-shell[data-ui-theme='white'] .float-compose textarea,
+.float-shell[data-ui-theme='lotus'] .float-compose textarea {
+  border-color: var(--fl-chip-border);
+  background: var(--fl-input-bg);
+  color: var(--fl-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-compose textarea::placeholder,
+.float-shell[data-ui-theme='lotus'] .float-compose textarea::placeholder {
+  color: var(--fl-text-3);
+}
+
+.float-shell[data-ui-theme='white'] .float-compose textarea:focus,
+.float-shell[data-ui-theme='lotus'] .float-compose textarea:focus {
+  border-color: var(--fl-accent-line);
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.float-shell[data-ui-theme='white'] .float-kind-seg,
+.float-shell[data-ui-theme='lotus'] .float-kind-seg {
+  border-color: var(--fl-chip-border);
+  background: var(--fl-chip-bg);
+}
+
+.float-shell[data-ui-theme='white'] .float-kind-seg button,
+.float-shell[data-ui-theme='lotus'] .float-kind-seg button {
+  color: var(--fl-text-2);
+}
+
+.float-shell[data-ui-theme='white'] .float-kind-seg button.is-on,
+.float-shell[data-ui-theme='lotus'] .float-kind-seg button.is-on {
+  background: var(--fl-accent-soft);
+  color: var(--fl-accent-strong);
+  font-weight: 600;
+}
+
+.float-shell[data-ui-theme='white'] .float-send,
+.float-shell[data-ui-theme='lotus'] .float-send {
+  border-color: var(--fl-send-border);
+  background: var(--fl-send-bg);
+  color: var(--fl-send-text);
+  font-weight: 600;
+}
+
+.float-shell[data-ui-theme='white'] .float-send:hover:not(:disabled),
+.float-shell[data-ui-theme='lotus'] .float-send:hover:not(:disabled) {
+  background: var(--fl-send-bg-hover);
+}
+
+.float-shell[data-ui-theme='white'] .float-send.is-stop,
+.float-shell[data-ui-theme='lotus'] .float-send.is-stop {
+  border-color: #d9695e;
+  background: #c9524a;
+  color: #fff4f2;
+}
+
+.float-shell[data-ui-theme='white'] .float-error,
+.float-shell[data-ui-theme='lotus'] .float-error {
+  background: rgba(201, 82, 74, 0.12);
+  color: #9c372f;
+}
+
+.float-shell[data-ui-theme='white'] .float-undo,
+.float-shell[data-ui-theme='lotus'] .float-undo {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--fl-chip-border);
+  box-shadow: 0 10px 26px rgba(26, 48, 78, 0.18);
+}
+
+.float-shell[data-ui-theme='white'] .float-undo button,
+.float-shell[data-ui-theme='lotus'] .float-undo button {
+  color: var(--fl-accent-strong);
+}
+
+.float-shell[data-ui-theme='white'] .float-avatar.is-pet,
+.float-shell[data-ui-theme='lotus'] .float-avatar.is-pet,
+.float-shell[data-ui-theme='white'] .float-head-avatar,
+.float-shell[data-ui-theme='lotus'] .float-head-avatar,
+.float-shell[data-ui-theme='white'] .float-empty-avatar,
+.float-shell[data-ui-theme='lotus'] .float-empty-avatar {
+  border-color: var(--fl-avatar-line);
+  background: var(--fl-avatar-bg);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+
+.float-shell[data-ui-theme='white'] .float-avatar.is-user,
+.float-shell[data-ui-theme='lotus'] .float-avatar.is-user {
+  background: var(--fl-accent-soft);
+  color: var(--fl-accent-strong);
+}
+
+.float-shell[data-ui-theme='white'] .float-bubble,
+.float-shell[data-ui-theme='lotus'] .float-bubble {
+  background: var(--fl-card-bg);
+  border: 1px solid var(--fl-card-border);
+  color: var(--fl-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-msg.is-user .float-bubble,
+.float-shell[data-ui-theme='lotus'] .float-msg.is-user .float-bubble {
+  background: var(--fl-user-bubble-bg);
+  border-color: var(--fl-accent-line);
+  color: var(--fl-user-bubble-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-bubble pre,
+.float-shell[data-ui-theme='lotus'] .float-bubble pre {
+  background: rgba(246, 250, 254, 0.92);
+  border-color: var(--fl-card-border);
+  color: var(--fl-text);
+}
+
+.float-shell[data-ui-theme='white'] .float-msg-list::-webkit-scrollbar-thumb,
+.float-shell[data-ui-theme='lotus'] .float-msg-list::-webkit-scrollbar-thumb,
+.float-shell[data-ui-theme='white'] .float-note-list::-webkit-scrollbar-thumb,
+.float-shell[data-ui-theme='lotus'] .float-note-list::-webkit-scrollbar-thumb {
+  background: var(--fl-scroll);
+  border-radius: 999px;
+}
+
+/* ---------- 手动调节尺寸把手（笔记 / AI 浮窗右下角） ---------- */
+
+.float-resize-grip {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  z-index: 45;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 4px;
+  color: var(--fl-text-3, rgba(180, 205, 210, 0.62));
+  opacity: 0.72;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+  transition: color 140ms ease, opacity 140ms ease;
+}
+
+.float-resize-grip:hover,
+.float-resize-grip:active {
+  color: var(--fl-accent, #f0c98f);
+  opacity: 1;
+}
+
+.float-resize-grip svg {
+  display: block;
+  pointer-events: none;
+}
+
+/* ---------- AI 浮窗图标：与当前工作台背景的首页 AI 图标同款 ---------- */
+
+.float-shell.float-ai .float-head-avatar,
+.float-shell.float-ai .float-empty-avatar {
+  display: block;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  object-fit: initial;
+  overflow: visible;
+}
+
+.float-shell.float-ai .float-head-avatar {
+  width: 28px;
+  height: 28px;
+}
+
+.float-shell.float-ai .float-head-avatar .empty-mark.ai-mark {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 8px;
+}
+
+.float-shell.float-ai .float-empty-avatar {
+  align-self: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+}
+
+.float-shell.float-ai .float-empty-avatar .empty-mark.ai-mark {
+  width: 52px;
+  height: 52px;
+  margin: 0;
+  border-radius: 14px;
+}
+
+.float-shell.float-ai .float-avatar.is-pet {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.float-shell.float-ai .float-avatar.is-pet .empty-mark.ai-mark {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 7px;
+}
+
+/* 页面隐藏期间暂停浮窗内所有 CSS 动画，避免后台持续重合成 */
+html.is-window-hidden *,
+html.is-window-hidden *::before,
+html.is-window-hidden *::after {
+  animation-play-state: paused !important;
+}

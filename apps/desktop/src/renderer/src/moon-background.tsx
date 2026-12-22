@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createMoonScene, type MoonScene } from './moon-scene';
+import { useWorkbenchActive } from './use-workbench-active';
 import { MOON_THEME } from './moon-theme';
 import './styles/moon.css';
 
@@ -49,8 +50,9 @@ export function MoonBackground({ mode, hasMessages }: Props) {
   const motion = effective === 'full';
   const [idle, setIdle] = useState(false);
   const [visible, setVisible] = useState(() => !document.hidden && document.hasFocus());
+  const workbenchActive = useWorkbenchActive();
   const [failed, setFailed] = useState(false);
-  const live = motion && !idle && visible;
+  const live = motion && !idle && visible && workbenchActive;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

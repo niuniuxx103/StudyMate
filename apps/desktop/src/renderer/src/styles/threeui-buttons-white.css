@@ -1,0 +1,350 @@
+/*
+ * 基础白主题的 ThreeUI 按钮光影校正。
+ *
+ * 结构、尺寸与交互仍由 threeui-buttons.css 的共享规则提供；这里只把投影、
+ * 描边与危险态从深色皮肤的硬阴影调成适合纸白底的雾蓝/朱砂柔影。
+ */
+
+/* ---------- Launch · 墨蓝键帽 ---------- */
+
+.shell.white-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send) {
+  text-shadow: 0 1px 0 rgba(12, 28, 54, 0.42);
+  box-shadow:
+    inset 0 0 0 1px var(--tui-launch-edge),
+    inset 0 1px 0 rgba(240, 248, 255, 0.56),
+    inset 0 -1px 0 rgba(10, 24, 46, 0.34),
+    0 var(--tui-lip) 0 var(--tui-launch-lip),
+    0 8px 16px -10px rgba(22, 42, 75, 0.42),
+    0 0 18px -8px var(--tui-launch-glow);
+}
+
+.shell.white-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px rgba(226, 240, 255, 0.78),
+    inset 0 1px 0 rgba(248, 252, 255, 0.68),
+    inset 0 -1px 0 rgba(10, 24, 46, 0.32),
+    0 var(--tui-lip) 0 var(--tui-launch-lip),
+    0 11px 20px -10px rgba(22, 42, 75, 0.46),
+    0 0 24px -6px var(--tui-launch-glow-hover);
+}
+
+.shell.white-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):active:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px var(--tui-launch-edge),
+    inset 0 2px 4px rgba(8, 20, 40, 0.26),
+    0 1px 0 var(--tui-launch-lip-active),
+    0 4px 10px -8px rgba(22, 42, 75, 0.4);
+}
+
+/* ---------- Aster Glass · 瓷白玻璃 ---------- */
+
+.shell.white-skin.shell .btn-ghost.btn-ghost:not(.lib-danger) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 10px 24px -20px rgba(35, 48, 68, 0.38);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 10px 24px -14px rgba(49, 95, 159, 0.24),
+    0 12px 26px -22px rgba(35, 48, 68, 0.32);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):hover:not(:disabled)::before {
+  filter: brightness(1.08) saturate(1.04);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):active:not(:disabled) {
+  box-shadow:
+    inset 0 1px 3px rgba(35, 48, 68, 0.16),
+    0 4px 12px -14px rgba(35, 48, 68, 0.28);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.is-active:not(.lib-danger),
+.shell.white-skin.shell .btn-ghost.btn-ghost.is-active:not(.lib-danger):hover:not(:disabled) {
+  box-shadow:
+    0 0 0 1px var(--aster-active-ring),
+    0 10px 24px -18px rgba(49, 95, 159, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.is-active:not(.lib-danger):hover:not(:disabled)::before {
+  filter: brightness(1.12) saturate(1.06);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.lib-danger {
+  background: linear-gradient(168deg, rgba(255, 246, 244, 0.94) 0%, rgba(251, 235, 232, 0.86) 48%, rgba(246, 224, 220, 0.8) 100%);
+  color: #96362e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 10px 22px -18px rgba(120, 40, 32, 0.32);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.lib-danger::before {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.98) 0%, rgba(206, 136, 128, 0.52) 42%, rgba(166, 70, 60, 0.56) 100%);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.lib-danger:hover:not(:disabled) {
+  background: linear-gradient(168deg, rgba(255, 250, 249, 0.98) 0%, rgba(253, 235, 232, 0.92) 48%, rgba(248, 224, 220, 0.88) 100%);
+  color: #7f2a23;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 8px 22px -14px rgba(162, 59, 50, 0.28);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.lib-danger:hover:not(:disabled)::before {
+  filter: brightness(1.1) saturate(1.05);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.lib-danger:active:not(:disabled) {
+  box-shadow: inset 0 1px 3px rgba(120, 40, 32, 0.16);
+}
+
+.shell.white-skin.shell .btn-ghost.btn-ghost.lib-danger:focus-visible {
+  outline-color: var(--cc-danger-strong);
+}
+
+/* ---------- Danger solid · 朱砂键帽 ---------- */
+
+.shell.white-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop) {
+  box-shadow:
+    inset 0 0 0 1px var(--tui-danger-edge),
+    inset 0 1px 0 rgba(255, 242, 238, 0.64),
+    inset 0 -1px 0 rgba(110, 28, 20, 0.32),
+    0 var(--tui-lip) 0 var(--tui-danger-lip),
+    0 8px 16px -10px rgba(120, 40, 32, 0.38),
+    0 0 18px -8px var(--tui-danger-glow);
+}
+
+.shell.white-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop):hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 224, 218, 0.78),
+    inset 0 1px 0 rgba(255, 248, 246, 0.72),
+    inset 0 -1px 0 rgba(110, 28, 20, 0.3),
+    0 var(--tui-lip) 0 var(--tui-danger-lip),
+    0 11px 20px -10px rgba(120, 40, 32, 0.42),
+    0 0 24px -6px var(--tui-danger-glow-hover);
+}
+
+.shell.white-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop):focus-visible {
+  outline-color: var(--cc-danger-strong);
+}
+
+/* ---------- Meridian Keycap · 深墨蓝键帽 ---------- */
+
+.shell.white-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on) {
+  box-shadow:
+    inset 0 1px 0 var(--tui-keycap-top),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 2px 0 var(--tui-keycap-lip),
+    0 5px 10px -5px rgba(22, 38, 60, 0.38),
+    0 0 14px -6px var(--tui-keycap-glow);
+}
+
+.shell.white-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):hover {
+  box-shadow:
+    inset 0 1px 0 var(--tui-keycap-top),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 1px 0 var(--tui-keycap-lip),
+    0 3px 7px -4px rgba(22, 38, 60, 0.34),
+    0 0 14px -6px var(--tui-keycap-glow);
+}
+
+.shell.white-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):active {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 0 0 var(--tui-keycap-lip),
+    0 2px 5px -3px rgba(22, 38, 60, 0.32);
+}
+
+.shell.white-skin.shell .side-scope button.is-on {
+  box-shadow:
+    inset 0 1px 0 var(--tui-keycap-top),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 1px 0 var(--tui-keycap-lip),
+    0 0 10px -5px var(--tui-keycap-glow);
+}
+
+/* ---------- Spinning Border · 瓷白键面 ---------- */
+
+.shell.white-skin.shell .sidenav .nav-collapse.nav-collapse,
+.shell.white-skin.shell .nav-handle.nav-handle,
+.shell.white-skin.shell .side-collapse.side-collapse {
+  box-shadow:
+    inset 0 1px 0 var(--tui-utility-top),
+    inset 0 0 0 1px var(--tui-utility-ring),
+    0 4px 10px -7px rgba(35, 48, 68, 0.36);
+}
+
+.shell.white-skin.shell .sidenav .nav-collapse.nav-collapse:hover,
+.shell.white-skin.shell .nav-handle.nav-handle:hover,
+.shell.white-skin.shell .side-collapse.side-collapse:hover {
+  box-shadow:
+    inset 0 1px 0 var(--tui-utility-top),
+    inset 0 0 0 1px var(--tui-utility-ring),
+    0 6px 16px -9px rgba(35, 48, 68, 0.4),
+    0 0 20px -8px var(--tui-utility-glow);
+}
+
+/* ---------- Settings · 紧凑键帽与玻璃按钮 ---------- */
+
+.shell.white-skin.shell .settings-btn.is-primary {
+  --tui-lip: 2px;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: var(--tui-launch-face);
+  color: var(--tui-launch-ink);
+  text-shadow: 0 1px 0 rgba(12, 28, 54, 0.42);
+  box-shadow:
+    inset 0 0 0 1px var(--tui-launch-edge),
+    inset 0 1px 0 rgba(240, 248, 255, 0.56),
+    inset 0 -1px 0 rgba(10, 24, 46, 0.34),
+    0 var(--tui-lip) 0 var(--tui-launch-lip),
+    0 6px 12px -9px rgba(22, 42, 75, 0.42),
+    0 0 14px -8px var(--tui-launch-glow);
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 200ms ease,
+    transform 140ms ease,
+    filter 160ms ease;
+}
+
+.shell.white-skin.shell .settings-btn.is-primary:hover:not(:disabled) {
+  filter: none;
+  background: var(--tui-launch-face-hover);
+  color: var(--tui-launch-ink);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(226, 240, 255, 0.78),
+    inset 0 1px 0 rgba(248, 252, 255, 0.68),
+    inset 0 -1px 0 rgba(10, 24, 46, 0.32),
+    0 var(--tui-lip) 0 var(--tui-launch-lip),
+    0 9px 16px -9px rgba(22, 42, 75, 0.46),
+    0 0 20px -6px var(--tui-launch-glow-hover);
+}
+
+.shell.white-skin.shell .settings-btn.is-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  background: var(--tui-launch-face-active);
+  box-shadow:
+    inset 0 0 0 1px var(--tui-launch-edge),
+    inset 0 2px 4px rgba(8, 20, 40, 0.26),
+    0 1px 0 var(--tui-launch-lip-active),
+    0 3px 8px -7px rgba(22, 42, 75, 0.4);
+}
+
+.shell.white-skin.shell .settings-btn.is-primary:focus-visible {
+  outline: 2px solid var(--tui-focus);
+  outline-offset: 2px;
+}
+
+.shell.white-skin.shell .settings-btn.is-primary:disabled {
+  opacity: 0.45;
+  filter: saturate(0.62) brightness(0.92);
+  transform: none;
+  cursor: not-allowed;
+  box-shadow:
+    inset 0 0 0 1px rgba(226, 240, 255, 0.3),
+    0 1px 0 rgba(18, 36, 64, 0.45);
+}
+
+.shell.white-skin.shell .settings-btn:not(.is-primary) {
+  border: 1px solid rgba(198, 209, 223, 0.78);
+  border-radius: 9999px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(238, 242, 247, 0.9) 58%, rgba(224, 231, 239, 0.88) 100%);
+  color: var(--cc-text-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 6px 14px -12px rgba(35, 48, 68, 0.36);
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 200ms ease,
+    transform 140ms ease;
+}
+
+.shell.white-skin.shell .settings-btn:not(.is-primary):hover:not(:disabled) {
+  border-color: rgba(49, 95, 159, 0.42);
+  background: linear-gradient(160deg, #ffffff 0%, rgba(244, 247, 251, 0.94) 58%, rgba(230, 237, 245, 0.92) 100%);
+  color: var(--cc-primary-strong);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 8px 18px -12px rgba(49, 95, 159, 0.28),
+    0 6px 14px -12px rgba(35, 48, 68, 0.32);
+}
+
+.shell.white-skin.shell .settings-btn:not(.is-primary):active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow:
+    inset 0 1px 3px rgba(35, 48, 68, 0.16),
+    0 3px 8px -9px rgba(35, 48, 68, 0.28);
+}
+
+.shell.white-skin.shell .settings-btn:not(.is-primary):focus-visible {
+  outline: 2px solid var(--tui-focus);
+  outline-offset: 2px;
+}
+
+.shell.white-skin.shell .settings-danger-btn {
+  border: 1px solid rgba(176, 68, 58, 0.34);
+  border-radius: 9999px;
+  background: linear-gradient(168deg, rgba(255, 246, 244, 0.94) 0%, rgba(251, 235, 232, 0.86) 48%, rgba(246, 224, 220, 0.8) 100%);
+  color: #96362e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 8px 18px -14px rgba(120, 40, 32, 0.32);
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 200ms ease,
+    transform 140ms ease;
+}
+
+.shell.white-skin.shell .settings-danger-btn:hover:not(:disabled) {
+  border-color: rgba(176, 68, 58, 0.5);
+  background: linear-gradient(168deg, rgba(255, 250, 249, 0.98) 0%, rgba(253, 235, 232, 0.92) 48%, rgba(248, 224, 220, 0.88) 100%);
+  color: #7f2a23;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 8px 20px -14px rgba(162, 59, 50, 0.3);
+}
+
+.shell.white-skin.shell .settings-danger-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: inset 0 1px 3px rgba(120, 40, 32, 0.16);
+}
+
+.shell.white-skin.shell .settings-danger-btn:focus-visible {
+  outline: 2px solid var(--cc-danger-strong);
+  outline-offset: 2px;
+}
+
+/* ---------- 减少动态效果 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .shell.white-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send),
+  .shell.white-skin.shell .btn-ghost.btn-ghost,
+  .shell.white-skin.shell .btn-ghost.btn-ghost.lib-danger,
+  .shell.white-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop),
+  .shell.white-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on),
+  .shell.white-skin.shell .sidenav .nav-collapse.nav-collapse,
+  .shell.white-skin.shell .nav-handle.nav-handle,
+  .shell.white-skin.shell .side-collapse.side-collapse,
+  .shell.white-skin.shell .settings-btn.is-primary,
+  .shell.white-skin.shell .settings-btn:not(.is-primary),
+  .shell.white-skin.shell .settings-danger-btn {
+    transition: none;
+  }
+}

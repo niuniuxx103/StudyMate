@@ -126,6 +126,9 @@ export function LaserVariants({ className = "", style, ...props }: LaserVariants
     let reducedMotion = motionQuery.matches;
     let frame = 0;
     let visible = true;
+    let lastDrawAt = 0;
+    // 激光是慢速背景光效，30fps 已足够顺滑，同时把 GPU 占用降下来
+    const MIN_FRAME_MS = 1000 / 30;
     let targetX = 0;
     let targetY = 0;
     let pointerX = 0;
@@ -160,7 +163,10 @@ export function LaserVariants({ className = "", style, ...props }: LaserVariants
 
     function render(now: number) {
       frame = 0;
-      draw(now);
+      if (now - lastDrawAt >= MIN_FRAME_MS) {
+        lastDrawAt = now;
+        draw(now);
+      }
       schedule();
     }
 
@@ -230,6 +236,12 @@ export function LaserVariants({ className = "", style, ...props }: LaserVariants
       gl.deleteShader(vertexShader);
       gl.deleteShader(fragmentShader);
       gl.deleteProgram(program);
+      // 主题切换会销毁本组件：显式释放 WebGL 上下文，避免 GPU 进程内存累积
+      try {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      } catch {
+        /* 上下文已丢失则忽略 */
+      }
     };
   }, []);
 

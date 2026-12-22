@@ -1,5 +1,5 @@
 /*
- * 基本主题：石墨灰激光底 + 荣耀金强调。
+ * 基础黑主题：石墨灰激光底 + 荣耀金强调。
  *
  * 只作用于 .shell.basic-skin；荷塘 / 月夜的选择器与取值保持原样，
  * 因此两套旧主题的像素表现不受影响。
@@ -1507,3 +1507,4 @@ body:has(.shell.basic-skin) {
 .shell.basic-skin .chat-source-notice button:hover {
   background: rgba(255, 255, 255, 0.08);
 }
+

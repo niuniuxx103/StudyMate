@@ -1476,24 +1476,32 @@ function loadAlbedo(renderer?: THREE.WebGLRenderer) {
   if (cached) return cached;
   const pending = (async () => {
     if (!renderer) return { tex: null as THREE.Texture | null, source: 'none' as const };
+    // 桌面版给 overlay 加了 CSP，不允许 unsafe-eval；KTX2Loader 的 basis worker 会在
+    // embind 初始化时用 new Function 生成胶水函数，被 CSP 拦下后 worker 永远不返回，
+    // 导致墨墨首帧一直停在加载中。无 unsafe-eval 时直接走 PNG 兜底，避免卡死。
+    const cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    const allowsEval = !cspMeta || (cspMeta.getAttribute('content') || '').includes("'unsafe-eval'");
+    if (allowsEval) {
+      try {
+        const tex = await ktx2Transcoder(renderer).loadAsync(albedoKtx2Url);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        return { tex, source: 'ktx2' as const };
+      } catch (err) {
+        console.warn('[momo] KTX2 albedo 解码失败，退回 PNG 兜底', err);
+      }
+    }
     try {
-      const tex = await ktx2Transcoder(renderer).loadAsync(albedoKtx2Url);
+      const tex = await loadTex(albedoPngUrl, renderer);
+      // glTF 的 UV 原点在左上，和 KTX2 的 rd 方向一致；TextureLoader 默认 flipY=true 会整体上下翻
+      tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-      return { tex, source: 'ktx2' as const };
-    } catch (err) {
-      // KTX2 失败退 PNG；再失败就纯程序化——三档都不会白模
-      console.warn('[momo] KTX2 albedo 解码失败，退回 PNG 兜底', err);
-      try {
-        const tex = await loadTex(albedoPngUrl, renderer);
-        // glTF 的 UV 原点在左上，和 KTX2 的 rd 方向一致；TextureLoader 默认 flipY=true 会整体上下翻
-        tex.flipY = false;
-        tex.needsUpdate = true;
-        return { tex, source: 'png' as const };
-      } catch (err2) {
-        console.warn('[momo] albedo PNG 也失败，v2 保持纯程序化着色', err2);
-        return { tex: null as THREE.Texture | null, source: 'none' as const };
-      }
+      tex.needsUpdate = true;
+      return { tex, source: 'png' as const };
+    } catch (err2) {
+      console.warn('[momo] albedo PNG 也失败，v2 保持纯程序化着色', err2);
+      return { tex: null as THREE.Texture | null, source: 'none' as const };
     }
   })();
   albedoPromises.set(key, pending);

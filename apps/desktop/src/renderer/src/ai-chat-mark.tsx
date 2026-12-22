@@ -3,15 +3,16 @@ import { useId } from 'react';
 /**
  * 首页空状态的 AI 会话图标。
  *
- * 三套主题各用一枚同源但质感不同的「墨滴星环」：
- *   基础（graphite / 素环）  —— 烟灰玻璃 + 最细金环
- *   荷塘（jade / 墨玉）      —— 哑光青玉 + 留缺口的金色墨环
- *   月夜（obsidian / 曜石）  —— 烟灰蓝玻璃 + 倾斜细金环
+ * 同一枚「墨滴星环」按主题切换材质：
+ *   基础黑（graphite / 素环）  —— 烟灰玻璃 + 最细金环
+ *   基础白（porcelain / 月白冰瓷）—— 珠光冰瓷底 + 黛蓝墨滴 + 香槟金细环
+ *   荷塘（celadon / 水光青玉）—— 浅青玉水光底 + 墨青滴 + 淡古金墨环
+ *   荷塘旧版 jade 保留兼容；月夜（obsidian / 曜石）—— 烟灰蓝玻璃 + 倾斜细金环
  *
  * 纯内联 SVG + CSS 动画，不引入位图或额外请求；
  * 系统开启「减少动态效果」时停掉 CSS 动画并移除沿环光点。
  */
-export type AiMarkVariant = 'graphite' | 'jade' | 'obsidian';
+export type AiMarkVariant = 'graphite' | 'porcelain' | 'celadon' | 'jade' | 'obsidian';
 
 const DROP =
   'M60 15 C61.6 21.8 71.8 35.2 77.6 49.2 C80.2 55.6 81.5 60.8 81.5 66 C81.5 78.8 72.6 88 60 88 C47.4 88 38.5 78.8 38.5 66 C38.5 60.8 39.8 55.6 42.4 49.2 C48.2 35.2 58.4 21.8 60 15 Z';
@@ -263,6 +264,242 @@ export function AiChatMark({ variant }: { variant: AiMarkVariant }) {
             <g className="ai-mark-star" filter={`url(#starGlow-${uid})`}>
               <path d={starPath(0.92)} fill={`url(#starFill-${uid})`} />
               <circle cx="60" cy="58" r="1.4" fill="#faf5e8" opacity="0.92" />
+            </g>
+          </g>
+        </svg>
+      ) : null}
+
+      {variant === 'porcelain' ? (
+        <svg className="ai-mark-svg" viewBox="0 0 120 120">
+          <defs>
+            <filter id={`grainUse-${uid}`} x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.86" numOctaves="2" stitchTiles="stitch" result="n" />
+              <feColorMatrix in="n" type="saturate" values="0" />
+            </filter>
+            <clipPath id={`tileClip-${uid}`}>
+              <rect width="120" height="120" rx="33.6" />
+            </clipPath>
+            <radialGradient id={`halo-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0" stopColor="#6f9fca" stopOpacity="0.3" />
+              <stop offset="0.55" stopColor="#3d6f98" stopOpacity="0.12" />
+              <stop offset="1" stopColor="#1e405f" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={`dropFill-${uid}`} cx="36%" cy="22%" r="88%">
+              <stop offset="0" stopColor="#eaf6fb" />
+              <stop offset="0.18" stopColor="#abcde0" />
+              <stop offset="0.44" stopColor="#5a8cab" />
+              <stop offset="0.72" stopColor="#295675" />
+              <stop offset="0.9" stopColor="#14364f" />
+              <stop offset="1" stopColor="#0a2034" />
+            </radialGradient>
+            <linearGradient id={`dropShade-${uid}`} x1="18%" y1="8%" x2="88%" y2="96%">
+              <stop offset="0.46" stopColor="#04131f" stopOpacity="0" />
+              <stop offset="1" stopColor="#04131f" stopOpacity="0.46" />
+            </linearGradient>
+            <radialGradient id={`starFill-${uid}`} cx="50%" cy="50%" r="55%">
+              <stop offset="0" stopColor="#fff5df" />
+              <stop offset="0.55" stopColor="#d8ab62" />
+              <stop offset="1" stopColor="#9a6d30" />
+            </radialGradient>
+            <filter id={`starGlow-${uid}`} x="-80%" y="-80%" width="260%" height="260%">
+              <feGaussianBlur stdDeviation="0.85" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id={`dotGlow-${uid}`} x="-120%" y="-120%" width="340%" height="340%">
+              <feGaussianBlur stdDeviation="1.05" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <linearGradient id={`ringBack-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0" stopColor="#8a7448" stopOpacity="0.18" />
+              <stop offset="0.5" stopColor="#c7ac79" stopOpacity="0.62" />
+              <stop offset="1" stopColor="#8a7448" stopOpacity="0.18" />
+            </linearGradient>
+            <linearGradient id={`ringFront-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0" stopColor="#6f5b35" stopOpacity="0" />
+              <stop offset="0.24" stopColor="#b08f59" stopOpacity="0.82" />
+              <stop offset="0.52" stopColor="#f4e5c6" stopOpacity="1" />
+              <stop offset="0.78" stopColor="#b08f59" stopOpacity="0.86" />
+              <stop offset="1" stopColor="#6f5b35" stopOpacity="0" />
+            </linearGradient>
+            <clipPath id={`backClip-${uid}`}>
+              <rect x="0" y="0" width="120" height="60" />
+            </clipPath>
+            <clipPath id={`frontClip-${uid}`}>
+              <rect x="0" y="60" width="120" height="60" />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#tileClip-${uid})`} opacity="0.045">
+            <rect width="120" height="120" filter={`url(#grainUse-${uid})`} />
+          </g>
+          <circle className="ai-mark-halo" cx="60" cy="60" r="43" fill={`url(#halo-${uid})`} />
+          <g transform="rotate(-24 60 60)">
+            <g clipPath={`url(#backClip-${uid})`}>
+              <path
+                d="M15 60 A45 13 0 0 1 105 60"
+                fill="none"
+                stroke={`url(#ringBack-${uid})`}
+                strokeWidth="1"
+                opacity="0.8"
+              />
+            </g>
+            <g clipPath={`url(#frontClip-${uid})`}>
+              <path
+                d="M15 60 A45 13 0 0 0 105 60"
+                fill="none"
+                stroke={`url(#ringFront-${uid})`}
+                strokeWidth="1.35"
+                strokeLinecap="round"
+              />
+              <circle className="ai-mark-dot" r="1.35" fill="#fff4dc" filter={`url(#dotGlow-${uid})`}>
+                {reduceMotion ? null : (
+                  <animateMotion
+                    dur="7.5s"
+                    repeatCount="indefinite"
+                    path="M15 60 A45 13 0 1 1 105 60 A45 13 0 1 1 15 60"
+                  />
+                )}
+              </circle>
+            </g>
+          </g>
+          <g className="ai-mark-drop">
+            <path d={DROP} fill={`url(#dropFill-${uid})`} />
+            <path d={DROP} fill={`url(#dropShade-${uid})`} />
+            <path d={DROP} fill="none" stroke="rgba(224,242,250,.68)" strokeWidth="0.9" />
+            <path
+              d="M46.4 56.4 C47.3 45.4 52.4 36.2 58.8 28.6"
+              fill="none"
+              stroke="rgba(255,255,255,.72)"
+              strokeWidth="1.55"
+              strokeLinecap="round"
+            />
+            <circle cx="51" cy="45.8" r="1.05" fill="rgba(255,255,255,.5)" />
+            <path
+              d="M75.4 68.4 C74.4 75 70.4 81 64 84.6"
+              fill="none"
+              stroke="rgba(206,234,246,.3)"
+              strokeWidth="1"
+              strokeLinecap="round"
+            />
+            <path d="M50.6 75.6 C54.6 81 64.4 82.2 69.6 77 C64.8 79.6 56.6 79.6 50.6 75.6Z" fill="rgba(204,236,248,.16)" />
+            <g className="ai-mark-star" filter={`url(#starGlow-${uid})`}>
+              <path d={starPath(1)} fill={`url(#starFill-${uid})`} />
+              <circle cx="60" cy="58" r="1.5" fill="#fffbf2" opacity="0.96" />
+            </g>
+          </g>
+          <path
+            className="ai-mark-glint"
+            d="M92.5 25 L93.2 27.6 L95.8 28.3 L93.2 29 L92.5 31.6 L91.8 29 L89.2 28.3 L91.8 27.6Z"
+            fill="#b58d52"
+            opacity="0.78"
+          />
+        </svg>
+      ) : null}
+
+      {variant === 'celadon' ? (
+        <svg className="ai-mark-svg" viewBox="0 0 120 120">
+          <defs>
+            <filter id={`grainUse-${uid}`} x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.86" numOctaves="2" stitchTiles="stitch" result="n" />
+              <feColorMatrix in="n" type="saturate" values="0" />
+            </filter>
+            <clipPath id={`tileClip-${uid}`}>
+              <rect width="120" height="120" rx="33.6" />
+            </clipPath>
+            <radialGradient id={`halo-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0" stopColor="#69c4a9" stopOpacity="0.32" />
+              <stop offset="0.56" stopColor="#2f8671" stopOpacity="0.12" />
+              <stop offset="1" stopColor="#145446" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={`dropFill-${uid}`} cx="36%" cy="22%" r="86%">
+              <stop offset="0" stopColor="#effff8" />
+              <stop offset="0.18" stopColor="#a9dbc8" />
+              <stop offset="0.45" stopColor="#589e8a" />
+              <stop offset="0.74" stopColor="#27685c" />
+              <stop offset="0.93" stopColor="#133f37" />
+              <stop offset="1" stopColor="#0a2926" />
+            </radialGradient>
+            <linearGradient id={`dropShade-${uid}`} x1="18%" y1="8%" x2="88%" y2="96%">
+              <stop offset="0.46" stopColor="#031a18" stopOpacity="0" />
+              <stop offset="1" stopColor="#031a18" stopOpacity="0.42" />
+            </linearGradient>
+            <linearGradient id={`ensoGold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0" stopColor="#b08f55" stopOpacity="0.24" />
+              <stop offset="0.35" stopColor="#d2b276" stopOpacity="0.92" />
+              <stop offset="0.72" stopColor="#9f7d44" stopOpacity="0.78" />
+              <stop offset="1" stopColor="#6b532b" stopOpacity="0.16" />
+            </linearGradient>
+            <radialGradient id={`starFill-${uid}`} cx="50%" cy="50%" r="55%">
+              <stop offset="0" stopColor="#fff5df" />
+              <stop offset="0.55" stopColor="#d9b271" />
+              <stop offset="1" stopColor="#9a7035" />
+            </radialGradient>
+            <filter id={`starGlow-${uid}`} x="-80%" y="-80%" width="260%" height="260%">
+              <feGaussianBlur stdDeviation="0.85" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id={`dotGlow-${uid}`} x="-120%" y="-120%" width="340%" height="340%">
+              <feGaussianBlur stdDeviation="1" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <g clipPath={`url(#tileClip-${uid})`} opacity="0.045">
+            <rect width="120" height="120" filter={`url(#grainUse-${uid})`} />
+          </g>
+          <circle className="ai-mark-halo" cx="60" cy="60" r="42" fill={`url(#halo-${uid})`} />
+          <g transform="rotate(-106 60 60)">
+            <circle
+              cx="60"
+              cy="60"
+              r="36.2"
+              fill="none"
+              stroke={`url(#ensoGold-${uid})`}
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeDasharray="172 55"
+            />
+          </g>
+          <circle className="ai-mark-dot" r="1.3" fill="#fff0cf" filter={`url(#dotGlow-${uid})`}>
+            {reduceMotion ? null : (
+              <animateMotion
+                dur="10s"
+                repeatCount="indefinite"
+                path="M60 23.8 A36.2 36.2 0 1 1 59.99 23.8"
+              />
+            )}
+          </circle>
+          <g className="ai-mark-drop">
+            <path d={DROP} fill={`url(#dropFill-${uid})`} />
+            <path d={DROP} fill={`url(#dropShade-${uid})`} />
+            <path d={DROP} fill="none" stroke="rgba(232,255,248,.72)" strokeWidth="0.9" />
+            <path
+              d="M46.8 56.2 C47.6 46 52.4 37.2 58.6 29.8"
+              fill="none"
+              stroke="rgba(255,255,255,.7)"
+              strokeWidth="1.45"
+              strokeLinecap="round"
+            />
+            <path
+              d="M75.2 68.8 C74.2 75 70.4 80.8 64.2 84.2"
+              fill="none"
+              stroke="rgba(214,245,234,.28)"
+              strokeWidth="1"
+              strokeLinecap="round"
+            />
+            <g className="ai-mark-star" filter={`url(#starGlow-${uid})`}>
+              <path d={starPath(0.92)} fill={`url(#starFill-${uid})`} />
+              <circle cx="60" cy="58" r="1.4" fill="#fffbf2" opacity="0.98" />
             </g>
           </g>
         </svg>

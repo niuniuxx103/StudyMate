@@ -9,7 +9,7 @@ import { log } from './logger';
  */
 export type ChatSidebarMode = 'expanded' | 'rail' | 'hidden';
 export type PondMode = 'full' | 'lite' | 'off';
-export type BackgroundTheme = 'basic' | 'lotus' | 'moon';
+export type BackgroundTheme = 'basic' | 'white' | 'lotus' | 'moon';
 
 export interface WorkbenchSettings {
   chatSidebarWidth: number;
@@ -20,7 +20,7 @@ export interface WorkbenchSettings {
   showMessageMeta: boolean;
   /** 对话页动态背景：完整 / 精简 / 关闭 */
   pondMode: PondMode;
-  /** 对话页背景主题：基本 / 荷塘 / 月夜 */
+  /** 对话页背景主题：基础黑 / 基础白 / 荷塘 / 月夜 */
   backgroundTheme: BackgroundTheme;
   /** 启动时是否播放墨墨开场动画；关闭后直接进入工作台 */
   splashEnabled: boolean;
@@ -77,7 +77,10 @@ function normalize(raw: unknown): WorkbenchSettings {
         ? data.pondMode
         : DEFAULTS.pondMode,
     backgroundTheme:
-      data.backgroundTheme === 'basic' || data.backgroundTheme === 'lotus' || data.backgroundTheme === 'moon'
+      data.backgroundTheme === 'basic' ||
+      data.backgroundTheme === 'white' ||
+      data.backgroundTheme === 'lotus' ||
+      data.backgroundTheme === 'moon'
         ? data.backgroundTheme
         : DEFAULTS.backgroundTheme,
     splashEnabled: data.splashEnabled == null ? DEFAULTS.splashEnabled : Boolean(data.splashEnabled),

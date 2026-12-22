@@ -178,6 +178,16 @@ function nowSec() {
   return Math.floor(Date.now() / 1000);
 }
 
+/** 把逻辑日期 key 映射为落到该自然日的时间戳（用于补测/回填，避免跨周测试被真实时钟带偏）。 */
+function dayBoundSec(key, fallback = nowSec()) {
+  if (!key) return fallback;
+  const text = String(key);
+  if (text === dateKeyOf()) return fallback;
+  const [y, m, d] = text.split('-').map(Number);
+  if (!y || !m || !d) return fallback;
+  return Math.floor(new Date(y, m - 1, d, 12, 0, 0, 0).getTime() / 1000);
+}
+
 function parseJson(value, fallback) {
   try {
     return value == null ? fallback : JSON.parse(value);
@@ -1010,7 +1020,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     const mind = db
       .prepare('SELECT path FROM review_mindmap WHERE course_id = ? ORDER BY generated_at DESC LIMIT 1')
       .get(plan.course_id);
-    const ts = nowSec();
+    const ts = dayBoundSec(today);
     db.prepare(
       `INSERT INTO review_completion
          (course_id, completed_at, rounds, last_score, mindmap_path, note_path, created_at)
@@ -1039,7 +1049,7 @@ export function createReview({ store, pack, llm, weekly = null, log = () => {} }
     if (task.status === 'done') {
       return { ok: true, replayed: true, task: mapTask(task) };
     }
-    const ts = nowSec();
+    const ts = dayBoundSec(today);
     // 推理台任务：先结算本轮得分并把结论链镜像回 review_clue，再走原有完成任务流程。
     let inferScore = null;
     if (task.kind === 'inference' && inferModeForTask(task) === INFER_MODES.SYNTHESIS) {

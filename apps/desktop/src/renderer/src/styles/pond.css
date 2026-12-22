@@ -489,7 +489,6 @@
 .pond-layer.is-live .pond-decor-item,
 .pond-layer.is-ambient .pond-decor-item {
   animation-play-state: running;
-  will-change: transform;
 }
 
 /* 非活动态摘掉动画与提升层，避免暂停的合成动画常驻 */
@@ -644,7 +643,6 @@
     rgba(255, 255, 255, 0) 72%
   );
   animation: pond-bubble-rise var(--pond-ambient-dur, 4.5s) ease-out forwards;
-  will-change: transform, opacity;
 }
 
 @keyframes pond-bubble-rise {
@@ -709,9 +707,6 @@
   filter: saturate(0.9) brightness(1.03) drop-shadow(0 7px 9px rgba(23, 57, 42, 0.18));
 }
 
-.pond-layer.is-live .pond-fish {
-  will-change: transform;
-}
 
 .pond-fish-rotator,
 .pond-fish-sway {

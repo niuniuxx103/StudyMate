@@ -82,8 +82,18 @@ export function createParticleSystem(canvas: HTMLCanvasElement) {
   }
 
   function start() {
-    if (!raf) raf = requestAnimationFrame(tick);
+    if (!raf && !document.hidden) raf = requestAnimationFrame(tick);
   }
+
+  function onVisibility() {
+    if (document.hidden) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    } else if (parts.length) {
+      start();
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility);
 
   function burst(x: number, y: number, options: BurstOptions = {}) {
     if (reducedMotion()) return;
@@ -143,6 +153,7 @@ export function createParticleSystem(canvas: HTMLCanvasElement) {
   }
 
   function dispose() {
+    document.removeEventListener('visibilitychange', onVisibility);
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     parts = [];

@@ -65,6 +65,8 @@ export type NeuformBatchEffectProps = {
   hue?: number;
   saturation?: number;
   brightness?: number;
+  /** 主题切换时常驻挂载但暂停 rAF，避免反复重建 WebGL 上下文 */
+  paused?: boolean;
   className?: string;
   style?: CSSProperties;
 };
@@ -209,17 +211,47 @@ const EFFECTS = {
     title: "Particle Drift",
     source: particleDriftSource,
     supportsMode: true,
-    background: (mode) => (mode === "light" ? LIGHT_PAPER : "#030509"),
+    pointerBridge: true,
+    // 作为全窗口背景时透出宿主纸白底与柔光层，只叠加粒子、字符与鼠标连线。
+    background: (mode) => (mode === "light" ? "transparent" : "#030509"),
     targets: [{ selector: "#particle-canvas", role: "background" }],
     patch(source, { size, length, density, mode }) {
       const link = Math.round(120 * length);
       const proximityAlpha = mode === "light" ? 0.22 : 0.15;
       let next = source
+        // 作为全屏背景时示例页 UI 已被隔离，外部 CDN（Tailwind/GSAP/字体/图标）不需要，
+        // 去掉后离线立即可起画；GSAP 仅用于已被隔离隐藏的示例页入场动画，用空实现替代。
+        .replace(/<script[^>]+src="https?:\/\/[^"]+"[^>]*><\/script>/gi, "")
+        .replace(/<link[^>]+href="https?:\/\/[^"]+"[^>]*>/gi, "")
+        .replace(
+          "gsap.registerPlugin(ScrollTrigger);",
+          "var gsap = { registerPlugin: function(){}, timeline: function(){ var tl = { to: function(){ return tl; } }; return tl; }, to: function(){} }; var ScrollTrigger = {};",
+        )
         .replace("Array.from({ length: 90 })", `Array.from({ length: ${scaleCount(90, density, 12)} })`)
         .replace("Array.from({ length: 25 })", `Array.from({ length: ${scaleCount(25, density, 4)} })`)
         .replace("length: Math.random() * 100 + 50,", `length: (Math.random() * 100 + 50) * ${length},`)
         .replace("n.y += n.vy; // Slow drift", "n.y += n.vy * ((window.__SF_CONTROLS&&window.__SF_CONTROLS.speed)||1); // Slow drift")
         .replace("b.y -= b.speed;", "b.y -= b.speed * ((window.__SF_CONTROLS&&window.__SF_CONTROLS.speed)||1);")
+        .replace(
+          "if (dist < 180 || Math.random() > 0.98) n.char = chars[Math.floor(Math.random() * chars.length)];",
+          "if (dist < 180 || Math.random() > 1 - 0.02 * ((window.__SF_CONTROLS&&window.__SF_CONTROLS.speed)||1)) n.char = chars[Math.floor(Math.random() * chars.length)];",
+        )
+        .replace(
+          "window.addEventListener('mousemove', e => {\n                const rect = canvas.getBoundingClientRect();\n                mouse.x = e.clientX - rect.left;\n                mouse.y = e.clientY - rect.top;\n            });",
+          `window.addEventListener('mousemove', e => {
+                const rect = canvas.getBoundingClientRect();
+                mouse.x = e.clientX - rect.left;
+                mouse.y = e.clientY - rect.top;
+            });
+            // 背景 iframe 为 pointer-events:none，收不到自身 mousemove；由宿主转发指针坐标，
+            // 还原原页面的鼠标连线、字符高亮与随机字符刷新交互。
+            window.addEventListener('message', event => {
+                const data = event.data;
+                if (!data || data.type !== 'threeui-pointer') return;
+                mouse.x = data.x;
+                mouse.y = data.y;
+            });`,
+        )
         .replace("if(d < 120) {", `if(d < ${link}) {`)
         .replace("0.15 * (1 - d/120)", `${proximityAlpha} * (1 - d/${link})`)
         .replace("ctx.lineWidth = 1.5;", `ctx.lineWidth = ${Number((1.5 * size).toFixed(2))};`);
@@ -772,9 +804,19 @@ ${definition.focusCss ?? ""}
   Date.now = function () {
     return dateOrigin + (performance.now() - origin);
   };
+  var paused = false;
+  var pausedRafs = [];
   var raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = function (callback) {
+    if (paused) {
+      pausedRafs.push(callback);
+      return 0;
+    }
     return raf(function () {
+      if (paused) {
+        pausedRafs.push(callback);
+        return;
+      }
       callback(performance.now());
     });
   };
@@ -793,9 +835,27 @@ ${definition.focusCss ?? ""}
     if (!event.data || event.data.type !== 'threeui-controls') return;
     var next = event.data.controls || {};
     Object.keys(next).forEach(function (key) { controls[key] = next[key]; });
+    if (next.paused !== undefined) {
+      paused = Boolean(next.paused);
+      if (!paused && pausedRafs.length) {
+        var queued = pausedRafs;
+        pausedRafs = [];
+        queued.forEach(function (fn) { window.requestAnimationFrame(fn); });
+      }
+    }
     applyVisual();
   });
   window.__SF_APPLY_CONTROLS = applyVisual;
+  // iframe 移除/主题切换时主动释放 WebGL 上下文，减少 GPU 进程内存滞留
+  window.addEventListener('pagehide', function () {
+    try {
+      var canvases = document.querySelectorAll('canvas');
+      for (var i = 0; i < canvases.length; i += 1) {
+        var ctx = canvases[i].getContext('webgl') || canvases[i].getContext('webgl2');
+        if (ctx) ctx.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    } catch (_err) { /* ignore */ }
+  }, { once: true });
 })();
 </script>`;
   const focusScript = `<script data-threeui-focus>
@@ -850,10 +910,12 @@ function NeuformBatchEffect({
   hue = NEUFORM_BATCH_DEFAULTS.hue,
   saturation = NEUFORM_BATCH_DEFAULTS.saturation,
   brightness = NEUFORM_BATCH_DEFAULTS.brightness,
+  paused = false,
   className,
   style,
 }: NeuformBatchEffectProps & { definition: EffectDefinition }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const lastPointerRef = useRef<{ nx: number; ny: number } | null>(null);
   const requestedMode = mode ?? definition.defaultMode ?? NEUFORM_BATCH_DEFAULTS.mode;
   const automaticMode = useAutomaticMode(requestedMode === "auto");
   const resolvedMode = requestedMode === "auto"
@@ -889,23 +951,7 @@ function NeuformBatchEffect({
     [definition, resolvedMode, safeDensity, safeGap, safeLength, safeSize, safeStrokeWidth, variant],
   );
 
-  useEffect(() => {
-    if (!definition.pointerBridge || typeof window === "undefined") return undefined;
-    const handlePointerMove = (event: PointerEvent) => {
-      const iframe = iframeRef.current;
-      const frame = iframe?.contentWindow;
-      if (!iframe || !frame) return;
-      const rect = iframe.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const x = ((event.clientX - rect.left) * iframe.clientWidth) / rect.width;
-      const y = ((event.clientY - rect.top) * iframe.clientHeight) / rect.height;
-      frame.postMessage({ type: "threeui-pointer", x, y }, "*");
-    };
-    window.addEventListener("pointermove", handlePointerMove, { capture: true, passive: true });
-    return () => window.removeEventListener("pointermove", handlePointerMove, { capture: true });
-  }, [definition]);
-
-  useEffect(() => {
+  const postControls = () => {
     const frame = iframeRef.current?.contentWindow;
     if (!frame) return;
     frame.postMessage(
@@ -920,11 +966,48 @@ function NeuformBatchEffect({
           density: safeDensity,
           strokeWidth: safeStrokeWidth,
           opacity: safeOpacity,
+          paused: Boolean(paused)
         },
       },
       "*",
     );
-  }, [resolvedMode, safeDensity, safeGap, safeLength, safeOpacity, safeSize, safeSpeed, safeStrokeWidth, source]);
+  };
+
+  const postLastPointer = () => {
+    if (!definition.pointerBridge) return;
+    const last = lastPointerRef.current;
+    const iframe = iframeRef.current;
+    const frame = iframe?.contentWindow;
+    if (!last || !iframe || !frame || iframe.clientWidth <= 0 || iframe.clientHeight <= 0) return;
+    frame.postMessage(
+      { type: "threeui-pointer", x: last.nx * iframe.clientWidth, y: last.ny * iframe.clientHeight },
+      "*",
+    );
+  };
+
+  useEffect(() => {
+    if (!definition.pointerBridge || typeof window === "undefined") return undefined;
+    const handlePointerMove = (event: PointerEvent) => {
+      const iframe = iframeRef.current;
+      const frame = iframe?.contentWindow;
+      if (!iframe || !frame) return;
+      const rect = iframe.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = (event.clientX - rect.left) / rect.width;
+      const ny = (event.clientY - rect.top) / rect.height;
+      lastPointerRef.current = { nx, ny };
+      const x = nx * iframe.clientWidth;
+      const y = ny * iframe.clientHeight;
+      frame.postMessage({ type: "threeui-pointer", x, y }, "*");
+    };
+    window.addEventListener("pointermove", handlePointerMove, { capture: true, passive: true });
+    return () => window.removeEventListener("pointermove", handlePointerMove, { capture: true });
+  }, [definition]);
+
+  useEffect(() => {
+    postControls();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused, resolvedMode, safeDensity, safeGap, safeLength, safeOpacity, safeSize, safeSpeed, safeStrokeWidth, source]);
 
   const filter =
     safeHue === 0 && safeSaturation === 1 && safeBrightness === 1
@@ -939,6 +1022,11 @@ function NeuformBatchEffect({
       srcDoc={source}
       sandbox="allow-scripts"
       loading="eager"
+      onLoad={() => {
+        // srcDoc 初次加载完成后再同步控制参数，避免首帧消息丢失导致 speed/opacity 回落到默认值。
+        postControls();
+        postLastPointer();
+      }}
       style={{
         display: "block",
         width: "100%",

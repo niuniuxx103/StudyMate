@@ -11,7 +11,7 @@ export interface WorkbenchSettings {
   navCollapsed: boolean;
   showMessageMeta: boolean;
   pondMode: 'full' | 'lite' | 'off';
-  backgroundTheme: 'basic' | 'lotus' | 'moon';
+  backgroundTheme: 'basic' | 'white' | 'lotus' | 'moon';
   splashEnabled: boolean;
   splashBacking: boolean;
   /** 允许录屏与截图：关闭时窗口使用系统级采集排除，录屏里会变成背后的桌面 */
@@ -224,6 +224,8 @@ export interface Snapshot {
     paused: boolean;
     consentOpen: boolean;
     side: 'left' | 'right';
+    panelWidth: number;
+    panelHeight: number;
     job: {
       kind: 'deck' | 'pack' | 'export' | 'both';
       state: 'running' | 'done' | 'error';
@@ -232,6 +234,9 @@ export interface Snapshot {
       detail?: string | null;
       courseId?: number | null;
     } | null;
+  };
+  ui: {
+    backgroundTheme: 'basic' | 'white' | 'lotus' | 'moon';
   };
   windows: {
     workbenchFocused: boolean;
@@ -551,6 +556,9 @@ export interface CcApi {
   runtime?: 'desktop' | 'web';
   bootstrap(): Promise<Snapshot>;
   onState(cb: (snapshot: Snapshot) => void): () => void;
+  onOverlayVisibility(cb: (visible: boolean) => void): () => void;
+  onWorkbenchActive(cb: (active: boolean) => void): () => void;
+  workbenchActive(): Promise<boolean>;
   onConsentReset(cb: () => void): () => void;
   setHit(hit: boolean): void;
   command(command: string, args?: unknown): Promise<unknown>;
@@ -798,6 +806,11 @@ export interface CcApi {
   floatNoteClose(): Promise<{ ok: boolean }>;
   floatAiOpen(): Promise<{ ok: boolean; threadId?: number | null }>;
   floatAiClose(): Promise<{ ok: boolean }>;
+  floatResize(payload: {
+    key: 'note' | 'ai' | 'pet';
+    width: number;
+    height: number;
+  }): Promise<{ ok: boolean; width?: number; height?: number; message?: string }>;
   floatAiBack(): Promise<{ ok: boolean }>;
   floatCapture(): Promise<{ ok: boolean; dataUrl?: string }>;
   onPanelOpen(callback: (payload?: { from?: string }) => void): () => void;

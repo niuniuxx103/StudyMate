@@ -1,0 +1,456 @@
+/*
+ * ThreeUI ShaderButtons for the navigation host.
+ *
+ * 池塘 (pond / lotus)
+ *   Tactile Button (nexus-tactile WebGL) → 深墨蓝胶囊 + 果冻蓝绿液面。
+ *   6 枚 17px 线性图标来自 threeui/nav-icons.ts。
+ *
+ * 基础白 (white)
+ *   Star Portal (imaginie-starfield Canvas 2D) → 珠光白全息胶囊 + 星尘。
+ *   保留源按钮的暖白到冷白全息渐变与深色文字，同样使用 6 枚 17px 线性图标。
+ *
+ * 基础黑 / 月夜使用 LiquidMetalButton，图标由本文件的 .nav-liquid-icon 叠加，
+ * iframe 内文字左移留出 17px 图标位，与池塘 / 基础白保持同一套图标与对齐。
+ * 所有规则都限定在对应皮肤和 .nav-metal-item 内，不向页面其他控件泄漏样式。
+ */
+
+.shell.pond-skin.shell {
+  --threeui-pill-ring: rgba(64, 160, 120, 0.68);
+  --threeui-pill-ring-soft: rgba(47, 143, 104, 0.36);
+}
+
+/* ---------- 池塘导航外框：与基础黑 / 月夜同尺寸，32px 胶囊 + 4px 上下留白 ---------- */
+
+.shell.pond-skin.shell .nav-item.nav-metal-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  font-weight: 400;
+  text-shadow: none;
+  transition: none;
+}
+
+.shell.pond-skin.shell .nav-item.nav-metal-item:hover,
+.shell.pond-skin.shell .nav-item.nav-metal-item.nav-active {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  text-shadow: none;
+}
+
+.shell.pond-skin.shell .nav-item.nav-metal-item::before {
+  content: none;
+  display: none;
+}
+
+.shell.pond-skin.shell .nav-item.nav-metal-item::after {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 32px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.shell.pond-skin.shell .nav-item.nav-metal-item.nav-active::after {
+  opacity: 1;
+  box-shadow:
+    0 0 0 1px var(--threeui-pill-ring),
+    0 0 20px -6px var(--threeui-pill-ring-soft);
+}
+
+/* ---------- ShaderButtons 宿主边界（两种主题共用） ---------- */
+
+.nav-metal-item .nav-shader-button {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 100%;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.nav-metal-item .nav-shader-button__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.nav-metal-item .nav-shader-button:focus-visible {
+  outline: 2px solid var(--threeui-nav-focus, rgba(255, 255, 255, 0.62));
+  outline-offset: 1px;
+}
+
+.shell.white-skin.shell .nav-metal-item .nav-shader-button--star-portal {
+  --threeui-nav-focus: rgba(49, 95, 159, 0.72);
+  filter: drop-shadow(0 1px 2px rgba(24, 38, 59, 0.14));
+}
+
+.shell.pond-skin.shell .nav-metal-item .nav-shader-button--tactile-button {
+  --threeui-nav-focus: rgba(47, 143, 104, 0.78);
+  filter: drop-shadow(0 2px 4px rgba(3, 26, 44, 0.26));
+}
+
+/* ---------- LiquidMetal 导航（基础黑 / 月夜）的共用 17px 线性图标 ---------- */
+
+.nav-metal-item .nav-liquid-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  z-index: 3;
+  display: block;
+  width: 17px;
+  height: 17px;
+  transform: translateY(-50%);
+  background: currentColor;
+  color: rgba(242, 240, 235, 0.64);
+  opacity: 1;
+  -webkit-mask-image: var(--nav-icon-mask);
+  mask-image: var(--nav-icon-mask);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  pointer-events: none;
+  transition: color 140ms ease, opacity 140ms ease;
+}
+
+.nav-metal-item .liquid-metal-button[data-nav-hot="1"] .nav-liquid-icon {
+  color: rgba(250, 248, 243, 0.94);
+}
+
+.nav-metal-item.nav-active .nav-liquid-icon {
+  color: #fff7e8;
+  opacity: 1;
+}
+
+.nav-metal-item .liquid-metal-button[data-nav-press="1"] .nav-liquid-icon {
+  opacity: 1;
+}
+
+/* ---------- 共享渲染墙（每主题 1 个 WebGL 上下文 + 6 个宿主按钮） ---------- */
+
+.nav-wall-master {
+  position: fixed !important;
+  left: -10000px !important;
+  top: 0 !important;
+  width: 200px;
+  height: 32px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nav-wall-face {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 11px 0 36px;
+  gap: 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.nav-wall-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.nav-wall-label {
+  position: relative;
+  z-index: 3;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* 基础黑 / 月夜：液态金属（画布绘制金属流光，底色为对应主题表面色） */
+.nav-wall-face--liquid {
+  background: var(--nav-surface, #131413);
+  color: rgba(242, 240, 235, 0.92);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.nav-wall-face--liquid[data-hot="1"] {
+  color: rgba(250, 248, 243, 0.94);
+}
+
+.nav-metal-item.nav-active .nav-wall-face--liquid {
+  color: #fff7e8;
+}
+
+.nav-metal-item.nav-active .nav-wall-face--liquid .nav-wall-label {
+  font-weight: 600;
+}
+
+.nav-wall-face--liquid .nav-liquid-icon {
+  color: rgba(242, 240, 235, 0.64);
+}
+
+.nav-wall-face--liquid[data-hot="1"] .nav-liquid-icon {
+  color: rgba(250, 248, 243, 0.94);
+}
+
+.nav-metal-item.nav-active .nav-wall-face--liquid .nav-liquid-icon {
+  color: #fff7e8;
+}
+
+.nav-wall-face--liquid[data-press="1"] .nav-liquid-icon {
+  opacity: 1;
+}
+
+.nav-wall-face--liquid:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.58);
+  outline-offset: -2px;
+}
+
+/* 池塘：青绿果冻液面（画布绘制液面，胶囊外框/描边在宿主） */
+.nav-wall-face--tactile {
+  background: #050b11;
+  color: rgba(236, 252, 248, 0.95);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 8px rgba(0, 20, 24, 0.92), 0 0 2px rgba(0, 26, 30, 0.85);
+  box-shadow:
+    inset 0 0 0 1px rgba(136, 226, 208, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 2px 5px -2px rgba(2, 20, 26, 0.55);
+  transition: box-shadow 180ms ease, filter 180ms ease;
+}
+
+.nav-wall-face--tactile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgba(154, 228, 212, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+.nav-wall-face--tactile .nav-liquid-icon {
+  color: rgba(236, 252, 248, 0.62);
+}
+
+.nav-wall-face--tactile[data-hot="1"] {
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(138, 231, 213, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 3px 8px -3px rgba(9, 82, 82, 0.62);
+}
+
+.nav-wall-face--tactile[data-hot="1"] .nav-liquid-icon {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.nav-metal-item.nav-active .nav-wall-face--tactile {
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(138, 231, 213, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 0 12px -4px rgba(48, 172, 156, 0.5);
+}
+
+.nav-metal-item.nav-active .nav-wall-face--tactile .nav-wall-label {
+  font-weight: 600;
+}
+
+.nav-metal-item.nav-active .nav-wall-face--tactile .nav-liquid-icon {
+  color: #ffffff;
+  opacity: 1;
+}
+
+.nav-wall-face--tactile[data-press="1"] {
+  filter: brightness(1.08);
+}
+
+.nav-wall-face--tactile:focus-visible {
+  outline: 2px solid rgba(47, 143, 104, 0.78);
+  outline-offset: 1px;
+}
+
+.shell.pond-skin.shell .nav-metal-item .nav-wall-face--tactile {
+  filter: drop-shadow(0 2px 4px rgba(3, 26, 44, 0.26));
+}
+
+.shell.pond-skin.shell .nav-metal-item .nav-wall-face--tactile[data-press="1"] {
+  filter: drop-shadow(0 2px 4px rgba(3, 26, 44, 0.26)) brightness(1.08);
+}
+
+/* 基础白：Star Portal 全息胶囊是纯 CSS，直接由宿主按钮渲染 */
+.nav-wall-face--star {
+  background:
+    radial-gradient(130% 170% at 4% 0%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(135deg, #ffffff 0%, #fffaf6 28%, #f5e2d4 58%, #d9eaff 100%);
+  color: #09080e;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.98),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(87, 107, 136, 0.18),
+    0 0 0 1px rgba(86, 98, 114, 0.3),
+    0 2px 5px -2px rgba(22, 35, 54, 0.28),
+    -3px 0 8px -4px rgba(255, 189, 143, 0.45),
+    3px 0 8px -4px rgba(136, 188, 255, 0.5);
+  transition: background 240ms ease, box-shadow 220ms ease, filter 160ms ease;
+}
+
+.nav-wall-face--star::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background:
+    linear-gradient(116deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.16) 30%, rgba(255, 255, 255, 0) 52%),
+    radial-gradient(70% 140% at 100% 120%, rgba(164, 204, 255, 0.32), rgba(164, 204, 255, 0) 68%);
+  opacity: 0.9;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.nav-wall-face--star .nav-wall-label {
+  color: rgba(16, 24, 38, 0.88);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-shadow: none;
+}
+
+.nav-wall-face--star .nav-liquid-icon {
+  color: rgba(16, 24, 38, 0.62);
+}
+
+.nav-wall-face--star:hover {
+  background:
+    radial-gradient(130% 170% at 4% 0%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(135deg, #fffdfb 0%, #fffaf6 26%, #f3dfd0 58%, #cfe5ff 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(87, 107, 136, 0.14),
+    0 0 0 1px rgba(86, 98, 114, 0.34),
+    0 3px 8px -3px rgba(22, 35, 54, 0.3),
+    -4px 0 10px -4px rgba(255, 182, 132, 0.62),
+    4px 0 10px -4px rgba(128, 184, 255, 0.62);
+}
+
+.nav-wall-face--star:hover::before {
+  opacity: 1;
+}
+
+.nav-wall-face--star:hover .nav-wall-label {
+  color: #0b1220;
+}
+
+.nav-wall-face--star:hover .nav-liquid-icon {
+  color: #0b1220;
+  opacity: 0.94;
+}
+
+.nav-metal-item.nav-active .nav-wall-face--star {
+  background:
+    radial-gradient(130% 170% at 4% 0%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(135deg, #fffdfb 0%, #fffaf6 24%, #f3ddcd 56%, #c9e2ff 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(82, 102, 132, 0.18),
+    0 0 0 1px rgba(79, 118, 170, 0.44),
+    0 3px 9px -3px rgba(22, 35, 54, 0.32),
+    -3px 0 9px -4px rgba(255, 182, 132, 0.55),
+    3px 0 9px -4px rgba(121, 176, 242, 0.6);
+}
+
+.nav-metal-item.nav-active .nav-wall-face--star .nav-wall-label {
+  color: #080d16;
+  font-weight: 600;
+}
+
+.nav-metal-item.nav-active .nav-wall-face--star .nav-liquid-icon {
+  color: #080d16;
+  opacity: 0.98;
+}
+
+.nav-wall-face--star:active {
+  filter: brightness(0.97) saturate(1.06);
+}
+
+.nav-wall-face--star:focus-visible {
+  outline: 2px solid rgba(49, 95, 159, 0.72);
+  outline-offset: 1px;
+}
+
+.shell.white-skin.shell .nav-metal-item .nav-wall-face--star {
+  filter: drop-shadow(0 1px 2px rgba(24, 38, 59, 0.14));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell.pond-skin.shell .nav-item.nav-metal-item::after,
+  .nav-metal-item .nav-liquid-icon,
+  .nav-wall-face--tactile,
+  .nav-wall-face--star,
+  .nav-wall-face--star::before {
+    transition: none !important;
+  }
+}

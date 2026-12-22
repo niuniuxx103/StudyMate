@@ -10,6 +10,23 @@
  * .empty-mark / .empty-glyph 金色方块样式。
  */
 
+/* 通用基座：除首页空态外，AI 浮窗也复用同一枚图标 */
+.empty-mark.ai-mark {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  padding: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  isolation: isolate;
+  color: inherit;
+  background: none;
+  box-shadow: none;
+}
+
 .chat-shell .chat-empty .empty-mark.ai-mark {
   position: relative;
   display: block;
@@ -26,6 +43,7 @@
   box-shadow: none;
 }
 
+.ai-mark.ai-mark--obsidian,
 .chat-shell .chat-empty .empty-mark.ai-mark--obsidian {
   background:
     radial-gradient(110% 95% at 24% 12%, rgba(60, 100, 108, 0.36), transparent 58%),
@@ -36,6 +54,38 @@
     0 10px 20px -12px rgba(0, 0, 0, 0.7);
 }
 
+.ai-mark.ai-mark--porcelain,
+.chat-shell .chat-empty .empty-mark.ai-mark--porcelain,
+.shell.white-skin.shell .chat-shell.is-white .chat-empty .empty-mark.ai-mark--porcelain {
+  background:
+    radial-gradient(95% 88% at 24% 10%, rgba(255, 255, 255, 0.98), transparent 62%),
+    radial-gradient(85% 80% at 82% 94%, rgba(139, 185, 235, 0.38), transparent 66%),
+    linear-gradient(152deg, #f6fbff 0%, #e4f0fa 50%, #c9dcee 100%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(104, 136, 172, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -10px 18px rgba(44, 78, 122, 0.16),
+    0 12px 22px -12px rgba(22, 42, 70, 0.4),
+    0 3px 7px -3px rgba(22, 42, 70, 0.18);
+}
+
+.ai-mark.ai-mark--celadon,
+.chat-shell .chat-empty .empty-mark.ai-mark--celadon {
+  background:
+    radial-gradient(95% 88% at 22% 10%, rgba(255, 255, 255, 0.96), transparent 60%),
+    radial-gradient(85% 82% at 84% 94%, rgba(82, 184, 162, 0.44), transparent 68%),
+    linear-gradient(152deg, #f7fffc 0%, #daf3ea 50%, #b7e2d3 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 0 0 1px rgba(78, 146, 130, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -10px 18px rgba(20, 98, 84, 0.18),
+    0 12px 22px -12px rgba(12, 68, 60, 0.44),
+    0 3px 7px -3px rgba(12, 68, 60, 0.2);
+}
+
+.ai-mark.ai-mark--jade,
 .chat-shell .chat-empty .empty-mark.ai-mark--jade {
   background:
     radial-gradient(105% 92% at 24% 12%, rgba(59, 92, 82, 0.34), transparent 58%),
@@ -47,6 +97,7 @@
     0 10px 20px -12px rgba(0, 0, 0, 0.7);
 }
 
+.ai-mark.ai-mark--graphite,
 .chat-shell .chat-empty .empty-mark.ai-mark--graphite {
   background:
     radial-gradient(90% 82% at 50% 32%, rgba(54, 68, 74, 0.32), transparent 66%),

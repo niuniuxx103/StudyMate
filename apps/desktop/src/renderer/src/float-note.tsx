@@ -13,6 +13,7 @@ import {
   extensionConnected
 } from './course/helpers';
 import { formatTime, useSnapshot } from './use-snapshot';
+import { FloatResizeGrip } from './float-resize-grip';
 
 type Filter = 'all' | 'key' | 'question' | 'review';
 type NoteKind = 'key' | 'question' | 'review';
@@ -25,6 +26,27 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 ];
 
 const KIND_LABEL: Record<NoteKind, string> = { key: '重点', question: '疑问', review: '待复习' };
+const NOTE_DRAFT_KEY = 'studymate.float.note.draft';
+const NOTE_FILTER_KEY = 'studymate.float.note.filter';
+const NOTE_KIND_KEY = 'studymate.float.note.kind';
+
+function readNoteStored(key: string) {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+}
+
+function initialNoteFilter(): Filter {
+  const stored = readNoteStored(NOTE_FILTER_KEY);
+  return FILTERS.some((item) => item.id === stored) ? (stored as Filter) : 'all';
+}
+
+function initialNoteKind(): NoteKind {
+  const stored = readNoteStored(NOTE_KIND_KEY);
+  return stored === 'key' || stored === 'question' || stored === 'review' ? stored : 'key';
+}
 
 type Scrap = {
   x: number;
@@ -121,10 +143,10 @@ function FloatNote() {
   const snapshot = useSnapshot();
   const courseId =
     snapshot?.p1?.session?.courseId ?? snapshot?.p1?.course?.id ?? snapshot?.p2?.courseId ?? null;
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>(() => initialNoteFilter());
   const [notes, setNotes] = useState<KnowledgePoint[]>([]);
-  const [text, setText] = useState('');
-  const [kind, setKind] = useState<NoteKind>('key');
+  const [text, setText] = useState(() => readNoteStored(NOTE_DRAFT_KEY));
+  const [kind, setKind] = useState<NoteKind>(() => initialNoteKind());
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -137,6 +159,42 @@ function FloatNote() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particleRef = useRef<ParticleSystem | null>(null);
   const undoTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      if (text) localStorage.setItem(NOTE_DRAFT_KEY, text);
+      else localStorage.removeItem(NOTE_DRAFT_KEY);
+    } catch {
+      /* localStorage 不可用时只保留当前会话 */
+    }
+  }, [text]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(NOTE_FILTER_KEY, filter);
+    } catch {
+      /* 忽略存储失败 */
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(NOTE_KIND_KEY, kind);
+    } catch {
+      /* 忽略存储失败 */
+    }
+  }, [kind]);
+
+  // 窗口隐藏期间暂停浮窗内的 CSS 动画，避免后台继续重合成
+  useEffect(() => {
+    const sync = () => document.documentElement.classList.toggle('is-window-hidden', document.hidden);
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      document.documentElement.classList.remove('is-window-hidden');
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -291,7 +349,11 @@ function FloatNote() {
   return (
     <>
       <canvas ref={canvasRef} className="float-particle-canvas" aria-hidden="true" />
-      <div className="float-shell float-note" ref={rootRef}>
+      <div
+        className="float-shell float-note"
+        ref={rootRef}
+        data-ui-theme={snapshot?.ui?.backgroundTheme ?? 'basic'}
+      >
         <header className="float-head">
           <div className="float-head-main">
             <span className="float-kicker">笔记本</span>
@@ -440,6 +502,7 @@ function FloatNote() {
           </button>
         </div>
       ) : null}
+      <FloatResizeGrip kind="note" />
       </div>
     </>
   );

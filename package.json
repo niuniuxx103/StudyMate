@@ -1,6 +1,6 @@
 {
   "name": "studymate",
-  "version": "0.6.43",
+  "version": "0.6.45",
   "private": true,
   "description": "同砚 StudyMate —— 网课智能伴学桌面端与浏览器扩展",
   "engines": {

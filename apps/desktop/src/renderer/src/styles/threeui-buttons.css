@@ -1,0 +1,917 @@
+/*
+ * ThreeUI buttons for the 基础黑 (basic), 基础白 (white) and 月夜 (moon) skins.
+ *
+ * Navigation
+ *   LiquidMetalButton (authored WebGL2 renderer via NavLiquidMetalButton), with
+ *   host-level sizing/icon adaptation so the pill matches the 32px navigation row
+ *   and the original 3px dot.
+ *
+ * Other controls adapt the authored RectangleButtons / Lumen CTA / Spinning Border
+ * treatments to StudyMate's compact 26-36px controls without changing width,
+ * height, padding or icons:
+ *
+ *   基础黑主题
+ *     · 主操作 / 新建对话 / 发送  → Launch Button（琥珀触感键帽）
+ *     · 次级 / 筛选 / 顶栏      → Aster Glass（边缘受光玻璃）
+ *     · 分段选中                → Meridian Keycap（墨金键帽）
+ *     · 侧栏收起 / 把手         → Spinning Border Button（石墨 + 旋转边光）
+ *   基础白主题
+ *     · 主操作 / 新建对话 / 发送  → Launch Button（墨蓝触感键帽）
+ *     · 次级 / 筛选 / 顶栏      → Aster Glass（瓷白玻璃 + 雾蓝受光边）
+ *     · 分段选中                → Meridian Keycap（深墨蓝键帽）
+ *     · 侧栏收起 / 把手         → Spinning Border Button（瓷白键面 + 星蓝旋转边光）
+ *   月夜主题
+ *     · 主操作 / 新建对话 / 发送  → Lumen CTA（深墨到月青的渐变发光胶囊）
+ *     · 次级 / 筛选 / 顶栏      → Aster Glass（月青边缘受光玻璃）
+ *     · 分段选中                → Meridian Keycap（月青键帽）
+ *     · 侧栏收起 / 把手         → Spinning Border Button（深青 + 月青旋转边光）
+ *   两种主题的危险操作统一使用 Launch 触感结构的朱砂红版本。
+ *
+ * Canonical ThreeUI sources under src/shaders/ stay untouched.
+ */
+
+@property --threeui-beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes threeui-beam-spin {
+  to {
+    --threeui-beam-angle: 360deg;
+  }
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell),
+.shell.moon-skin.shell {
+  --tui-danger-face: linear-gradient(180deg, #ffc0b5 0%, #e47466 46%, #c55244 100%);
+  --tui-danger-face-hover: linear-gradient(180deg, #ffccc2 0%, #ef8172 46%, #d15b4d 100%);
+  --tui-danger-face-active: linear-gradient(180deg, #e86f61 0%, #cc5a4c 56%, #b24639 100%);
+  --tui-danger-ink: #350d09;
+  --tui-danger-lip: #7a2a21;
+  --tui-danger-lip-active: #632019;
+  --tui-danger-edge: rgba(255, 206, 196, 0.7);
+  --tui-danger-glow: rgba(240, 110, 95, 0.42);
+  --tui-danger-glow-hover: rgba(255, 126, 110, 0.58);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) {
+  /* Navigation active ring */
+  --threeui-pill-ring: rgba(214, 167, 67, 0.62);
+  --threeui-pill-ring-soft: rgba(214, 167, 67, 0.42);
+
+  /* Launch Button */
+  --tui-launch-face: linear-gradient(180deg, #ffe8ab 0%, #f7ca63 46%, #dfa13a 100%);
+  --tui-launch-face-hover: linear-gradient(180deg, #fff0c2 0%, #ffd677 46%, #e8ad45 100%);
+  --tui-launch-face-active: linear-gradient(180deg, #f1c66d 0%, #dca03a 56%, #c8882b 100%);
+  --tui-launch-ink: #371b04;
+  --tui-launch-edge: rgba(255, 236, 184, 0.7);
+  --tui-launch-lip: #9a5512;
+  --tui-launch-lip-active: #7d430d;
+  --tui-launch-glow: rgba(246, 190, 82, 0.55);
+  --tui-launch-glow-hover: rgba(255, 198, 92, 0.72);
+
+  /* Aster Glass */
+  --aster-fill: linear-gradient(168deg, rgba(255, 250, 240, 0.1) 0%, rgba(255, 255, 255, 0.035) 46%, rgba(255, 232, 190, 0.055) 100%);
+  --aster-fill-hover: linear-gradient(168deg, rgba(255, 247, 226, 0.18) 0%, rgba(255, 255, 255, 0.07) 46%, rgba(255, 226, 166, 0.11) 100%);
+  --aster-fill-active: linear-gradient(168deg, rgba(255, 242, 210, 0.16) 0%, rgba(255, 255, 255, 0.05) 46%, rgba(246, 194, 82, 0.12) 100%);
+  --aster-border: linear-gradient(148deg, rgba(255, 248, 232, 0.84) 0%, rgba(255, 255, 255, 0.18) 34%, rgba(255, 255, 255, 0.06) 58%, rgba(255, 220, 158, 0.52) 100%);
+  --aster-ink: #f1e7d2;
+  --aster-ink-hover: #fff9eb;
+  --aster-highlight: linear-gradient(180deg, rgba(255, 255, 255, 0.13), transparent 46%);
+  --aster-glow: rgba(255, 214, 130, 0.3);
+  --aster-active-fill: linear-gradient(168deg, rgba(246, 200, 93, 0.23) 0%, rgba(255, 255, 255, 0.06) 50%, rgba(214, 167, 67, 0.14) 100%);
+  --aster-active-ring: rgba(246, 200, 93, 0.46);
+  --aster-active-glow: rgba(246, 190, 82, 0.34);
+  --aster-active-ink: #fff4d6;
+  --aster-focus: #fff0c4;
+
+  /* Meridian Keycap */
+  --tui-keycap-face: linear-gradient(180deg, #5d4b33 0%, #3d3020 58%, #2a2116 100%);
+  --tui-keycap-ink: #ffe6b3;
+  --tui-keycap-lip: #100c07;
+  --tui-keycap-edge: rgba(255, 230, 180, 0.23);
+  --tui-keycap-top: rgba(255, 246, 220, 0.3);
+  --tui-keycap-glow: rgba(246, 190, 82, 0.4);
+
+  /* Spinning Border Button */
+  --tui-utility-face: linear-gradient(180deg, #34343a 0%, #17171b 58%, #0a0a0c 100%);
+  --tui-utility-face-hover: linear-gradient(180deg, #3f3f46 0%, #1d1d22 58%, #0c0c0f 100%);
+  --tui-utility-ink: #c9c4b8;
+  --tui-utility-ink-hover: #fffaf0;
+  --tui-utility-top: rgba(255, 255, 255, 0.25);
+  --tui-utility-ring: rgba(255, 255, 255, 0.07);
+  --tui-utility-beam: #fff0cc;
+  --tui-utility-glow: rgba(255, 224, 160, 0.3);
+  --tui-focus: #f4dda4;
+}
+
+.shell.moon-skin.shell {
+  /* Navigation active ring */
+  --threeui-pill-ring: rgba(154, 217, 182, 0.62);
+  --threeui-pill-ring-soft: rgba(120, 220, 200, 0.4);
+
+  /* Lumen CTA */
+  --tui-lumen-face: linear-gradient(90deg, #031212 0%, #06211d 22%, #0c3a30 46%, #13614e 68%, #218c6c 86%, #4fb995 100%);
+  --tui-lumen-ink: #f5fffb;
+  --tui-lumen-edge: rgba(204, 255, 240, 0.16);
+  --tui-lumen-glow: rgba(35, 146, 111, 0.46);
+  --tui-lumen-glow-hover: rgba(58, 190, 148, 0.62);
+
+  /* Aster Glass */
+  --aster-fill: linear-gradient(168deg, rgba(220, 255, 248, 0.09) 0%, rgba(140, 225, 200, 0.035) 48%, rgba(198, 255, 236, 0.045) 100%);
+  --aster-fill-hover: linear-gradient(168deg, rgba(220, 255, 248, 0.18) 0%, rgba(140, 225, 200, 0.08) 48%, rgba(186, 255, 232, 0.1) 100%);
+  --aster-fill-active: linear-gradient(168deg, rgba(170, 245, 222, 0.17) 0%, rgba(255, 255, 255, 0.05) 46%, rgba(126, 226, 200, 0.12) 100%);
+  --aster-border: linear-gradient(148deg, rgba(224, 255, 248, 0.8) 0%, rgba(180, 240, 226, 0.18) 34%, rgba(255, 255, 255, 0.05) 58%, rgba(132, 220, 198, 0.48) 100%);
+  --aster-ink: #d9f2ec;
+  --aster-ink-hover: #f5fffc;
+  --aster-highlight: linear-gradient(180deg, rgba(224, 255, 248, 0.13), transparent 46%);
+  --aster-glow: rgba(120, 220, 200, 0.26);
+  --aster-active-fill: linear-gradient(168deg, rgba(140, 225, 200, 0.22) 0%, rgba(255, 255, 255, 0.06) 50%, rgba(120, 220, 200, 0.12) 100%);
+  --aster-active-ring: rgba(154, 235, 212, 0.46);
+  --aster-active-glow: rgba(120, 225, 200, 0.34);
+  --aster-active-ink: #f4fffb;
+  --aster-focus: #d2fff2;
+
+  /* Meridian Keycap */
+  --tui-keycap-face: linear-gradient(180deg, #6bd4b7 0%, #319b7e 56%, #1f7660 100%);
+  --tui-keycap-ink: #04251e;
+  --tui-keycap-lip: #0a4436;
+  --tui-keycap-edge: rgba(178, 255, 233, 0.34);
+  --tui-keycap-top: rgba(236, 255, 248, 0.6);
+  --tui-keycap-glow: rgba(92, 212, 178, 0.5);
+
+  /* Spinning Border Button */
+  --tui-utility-face: linear-gradient(180deg, #1f373d 0%, #0c1e23 58%, #051014 100%);
+  --tui-utility-face-hover: linear-gradient(180deg, #28454c 0%, #10282e 58%, #07161a 100%);
+  --tui-utility-ink: #a9cbd1;
+  --tui-utility-ink-hover: #f2fffb;
+  --tui-utility-top: rgba(220, 255, 248, 0.26);
+  --tui-utility-ring: rgba(180, 240, 230, 0.08);
+  --tui-utility-beam: #a8f7df;
+  --tui-utility-glow: rgba(120, 230, 205, 0.32);
+  --tui-focus: #c6fff1;
+}
+
+.shell.white-skin.shell {
+  /* Navigation active ring */
+  --threeui-pill-ring: rgba(49, 95, 159, 0.62);
+  --threeui-pill-ring-soft: rgba(49, 95, 159, 0.38);
+
+  /* Launch Button · 墨蓝触感键帽 */
+  --tui-launch-face: linear-gradient(180deg, #6185b8 0%, #41679f 46%, #2d4e81 100%);
+  --tui-launch-face-hover: linear-gradient(180deg, #7297c9 0%, #4d76b0 46%, #365b92 100%);
+  --tui-launch-face-active: linear-gradient(180deg, #3e6299 0%, #315183 56%, #25416f 100%);
+  --tui-launch-ink: #f8fbff;
+  --tui-launch-edge: rgba(208, 228, 252, 0.62);
+  --tui-launch-lip: #162a4b;
+  --tui-launch-lip-active: #0f1f39;
+  --tui-launch-glow: rgba(78, 119, 177, 0.34);
+  --tui-launch-glow-hover: rgba(78, 122, 188, 0.46);
+
+  /* Aster Glass · 瓷白玻璃 + 雾蓝受光边 */
+  --aster-fill: linear-gradient(168deg, rgba(255, 255, 255, 0.92) 0%, rgba(240, 245, 251, 0.76) 48%, rgba(226, 235, 246, 0.68) 100%);
+  --aster-fill-hover: linear-gradient(168deg, rgba(255, 255, 255, 0.98) 0%, rgba(244, 248, 253, 0.86) 48%, rgba(222, 234, 248, 0.8) 100%);
+  --aster-fill-active: linear-gradient(168deg, rgba(230, 239, 251, 0.96) 0%, rgba(219, 231, 247, 0.88) 48%, rgba(204, 221, 244, 0.84) 100%);
+  --aster-border: linear-gradient(148deg, rgba(255, 255, 255, 0.98) 0%, rgba(167, 190, 220, 0.62) 36%, rgba(143, 170, 205, 0.42) 62%, rgba(66, 108, 168, 0.5) 100%);
+  --aster-ink: #27384e;
+  --aster-ink-hover: #183a69;
+  --aster-highlight: linear-gradient(180deg, rgba(255, 255, 255, 0.9), transparent 48%);
+  --aster-glow: rgba(67, 105, 162, 0.22);
+  --aster-active-fill: linear-gradient(168deg, rgba(213, 228, 248, 0.98) 0%, rgba(229, 239, 252, 0.9) 50%, rgba(198, 219, 246, 0.88) 100%);
+  --aster-active-ring: rgba(49, 95, 159, 0.42);
+  --aster-active-glow: rgba(49, 95, 159, 0.2);
+  --aster-active-ink: #18365f;
+  --aster-focus: #2f5fa0;
+
+  /* Meridian Keycap · 深墨蓝键帽 */
+  --tui-keycap-face: linear-gradient(180deg, #4f6482 0%, #304761 58%, #203248 100%);
+  --tui-keycap-ink: #f4f9ff;
+  --tui-keycap-lip: #0d1725;
+  --tui-keycap-edge: rgba(206, 226, 252, 0.28);
+  --tui-keycap-top: rgba(255, 255, 255, 0.3);
+  --tui-keycap-glow: rgba(62, 105, 168, 0.34);
+
+  /* Spinning Border Button · 瓷白键面 + 星蓝旋转边光 */
+  --tui-utility-face: linear-gradient(180deg, #ffffff 0%, #eef2f7 58%, #e0e7ef 100%);
+  --tui-utility-face-hover: linear-gradient(180deg, #ffffff 0%, #f3f7fb 58%, #e5edf6 100%);
+  --tui-utility-ink: #556579;
+  --tui-utility-ink-hover: #244a7e;
+  --tui-utility-top: rgba(255, 255, 255, 0.92);
+  --tui-utility-ring: rgba(80, 105, 138, 0.16);
+  --tui-utility-beam: #3f76c4;
+  --tui-utility-glow: rgba(63, 118, 196, 0.28);
+  --tui-focus: #2f5fa0;
+}
+
+/* ---------- Navigation: adapted LiquidMetalButton pill ---------- */
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-item.nav-metal-item,
+.shell.moon-skin.shell .nav-item.nav-metal-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  font-weight: 400;
+  text-shadow: none;
+  transition: none;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-item.nav-metal-item:hover,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-item.nav-metal-item.nav-active,
+.shell.moon-skin.shell .nav-item.nav-metal-item:hover,
+.shell.moon-skin.shell .nav-item.nav-metal-item.nav-active {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  text-shadow: none;
+}
+
+/* Old dot pseudo element is replaced by a real 3px dot inside the authored pill. */
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-item.nav-metal-item::before,
+.shell.moon-skin.shell .nav-item.nav-metal-item::before {
+  content: none;
+  display: none;
+}
+
+/* Active ring follows the 32px pill, not the 40px hover/bloom canvas. */
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-item.nav-metal-item::after,
+.shell.moon-skin.shell .nav-item.nav-metal-item::after {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 32px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-item.nav-metal-item.nav-active::after,
+.shell.moon-skin.shell .nav-item.nav-metal-item.nav-active::after {
+  opacity: 1;
+  box-shadow:
+    0 0 0 1px var(--threeui-pill-ring),
+    0 0 20px -6px var(--threeui-pill-ring-soft);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-metal-item .liquid-metal-button,
+.shell.moon-skin.shell .nav-metal-item .liquid-metal-button {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 100%;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-metal-item .liquid-metal-button__frame,
+.shell.moon-skin.shell .nav-metal-item .liquid-metal-button__frame {
+  border-radius: inherit;
+  background: transparent;
+}
+
+/* ---------- Launch Button (basic primary · tactile amber keycap) ---------- */
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send) {
+  --tui-lip: 3px;
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  border-radius: 9999px;
+  background: var(--tui-launch-face);
+  color: var(--tui-launch-ink);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.28);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    inset 0 0 0 1px var(--tui-launch-edge),
+    inset 0 1px 0 rgba(255, 252, 238, 0.72),
+    inset 0 -1px 0 rgba(122, 63, 6, 0.34),
+    0 var(--tui-lip) 0 var(--tui-launch-lip),
+    0 8px 18px -10px rgba(0, 0, 0, 0.72),
+    0 0 18px -8px var(--tui-launch-glow);
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 200ms ease,
+    transform 140ms ease;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-primary.btn-primary.btn-sm, .side-new.side-new.btn-sm, .btn-send.btn-send.btn-sm) {
+  --tui-lip: 2px;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--tui-launch-face-hover);
+  color: var(--tui-launch-ink);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 242, 204, 0.78),
+    inset 0 1px 0 rgba(255, 254, 246, 0.8),
+    inset 0 -1px 0 rgba(122, 63, 6, 0.32),
+    0 var(--tui-lip) 0 var(--tui-launch-lip),
+    0 11px 22px -10px rgba(0, 0, 0, 0.78),
+    0 0 24px -6px var(--tui-launch-glow-hover);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):active:not(:disabled) {
+  transform: translateY(1.5px);
+  background: var(--tui-launch-face-active);
+  box-shadow:
+    inset 0 0 0 1px var(--tui-launch-edge),
+    inset 0 2px 4px rgba(90, 45, 0, 0.22),
+    0 1px 0 var(--tui-launch-lip-active),
+    0 4px 10px -8px rgba(0, 0, 0, 0.65);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):focus-visible {
+  outline: 2px solid var(--tui-focus);
+  outline-offset: 2px;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):disabled {
+  opacity: 0.45;
+  filter: saturate(0.62) brightness(0.92);
+  transform: none;
+  cursor: not-allowed;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 236, 184, 0.3),
+    0 1px 0 rgba(120, 65, 10, 0.55);
+}
+
+/* ---------- Lumen CTA (moon primary · ink-to-jade luminous pill) ---------- */
+
+.shell.moon-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send),
+.shell.moon-skin.shell .chat-shell.is-moon .btn-send.btn-send {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  border-radius: 9999px;
+  background: var(--tui-lumen-face);
+  color: var(--tui-lumen-ink);
+  text-shadow: 0 1px 3px rgba(1, 16, 12, 0.55);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    inset 0 0 0 1px var(--tui-lumen-edge),
+    inset 0 1px 0 rgba(232, 255, 247, 0.26),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.34),
+    0 6px 20px -6px var(--tui-lumen-glow);
+  transition:
+    filter 220ms ease,
+    transform 160ms ease,
+    box-shadow 240ms ease,
+    color 180ms ease;
+}
+
+/* Replace the older moon send-key sweep with the Lumen surface. */
+.shell.moon-skin.shell .chat-shell.is-moon .btn-send.btn-send::before,
+.shell.moon-skin.shell .chat-shell.is-moon .btn-send.btn-send::after {
+  content: none;
+  display: none;
+}
+
+.shell.moon-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):hover:not(:disabled),
+.shell.moon-skin.shell .chat-shell.is-moon .btn-send.btn-send:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--tui-lumen-face);
+  color: #ffffff;
+  filter: brightness(1.12) saturate(1.05);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(204, 255, 240, 0.22),
+    inset 0 1px 0 rgba(240, 255, 250, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
+    0 8px 24px -6px var(--tui-lumen-glow-hover);
+}
+
+.shell.moon-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):active:not(:disabled),
+.shell.moon-skin.shell .chat-shell.is-moon .btn-send.btn-send:active:not(:disabled) {
+  background: var(--tui-lumen-face);
+  transform: translateY(1px);
+  filter: brightness(0.94) saturate(1);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px rgba(204, 255, 240, 0.12);
+}
+
+.shell.moon-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):focus-visible,
+.shell.moon-skin.shell .chat-shell.is-moon .btn-send.btn-send:focus-visible {
+  outline: 2px solid var(--tui-focus);
+  outline-offset: 2px;
+}
+
+.shell.moon-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send):disabled,
+.shell.moon-skin.shell .chat-shell.is-moon .btn-send.btn-send:disabled {
+  opacity: 0.48;
+  filter: saturate(0.55) brightness(0.86);
+  transform: none;
+  cursor: not-allowed;
+  box-shadow: inset 0 0 0 1px rgba(204, 255, 240, 0.08);
+}
+
+/* ---------- Aster Glass (secondary · backlit frosted glass, both skins) ---------- */
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger),
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger) {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  border-radius: 9999px;
+  background: var(--aster-fill);
+  color: var(--aster-ink);
+  box-shadow:
+    0 12px 30px -22px rgba(255, 255, 255, 0.22),
+    0 10px 22px -18px rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  transition:
+    background 220ms ease,
+    color 220ms ease,
+    border-color 200ms ease,
+    box-shadow 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger)::before,
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--aster-border);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  transition: filter 240ms ease;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger)::after,
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--aster-highlight);
+  pointer-events: none;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger):hover:not(:disabled),
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--aster-fill-hover);
+  color: var(--aster-ink-hover);
+  transform: translateY(-1px);
+  box-shadow:
+    0 8px 26px -14px var(--aster-glow),
+    0 12px 28px -20px rgba(0, 0, 0, 0.8);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger):hover:not(:disabled)::before,
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):hover:not(:disabled)::before {
+  filter: brightness(1.55);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger):active:not(:disabled),
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):active:not(:disabled) {
+  transform: translateY(0);
+  background: var(--aster-fill-active);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.28),
+    0 6px 16px -16px rgba(0, 0, 0, 0.7);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger):focus-visible,
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):focus-visible {
+  outline: 2px solid var(--aster-focus);
+  outline-offset: 2px;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger):disabled,
+.shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger):disabled {
+  opacity: 0.5;
+  transform: none;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Selected filters keep the Aster surface, with a brighter tinted edge. */
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.is-active:not(.lib-danger),
+.shell.moon-skin.shell .btn-ghost.btn-ghost.is-active:not(.lib-danger) {
+  border-color: transparent;
+  background: var(--aster-active-fill);
+  color: var(--aster-active-ink);
+  box-shadow:
+    0 0 0 1px var(--aster-active-ring),
+    0 10px 26px -18px var(--aster-active-glow),
+    0 10px 22px -18px rgba(0, 0, 0, 0.7);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.is-active:not(.lib-danger):hover:not(:disabled),
+.shell.moon-skin.shell .btn-ghost.btn-ghost.is-active:not(.lib-danger):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--aster-active-fill);
+  color: var(--aster-active-ink);
+  box-shadow:
+    0 0 0 1px var(--aster-active-ring),
+    0 10px 28px -16px var(--aster-active-glow),
+    0 10px 22px -18px rgba(0, 0, 0, 0.7);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.is-active:not(.lib-danger):hover:not(:disabled)::before,
+.shell.moon-skin.shell .btn-ghost.btn-ghost.is-active:not(.lib-danger):hover:not(:disabled)::before {
+  filter: brightness(1.7);
+}
+
+/* Danger ghost links (e.g. recycle-bin delete) keep the red semantic in glass form. */
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.lib-danger,
+.shell.moon-skin.shell .btn-ghost.btn-ghost.lib-danger {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  border-radius: 9999px;
+  background: linear-gradient(168deg, rgba(255, 150, 138, 0.14) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(255, 110, 96, 0.07) 100%);
+  color: #ffb4aa;
+  box-shadow: 0 10px 22px -18px rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+  transition:
+    background 220ms ease,
+    color 220ms ease,
+    border-color 200ms ease,
+    box-shadow 260ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.lib-danger::before,
+.shell.moon-skin.shell .btn-ghost.btn-ghost.lib-danger::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(148deg, rgba(255, 190, 180, 0.68) 0%, rgba(255, 255, 255, 0.08) 40%, rgba(255, 130, 116, 0.34) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  transition: filter 240ms ease;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.lib-danger:hover:not(:disabled),
+.shell.moon-skin.shell .btn-ghost.btn-ghost.lib-danger:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(168deg, rgba(255, 142, 128, 0.22) 0%, rgba(255, 255, 255, 0.05) 48%, rgba(255, 104, 90, 0.12) 100%);
+  color: #ffd1ca;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 22px -14px rgba(240, 110, 95, 0.38);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.lib-danger:hover:not(:disabled)::before,
+.shell.moon-skin.shell .btn-ghost.btn-ghost.lib-danger:hover:not(:disabled)::before {
+  filter: brightness(1.45);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.lib-danger:active:not(:disabled),
+.shell.moon-skin.shell .btn-ghost.btn-ghost.lib-danger:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.lib-danger:focus-visible,
+.shell.moon-skin.shell .btn-ghost.btn-ghost.lib-danger:focus-visible {
+  outline: 2px solid #ffb4aa;
+  outline-offset: 2px;
+}
+
+/* ---------- Danger solid controls (tactile vermilion keycap, both skins) ---------- */
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-danger.btn-danger, .btn-stop.btn-stop),
+.shell.moon-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop) {
+  --tui-lip: 3px;
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  border-radius: 9999px;
+  background: var(--tui-danger-face);
+  color: var(--tui-danger-ink);
+  text-shadow: 0 1px 0 rgba(255, 220, 212, 0.24);
+  box-shadow:
+    inset 0 0 0 1px var(--tui-danger-edge),
+    inset 0 1px 0 rgba(255, 236, 232, 0.66),
+    inset 0 -1px 0 rgba(110, 28, 20, 0.34),
+    0 var(--tui-lip) 0 var(--tui-danger-lip),
+    0 8px 18px -10px rgba(0, 0, 0, 0.72),
+    0 0 18px -8px var(--tui-danger-glow);
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    box-shadow 200ms ease,
+    transform 140ms ease;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-danger.btn-danger.btn-sm, .btn-stop.btn-stop.btn-sm),
+.shell.moon-skin.shell :is(.btn-danger.btn-danger.btn-sm, .btn-stop.btn-stop.btn-sm) {
+  --tui-lip: 2px;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-danger.btn-danger, .btn-stop.btn-stop):hover:not(:disabled),
+.shell.moon-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--tui-danger-face-hover);
+  color: var(--tui-danger-ink);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 214, 206, 0.78),
+    inset 0 1px 0 rgba(255, 246, 244, 0.74),
+    inset 0 -1px 0 rgba(110, 28, 20, 0.3),
+    0 var(--tui-lip) 0 var(--tui-danger-lip),
+    0 11px 22px -10px rgba(0, 0, 0, 0.78),
+    0 0 24px -6px var(--tui-danger-glow-hover);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-danger.btn-danger, .btn-stop.btn-stop):active:not(:disabled),
+.shell.moon-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop):active:not(:disabled) {
+  transform: translateY(1.5px);
+  background: var(--tui-danger-face-active);
+  box-shadow:
+    inset 0 0 0 1px var(--tui-danger-edge),
+    inset 0 2px 4px rgba(70, 16, 10, 0.24),
+    0 1px 0 var(--tui-danger-lip-active),
+    0 4px 10px -8px rgba(0, 0, 0, 0.65);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-danger.btn-danger, .btn-stop.btn-stop):focus-visible,
+.shell.moon-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop):focus-visible {
+  outline: 2px solid #ffd6ce;
+  outline-offset: 2px;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-danger.btn-danger, .btn-stop.btn-stop):disabled,
+.shell.moon-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop):disabled {
+  opacity: 0.48;
+  filter: saturate(0.62) brightness(0.92);
+  transform: none;
+  cursor: not-allowed;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 206, 196, 0.3),
+    0 1px 0 rgba(100, 34, 26, 0.55);
+}
+
+/* ---------- Meridian Keycap (segmented selected states, both skins) ---------- */
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on),
+.shell.moon-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on) {
+  position: relative;
+  isolation: isolate;
+  border-radius: 999px;
+  background: var(--tui-keycap-face);
+  color: var(--tui-keycap-ink);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 var(--tui-keycap-top),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 2px 0 var(--tui-keycap-lip),
+    0 5px 10px -4px rgba(0, 0, 0, 0.65),
+    0 0 14px -6px var(--tui-keycap-glow);
+  transition:
+    transform 130ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    box-shadow 130ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    background 160ms ease,
+    color 160ms ease;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):hover,
+.shell.moon-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):hover {
+  background: var(--tui-keycap-face);
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 var(--tui-keycap-top),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 1px 0 var(--tui-keycap-lip),
+    0 3px 7px -3px rgba(0, 0, 0, 0.6),
+    0 0 14px -6px var(--tui-keycap-glow);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):active,
+.shell.moon-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):active {
+  background: var(--tui-keycap-face);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 0 0 var(--tui-keycap-lip),
+    0 2px 5px -2px rgba(0, 0, 0, 0.55);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):focus-visible,
+.shell.moon-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on):focus-visible {
+  outline: 2px solid var(--tui-focus);
+  outline-offset: 2px;
+}
+
+/* Segmented control tracks follow the project's pill geometry. */
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .settings-seg,
+.shell.moon-skin.shell .settings-seg,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .settings-seg button,
+.shell.moon-skin.shell .settings-seg button {
+  border-radius: 999px;
+}
+
+/* Compact source filter in the chat sidebar (22px high keycap). */
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-scope button.is-on,
+.shell.moon-skin.shell .side-scope button.is-on {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--tui-keycap-face);
+  color: var(--tui-keycap-ink);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 var(--tui-keycap-top),
+    inset 0 0 0 1px var(--tui-keycap-edge),
+    0 1px 0 var(--tui-keycap-lip),
+    0 0 10px -5px var(--tui-keycap-glow);
+}
+
+/* ---------- Spinning Border Button (sidebar utility controls, both skins) ---------- */
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse,
+.shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle,
+.shell.moon-skin.shell .nav-handle.nav-handle,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse,
+.shell.moon-skin.shell .side-collapse.side-collapse {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--tui-utility-face);
+  color: var(--tui-utility-ink);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    inset 0 1px 0 var(--tui-utility-top),
+    inset 0 0 0 1px var(--tui-utility-ring),
+    0 4px 10px -6px rgba(0, 0, 0, 0.78);
+  transition:
+    width 160ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms ease,
+    box-shadow 220ms ease;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle,
+.shell.moon-skin.shell .nav-handle {
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse::before,
+.shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse::before,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle::before,
+.shell.moon-skin.shell .nav-handle.nav-handle::before,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse::before,
+.shell.moon-skin.shell .side-collapse.side-collapse::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--threeui-beam-angle) at 50% 50%,
+    transparent 0deg,
+    transparent 248deg,
+    var(--tui-utility-beam) 310deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+  animation: threeui-beam-spin 3s linear infinite;
+}
+
+/* The side handle is attached to the left edge: keep the beam on its visible arc. */
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle::before,
+.shell.moon-skin.shell .nav-handle::before {
+  clip-path: inset(0 0 0 45%);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse:hover,
+.shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse:hover,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle:hover,
+.shell.moon-skin.shell .nav-handle.nav-handle:hover,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse:hover,
+.shell.moon-skin.shell .side-collapse.side-collapse:hover {
+  border-color: transparent;
+  background: var(--tui-utility-face-hover);
+  color: var(--tui-utility-ink-hover);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 var(--tui-utility-top),
+    inset 0 0 0 1px var(--tui-utility-ring),
+    0 6px 16px -8px rgba(0, 0, 0, 0.8),
+    0 0 20px -8px var(--tui-utility-glow);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle:hover,
+.shell.moon-skin.shell .nav-handle:hover {
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse:hover::before,
+.shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse:hover::before,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle:hover::before,
+.shell.moon-skin.shell .nav-handle.nav-handle:hover::before,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse:hover::before,
+.shell.moon-skin.shell .side-collapse.side-collapse:hover::before {
+  opacity: 1;
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse:active,
+.shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse:active,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle:active,
+.shell.moon-skin.shell .nav-handle.nav-handle:active,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse:active,
+.shell.moon-skin.shell .side-collapse.side-collapse:active {
+  background: var(--tui-utility-face-hover);
+  color: var(--tui-utility-ink-hover);
+  transform: translateY(0) scale(0.97);
+}
+
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse:focus-visible,
+.shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse:focus-visible,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle:focus-visible,
+.shell.moon-skin.shell .nav-handle.nav-handle:focus-visible,
+:is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse:focus-visible,
+.shell.moon-skin.shell .side-collapse.side-collapse:focus-visible {
+  outline: 2px solid var(--tui-utility-beam);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse::before,
+  .shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse::before,
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle::before,
+  .shell.moon-skin.shell .nav-handle.nav-handle::before,
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse::before,
+  .shell.moon-skin.shell .side-collapse.side-collapse::before {
+    animation: none;
+  }
+
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-item.nav-metal-item::after,
+  .shell.moon-skin.shell .nav-item.nav-metal-item::after,
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send),
+  .shell.moon-skin.shell :is(.btn-primary.btn-primary, .side-new.side-new, .side-icon.side-new-icon, .btn-send.btn-send),
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost:not(.lib-danger),
+  .shell.moon-skin.shell .btn-ghost.btn-ghost:not(.lib-danger),
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .btn-ghost.btn-ghost.lib-danger,
+  .shell.moon-skin.shell .btn-ghost.btn-ghost.lib-danger,
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.btn-danger.btn-danger, .btn-stop.btn-stop),
+  .shell.moon-skin.shell :is(.btn-danger.btn-danger, .btn-stop.btn-stop),
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on),
+  .shell.moon-skin.shell :is(.seg button.is-active, .review-mode-switch button.is-active, .settings-seg button.is-on),
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .sidenav .nav-collapse.nav-collapse,
+  .shell.moon-skin.shell .sidenav .nav-collapse.nav-collapse,
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .nav-handle.nav-handle,
+  .shell.moon-skin.shell .nav-handle.nav-handle,
+  :is(.shell.basic-skin.shell, .shell.white-skin.shell) .side-collapse.side-collapse,
+  .shell.moon-skin.shell .side-collapse.side-collapse {
+    transition: none;
+  }
+}

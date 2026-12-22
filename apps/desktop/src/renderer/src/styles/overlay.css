@@ -1011,3 +1011,321 @@ button {
     transition: none !important;
   }
 }
+
+/* ---------- 工作台浅色主题绑定：墨墨重点面板 ----------
+ * 工作台背景为 white（基础白）/ lotus（荷塘）时，悬浮窗随主题转为白色系；
+ * basic（基础黑）与 moon（月夜）保持上面的深墨玻璃。 */
+
+.pet-canvas[data-ui-theme='white'] {
+  --pet-ui-text: #18263a;
+  --pet-ui-text-2: #5c6f86;
+  --pet-ui-text-3: #8796a8;
+  --pet-ui-accent: #3a6497;
+  --pet-ui-accent-strong: #2a4f7d;
+  --pet-ui-accent-soft: rgba(75, 123, 181, 0.14);
+  --pet-ui-accent-line: rgba(75, 123, 181, 0.42);
+  --pet-ui-panel-bg:
+    radial-gradient(120% 90% at 88% -12%, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(158deg, rgba(251, 253, 255, 0.97) 0%, rgba(239, 246, 252, 0.965) 55%, rgba(226, 237, 249, 0.97) 100%);
+  --pet-ui-panel-border: rgba(102, 134, 174, 0.32);
+  --pet-ui-shadow:
+    0 24px 48px -22px rgba(26, 48, 78, 0.42),
+    0 2px 8px rgba(26, 48, 78, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --pet-ui-chip-bg: rgba(255, 255, 255, 0.74);
+  --pet-ui-chip-border: rgba(102, 134, 174, 0.18);
+  --pet-ui-card-bg: rgba(255, 255, 255, 0.76);
+  --pet-ui-card-border: rgba(102, 134, 174, 0.16);
+  --pet-ui-input-bg: rgba(255, 255, 255, 0.8);
+  --pet-ui-gold-bg: rgba(214, 170, 96, 0.18);
+  --pet-ui-gold-border: rgba(184, 137, 62, 0.32);
+  --pet-ui-gold-text: #8a6528;
+  --pet-ui-btn-bg: linear-gradient(180deg, #6d96c8, #4a73ae);
+  --pet-ui-btn-border: #3f659f;
+  --pet-ui-btn-text: #ffffff;
+  --pet-ui-btn-bg-hover: linear-gradient(180deg, #7da4d4, #5580bc);
+  --pet-ui-scroll: rgba(74, 115, 174, 0.26);
+}
+
+.pet-canvas[data-ui-theme='lotus'] {
+  --pet-ui-text: #123a33;
+  --pet-ui-text-2: #55766d;
+  --pet-ui-text-3: #7f9a92;
+  --pet-ui-accent: #248475;
+  --pet-ui-accent-strong: #1a6a5d;
+  --pet-ui-accent-soft: rgba(58, 162, 142, 0.15);
+  --pet-ui-accent-line: rgba(58, 162, 142, 0.44);
+  --pet-ui-panel-bg:
+    radial-gradient(120% 90% at 88% -12%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(158deg, rgba(248, 255, 252, 0.97) 0%, rgba(227, 246, 238, 0.965) 55%, rgba(207, 237, 226, 0.97) 100%);
+  --pet-ui-panel-border: rgba(70, 150, 132, 0.34);
+  --pet-ui-shadow:
+    0 24px 48px -22px rgba(14, 70, 60, 0.42),
+    0 2px 8px rgba(14, 70, 60, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --pet-ui-chip-bg: rgba(252, 255, 253, 0.76);
+  --pet-ui-chip-border: rgba(70, 150, 132, 0.18);
+  --pet-ui-card-bg: rgba(253, 255, 254, 0.78);
+  --pet-ui-card-border: rgba(70, 150, 132, 0.16);
+  --pet-ui-input-bg: rgba(251, 255, 253, 0.8);
+  --pet-ui-gold-bg: rgba(212, 172, 102, 0.2);
+  --pet-ui-gold-border: rgba(176, 136, 66, 0.34);
+  --pet-ui-gold-text: #86632c;
+  --pet-ui-btn-bg: linear-gradient(180deg, #6bbda6, #3d9783);
+  --pet-ui-btn-border: #338a77;
+  --pet-ui-btn-text: #ffffff;
+  --pet-ui-btn-bg-hover: linear-gradient(180deg, #7dccb5, #47a38e);
+  --pet-ui-scroll: rgba(55, 143, 125, 0.26);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel {
+  color: var(--pet-ui-text);
+  background: var(--pet-ui-panel-bg);
+  border-color: var(--pet-ui-panel-border);
+  box-shadow: var(--pet-ui-shadow);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-kicker,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-kicker {
+  color: var(--pet-ui-accent);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-title strong,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-title strong {
+  color: var(--pet-ui-text);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-icon-btn,
+.pet-canvas[data-ui-theme='lotus'] .pet-icon-btn {
+  border-color: var(--pet-ui-chip-border);
+  background: var(--pet-ui-chip-bg);
+  color: var(--pet-ui-text-2);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-icon-btn:hover,
+.pet-canvas[data-ui-theme='lotus'] .pet-icon-btn:hover {
+  border-color: var(--pet-ui-accent-line);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--pet-ui-accent-strong);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-meta span,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-meta span {
+  background: var(--pet-ui-chip-bg);
+  border-color: var(--pet-ui-chip-border);
+  color: var(--pet-ui-text-2);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-meta .pet-source-tag,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-meta .pet-source-tag {
+  background: var(--pet-ui-accent-soft);
+  border-color: var(--pet-ui-accent-line);
+  color: var(--pet-ui-accent-strong);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-meta .pet-mode-tag,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-meta .pet-mode-tag {
+  border-color: var(--pet-ui-chip-border);
+  background: var(--pet-ui-chip-bg);
+  color: var(--pet-ui-text-2);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-meta .pet-mode-tag:hover,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-meta .pet-mode-tag:hover {
+  border-color: var(--pet-ui-accent-line);
+  color: var(--pet-ui-accent-strong);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-msg,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-msg {
+  background: var(--pet-ui-gold-bg);
+  border: 1px solid var(--pet-ui-gold-border);
+  color: var(--pet-ui-gold-text);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-speech-note,
+.pet-canvas[data-ui-theme='lotus'] .pet-speech-note {
+  border-color: var(--pet-ui-gold-border);
+  background: var(--pet-ui-gold-bg);
+  color: var(--pet-ui-gold-text);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-list-label,
+.pet-canvas[data-ui-theme='lotus'] .pet-list-label {
+  color: var(--pet-ui-text-3);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp {
+  background: var(--pet-ui-card-bg);
+  border-color: var(--pet-ui-card-border);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp:hover,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp:hover {
+  border-color: var(--pet-ui-accent-line);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp.is-manual,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp.is-manual {
+  background: var(--pet-ui-gold-bg);
+  border-color: var(--pet-ui-gold-border);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp.is-focus,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp.is-focus {
+  border-color: var(--pet-ui-accent);
+  box-shadow: 0 0 0 2px var(--pet-ui-accent-soft);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp-time,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp-time {
+  color: var(--pet-ui-text-3);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp-estimate,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp-estimate {
+  background: var(--pet-ui-gold-bg);
+  color: var(--pet-ui-gold-text);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp-title,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp-title {
+  color: var(--pet-ui-text);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-kp p,
+.pet-canvas[data-ui-theme='lotus'] .pet-kp p {
+  color: var(--pet-ui-text-2);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-empty,
+.pet-canvas[data-ui-theme='lotus'] .pet-empty {
+  background: var(--pet-ui-card-bg);
+  border: 1px solid var(--pet-ui-card-border);
+  color: var(--pet-ui-text-2);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-foot,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-foot {
+  border-top-color: var(--pet-ui-chip-border);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-btn,
+.pet-canvas[data-ui-theme='lotus'] .pet-btn {
+  border-color: var(--pet-ui-chip-border);
+  background: var(--pet-ui-chip-bg);
+  color: var(--pet-ui-text);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-btn:hover,
+.pet-canvas[data-ui-theme='lotus'] .pet-btn:hover {
+  border-color: var(--pet-ui-accent-line);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--pet-ui-accent-strong);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-foot .pet-entry,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-foot .pet-entry {
+  border-color: var(--pet-ui-accent-line);
+  background: var(--pet-ui-accent-soft);
+  color: var(--pet-ui-accent-strong);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-foot .pet-entry:hover,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-foot .pet-entry:hover {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: var(--pet-ui-accent);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-btn-primary,
+.pet-canvas[data-ui-theme='lotus'] .pet-btn-primary {
+  border-color: var(--pet-ui-btn-border);
+  background: var(--pet-ui-btn-bg);
+  color: var(--pet-ui-btn-text);
+  font-weight: 600;
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-btn-primary:hover,
+.pet-canvas[data-ui-theme='lotus'] .pet-btn-primary:hover {
+  background: var(--pet-ui-btn-bg-hover);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-note-box,
+.pet-canvas[data-ui-theme='lotus'] .pet-note-box {
+  border-color: var(--pet-ui-chip-border);
+  background: var(--pet-ui-input-bg);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-note,
+.pet-canvas[data-ui-theme='lotus'] .pet-note {
+  color: var(--pet-ui-text);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-note::placeholder,
+.pet-canvas[data-ui-theme='lotus'] .pet-note::placeholder {
+  color: var(--pet-ui-text-3);
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-list::-webkit-scrollbar,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pet-canvas[data-ui-theme='white'] .pet-panel-list::-webkit-scrollbar-thumb,
+.pet-canvas[data-ui-theme='lotus'] .pet-panel-list::-webkit-scrollbar-thumb {
+  background: var(--pet-ui-scroll);
+  border-radius: 999px;
+}
+
+/* ---------- 可手动调节的课程重点面板 ----------
+ * 面板宽高由 overlay.tsx 写入 --pet-panel-w / --pet-panel-h（随拖拽实时更新）；
+ * 窗口尺寸在 windows.ts 的 expandedSize 里按面板尺寸与角色舞台留白换算。 */
+
+.pet-canvas {
+  --pet-panel-w: 336px;
+  --pet-panel-h: 400px;
+}
+
+.pet-canvas .pet-panel {
+  width: var(--pet-panel-w);
+  height: var(--pet-panel-h);
+}
+
+.pet-canvas.is-moling .pet-panel {
+  height: var(--pet-panel-h);
+}
+
+/* 右下角拖拽调尺寸把手：低对比度斜纹，悬停才明显，不抢面板内容 */
+.pet-panel .float-resize-grip {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 20;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 4px;
+  color: var(--pet-ui-text-3, rgba(180, 205, 210, 0.62));
+  opacity: 0.68;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 6px;
+  transition: color 140ms ease, opacity 140ms ease, background 140ms ease;
+}
+
+.pet-panel .float-resize-grip:hover,
+.pet-panel .float-resize-grip:active {
+  color: var(--pet-ui-accent, #f0c98f);
+  opacity: 1;
+  background: var(--pet-ui-accent-soft, rgba(240, 201, 143, 0.14));
+}
+
+.pet-panel .float-resize-grip svg {
+  display: block;
+  pointer-events: none;
+}

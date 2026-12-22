@@ -1,0 +1,1678 @@
+/*
+ * 基础白主题：纸白粒子漂移底 + 墨蓝强调。
+ *
+ * 只作用于 .shell.white-skin；基础黑 / 荷塘 / 月夜的选择器与取值保持原样。
+ *
+ * 色板：
+ *   底色 #f1f4f7 / 面层 #fbfcfa / 次级面层 #f0f3f7 / 分隔线 #d7dde6
+ *   正文 #1d2837 / 次要文字 #536172 / 强调 #315f9f（墨蓝唯一强调色）
+ */
+
+/* ---------- 壳层与背景层 ---------- */
+
+html:has(.shell.white-skin),
+body:has(.shell.white-skin) {
+  background: #f1f4f7;
+}
+
+.shell.white-skin {
+  /* 语义令牌整体切到纸白 + 墨蓝，app.css / settings.css / overlay.css 中走变量的组件自动跟随 */
+  --cc-text: #1d2837;
+  --cc-text-2: #536172;
+  --cc-text-3: #687688;
+  --cc-surface: #fbfcfa;
+  --cc-surface-2: #f0f3f7;
+  --cc-surface-soft: #f4f6f9;
+  --cc-surface-sunken: #e9edf2;
+  --cc-surface-pop: #ffffff;
+  --cc-surface-modal: #fbfcfa;
+
+  --cc-line: #d7dde6;
+  --cc-line-strong: #bcc6d3;
+  --cc-line-dashed: #c9d1dc;
+  --cc-control-line: #7f8c9d;
+  --cc-control-line-hover: #5d6d82;
+  --cc-control-line-soft: #a9b4c2;
+
+  --cc-bg-soft: rgba(49, 95, 159, 0.08);
+  --cc-primary: #315f9f;
+  --cc-primary-strong: #234a83;
+  --cc-primary-line: rgba(49, 95, 159, 0.38);
+  --cc-primary-soft: rgba(49, 95, 159, 0.09);
+  --cc-primary-mask: rgba(49, 95, 159, 0.16);
+  --cc-on-primary: #f8fbff;
+  --cc-focus: rgba(49, 95, 159, 0.48);
+  --cc-badge-bg: rgba(255, 255, 255, 0.58);
+  --cc-flash: rgba(49, 95, 159, 0.18);
+
+  --cc-warn-soft: rgba(154, 106, 44, 0.09);
+  --cc-warn-line: rgba(154, 106, 44, 0.36);
+  --cc-warn-ink: #825a26;
+  --cc-warn-strong: #8f5f1f;
+
+  --cc-danger-strong: #a23b32;
+  --cc-danger-solid: #b0443a;
+  --cc-danger-solid-hover: #9a3a31;
+  --cc-danger-soft: rgba(176, 68, 58, 0.09);
+  --cc-danger-line: rgba(176, 68, 58, 0.34);
+  --cc-danger-tint: rgba(176, 68, 58, 0.05);
+  --cc-danger-ink: #8e332c;
+
+  --cc-shadow-modal: 0 28px 66px -40px rgba(35, 48, 68, 0.35);
+  --cc-shadow-menu: 0 14px 30px -24px rgba(35, 48, 68, 0.28);
+  --cc-shadow-panel: 0 16px 40px -30px rgba(35, 48, 68, 0.35);
+  --cc-shadow-soft: 0 2px 8px rgba(35, 48, 68, 0.08);
+
+  --cc-mode-silent-strong: #556579;
+  --cc-mode-silent-soft: rgba(85, 101, 121, 0.09);
+  --cc-mode-silent-line: rgba(85, 101, 121, 0.28);
+  --cc-mode-quiet-strong: #315f9f;
+  --cc-mode-quiet-soft: rgba(49, 95, 159, 0.1);
+  --cc-mode-quiet-line: rgba(49, 95, 159, 0.36);
+  --cc-mode-talkative-strong: #8b5f2b;
+  --cc-mode-talkative-soft: rgba(139, 95, 43, 0.09);
+  --cc-mode-talkative-line: rgba(139, 95, 43, 0.34);
+
+  color-scheme: light;
+  background: #f1f4f7;
+  color: var(--cc-text);
+}
+
+.shell.white-skin ::selection {
+  background: rgba(49, 95, 159, 0.2);
+  color: #14263f;
+}
+
+/* 荷塘的荷叶 / 水光伪元素在基础白主题里不出现 */
+.shell.white-skin::before,
+.shell.white-skin::after {
+  display: none;
+}
+
+.white-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint style;
+  background:
+    radial-gradient(920px 620px at 10% -10%, rgba(219, 230, 244, 0.8), transparent 58%),
+    radial-gradient(760px 540px at 94% 4%, rgba(244, 232, 211, 0.46), transparent 62%),
+    radial-gradient(820px 620px at 52% 112%, rgba(206, 218, 234, 0.48), transparent 68%),
+    linear-gradient(180deg, #f8f9f8 0%, #f2f4f6 48%, #f6f7f6 100%);
+}
+
+.white-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.42'/%3E%3C/svg%3E");
+}
+
+.white-layer-drift {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  border: 0;
+  display: block;
+  pointer-events: none;
+  opacity: 0.95;
+  /* 源粒子画布透明叠在纸白底上；不用 multiply，避免部分 Chromium 合成路径吞掉 iframe 画布内容 */
+  mix-blend-mode: normal;
+}
+
+.white-layer-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 78% 70% at 50% 42%, rgba(255, 255, 255, 0) 0%, rgba(252, 253, 251, 0.08) 58%, rgba(241, 244, 248, 0.3) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 22%, rgba(255, 255, 255, 0) 78%, rgba(232, 238, 245, 0.22) 100%);
+}
+
+.white-layer.is-static .white-layer-veil {
+  background-image:
+    radial-gradient(circle at 18% 26%, rgba(49, 95, 159, 0.22) 0 1.5px, transparent 2.4px),
+    radial-gradient(circle at 68% 58%, rgba(49, 95, 159, 0.15) 0 1.2px, transparent 2.2px),
+    linear-gradient(115deg, transparent 44%, rgba(49, 95, 159, 0.055) 48%, transparent 52%),
+    linear-gradient(72deg, transparent 41%, rgba(49, 95, 159, 0.045) 45%, transparent 49%),
+    radial-gradient(ellipse 78% 70% at 50% 42%, rgba(255, 255, 255, 0.04) 0%, rgba(252, 253, 251, 0.24) 58%, rgba(241, 244, 248, 0.52) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 24%, rgba(255, 255, 255, 0) 76%, rgba(232, 238, 245, 0.3) 100%);
+  background-size: 96px 96px, 136px 136px, 620px 620px, 760px 760px, auto, auto;
+}
+
+.white-layer--off .white-layer-veil {
+  background-image:
+    radial-gradient(ellipse 78% 70% at 50% 42%, rgba(255, 255, 255, 0.04) 0%, rgba(252, 253, 251, 0.24) 58%, rgba(241, 244, 248, 0.52) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 24%, rgba(255, 255, 255, 0) 76%, rgba(232, 238, 245, 0.3) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .white-layer-drift {
+    display: none;
+  }
+}
+
+/* ---------- 主导航 ---------- */
+
+.shell.white-skin .sidenav {
+  background-color: rgba(249, 251, 252, 0.68);
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.78) 0%, rgba(239, 243, 248, 0.58) 100%);
+  border-right: 1px solid var(--cc-line);
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.65),
+    16px 0 42px -36px rgba(35, 48, 68, 0.38);
+  -webkit-backdrop-filter: blur(22px) saturate(1.12);
+  backdrop-filter: blur(22px) saturate(1.12);
+}
+
+.shell.white-skin .sidenav::before {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0) 38%);
+  opacity: 0.82;
+}
+
+.shell.white-skin .sidenav::after {
+  display: none;
+}
+
+.shell.white-skin .brand-name {
+  color: var(--cc-text);
+}
+
+.shell.white-skin .nav-caption {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin .nav-item {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .nav-item:hover {
+  background: rgba(255, 255, 255, 0.66);
+  border-color: rgba(49, 95, 159, 0.16);
+  color: var(--cc-text);
+}
+
+.shell.white-skin .nav-item.nav-active {
+  background: rgba(49, 95, 159, 0.09);
+  border-color: rgba(49, 95, 159, 0.26);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .sidenav .nav-item:hover::before,
+.shell.white-skin .sidenav .nav-active::before {
+  background: linear-gradient(120deg, transparent 0%, rgba(255, 255, 255, 0.42) 100%);
+  opacity: 0.55;
+}
+
+.shell.white-skin .sidenav .nav-item:hover::after,
+.shell.white-skin .sidenav .nav-active::after {
+  opacity: 0;
+}
+
+.shell.white-skin .sidenav .nav-active .nav-dot {
+  background: var(--cc-primary);
+  box-shadow: 0 0 0 3px rgba(49, 95, 159, 0.12);
+}
+
+/* 液态金属导航键帽保持深色墨钢，只调外圈与悬停光源 */
+.shell.white-skin .nav-metal-item .liquid-metal-button {
+  filter: drop-shadow(0 4px 8px rgba(24, 38, 59, 0.16));
+}
+
+.shell.white-skin .nav-float {
+  border: 1px solid var(--cc-line);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.92), rgba(242, 246, 250, 0.84));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 24px 50px -30px rgba(35, 48, 68, 0.45);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+
+.shell.white-skin .sidenav-foot {
+  border-top-color: var(--cc-line);
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin .nav-collapse,
+.shell.white-skin .nav-handle {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .nav-collapse:hover,
+.shell.white-skin .nav-handle:hover {
+  color: var(--cc-primary-strong);
+}
+
+/* ---------- 顶栏 / 页面 / 通用卡片 ---------- */
+
+.shell.white-skin .topbar {
+  background-color: rgba(251, 252, 250, 0.72);
+  background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.8), rgba(243, 247, 250, 0.62));
+  border-bottom-color: var(--cc-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  backdrop-filter: blur(22px) saturate(1.1);
+}
+
+.shell.white-skin .topbar-title {
+  color: var(--cc-text);
+}
+
+.shell.white-skin .content {
+  background: transparent;
+}
+
+.shell.white-skin .page {
+  color: var(--cc-text);
+}
+
+.shell.white-skin .page-head h1 {
+  color: var(--cc-text);
+  text-shadow: none;
+}
+
+.shell.white-skin .page-head p {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .muted {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .mono {
+  color: #455367;
+}
+
+.shell.white-skin .card {
+  border-color: rgba(88, 108, 134, 0.16);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.9) 0%, rgba(247, 250, 252, 0.78) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 18px 40px -34px rgba(35, 48, 68, 0.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.12);
+  backdrop-filter: blur(18px) saturate(1.12);
+}
+
+.shell.white-skin .card-head h2 {
+  color: var(--cc-text);
+}
+
+.shell.white-skin .card-head p {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .pill {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: var(--cc-line);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .pill-ok {
+  background: var(--cc-primary-soft);
+  border-color: var(--cc-primary-line);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .pill-dot {
+  background: var(--cc-primary);
+}
+
+.shell.white-skin .badge {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: var(--cc-line);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .badge-ok {
+  background: var(--cc-primary-soft);
+  border-color: var(--cc-primary-line);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .badge-idle {
+  background: rgba(255, 255, 255, 0.6);
+  border-color: var(--cc-line);
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin .badge-off {
+  background: rgba(255, 255, 255, 0.5);
+  border-color: var(--cc-line);
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin .notice {
+  background: var(--cc-primary-soft);
+  border-color: var(--cc-primary-line);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .notice-err {
+  background: var(--cc-danger-soft);
+  border-color: var(--cc-danger-line);
+  color: var(--cc-danger-ink);
+}
+
+.shell.white-skin .table th {
+  background: rgba(244, 247, 251, 0.72);
+  color: var(--cc-text-2);
+  border-bottom-color: var(--cc-line);
+}
+
+.shell.white-skin .table td {
+  border-bottom-color: var(--cc-line);
+}
+
+.shell.white-skin .table tbody tr:hover {
+  background: rgba(49, 95, 159, 0.045);
+}
+
+.shell.white-skin .product-bar {
+  background: rgba(35, 48, 68, 0.08);
+}
+
+.shell.white-skin .product-bar span {
+  background: linear-gradient(90deg, #315f9f, #5f88c2);
+  box-shadow: 0 0 12px -4px rgba(49, 95, 159, 0.38);
+}
+
+.shell.white-skin .lib-row {
+  background: rgba(255, 255, 255, 0.58);
+  border-color: var(--cc-line);
+}
+
+.shell.white-skin .lib-row:hover {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(49, 95, 159, 0.32);
+}
+
+.shell.white-skin .lib-row.is-open {
+  background: rgba(239, 245, 252, 0.86);
+  border-color: var(--cc-primary-line);
+}
+
+.shell.white-skin .kp-item {
+  background: rgba(255, 255, 255, 0.56);
+  border-color: var(--cc-line);
+}
+
+.shell.white-skin .kp-item:hover {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(49, 95, 159, 0.3);
+}
+
+.shell.white-skin .achievement-kp-estimate {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin .kv dt {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin .product-item,
+.shell.white-skin .recent-row {
+  color: var(--cc-text);
+}
+
+.shell.white-skin .course-thumb {
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(143, 184, 235, 0.4), transparent 58%),
+    radial-gradient(80% 80% at 100% 100%, rgba(216, 198, 164, 0.28), transparent 60%),
+    linear-gradient(145deg, #314b6e, #223750 58%, #192b42);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- 基础按钮底样式（ThreeUI 规则在其后接管主操作 / 次级 / 分段） ---------- */
+
+.shell.white-skin .btn {
+  border-color: var(--cc-control-line);
+  background: rgba(255, 255, 255, 0.74);
+  color: var(--cc-text);
+}
+
+.shell.white-skin .btn:hover:not(:disabled) {
+  background: #fff;
+  border-color: var(--cc-control-line-hover);
+}
+
+.shell.white-skin .btn-primary {
+  border-color: transparent;
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
+}
+
+.shell.white-skin .btn-primary:hover:not(:disabled) {
+  background: var(--cc-primary-strong);
+}
+
+.shell.white-skin .btn-primary:focus-visible,
+.shell.white-skin .btn-ghost:focus-visible,
+.shell.white-skin .btn-danger:focus-visible,
+.shell.white-skin .tool-btn:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: 2px;
+}
+
+.shell.white-skin .btn-ghost {
+  background: rgba(255, 255, 255, 0.64);
+  border-color: var(--cc-line-strong);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: var(--cc-control-line-hover);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .btn-ghost.is-active {
+  background: var(--cc-primary-soft);
+  border-color: var(--cc-primary-line);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .btn-danger {
+  background: var(--cc-danger-solid);
+  color: #fff8f6;
+}
+
+.shell.white-skin .btn-danger:hover:not(:disabled) {
+  background: var(--cc-danger-solid-hover);
+}
+
+.shell.white-skin .tool-btn {
+  color: var(--cc-text-2);
+  background: transparent;
+  border-color: transparent;
+}
+
+.shell.white-skin .tool-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: var(--cc-line);
+  color: var(--cc-primary-strong);
+}
+
+/* ---------- 表单与筛选控件 ---------- */
+
+.shell.white-skin .page input:not([type='checkbox']):not([type='radio']),
+.shell.white-skin .page select,
+.shell.white-skin .page textarea,
+.shell.white-skin .lib-search,
+.shell.white-skin .lib-series-form .input {
+  border-color: var(--cc-control-line);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--cc-text);
+  box-shadow: inset 0 1px 2px rgba(35, 48, 68, 0.05);
+}
+
+.shell.white-skin .page input::placeholder,
+.shell.white-skin .page textarea::placeholder,
+.shell.white-skin .lib-search::placeholder {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin .page input:not([type='checkbox']):not([type='radio']):hover:not(:focus):not(:disabled),
+.shell.white-skin .page select:hover:not(:focus):not(:disabled),
+.shell.white-skin .page textarea:hover:not(:focus):not(:disabled),
+.shell.white-skin .lib-search:hover:not(:focus) {
+  border-color: var(--cc-control-line-hover);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.shell.white-skin .page input:not([type='checkbox']):not([type='radio']):focus,
+.shell.white-skin .page select:focus,
+.shell.white-skin .page textarea:focus,
+.shell.white-skin .lib-search:focus,
+.shell.white-skin .lib-series-form .input:focus {
+  border-color: var(--cc-primary);
+  background: #fff;
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(49, 95, 159, 0.16),
+    inset 0 1px 2px rgba(35, 48, 68, 0.04);
+}
+
+.shell.white-skin .page input:disabled,
+.shell.white-skin .page select:disabled,
+.shell.white-skin .page textarea:disabled,
+.shell.white-skin .lib-search:disabled,
+.shell.white-skin .lib-series-form .input:disabled {
+  background: rgba(235, 239, 244, 0.72);
+  color: var(--cc-text-3);
+  border-color: var(--cc-line-strong);
+}
+
+.shell.white-skin .page input.is-invalid,
+.shell.white-skin .page input[aria-invalid='true'],
+.shell.white-skin .page textarea.is-invalid,
+.shell.white-skin .lib-search.is-invalid,
+.shell.white-skin .lib-series-form .input.is-invalid,
+.shell.white-skin [aria-invalid='true'] {
+  border-color: var(--cc-danger-strong);
+  box-shadow: 0 0 0 2px rgba(162, 59, 50, 0.12);
+}
+
+.shell.white-skin .page select option {
+  background: #ffffff;
+  color: var(--cc-text);
+}
+
+.shell.white-skin input[type='checkbox'],
+.shell.white-skin input[type='radio'] {
+  accent-color: var(--cc-primary);
+}
+
+.shell.white-skin .lib-assign-menu,
+.shell.white-skin .feyn-tool-menu,
+.shell.white-skin .modal {
+  border-color: var(--cc-line-strong);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.98), rgba(244, 247, 251, 0.96));
+  color: var(--cc-text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    var(--cc-shadow-modal);
+}
+
+.shell.white-skin .modal-backdrop {
+  background: rgba(29, 40, 55, 0.3);
+}
+
+.shell.white-skin .lib-assign-menu button:hover,
+.shell.white-skin .feyn-tool-menu button:hover {
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .lib-assign-menu button.is-checked {
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-strong);
+}
+
+/* ---------- 桌宠 / 角色设置卡片 ---------- */
+
+.shell.white-skin .skin-card {
+  border-color: var(--cc-line);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.86), rgba(240, 244, 249, 0.76));
+  box-shadow: 0 10px 24px -22px rgba(35, 48, 68, 0.4);
+}
+
+.shell.white-skin .skin-card:hover:not(:disabled) {
+  border-color: rgba(49, 95, 159, 0.34);
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.shell.white-skin .skin-card.is-active {
+  border-color: var(--cc-primary-line);
+  background: linear-gradient(165deg, rgba(240, 246, 254, 0.96), rgba(225, 236, 250, 0.88));
+  box-shadow:
+    0 0 0 1px var(--cc-primary-line),
+    0 14px 30px -24px rgba(49, 95, 159, 0.34);
+}
+
+.shell.white-skin .skin-name {
+  color: var(--cc-text);
+}
+
+.shell.white-skin .skin-thumb {
+  background: rgba(235, 240, 246, 0.7);
+}
+
+.shell.white-skin .skin-check {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: var(--cc-line-strong);
+  color: transparent;
+}
+
+.shell.white-skin .skin-card.is-active .skin-check {
+  background: var(--cc-primary);
+  border-color: var(--cc-primary);
+  color: #fff;
+}
+
+.shell.white-skin .skin-seg {
+  background: rgba(236, 241, 247, 0.72);
+  border-color: var(--cc-line);
+}
+
+.shell.white-skin .skin-seg button {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .skin-seg button:hover:not(.is-on) {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .skin-seg button.is-on {
+  background: linear-gradient(180deg, #4f6482 0%, #304761 58%, #203248 100%);
+  color: #f4f9ff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 2px 0 #0d1725,
+    0 5px 10px -5px rgba(22, 38, 60, 0.4);
+}
+
+.shell.white-skin .skin-seg button.is-on.mode-silent {
+  background: linear-gradient(180deg, #708094 0%, #4e5f74 58%, #3a4a5d 100%);
+}
+
+.shell.white-skin .skin-seg button.is-on.mode-quiet {
+  background: linear-gradient(180deg, #6185b8 0%, #41679f 58%, #2d4e81 100%);
+}
+
+.shell.white-skin .skin-seg button.is-on.mode-talkative {
+  background: linear-gradient(180deg, #b58a58 0%, #8f6334 58%, #704b24 100%);
+}
+
+/* ---------- 复习页：日历 / 日历棋盘 / 模式切换 / 选项 ---------- */
+
+.shell.white-skin .page .review-calendar {
+  --cal-board: #e6ebf2;
+  --cal-seal: #355f9e;
+  --cal-seal-ink: #f7faff;
+  --cal-seal-rim: #b6cbe8;
+  --cal-seal-glow: rgba(47, 95, 168, 0.24);
+  --cal-miss: #9b6b55;
+  --cal-miss-bg: rgba(155, 107, 85, 0.08);
+  --cal-miss-ring: rgba(155, 107, 85, 0.46);
+  --cal-today: #2f5fa8;
+  --cal-bridge: rgba(47, 95, 168, 0.42);
+  --cal-idle: #9aa6b4;
+  --cal-wash: rgba(255, 255, 255, 0.7);
+  --cal-wash-2: rgba(47, 95, 168, 0.1);
+  --cal-well: rgba(255, 255, 255, 0.54);
+  --cal-well-line: rgba(47, 95, 168, 0.12);
+  --cal-grain: rgba(47, 95, 168, 0.035);
+  --cal-hover: rgba(255, 255, 255, 0.82);
+  --cal-edge: rgba(47, 95, 168, 0.2);
+  --cal-edge-light: rgba(255, 255, 255, 0.9);
+  border-color: rgba(88, 108, 134, 0.2);
+  background: linear-gradient(160deg, #f6f8fb 0%, #e6ebf2 58%, #dfe6ef 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 18px 40px -34px rgba(35, 48, 68, 0.4);
+}
+
+.shell.white-skin .review-runner-overlay,
+.shell.white-skin .review-runner,
+.shell.white-skin .review-runner-head {
+  background: #f7f9fb;
+}
+
+.shell.white-skin .review-runner-head {
+  border-bottom-color: var(--cc-line);
+}
+
+.shell.white-skin .review-seal-toast {
+  border-color: var(--cc-primary-line);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--cc-primary-strong);
+  box-shadow: 0 16px 34px -22px rgba(35, 48, 68, 0.35);
+}
+
+.shell.white-skin .review-mode-switch {
+  background: rgba(236, 241, 247, 0.74);
+  border-color: var(--cc-line);
+}
+
+.shell.white-skin .review-mode-switch button {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .review-mode-switch button:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .seg {
+  background: rgba(236, 241, 247, 0.74);
+  border-color: var(--cc-line);
+}
+
+.shell.white-skin .seg button {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .seg button:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .review-option {
+  border-color: var(--cc-line);
+  background: rgba(255, 255, 255, 0.68);
+  color: var(--cc-text);
+}
+
+.shell.white-skin .review-option:hover {
+  border-color: rgba(49, 95, 159, 0.32);
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.shell.white-skin .review-option.is-picked {
+  border-color: var(--cc-primary-line);
+  background: rgba(223, 234, 249, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(49, 95, 159, 0.16);
+}
+
+.shell.white-skin .review-option:focus-within {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: 1px;
+}
+
+.shell.white-skin .review-panel textarea,
+.shell.white-skin .review-chat-input textarea {
+  border-color: var(--cc-control-line);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--cc-text);
+}
+
+.shell.white-skin .review-panel textarea:hover:not(:focus),
+.shell.white-skin .review-chat-input textarea:hover:not(:focus) {
+  border-color: var(--cc-control-line-hover);
+}
+
+.shell.white-skin .review-panel textarea:focus,
+.shell.white-skin .review-chat-input textarea:focus {
+  border-color: var(--cc-primary);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(49, 95, 159, 0.16);
+}
+
+.shell.white-skin .review-chat-input textarea::placeholder {
+  color: var(--cc-text-3);
+}
+
+/* 线索推理舞台：改为晨雾纸白 + 墨蓝线索，和整页浅色保持一致 */
+.shell.white-skin .review-clue {
+  color: #1f2c3f;
+  background: #e9eef5;
+}
+
+.shell.white-skin .review-clue-scene {
+  background-color: #e9eef5;
+  filter: brightness(1.22) saturate(0.22) contrast(0.86) blur(1.5px);
+  opacity: 0.5;
+}
+
+.shell.white-skin .review-clue-scene::before {
+  background:
+    radial-gradient(ellipse 48% 42% at 50% 42%, rgba(255, 255, 255, 0.72) 0%, rgba(221, 233, 247, 0.34) 40%, rgba(233, 238, 245, 0) 66%),
+    radial-gradient(ellipse 88% 92% at 50% 44%, rgba(255, 255, 255, 0.08) 36%, rgba(226, 234, 243, 0.72) 80%, rgba(219, 228, 240, 0.9) 100%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.74) 0%, rgba(248, 250, 252, 0.12) 24%, rgba(245, 248, 251, 0.16) 72%, rgba(225, 233, 243, 0.78) 100%);
+}
+
+.shell.white-skin .review-clue-mote {
+  background: radial-gradient(circle, rgba(49, 95, 159, 0.6) 0%, rgba(49, 95, 159, 0.25) 42%, rgba(49, 95, 159, 0) 100%);
+}
+
+.shell.white-skin .review-clue-stage-head {
+  background: linear-gradient(180deg, rgba(246, 249, 252, 0.76), rgba(246, 249, 252, 0));
+}
+
+.shell.white-skin .review-clue-stage-head h3 {
+  color: #1a2b42;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.shell.white-skin .review-clue-stage-head p {
+  color: #53657b;
+  text-shadow: none;
+}
+
+.shell.white-skin .review-clue-chip {
+  border-color: rgba(49, 95, 159, 0.22);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cc-primary-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.shell.white-skin .review-clue-bubble {
+  color: #1d2e45;
+}
+
+.shell.white-skin .review-clue-bubble-plate {
+  border-color: rgba(49, 95, 159, 0.18);
+  background: radial-gradient(
+    ellipse at 50% 52%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(247, 250, 253, 0.84) 52%,
+    rgba(235, 242, 250, 0.44) 78%,
+    rgba(235, 242, 250, 0) 100%
+  );
+  box-shadow:
+    0 18px 34px -24px rgba(35, 48, 68, 0.42),
+    0 0 24px -12px rgba(49, 95, 159, 0.2);
+}
+
+.shell.white-skin .review-clue-bubble::before {
+  background: radial-gradient(
+    128px 86px at var(--px, 50%) var(--py, 36%),
+    rgba(49, 95, 159, 0.16),
+    rgba(49, 95, 159, 0.05) 46%,
+    transparent 72%
+  );
+  mix-blend-mode: normal;
+}
+
+.shell.white-skin .review-clue-bubble::after {
+  background: linear-gradient(90deg, transparent, rgba(49, 95, 159, 0.5), transparent);
+}
+
+.shell.white-skin .review-clue-bubble:hover:not(:disabled):not(.is-leaving) .review-clue-bubble-plate {
+  border-color: rgba(49, 95, 159, 0.46);
+  background: radial-gradient(
+    ellipse at 50% 52%,
+    rgba(255, 255, 255, 0.99) 0%,
+    rgba(246, 250, 255, 0.9) 52%,
+    rgba(226, 238, 252, 0.48) 78%,
+    rgba(226, 238, 252, 0) 100%
+  );
+  box-shadow:
+    0 24px 42px -24px rgba(35, 48, 68, 0.45),
+    0 0 30px -6px rgba(49, 95, 159, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.shell.white-skin .review-clue-bubble:hover:not(:disabled):not(.is-leaving)::after {
+  filter: drop-shadow(0 0 4px rgba(49, 95, 159, 0.6));
+}
+
+.shell.white-skin .review-clue-bubble:focus-visible {
+  outline: 2px solid var(--cc-primary);
+  outline-offset: 3px;
+}
+
+.shell.white-skin .review-clue-bubble-halo {
+  background: radial-gradient(ellipse at 50% 55%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.36) 52%, transparent 80%);
+}
+
+.shell.white-skin .review-clue-bubble-text {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.shell.white-skin .review-clue-bubble-mark {
+  border-color: rgba(49, 95, 159, 0.82);
+  box-shadow: 0 0 8px rgba(49, 95, 159, 0.3);
+}
+
+.shell.white-skin .review-clue-pulse {
+  border-color: rgba(49, 95, 159, 0.72);
+  box-shadow: 0 0 24px rgba(49, 95, 159, 0.28), inset 0 0 18px rgba(49, 95, 159, 0.14);
+}
+
+.shell.white-skin .review-clue-pulse::after {
+  border-color: rgba(49, 95, 159, 0.32);
+}
+
+.shell.white-skin .review-clue-flash {
+  border-color: rgba(49, 95, 159, 0.28);
+  background: rgba(255, 255, 255, 0.9);
+  color: #1c3a67;
+  box-shadow: 0 18px 42px -26px rgba(35, 48, 68, 0.42);
+}
+
+.shell.white-skin .review-clue-empty {
+  color: rgba(83, 100, 122, 0.72);
+}
+
+.shell.white-skin .review-clue-chain {
+  border-top-color: rgba(49, 95, 159, 0.12);
+  background: linear-gradient(0deg, rgba(241, 245, 250, 0.92), rgba(241, 245, 250, 0.2));
+}
+
+.shell.white-skin .review-clue-chain-head {
+  color: #617186;
+}
+
+.shell.white-skin .review-clue-chain-count {
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .review-clue-chain-list {
+  scrollbar-color: rgba(49, 95, 159, 0.32) transparent;
+}
+
+.shell.white-skin .review-clue-chain-item {
+  color: #31455f;
+}
+
+.shell.white-skin .review-clue-chain-round {
+  border-color: rgba(49, 95, 159, 0.24);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .review-clue-chain-dot {
+  background: #3f6fae;
+  box-shadow: 0 0 8px rgba(49, 95, 159, 0.55);
+}
+
+.shell.white-skin .review-clue-chain-empty {
+  color: #7b8a9d;
+}
+
+.shell.white-skin .review-clue-tip {
+  border-color: rgba(49, 95, 159, 0.26);
+  background: rgba(255, 255, 255, 0.94);
+  color: #213651;
+  box-shadow: 0 22px 50px -26px rgba(35, 48, 68, 0.42);
+}
+
+.shell.white-skin .review-clue-tip::after {
+  background: linear-gradient(90deg, transparent, rgba(49, 95, 159, 0.5), transparent);
+}
+
+/* ---------- 设置页 ---------- */
+
+.shell.white-skin .settings-page {
+  --stg-surface: rgba(255, 255, 255, 0.82);
+  --stg-surface-2: rgba(240, 244, 249, 0.86);
+  --stg-shadow: var(--cc-shadow-panel);
+}
+
+.shell.white-skin .settings-panel {
+  border-color: rgba(88, 108, 134, 0.18);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.88) 0%, rgba(245, 249, 252, 0.76) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    var(--cc-shadow-panel);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  backdrop-filter: blur(20px) saturate(1.1);
+}
+
+.shell.white-skin .settings-tab {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .settings-tab:hover {
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .settings-tab.is-active {
+  border-color: var(--cc-primary-line);
+  background: rgba(227, 237, 251, 0.86);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .settings-seg {
+  background: rgba(236, 241, 247, 0.78);
+  border-color: var(--cc-line);
+}
+
+.shell.white-skin .settings-seg button {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin .settings-seg button:hover:not(:disabled):not(.is-on) {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin .settings-stepper,
+.shell.white-skin .settings-input {
+  border-color: var(--cc-control-line);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--cc-text);
+}
+
+/* ---------- 对话页 ---------- */
+
+.shell.white-skin.shell .chat-shell.is-white {
+  position: relative;
+  background: transparent;
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white.has-thread {
+  background: linear-gradient(180deg, rgba(249, 251, 252, 0.34) 0%, rgba(247, 250, 252, 0.52) 100%);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-side {
+  background-color: rgba(251, 252, 251, 0.68);
+  background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.82) 0%, rgba(240, 244, 249, 0.58) 100%);
+  border-right: 1px solid var(--cc-line);
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.72),
+    16px 0 38px -34px rgba(35, 48, 68, 0.34);
+  -webkit-backdrop-filter: blur(22px) saturate(1.12);
+  backdrop-filter: blur(22px) saturate(1.12);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-top {
+  background-color: rgba(252, 253, 251, 0.7);
+  background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.82), rgba(243, 247, 251, 0.62));
+  border-bottom-color: var(--cc-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  backdrop-filter: blur(20px) saturate(1.1);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-title {
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-sub {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-sub-course {
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-switch-notice {
+  border-bottom-color: var(--cc-primary-line);
+  background: rgba(49, 95, 159, 0.07);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-handle {
+  border-color: var(--cc-line);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--cc-text-2);
+  box-shadow: 0 4px 12px -8px rgba(35, 48, 68, 0.3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-handle:hover {
+  background: #fff;
+  border-color: var(--cc-control-line-hover);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-icon {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-icon:hover {
+  border-color: var(--cc-control-line-hover);
+  background: #fff;
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-collapse {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-search {
+  border-color: var(--cc-control-line);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cc-text-2);
+  box-shadow: inset 0 1px 2px rgba(35, 48, 68, 0.05);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-search:hover {
+  border-color: var(--cc-control-line-hover);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-search:focus-within {
+  border-color: var(--cc-primary);
+  box-shadow: 0 0 0 2px rgba(49, 95, 159, 0.15);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-search input {
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-search input::placeholder {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-search-clear {
+  background: var(--cc-surface-2);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-search-clear:hover {
+  background: #e4eaf2;
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-group-label,
+.shell.white-skin.shell .chat-shell.is-white .thread-preview,
+.shell.white-skin.shell .chat-shell.is-white .side-empty,
+.shell.white-skin.shell .chat-shell.is-white .side-foot {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-item {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-item:hover {
+  border-color: var(--cc-line);
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-item.is-active {
+  border-color: rgba(49, 95, 159, 0.28);
+  background: rgba(221, 233, 249, 0.72);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-title {
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-item.is-active .thread-title {
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-state {
+  background: #8c99a9;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-state.is-empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #8c99a9;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-state.is-generating {
+  background: var(--cc-primary);
+  box-shadow: 0 0 0 3px rgba(49, 95, 159, 0.14);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-state-tip {
+  border: 1px solid var(--cc-line-strong);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--cc-text);
+  box-shadow: 0 8px 18px -12px rgba(35, 48, 68, 0.36);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-scope button {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .side-scope button.is-on {
+  background: rgba(49, 95, 159, 0.12);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-actions button {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .thread-actions button:hover {
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .meta-toggle {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .meta-toggle:hover,
+.shell.white-skin.shell .chat-shell.is-white .meta-toggle.is-on {
+  border-color: rgba(49, 95, 159, 0.42);
+  background: rgba(227, 237, 251, 0.9);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .model-chip {
+  border-color: var(--cc-line);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .model-chip.is-ready {
+  border-color: var(--cc-primary-line);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-empty h2 {
+  color: var(--cc-text);
+  text-shadow: none;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-empty > p {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-empty::before {
+  background: radial-gradient(circle at 50% 42%, rgba(49, 95, 159, 0.12), transparent 62%);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .empty-mark {
+  background: linear-gradient(145deg, #6b8fc3 0%, #3f659f 62%, #2c4d80 100%);
+  color: #f6faff;
+  box-shadow: 0 14px 28px -18px rgba(22, 42, 75, 0.55);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .empty-glyph {
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-loading {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-avatar {
+  background: linear-gradient(145deg, #6588bc 0%, #3d639b 100%);
+  color: #f7fbff;
+  box-shadow: 0 4px 12px -6px rgba(22, 42, 75, 0.4);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-user-text {
+  border: 1px solid rgba(49, 95, 159, 0.24);
+  background: linear-gradient(165deg, rgba(229, 238, 250, 0.94) 0%, rgba(212, 226, 245, 0.88) 100%);
+  color: #1b304e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 10px 24px -20px rgba(35, 48, 68, 0.42);
+  -webkit-backdrop-filter: blur(12px) saturate(1.05);
+  backdrop-filter: blur(12px) saturate(1.05);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-md,
+.shell.white-skin.shell .chat-shell.is-white .msg-live .msg-md {
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-foot,
+.shell.white-skin.shell .chat-shell.is-white .msg-meta {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-sources {
+  border-color: var(--cc-line);
+  background: rgba(244, 247, 251, 0.76);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-sources-label,
+.shell.white-skin.shell .chat-shell.is-white .source-time,
+.shell.white-skin.shell .chat-shell.is-white .source-more {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .source-chip {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .source-chip:hover {
+  border-color: var(--cc-control-line-hover);
+  background: #fff;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .source-kind {
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .source-chip.is-transcript .source-kind {
+  color: #62778f;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-actions button {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-actions button:hover {
+  border-color: var(--cc-control-line-hover);
+  background: #fff;
+  color: var(--cc-primary-strong);
+}
+
+/* AI 回复：干净的瓷白纸页卡片 */
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body {
+  border-color: rgba(88, 108, 134, 0.18);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, 0.98), rgba(250, 252, 253, 0) 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(247, 250, 252, 0.9) 100%);
+  color: var(--cc-text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 20px 42px -34px rgba(35, 48, 68, 0.45),
+    0 3px 10px -6px rgba(35, 48, 68, 0.12);
+  -webkit-backdrop-filter: blur(16px) saturate(1.08);
+  backdrop-filter: blur(16px) saturate(1.08);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-md {
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-heading,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-h1,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-h2,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-h3 {
+  color: #162437;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md a {
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md strong {
+  color: #14243a;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-inline-code {
+  border-color: #d5deea;
+  background: #edf2f8;
+  color: #264b7c;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-quote {
+  border-left-color: var(--cc-primary);
+  background: rgba(49, 95, 159, 0.055);
+  color: #465a73;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-hr {
+  border-top-color: var(--cc-line);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .code-block {
+  border-color: #d4dde9;
+  background: #f2f5f9;
+  box-shadow: 0 10px 22px -20px rgba(35, 48, 68, 0.35);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .code-head {
+  border-bottom-color: #dbe2ec;
+  background: rgba(226, 233, 242, 0.72);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .code-lang,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .code-copy {
+  color: #5c6d82;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .code-body,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .code-body code {
+  color: #253246;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-table-wrap {
+  border-color: var(--cc-line);
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-table th {
+  border-color: var(--cc-line);
+  background: #eef2f7;
+  color: #1d2c41;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .md-table td {
+  border-color: var(--cc-line);
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-sources {
+  border-color: var(--cc-line);
+  background: rgba(243, 247, 251, 0.82);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .source-chip {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .source-chip:hover {
+  border-color: var(--cc-control-line-hover);
+  background: #fff;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .source-kind {
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .source-chip.is-transcript .source-kind {
+  color: #62778f;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .source-time,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .source-more,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-sources-label,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-foot,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-time,
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-meta {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-actions button {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.84);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .msg-actions button:hover {
+  border-color: var(--cc-control-line-hover);
+  background: #fff;
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .msg-assistant .msg-body .stream-cursor {
+  background: var(--cc-primary);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .dialog-block {
+  border-color: var(--cc-line);
+  background: rgba(244, 247, 251, 0.84);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .dialog-block button {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .coverage-note {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .ctx-capsule {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .ctx-capsule button {
+  background: rgba(49, 95, 159, 0.1);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .ctx-capsule button:hover {
+  background: rgba(49, 95, 159, 0.18);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .ctx-capsule.is-off {
+  border-color: var(--cc-line);
+  background: rgba(244, 247, 251, 0.76);
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .ctx-capsule.is-off button {
+  background: rgba(230, 237, 246, 0.86);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .ctx-capsule.is-none {
+  border-color: var(--cc-control-line-soft);
+  background: transparent;
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer {
+  border-color: var(--cc-control-line);
+  background-color: rgba(253, 254, 253, 0.88);
+  background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.94) 0%, rgba(244, 248, 252, 0.84) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 18px 38px -24px rgba(35, 48, 68, 0.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  backdrop-filter: blur(22px) saturate(1.1);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer:hover:not(:focus-within) {
+  border-color: var(--cc-control-line-hover);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer:focus-within {
+  border-color: var(--cc-primary);
+  box-shadow:
+    0 0 0 2px rgba(49, 95, 159, 0.16),
+    0 18px 38px -24px rgba(35, 48, 68, 0.38);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer textarea {
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer textarea::placeholder {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer-meta-toggle {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer-meta-toggle:hover,
+.shell.white-skin.shell .chat-shell.is-white .composer-meta-toggle.is-on {
+  border-color: rgba(49, 95, 159, 0.4);
+  background: rgba(226, 237, 251, 0.9);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .composer-hint,
+.shell.white-skin.shell .chat-shell.is-white .composer-foot {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-error {
+  border-color: var(--cc-danger-line);
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger-ink);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-source-notice {
+  border-color: var(--cc-line);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-source-notice button:hover {
+  background: rgba(49, 95, 159, 0.1);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-resizer::after {
+  background: rgba(49, 95, 159, 0.24);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .chat-resizer:hover::after {
+  background: var(--cc-primary);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .drop-mask {
+  background: rgba(232, 241, 252, 0.78);
+  border-color: var(--cc-primary);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .drop-inner {
+  border-color: var(--cc-primary);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .attach-chip {
+  border-color: var(--cc-control-line-soft);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .attach-name {
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .attach-ocr,
+.shell.white-skin.shell .chat-shell.is-white .attach-ph {
+  color: var(--cc-text-2);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .attach-ocr.is-off {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .attach-remove {
+  color: var(--cc-text-3);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .attach-remove:hover {
+  background: rgba(49, 95, 159, 0.12);
+  color: var(--cc-primary-strong);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .feyn-composer textarea {
+  border-color: var(--cc-control-line);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--cc-text);
+}
+
+.shell.white-skin.shell .chat-shell.is-white .feyn-composer textarea:focus {
+  border-color: var(--cc-primary);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(49, 95, 159, 0.15);
+}
+
+/* 代码高亮在浅色纸面上保持清晰 */
+.shell.white-skin.shell .chat-shell.is-white .tok-keyword {
+  color: #8a3f86;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .tok-builtin {
+  color: #2b62a6;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .tok-string {
+  color: #2b6d53;
+}
+
+.shell.white-skin.shell .chat-shell.is-white .tok-number {
+  color: #95531d;
+}
+
+/* ---------- 滚动条 ---------- */
+
+.shell.white-skin ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(91, 110, 136, 0.28);
+  background-clip: padding-box;
+}
+
+.shell.white-skin ::-webkit-scrollbar-thumb:hover {
+  background: rgba(91, 110, 136, 0.42);
+  background-clip: padding-box;
+}
+
+.shell.white-skin ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- 响应式：四档主题分段在窄设置行里允许换行 ---------- */
+
+@media (max-width: 860px) {
+  .shell.white-skin .settings-seg {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}

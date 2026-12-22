@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { DEFAULT_POND_THEME, type FishSpec, type PondTheme } from './pond-theme';
 import { createPondWater, type PondWater } from './pond-water';
+import { useWorkbenchActive } from './use-workbench-active';
 import './styles/pond.css';
 
 export type PondMode = 'full' | 'lite' | 'off';
@@ -154,9 +155,10 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
   const waterEnabled = effective === 'full' && motion;
   const [idle, setIdle] = useState(false);
   const [visible, setVisible] = useState(() => !document.hidden && document.hasFocus());
-  const live = effective === 'full' && motion && !idle && visible;
+  const workbenchActive = useWorkbenchActive();
+  const live = effective === 'full' && motion && !idle && visible && workbenchActive;
   /** 荷叶/荷花只做便宜的 transform，空闲时不跟着停，避免"看起来没动" */
-  const ambient = effective !== 'off' && motion && visible;
+  const ambient = effective !== 'off' && motion && visible && workbenchActive;
   const fishEnabled = live;
   const [baseReady, setBaseReady] = useState(false);
   const [waterReady, setWaterReady] = useState(false);
@@ -176,6 +178,10 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
   hdRef.current = hd;
   /** 提交瞬间的合焦动画：由 React 状态驱动，避免被 className 重渲染抹掉 */
   const [snapping, setSnapping] = useState(false);
+  /** 长按高清揭示图按需挂载：空闲时不保留第二张全屏 2x 图片/合成层 */
+  const [revealImgOn, setRevealImgOn] = useState(false);
+  /** 默认使用 1x 底图（有纱层与低透明度，2x 在此处几乎无感）；长按提交高清后才切 2x，且本会话保持 */
+  const [hdBase, setHdBase] = useState(false);
   const revealRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
@@ -637,6 +643,7 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
     };
 
     const commit = () => {
+      setRevealImgOn(false);
       // 收尾：三环冲击 + 冷光扫过 + 合焦，再整页切换
       flash.classList.remove('is-on');
       void flash.offsetWidth;
@@ -645,6 +652,7 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
       window.setTimeout(() => setSnapping(false), 600);
       suppressClickRef.current = performance.now() + 400;
       setHd(targetHd);
+      if (targetHd) setHdBase(true);
       reveal.classList.remove('is-on');
       ring.classList.remove('is-on');
       phase = 'idle';
@@ -675,6 +683,7 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
         setRadius();
         reveal.classList.remove('is-on');
         ring.classList.remove('is-on');
+        setRevealImgOn(false);
         phase = 'idle';
       }
     };
@@ -682,6 +691,7 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
     const begin = () => {
       if (phase !== 'idle') return;
       targetHd = !hdRef.current;
+      setRevealImgOn(targetHd);
       measure();
       // 去高清时用"低清圆"，否则用高清圆
       reveal.classList.toggle('is-low', !targetHd);
@@ -1197,8 +1207,7 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
       >
       <img
         className={`pond-base ${baseReady ? 'is-ready' : ''}`}
-        src={theme.base.src1x}
-        srcSet={`${theme.base.src1x} 1x, ${theme.base.src2x} 2x`}
+        src={hdBase ? theme.base.src2x : theme.base.src1x}
         alt=""
         draggable={false}
         decoding="async"
@@ -1321,7 +1330,9 @@ export function PondBackground({ mode, hasMessages, theme = DEFAULT_POND_THEME }
       <div className="pond-veil-foot" />
       </div>
       <div className="pond-reveal" ref={revealRef} aria-hidden="true">
-        <img className="pond-reveal-img" src={theme.base.src2x} alt="" draggable={false} />
+        {revealImgOn ? (
+          <img className="pond-reveal-img" src={theme.base.src2x} alt="" draggable={false} decoding="async" />
+        ) : null}
         <div className="pond-reveal-glow" />
       </div>
       <div className="pond-reveal-ring" ref={ringRef} aria-hidden="true" />

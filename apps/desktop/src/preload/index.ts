@@ -9,6 +9,17 @@ const api = {
     ipcRenderer.on('cc:state', handler);
     return () => ipcRenderer.removeListener('cc:state', handler);
   },
+  onOverlayVisibility: (cb: (visible: boolean) => void) => {
+    const handler = (_event: unknown, visible: boolean) => cb(Boolean(visible));
+    ipcRenderer.on('cc:overlay.visibility', handler);
+    return () => ipcRenderer.removeListener('cc:overlay.visibility', handler);
+  },
+  onWorkbenchActive: (cb: (active: boolean) => void) => {
+    const handler = (_event: unknown, active: boolean) => cb(Boolean(active));
+    ipcRenderer.on('cc:workbench.active', handler);
+    return () => ipcRenderer.removeListener('cc:workbench.active', handler);
+  },
+  workbenchActive: () => ipcRenderer.invoke('cc:workbench.active'),
   /** 授权窗复用时，主进程通知渲染层复位 loading/禁用态 */
   onConsentReset: (cb: () => void) => {
     const handler = () => cb();
@@ -259,6 +270,8 @@ const api = {
   floatAiOpen: () => ipcRenderer.invoke('cc:float.ai.open'),
   floatAiClose: () => ipcRenderer.invoke('cc:float.ai.close'),
   floatAiBack: () => ipcRenderer.invoke('cc:float.ai.back'),
+  floatResize: (payload: { key: 'note' | 'ai' | 'pet'; width: number; height: number }) =>
+    ipcRenderer.invoke('cc:float.resize', payload),
   floatCapture: () => ipcRenderer.invoke('cc:float.capture'),
   onPanelOpen: (callback: (payload?: { from?: string }) => void) => {
     const handler = (_event: unknown, payload?: { from?: string }) => callback(payload);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import brandUrl from '../../../resources/brand/capture-light-256.png';
 import type { Snapshot, UsageSummary, WorkbenchSettings } from './env';
 import { AchievementsPage } from './achievements';
@@ -9,9 +9,12 @@ import { CoursePage } from './course';
 import { SettingsPage } from './settings';
 import { COURSE_NAME_MAX, CourseName } from './course-name';
 import { BasicBackground } from './basic-background';
+import { WhiteBackground } from './white-background';
 import { isThemeId, themeSpec } from './theme';
 import { useSnapshot } from './use-snapshot';
 import { BRAND } from '../../shared/brand';
+import { NavShaderWall } from './threeui/NavShaderWall';
+import { useWorkbenchActive } from './use-workbench-active';
 
 const NAV = [
   { to: '/chat', label: '对话' },
@@ -183,6 +186,7 @@ function UsagePage({ snapshot }: { snapshot: Snapshot | null }) {
 export function App() {
   const snapshot = useSnapshot();
   const location = useLocation();
+  const navigate = useNavigate();
   /** 状态栏只保留在设置页；其余页面不渲染，避免信息噪音与高度占用 */
   const showTopBar = location.pathname === '/settings';
   /** 非对话页：荷塘皮肤需要把整页背景与控件一起铺开 */
@@ -191,10 +195,20 @@ export function App() {
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [navPeek, setNavPeek] = useState(false);
   const navTimer = useRef<number | null>(null);
-  /** 月夜 / 基本皮肤需要铺满整个窗口，而不只是对话页 */
+  /** 基础黑 / 基础白 / 月夜皮肤需要铺满整个窗口，而不只是对话页 */
   const [backgroundTheme, setBackgroundTheme] = useState<WorkbenchSettings['backgroundTheme']>('basic');
   const [pondMode, setPondMode] = useState<WorkbenchSettings['pondMode']>('full');
+  const workbenchActive = useWorkbenchActive();
   const theme = themeSpec(backgroundTheme);
+  const metalNav = backgroundTheme === 'basic' || backgroundTheme === 'white' || backgroundTheme === 'moon' || backgroundTheme === 'lotus';
+  const navWallMode = !metalNav
+    ? null
+    : backgroundTheme === 'white'
+      ? 'star'
+      : backgroundTheme === 'lotus'
+        ? 'tactile'
+        : 'liquid';
+  const navSurface = backgroundTheme === 'moon' ? '#0b191f' : '#131413';
 
   useEffect(() => {
     void (async () => {
@@ -253,22 +267,36 @@ export function App() {
       </div>
       <div className="nav-caption">导航</div>
       <nav>
-        {NAV.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) => `nav-item ${isActive ? 'nav-active' : ''}`}
-            onClick={() => setNavPeek(false)}
-            onPointerMove={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              event.currentTarget.style.setProperty('--mx', `${event.clientX - rect.left}px`);
-              event.currentTarget.style.setProperty('--my', `${event.clientY - rect.top}px`);
+        {navWallMode ? (
+          <NavShaderWall
+            mode={navWallMode}
+            items={NAV}
+            activePath={location.pathname}
+            paused={!workbenchActive}
+            surface={navSurface}
+            onActivate={(to) => {
+              setNavPeek(false);
+              navigate(to);
             }}
-          >
-            <span className="nav-dot" aria-hidden="true" />
-            {item.label}
-          </NavLink>
-        ))}
+          />
+        ) : (
+          NAV.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) => `nav-item ${isActive ? 'nav-active' : ''}`}
+              onClick={() => setNavPeek(false)}
+              onPointerMove={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                event.currentTarget.style.setProperty('--mx', `${event.clientX - rect.left}px`);
+                event.currentTarget.style.setProperty('--my', `${event.clientY - rect.top}px`);
+              }}
+            >
+              <span className="nav-dot" aria-hidden="true" />
+              {item.label}
+            </NavLink>
+          ))
+        )}
       </nav>
     </>
   );
@@ -278,8 +306,10 @@ export function App() {
       className={`shell ${navCollapsed ? 'nav-collapsed' : ''} ${navPeek ? 'nav-peek' : ''} ${theme.shellClass} ${
         pondPage && theme.backdrop === 'pond' ? 'pond-page' : ''
       }`}
+      data-window-active={workbenchActive ? '1' : '0'}
     >
-      {theme.backdrop === 'laser' ? <BasicBackground mode={pondMode} /> : null}
+      {theme.backdrop === 'laser' ? <BasicBackground mode={pondMode} active={workbenchActive} /> : null}
+      {theme.backdrop === 'drift' ? <WhiteBackground mode={pondMode} active={workbenchActive} /> : null}
       <aside className="sidenav">
         {navBody}
         <div className="sidenav-foot is-actions">

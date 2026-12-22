@@ -25,7 +25,8 @@
 }
 
 .shell.basic-skin .settings-page,
-.shell.moon-skin .settings-page {
+.shell.moon-skin .settings-page,
+.shell.white-skin .settings-page {
   --stg-shadow: var(--cc-shadow-panel);
 }
 

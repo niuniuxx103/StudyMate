@@ -11,6 +11,7 @@ import { ACTIVE_LINES, END_LINES, IDLE_LINES, kpLines, pick } from './pet-chatte
 import { createParticleSystem, type ParticleSystem } from './particles';
 import type { MolingExpression, MolingHandle } from './moling/types';
 import { BRAND } from '../../shared/brand';
+import { FloatResizeGrip } from './float-resize-grip';
 
 type Side = 'left' | 'right';
 type SpeechMode = 'silent' | 'quiet' | 'talkative';
@@ -118,6 +119,7 @@ function Overlay() {
   const [hovered, setHovered] = useState(false);
 
   const snapRef = useRef<Snapshot | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const petRef = useRef<HTMLDivElement | null>(null);
   const expandedRef = useRef(false);
   const bubbleRef = useRef<Bubble | null>(null);
@@ -132,6 +134,8 @@ function Overlay() {
   const particleRef = useRef<ParticleSystem | null>(null);
   const molingStageRef = useRef<HTMLDivElement | null>(null);
   const molingRef = useRef<MolingHandle | null>(null);
+  const overlayVisibleRef = useRef(true);
+  const [overlayVisible, setOverlayVisible] = useState(true);
   const appearanceRef = useRef<'frog' | 'moling'>('frog');
   const lastDragStep = useRef({ dx: 0, dy: 0 });
   /** 面板开合锁：双击/连点时只认第一次，避免重复展开、重复墨花造成虚影 */
@@ -164,6 +168,15 @@ function Overlay() {
   });
   modeRef.current = snapshot?.pet?.speechMode || 'quiet';
   targetRef.current = Math.max(TALKATIVE_MIN_TARGET, snapshot?.pet?.bubbleTarget ?? TALKATIVE_MIN_TARGET);
+  const savedPanelW = snapshot?.pet?.panelWidth ?? 336;
+  const savedPanelH = snapshot?.pet?.panelHeight ?? 400;
+  /** 面板宽高由内联 CSS 变量控制：拖拽时直接改 DOM，不触发整棵 overlay 重绘 */
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    el.style.setProperty('--pet-panel-w', `${savedPanelW}px`);
+    el.style.setProperty('--pet-panel-h', `${savedPanelH}px`);
+  }, [savedPanelW, savedPanelH]);
 
   /** 话痨引擎的会话内状态：忽略计数、预算、去重、缓存、熔断全部按会话重置 */
   const talk = useRef({
@@ -212,6 +225,7 @@ function Overlay() {
   const imageStyle = snapshot?.pet?.imageStyle === 'flat' ? 'flat' : 'pseudo3d';
   const appearance: 'frog' | 'moling' = snapshot?.pet?.appearance === 'frog' ? 'frog' : 'moling';
   const molingTheme = snapshot?.pet?.molingTheme === 'pond' ? 'pond' : 'moon';
+  const uiTheme = snapshot?.ui?.backgroundTheme ?? 'basic';
   const molingAvatar: 'momo' | 'planet' = snapshot?.pet?.molingAvatar === 'planet' ? 'planet' : 'momo';
   appearanceRef.current = appearance;
   const skin = resolveSkin(snapshot?.pet?.skin);
@@ -285,6 +299,11 @@ function Overlay() {
     extra: Record<string, unknown> = {}
   ): Promise<boolean> {
     if (!text) return false;
+    // 桌宠隐藏时不再生成/弹出气泡，避免主进程把气泡窗口显示在已隐藏的桌宠旁边
+    if (!overlayVisibleRef.current || document.hidden) {
+      logBubble('skip', { branch, kind, reason: 'pet-hidden', kpId });
+      return false;
+    }
     const s = snapRef.current;
     const mode = s?.pet?.speechMode || 'quiet';
     if (mode === 'silent') {
@@ -589,9 +608,22 @@ function Overlay() {
     };
   }, []);
 
-  /** 墨墨 3D 舞台：懒加载，切回青蛙时完整释放 */
+  /** 桌宠窗口隐藏时暂停墨墨渲染循环、释放 3D 资源，显示后重建（win.hide 不保证触发 visibilitychange） */
+  useEffect(() => {
+    return window.cc.onOverlayVisibility((visible) => {
+      overlayVisibleRef.current = visible;
+      setOverlayVisible(visible);
+      molingRef.current?.pause(!visible);
+    });
+  }, []);
+
+  /** 墨墨 3D 舞台：懒加载，切回青蛙或桌宠隐藏时完整释放 */
   useEffect(() => {
     if (appearance !== 'moling') return;
+    if (!overlayVisible) {
+      setMolingReady(false);
+      return;
+    }
     const stage = molingStageRef.current;
     if (!stage) return;
     let disposed = false;
@@ -605,6 +637,7 @@ function Overlay() {
         if (disposed) return;
         handle = mod.mountMoling(stage, { theme: molingTheme, avatar: molingAvatar, faceStyle: 'ring' });
         molingRef.current = handle;
+        if (!overlayVisibleRef.current) handle.pause(true);
         handle.hover(hoverRef.current);
         applyPetOffset(null);
         await handle.ready?.();
@@ -619,7 +652,7 @@ function Overlay() {
       if (molingRef.current === handle) molingRef.current = null;
       handle?.dispose();
     };
-  }, [appearance, molingTheme, molingAvatar]);
+  }, [appearance, molingTheme, molingAvatar, overlayVisible]);
 
   useEffect(
     () => () => {
@@ -1481,9 +1514,11 @@ function Overlay() {
 
   return (
     <div
+      ref={rootRef}
       className={`pet-canvas ${appearance === 'moling' ? 'is-moling' : 'is-frog'} side-${side} ${
         expanded ? 'is-expanded' : ''
       } ${closing ? 'is-closing' : ''} ${shifting ? 'is-shifting' : ''}`}
+      data-ui-theme={uiTheme}
     >
       <canvas ref={canvasRef} className="pet-particle-canvas" aria-hidden="true" />
       {expanded ? (
@@ -1568,6 +1603,20 @@ function Overlay() {
               工作台
             </button>
           </footer>
+          <FloatResizeGrip
+            kind="pet"
+            getStartSize={(el) => {
+              const panel = el.closest('.pet-panel');
+              const rect = panel?.getBoundingClientRect();
+              return { width: rect?.width ?? window.innerWidth, height: rect?.height ?? window.innerHeight };
+            }}
+            onSize={(size) => {
+              const el = rootRef.current;
+              if (!el) return;
+              el.style.setProperty('--pet-panel-w', `${size.width}px`);
+              el.style.setProperty('--pet-panel-h', `${size.height}px`);
+            }}
+          />
         </aside>
       ) : null}
 

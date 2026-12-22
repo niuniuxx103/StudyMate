@@ -10,7 +10,7 @@
 
 export type ChatSidebarMode = 'expanded' | 'rail' | 'hidden';
 export type PondMode = 'full' | 'lite' | 'off';
-export type BackgroundTheme = 'basic' | 'lotus' | 'moon';
+export type BackgroundTheme = 'basic' | 'white' | 'lotus' | 'moon';
 
 export interface WorkbenchSettings {
   chatSidebarWidth: number;

@@ -14,9 +14,9 @@ export const STAGE_HEIGHT = 180;
 export const BALL_PX = 117;
 /** 球心在舞台内的像素位置 */
 export const BALL_ANCHOR = { x: 90, y: 90 };
-/** 画质优先：DPR 上限 3，再叠 1.5x SSAA */
+/** 按物理显示像素 1:1 渲染：DPR 上限 3，不再叠 1.5x SSAA 超采样（画面只占约 180 CSS px，超采样肉眼无收益但会多占 GPU 帧缓冲） */
 export const MAX_DPR = 3;
-export const SSAA = 1.5;
+export const SSAA = 1.0;
 
 export interface MolingPipeline {
   renderer: THREE.WebGLRenderer;
@@ -38,7 +38,7 @@ export interface MolingPipeline {
 
 export interface PipelineOptions {
   /**
-   * 固定像素比（默认按 DPR × SSAA 自适应）。
+   * 固定像素比（默认按 DPR 自适应，1 个绘制像素对应 1 个物理像素）。
    * 基准脚本用它把「球体 117 CSS px」精确映射到 128/256/512 输出像素。
    */
   pixelRatio?: number;

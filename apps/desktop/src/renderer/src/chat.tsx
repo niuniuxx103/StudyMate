@@ -24,7 +24,7 @@ import {
   videoDurationMs
 } from './course/helpers';
 import { Markdown, MarkdownStream } from './markdown';
-import { themeSpec } from './theme';
+import { isThemeId, themeSpec } from './theme';
 import './styles/chat.css';
 import './styles/ai-mark.css';
 
@@ -426,6 +426,28 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
         /* 使用默认值 */
       }
     })();
+  }, []);
+
+  /** 设置页切换背景主题 / 动态档位时，当前仍挂载的对话页也同步换底，避免残留上一主题背景。 */
+  useEffect(() => {
+    const onTheme = (event: Event) => {
+      const next = (event as CustomEvent).detail;
+      if (isThemeId(next)) {
+        setSettings((prev) => (prev.backgroundTheme === next ? prev : { ...prev, backgroundTheme: next }));
+      }
+    };
+    const onEffects = (event: Event) => {
+      const mode = (event as CustomEvent).detail;
+      if (mode === 'full' || mode === 'lite' || mode === 'off') {
+        setSettings((prev) => (prev.pondMode === mode ? prev : { ...prev, pondMode: mode }));
+      }
+    };
+    window.addEventListener('cc:background-theme', onTheme);
+    window.addEventListener('cc:background-effects', onEffects);
+    return () => {
+      window.removeEventListener('cc:background-theme', onTheme);
+      window.removeEventListener('cc:background-effects', onEffects);
+    };
   }, []);
 
   useEffect(() => {
@@ -867,7 +889,13 @@ export function ChatPage({ snapshot }: { snapshot: Snapshot | null }) {
   const totalMessages = messages.length + (liveStream ? 1 : 0);
   const theme = themeSpec(settings.backgroundTheme);
   const markVariant: AiMarkVariant =
-    theme.id === 'moon' ? 'obsidian' : theme.id === 'lotus' ? 'jade' : 'graphite';
+    theme.id === 'white'
+      ? 'porcelain'
+      : theme.id === 'lotus'
+        ? 'celadon'
+        : theme.id === 'moon'
+          ? 'obsidian'
+          : 'graphite';
 
   return (
     <div

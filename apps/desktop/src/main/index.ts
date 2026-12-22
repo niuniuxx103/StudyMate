@@ -1,10 +1,11 @@
 import './migrate-userdata';
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, Notification, screen, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, Notification, powerMonitor, screen, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { ENDPOINT_FILE, LOG_DIR, MAIN_LOG, log } from './logger';
+import { fileURLToPath } from 'node:url';
+import { BASE_DIR, ENDPOINT_FILE, LOG_DIR, MAIN_LOG, log } from './logger';
 import { BRAND, MOMO } from '../shared/brand';
 import { METHODS } from '@cc/shared';
 import {
@@ -23,12 +24,16 @@ import {
   getAiWindow,
   getSplashWindow,
   flushFloatPositions,
+  flushFloatSizes,
+  resizeFloatWindow,
   hideAiWindow,
   hideBubbleWindow,
   hideFloatWindow,
   applyContentProtection,
   getPetSide,
+  getPetPanelSize,
   getWorkbench,
+  getWorkbenchActive,
   hideConsentWindow,
   markQuitting,
   movePetDrag,
@@ -38,8 +43,11 @@ import {
   revealPetWindow,
   setBubbleHeightHint,
   setOverlayAppearance,
+  setOverlayHiddenListener,
   setOverlayHit,
   setPetExpanded,
+  setFloatClosedListener,
+  setWorkbenchPowerSuspended,
   showFloatWindow,
   showConsentWindow,
   showWorkbench,
@@ -169,6 +177,8 @@ function snapshot() {
       ),
       consentOpen: Boolean(consentWin && !consentWin.isDestroyed() && consentWin.isVisible()),
       side: getPetSide(),
+      panelWidth: getPetPanelSize().width,
+      panelHeight: getPetPanelSize().height,
       job: petRuntime.job
     },
     windows: {
@@ -176,6 +186,9 @@ function snapshot() {
       noteVisible: Boolean(getNoteWindow() && !getNoteWindow()?.isDestroyed() && getNoteWindow()?.isVisible()),
       aiVisible: Boolean(getAiWindow() && !getAiWindow()?.isDestroyed() && getAiWindow()?.isVisible()),
       aiThreadId: floatAiThreadId
+    },
+    ui: {
+      backgroundTheme: getWorkbenchSettings().backgroundTheme
     },
     paths: {
       logs: LOG_DIR,
@@ -733,6 +746,9 @@ async function showBubbleNow(
   payload: Record<string, unknown>
 ): Promise<{ ok: boolean; reason?: string; id?: string; placement?: string }> {
   if (getPetSettings().speechMode === 'silent') return { ok: false, reason: 'silent' };
+  // 桌宠隐藏时不允许弹气泡（渲染层可能仍在跑定时器，主进程这里再兜底）
+  const overlay = getOverlay();
+  if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) return { ok: false, reason: 'pet-hidden' };
   const text = String(payload?.text || '').trim();
   if (!text) return { ok: false, reason: 'empty' };
   closeBubble('replaced');
@@ -1050,6 +1066,9 @@ function showPetMenu() {
 
 function registerIpc() {
   ipcMain.handle('cc:bootstrap', () => snapshot());
+  ipcMain.handle('cc:workbench.active', () => getWorkbenchActive());
+  setFloatClosedListener(() => broadcast());
+  setOverlayHiddenListener(() => closeBubble('hidden'));
 
   ipcMain.on('cc:overlay.set-hit', (_event, hit: boolean) => {
     setOverlayHit(Boolean(hit));
@@ -1212,6 +1231,9 @@ function registerIpc() {
     broadcast();
     return { ok: true };
   });
+  ipcMain.handle('cc:float.resize', (_event, payload: { key?: string; width?: unknown; height?: unknown }) =>
+    resizeFloatWindow(String(payload?.key || ''), payload?.width, payload?.height)
+  );
   ipcMain.handle('cc:float.note.close', () => {
     hideFloatWindow('note');
     broadcast();
@@ -1654,9 +1676,12 @@ function registerIpc() {
 
   ipcMain.handle('cc:ui.settings.set', async (_event, patch: Record<string, unknown>) => {
     const before = getWorkbenchSettings().allowScreenCapture;
+    const beforeTheme = getWorkbenchSettings().backgroundTheme;
     const next = setWorkbenchSettings(patch || {});
     // 「允许录屏与截图」切换后立即生效，不用重启
     if (next.allowScreenCapture !== before) applyContentProtection();
+    // 工作台背景主题变化同步给三个悬浮窗，浅色/深色绑定实时生效
+    if (next.backgroundTheme !== beforeTheme) broadcast();
     return next;
   });
 
@@ -1680,7 +1705,28 @@ function registerIpc() {
   });
 
   ipcMain.handle('cc:open-path', async (_event, target: string) => {
-    const result = await shell.openPath(String(target));
+    const raw = String(target || '');
+    const roots = [
+      BASE_DIR,
+      process.env.CC_DATA_DIR || path.join(BASE_DIR, 'data'),
+      process.env.CC_LIBRARY_DIR || path.join(os.homedir(), 'Documents', 'CourseCompanion'),
+      app.getPath('userData')
+    ].filter(Boolean);
+    let resolved = '';
+    try {
+      resolved = path.resolve(raw);
+    } catch {
+      resolved = '';
+    }
+    const inside = Boolean(resolved) && !raw.includes('\0') && roots.some((root) => {
+      const r = path.resolve(root);
+      return resolved === r || resolved.startsWith(`${r}${path.sep}`);
+    });
+    if (!inside) {
+      log('security', '拒绝打开受控目录外的路径', { target: raw.slice(0, 200) });
+      return { ok: false, message: '路径不在允许目录内' };
+    }
+    const result = await shell.openPath(resolved);
     return { ok: result === '', message: result };
   });
 
@@ -4632,8 +4678,41 @@ if (!gotLock) {
 });
 }
 
-// 隐藏的 ASR 采集窗口不能被后台节流，否则音频图会停摆
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
+// 需要持续采集的 ASR/截屏窗口已在各自 webPreferences 单独关闭节流；
+// 这里不再全局关闭后台节流，让隐藏的工作台/桌宠窗口真正停下来。
+
+// 统一收紧所有渲染页面的导航边界：禁止新开窗口、webview 与外站跳转
+app.on('web-contents-created', (_event, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const allowedNavigation = (url: string) => {
+    try {
+      if (url === 'about:blank' || url.startsWith('about:srcdoc')) return true;
+      const u = new URL(url);
+      const dev = process.env['ELECTRON_RENDERER_URL'];
+      if (dev) return u.origin === new URL(dev).origin;
+      if (u.protocol !== 'file:') return false;
+      const rendererRoot = path.resolve(__dirname, '../renderer');
+      const filePath = path.resolve(fileURLToPath(u));
+      return filePath === rendererRoot || filePath.startsWith(`${rendererRoot}${path.sep}`);
+    } catch {
+      return false;
+    }
+  };
+  contents.on('will-navigate', (event, url) => {
+    if (allowedNavigation(url)) return;
+    event.preventDefault();
+    log('security', '拦截页面导航', { url: String(url).slice(0, 200) });
+  });
+  contents.on('will-redirect', (event, url) => {
+    if (allowedNavigation(url)) return;
+    event.preventDefault();
+    log('security', '拦截页面重定向', { url: String(url).slice(0, 200) });
+  });
+  contents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+    log('security', '拦截 webview 挂载');
+  });
+});
 
 app.whenReady().then(async () => {
   app.setAppUserModelId('com.xuewa.companion');
@@ -4702,6 +4781,10 @@ app.whenReady().then(async () => {
   createTray(broadcast);
   workbenchWin.on('focus', () => broadcast());
   workbenchWin.on('blur', () => broadcast());
+  powerMonitor.on('lock-screen', () => setWorkbenchPowerSuspended(true));
+  powerMonitor.on('suspend', () => setWorkbenchPowerSuspended(true));
+  powerMonitor.on('unlock-screen', () => setWorkbenchPowerSuspended(false));
+  powerMonitor.on('resume', () => setWorkbenchPowerSuspended(false));
   registerIpc();
   subscribe(() => {
     syncJobProgress();
@@ -4811,6 +4894,7 @@ async function gracefulShutdown(from: string) {
   const splashState = readSplashState();
   writeSplashState({ launches: splashState.launches, lastExitAt: Date.now() });
   flushFloatPositions();
+  flushFloatSizes();
   log('app', '开始退出', { from });
   if (consentHideTimer) {
     clearTimeout(consentHideTimer);
@@ -4859,9 +4943,32 @@ app.on('before-quit', (event) => {
 });
 
 // 兜底：主进程未捕获异常只记录，不弹错误框、不中断退出
+let uncaughtLogged = 0;
+let uncaughtWindowStart = 0;
+let uncaughtSuppressed = 0;
+function logUncaught(tag: string, message: unknown) {
+  const now = Date.now();
+  if (now - uncaughtWindowStart > 60_000) {
+    uncaughtWindowStart = now;
+    if (uncaughtSuppressed > 0) {
+      log('uncaught', '同类异常已限流', { suppressed: uncaughtSuppressed });
+      uncaughtSuppressed = 0;
+    }
+    uncaughtLogged = 0;
+  }
+  uncaughtLogged += 1;
+  if (uncaughtLogged > 20) {
+    uncaughtSuppressed += 1;
+    return;
+  }
+  log(tag, message);
+}
 process.on('uncaughtException', (err) => {
-  log('uncaught', '主进程未捕获异常', { message: String(err?.stack || err).slice(0, 600) });
+  // 管道断开（EPIPE）说明终端已关闭，不是业务异常；大量写入只会放大日志风暴
+  if ((err as NodeJS.ErrnoException)?.code === 'EPIPE') return;
+  logUncaught('uncaught', { message: String(err?.stack || err).slice(0, 600) });
 });
 process.on('unhandledRejection', (reason) => {
-  log('uncaught', '主进程未处理拒绝', { message: String(reason).slice(0, 600) });
+  if ((reason as NodeJS.ErrnoException)?.code === 'EPIPE') return;
+  logUncaught('uncaught', { message: String(reason).slice(0, 600) });
 });

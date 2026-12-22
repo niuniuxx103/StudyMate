@@ -25,7 +25,7 @@ body {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: 176px 1fr;
+  grid-template-columns: 140px 1fr;
   height: 100%;
   transition: grid-template-columns 200ms ease;
 }
@@ -95,7 +95,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 18px 10px;
+  padding: 18px 8px;
   overflow: hidden;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.38'/%3E%3C/svg%3E"),
@@ -224,11 +224,11 @@ body {
   top: 0;
   bottom: 0;
   z-index: 55;
-  width: 176px;
+  width: 140px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 18px 10px;
+  padding: 18px 8px;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.38'/%3E%3C/svg%3E"),
     linear-gradient(155deg, rgba(255, 255, 255, 0.5) 0%, rgba(233, 251, 242, 0.28) 48%, rgba(198, 240, 222, 0.22) 100%);
@@ -1809,32 +1809,33 @@ nav {
 /* ===== 导航栏质感升级：借用 ThreeUI 的克制材质（发丝线、微标签、精确行高） ===== */
 .sidenav {
   gap: 10px;
-  padding: 16px 10px 14px;
+  padding: 16px 8px 14px;
 }
 
 .sidenav::after {
   animation-duration: 15s;
 }
 
-.sidenav .brand {
-  gap: 9px;
-  padding: 2px 6px 12px;
+:is(.sidenav, .nav-float) .brand {
+  gap: 7px;
+  padding: 2px 2px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.46);
   box-shadow: 0 1px 0 rgba(120, 170, 150, 0.14);
 }
 
-.sidenav .brand-frog {
-  width: 30px;
-  height: 30px;
+:is(.sidenav, .nav-float) .brand-frog {
+  width: 28px;
+  height: 28px;
   border-radius: 9px;
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.72),
     0 4px 10px -6px rgba(20, 70, 48, 0.5);
 }
 
-.sidenav .brand-name {
-  font-size: 16px;
-  letter-spacing: 0.1em;
+:is(.sidenav, .nav-float) .brand-name {
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .nav-caption {
@@ -5602,4 +5603,11 @@ button.review-day:focus-visible {
   .feyn-body {
     padding: 6px 10px 10px;
   }
+}
+
+/* 工作台隐藏 / 最小化 / 锁屏期间暂停 CSS 动画，恢复可见后继续 */
+.shell[data-window-active="0"] *,
+.shell[data-window-active="0"] *::before,
+.shell[data-window-active="0"] *::after {
+  animation-play-state: paused !important;
 }

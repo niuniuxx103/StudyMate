@@ -23,14 +23,14 @@ function useReducedMotion() {
  * - 完整档才挂 WebGL 激光，精简 / 关闭 / reduced-motion 全部退回石墨灰静态底；
  * - 画布自身会跟随 document.hidden 暂停，不参与前台滚动与输入链路。
  */
-export function BasicBackground({ mode }: { mode: EffectsMode }) {
+export function BasicBackground({ mode, active = true }: { mode: EffectsMode; active?: boolean }) {
   const reduced = useReducedMotion();
   const animated = mode === 'full' && !reduced;
 
   return (
     <div className={`basic-layer basic-layer--${mode} ${animated ? 'is-animated' : 'is-static'}`} aria-hidden="true">
       {animated ? (
-        <LaserCollection className="basic-layer-laser" mode="dark" speed={0.6} opacity={0.9} saturation={0} />
+        <LaserCollection className="basic-layer-laser" mode="dark" speed={0.6} opacity={0.9} saturation={0} paused={!active} />
       ) : null}
     </div>
   );
